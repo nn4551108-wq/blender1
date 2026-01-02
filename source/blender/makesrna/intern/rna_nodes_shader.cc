@@ -1933,6 +1933,29 @@ static void def_sh_ambient_occlusion(BlenderRNA * /*brna*/, rna::StructBuilder s
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 }
 
+static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
+{
+  srna.add_int("samples", PROP_UNSIGNED)
+      .sdna("custom1")
+      .range(1, 128)
+      .default_value(16)
+      .label("Samples")
+      .description("Number of rays to trace per shader evaluation")
+      .update("rna_Node_update");
+
+  srna.add_bool("inside")
+      .sdna("custom2", SHD_CURVATURE_INSIDE)
+      .label("Inside")
+      .description("Trace rays towards the inside of the object")
+      .update(NC_NODE | NA_EDITED, "rna_Node_update");
+
+  srna.add_bool("only_local")
+      .sdna("custom2", SHD_CURVATURE_ONLY_LOCAL)
+      .label("Only Local")
+      .description("Only consider the object itself when computing curvature")
+      .update(NC_NODE | NA_EDITED, "rna_Node_update");
+}
+
 static void def_sh_subsurface(BlenderRNA * /*brna*/, rna::StructBuilder srna)
 {
   srna.add_enum("falloff")
@@ -2115,6 +2138,7 @@ void RNA_def_nodes_shader(BlenderRNA *brna)
   define("ShaderNode", "ShaderNodeClamp", def_clamp);
   define("ShaderNode", "ShaderNodeCombineColor", def_sh_combsep_color);
   define("ShaderNode", "ShaderNodeCombineXYZ");
+  define("ShaderNode", "ShaderNodeCurvature", def_sh_curvature);
   define("ShaderNode", "ShaderNodeDisplacement", def_sh_displacement);
   define("ShaderNode", "ShaderNodeEeveeSpecular");
   define("ShaderNode", "ShaderNodeEmission");

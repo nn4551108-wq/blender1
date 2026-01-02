@@ -798,6 +798,13 @@ static ShaderNode *add_node(Scene *scene,
     ao->set_only_local(b_node.custom2 & blender::SHD_AO_LOCAL);
     node = ao;
   }
+  else if (b_node.is_type("ShaderNodeCurvature"_ustr)) {
+    CurvatureNode *curvature = graph->create_node<CurvatureNode>();
+    curvature->set_samples(b_node.custom1);
+    curvature->set_inside(b_node.custom2 & blender::SHD_CURVATURE_INSIDE);
+    curvature->set_only_local(b_node.custom2 & blender::SHD_CURVATURE_ONLY_LOCAL);
+    node = curvature;
+  }
   else if (b_node.is_type("ShaderNodeVolumeScatter"_ustr)) {
     ScatterVolumeNode *scatter = graph->create_node<ScatterVolumeNode>();
     switch (b_node.custom1) {

@@ -1317,6 +1317,20 @@ struct SVMNodeAmbientOcclusion {
 static_assert(alignof(SVMNodeAmbientOcclusion) <= alignof(uint));
 static_assert(sizeof(SVMNodeAmbientOcclusion) % sizeof(uint) == 0);
 
+/* NODE_CURVATURE */
+struct SVMNodeCurvature {
+  SVMInputFloat3 color;
+  SVMInputFloat dist;
+  uint8_t flags;
+  uint8_t samples;
+  SVMStackOffset normal_offset;
+  SVMStackOffset out_curvature_offset;
+  SVMStackOffset out_color_offset;
+  uint8_t _pad[3];
+};
+static_assert(alignof(SVMNodeCurvature) <= alignof(uint));
+static_assert(sizeof(SVMNodeCurvature) % sizeof(uint) == 0);
+
 /* NODE_RAYCAST */
 struct SVMNodeRaycast {
   SVMInputFloat3 position;

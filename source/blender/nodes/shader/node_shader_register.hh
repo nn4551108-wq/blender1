@@ -40,6 +40,7 @@ void register_node_type_sh_camera();
 void register_node_type_sh_clamp();
 void register_node_type_sh_combcolor();
 void register_node_type_sh_combxyz();
+void register_node_type_sh_curvature();
 void register_node_type_sh_curve_float();
 void register_node_type_sh_curve_rgb();
 void register_node_type_sh_curve_vec();

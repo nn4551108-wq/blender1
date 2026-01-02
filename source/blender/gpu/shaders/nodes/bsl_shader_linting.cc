@@ -70,6 +70,7 @@
 #include "gpu_shader_material_combine_transform.bsl.hh"        /* IWYU pragma: export */
 #include "gpu_shader_material_combine_xyz.bsl.hh"              /* IWYU pragma: export */
 #include "gpu_shader_material_compare.bsl.hh"                  /* IWYU pragma: export */
+#include "gpu_shader_material_curvature.bsl.hh"                /* IWYU pragma: export */
 #include "gpu_shader_material_diffuse.bsl.hh"                  /* IWYU pragma: export */
 #include "gpu_shader_material_displacement.bsl.hh"             /* IWYU pragma: export */
 #include "gpu_shader_material_emission.bsl.hh"                 /* IWYU pragma: export */

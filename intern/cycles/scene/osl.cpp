@@ -129,6 +129,8 @@ void OSLManager::device_update_pre(Device * /*device*/, Scene *scene)
                                 OSLTextureHandle(OSLTextureHandleType::AO));
       services->textures.insert({OSLUStringHash("@bevel"), image_manager},
                                 OSLTextureHandle(OSLTextureHandleType::BEVEL));
+      services->textures.insert({OSLUStringHash("@curvature"), image_manager},
+                                OSLTextureHandle(OSLTextureHandleType::CURVATURE));
     });
   }
 }
