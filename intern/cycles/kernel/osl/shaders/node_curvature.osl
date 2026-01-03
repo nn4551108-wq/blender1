@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2011-2022 Blender Foundation
+/* SPDX-FileCopyrightText: 2011-2026 Blender Foundation
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
@@ -7,7 +7,7 @@
 shader node_curvature(int only_local = 0,
                       int num_samples = 8,
                       float Distance = 0.01,
-                      output float Curvature = 1.0)
+                      output float Curvature = 0.5)
 {
   /* Abuse texture call with special @curvature token. */
   Curvature = texture("@curvature", only_local, num_samples, Distance, 0, 0, 0);

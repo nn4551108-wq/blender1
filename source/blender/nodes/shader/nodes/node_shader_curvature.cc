@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2005 Blender Authors
+/* SPDX-FileCopyrightText: 2026 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
@@ -19,7 +19,11 @@ namespace nodes::node_shader_curvature_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Float>("Curvature"_ustr);
+  b.add_output<decl::Float>("Curvature"_ustr)
+      .description(
+          "Average curvature of the sampled surface. "
+          "Monochrome value range with 0.5 representing flat surfaces, "
+          "concavity increasing towards 0.0, and convexity increasing towards 1.0");
 
   b.add_input<decl::Float>("Distance"_ustr)
       .default_value(0.01f)
@@ -70,15 +74,7 @@ static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
-  /* TODO: observed crash while rendering MaterialX_v1_38_6::ExceptionShaderGenError */
-  /**
-   * \code{.cc}
-   * NodeItem maxdistance = get_input_value("Distance", NodeItem::Type::Float);
-   * NodeItem res = create_node("curvature", NodeItem::Type::Float);
-   * res.set_input("coneangle", val(90.0f));
-   * res.set_input("maxdistance", maxdistance);
-   * \endcode
-   */
+  /* NOTE: This node isn't supported by MaterialX. */
   return get_output_default(socket_out_->identifier, NodeItem::Type::Any);
 }
 #endif
@@ -103,6 +99,7 @@ void register_node_type_sh_curvature()
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_curvature;
+  ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = file_ns::node_shader_init_curvature;
   ntype.gpu_fn = file_ns::node_shader_gpu_curvature;
   ntype.materialx_fn = file_ns::node_shader_materialx;

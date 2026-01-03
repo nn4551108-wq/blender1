@@ -895,7 +895,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         status = true;
       }
 #else
-      result[0] = 1.0f;
+      result[0] = 0.5f;
       status = true;
 #endif
       break;

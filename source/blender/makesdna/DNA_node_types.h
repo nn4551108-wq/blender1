@@ -710,8 +710,8 @@ enum eNodeAO_Flag : short {
 };
 ENUM_OPERATORS(eNodeAO_Flag)
 
-enum eNodeCurvature_Flag : short {
-  SHD_CURVATURE_ONLY_LOCAL = 1,
+enum eNodeCurvature_Flag : uint8_t {
+  SHD_CURVATURE_ONLY_LOCAL = (1 << 0),
 };
 ENUM_OPERATORS(eNodeCurvature_Flag)
 

@@ -1939,6 +1939,7 @@ static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .sdna("custom1", SHD_CURVATURE_ONLY_LOCAL)
       .label("Only Local")
       .description("Only consider the object itself when computing curvature")
+      .default_value(false)
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 
   srna.add_int("num_samples", PROP_UNSIGNED)

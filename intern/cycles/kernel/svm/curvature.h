@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2011-2022 Blender Foundation
+/* SPDX-FileCopyrightText: 2011-2026 Blender Foundation
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
@@ -15,10 +15,82 @@
 #include "kernel/svm/node_types.h"
 #include "kernel/svm/util.h"
 
+#include "kernel/geom/shader_data.h"
+
 CCL_NAMESPACE_BEGIN
 
 #ifdef __SHADER_RAYTRACE__
 
+struct CurvaturePass {
+  const float3 N;
+  const int dimension;
+  float sum_angles = 0.0f;
+  float sum_weights = 0.0f;
+};
+
+/* Raycast to sample angle between the input normal and hit normal.
+As well as approximate arc length between the shading point and the hit point. */
+ccl_device_inline bool svm_curvature_raycast(KernelGlobals kg,
+                                             ccl_private ShaderData *sd,
+                                             const ccl_private CurvaturePass *pass,
+                                             const bool only_local,
+                                             const float max_dist,
+                                             const float3 D,
+                                             ccl_private float *angle,
+                                             ccl_private float *arc_length)
+{
+  /* Create ray. */
+  Ray ray;
+  ray.P = sd->P;
+  ray.D = D;
+  ray.tmin = 0.0f;
+  ray.tmax = max_dist;
+  ray.time = sd->time;
+  ray.self.object = sd->object;
+  ray.self.prim = sd->prim;
+  ray.self.light_object = OBJECT_NONE;
+  ray.self.light_prim = PRIM_NONE;
+  ray.dP = differential_zero_compact();
+  ray.dD = differential_zero_compact();
+
+  Intersection isect;
+  if (only_local) {
+    LocalIntersection local_isect;
+    scene_intersect_local(kg, &ray, &local_isect, sd->object, nullptr, 1);
+    if (local_isect.num_hits == 0) {
+      return false;
+    }
+    isect = local_isect.hits[0];
+  }
+  else {
+    if (!scene_intersect(kg, &ray, PATH_RAY_VISIBILITY_RAYCAST, &isect)) {
+      return false;
+    }
+  }
+
+  ShaderDataTinyStorage hit_sd_storage;
+  ccl_private ShaderData &hit_sd = *AS_SHADER_DATA(&hit_sd_storage);
+  shader_setup_from_ray(kg, &hit_sd, &ray, &isect);
+
+  /* Skip back faces for the outward hemisphere,
+  skip front faces for the inward hemisphere. */
+  const bool is_mesh = hit_sd.type & PRIMITIVE_TRIANGLE;
+  const bool is_backfacing = hit_sd.runtime_flag & SR_BACKFACING;
+  if (is_mesh && is_backfacing == (pass->dimension == PRNG_SURFACE_CONCAVITY)) {
+    return false;
+  }
+
+  /* Length of the chord between surface positions is a good enough approximation of arc length. */
+  *arc_length = len(hit_sd.P - sd->P);
+
+  /* Angle between smooth normals. */
+  *angle = vector_angle(pass->N, hit_sd.N);
+
+  return true;
+}
+
+/* Curvature shader approximating curvature by measuring angular rate of change in nearby surface
+ * normals. Samples are collected by using two opposite hemispheres for convexity and concavity. */
 #  ifdef __KERNEL_OPTIX__
 extern "C" __device__ float __direct_callable__svm_node_curvature(
 #  else
@@ -33,58 +105,63 @@ ccl_device float svm_curvature(
 {
   /* Early out if no sampling needed. */
   if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
-    return 1.0f;
+    return 0.5f;
   }
 
   /* Can't ray-trace from shaders like displacement, before BVH exists. */
   if (kernel_data.bvh.bvh_layout == BVH_LAYOUT_NONE) {
-    return 1.0f;
+    return 0.5f;
   }
 
-  float3 N = sd->N;
-  float3 T;
-  float3 B;
-  make_orthonormals(N, &T, &B);
-
-  /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
 
-  int unoccluded = 0;
-  for (int sample = 0; sample < num_samples; sample++) {
-    const float2 rand_disk = path_branched_rng_2D(
-        kg, &rng_state, sample, num_samples, PRNG_SURFACE_CONVEXITY);
+  CurvaturePass convexity_pass = CurvaturePass{-sd->N, PRNG_SURFACE_CONVEXITY};
+  CurvaturePass concavity_pass = CurvaturePass{sd->N, PRNG_SURFACE_CONCAVITY};
 
-    const float2 d = sample_uniform_disk(rand_disk);
-    const float3 D = make_float3(d.x, d.y, safe_sqrtf(1.0f - dot(d, d)));
+  int num_passes = 2;
+  ccl_private CurvaturePass *passes[2] = {&convexity_pass, &concavity_pass};
 
-    /* Create ray. */
-    Ray ray;
-    ray.P = sd->P;
-    ray.D = to_global(D, T, B, N);
-    ray.tmin = 0.0f;
-    ray.tmax = max_dist;
-    ray.time = sd->time;
-    ray.self.object = sd->object;
-    ray.self.prim = sd->prim;
-    ray.self.light_object = OBJECT_NONE;
-    ray.self.light_prim = PRIM_NONE;
-    ray.dP = differential_zero_compact();
-    ray.dD = differential_zero_compact();
+  /* Sample opposite hemispheres for convexity and concavity. */
+  for (int i = 0; i < num_passes; i++) {
+    ccl_private CurvaturePass *pass = passes[i];
+    for (int sample = 0; sample < num_samples; sample++) {
+      const float2 rand = path_branched_rng_2D(
+          kg, &rng_state, sample, num_samples, pass->dimension);
 
-    if (flags & NODE_CURVATURE_ONLY_LOCAL) {
-      if (!scene_intersect_local(kg, &ray, nullptr, sd->object, nullptr, 0)) {
-        unoccluded++;
-      }
-    }
-    else {
-      if (!scene_intersect_shadow(kg, &ray, PATH_RAY_VISIBILITY_SHADOW_OPAQUE)) {
-        unoccluded++;
+      float3 D;
+      float pdf;
+      sample_uniform_hemisphere(pass->N, rand, &D, &pdf);
+
+      float angle;
+      float arc_length;
+      const bool only_local = flags & NODE_CURVATURE_ONLY_LOCAL;
+
+      if (svm_curvature_raycast(kg, sd, pass, only_local, max_dist, D, &angle, &arc_length)) {
+
+        const float dist_factor = arc_length / max_dist;
+
+        if (dist_factor <= 1.0f) {
+          /* Rate of change of the angle across the arc length. */
+          angle = safe_divide(angle, arc_length);
+
+          const float weight = 1.0f / pdf;
+          const float falloff = 1.0f - dist_factor;
+          pass->sum_angles += angle * max_dist * falloff * weight;
+          pass->sum_weights += weight;
+        }
       }
     }
   }
 
-  return ((float)unoccluded) / num_samples;
+  const float sum_angles = convexity_pass.sum_angles - concavity_pass.sum_angles;
+  const float sum_weights = convexity_pass.sum_weights + concavity_pass.sum_weights;
+  float curvature = safe_divide(sum_angles, sum_weights);
+
+  /* Offset into monochrome output range. */
+  curvature = (curvature + 1.0f) * 0.5f;
+
+  return curvature;
 }
 
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
@@ -99,13 +176,13 @@ ccl_device_noinline
                             ccl_private float *ccl_restrict stack,
                             const ccl_global SVMNodeCurvature &ccl_restrict node)
 {
-  float result = 1.0f;
+  float result = 0.5f;
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     const float distance = stack_load(stack, node.distance);
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float>(0, kg, state, sd, node.flags, node.num_samples, distance);
+    result = optixDirectCall<float>(2, kg, state, sd, node.flags, node.num_samples, distance);
 #  else
     result = svm_curvature(kg, state, sd, node.flags, node.num_samples, distance);
 #  endif
