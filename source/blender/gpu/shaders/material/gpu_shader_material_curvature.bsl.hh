@@ -10,7 +10,6 @@
 [[node]]
 void node_curvature(float4 color,
                     float dist,
-                    float3 normal,
                     const float inverted,
                     const float sample_count,
                     const KernelGlobals &kg,
