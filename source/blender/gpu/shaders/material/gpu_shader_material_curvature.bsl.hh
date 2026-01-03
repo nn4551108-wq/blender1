@@ -8,16 +8,13 @@
 #include "gpu_shader_math_vector_safe.bsl.hh"
 
 [[node]]
-void node_curvature(float4 color,
-                    float dist,
+void node_curvature(float dist,
                     const float inverted,
                     const float sample_count,
                     const KernelGlobals &kg,
                     const ShadingData &sd,
-                    float4 &result_color,
                     float &result_curvature)
 {
   // TODO implement "curvature_eval" for EEVEE.
   result_curvature = 1.0f;
-  result_color = result_curvature * color;
 }

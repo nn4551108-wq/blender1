@@ -4,16 +4,13 @@
 
 #include "stdcycles.h"
 
-shader node_curvature(color ColorIn = color(1.0, 1.0, 1.0),
-                      int samples = 16,
+shader node_curvature(int samples = 16,
                       float Distance = 1.0,
                       int inside = 0,
                       int only_local = 0,
-                      output color ColorOut = color(1.0, 1.0, 1.0),
                       output float Curvature = 1.0)
 {
   int global_radius = (Distance == 0.0 && !isconnected(Distance));
   /* Abuse texture call with special @curvature token. */
   Curvature = texture("@curvature", samples, Distance, inside, only_local, global_radius, 0);
-  ColorOut = ColorIn * Curvature;
 }
