@@ -9,7 +9,8 @@ shader node_curvature(int only_local = 0,
                       float Distance = 0.01,
                       output float Curvature = 0.5,
                       output float Convexity = 0.0,
-                      output float Concavity = 0.0)
+                      output float Concavity = 0.0,
+                      output color Both = color(0.0, 0.0, 0.0))
 {
   /* Abuse texture call with special @curvature token. */
   vector result = (color)texture("@curvature", only_local, num_samples, Distance, 0, 0, 0);
@@ -17,4 +18,5 @@ shader node_curvature(int only_local = 0,
   Curvature = result[0];
   Convexity = result[1];
   Concavity = result[2];
+  Both = color(Convexity, Concavity, 0.0);
 }

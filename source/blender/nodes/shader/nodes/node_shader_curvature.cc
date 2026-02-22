@@ -32,6 +32,11 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description(
           "Average concavity of the sampled surface, "
           "with 0.0 representing flat surfaces, and concavity increasing towards 1.0");
+  b.add_output<decl::Color>("Both"_ustr)
+      .description(
+          "Curvature values composited together with "
+          "convex values in the red channel, "
+          "and concave values in the green channel");
 
   b.add_input<decl::Float>("Distance"_ustr)
       .default_value(0.01f)

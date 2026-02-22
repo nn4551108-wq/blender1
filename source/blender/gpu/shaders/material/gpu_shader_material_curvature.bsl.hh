@@ -14,7 +14,8 @@ void node_curvature(const float num_samples,
                     const ShadingData &sd,
                     float &result_curvature,
                     float &result_convexity,
-                    float &result_concavity)
+                    float &result_concavity,
+                    float4 &result_both)
 {
   // TODO implement "curvature_eval" for EEVEE.
   float3 result = float3(0.5f, 0.0f, 0.0f);
@@ -22,4 +23,5 @@ void node_curvature(const float num_samples,
   result_curvature = result.x;
   result_convexity = result.y;
   result_concavity = result.z;
+  result_both = float4(result.y, result.z, 0.0f, 1.0f);
 }

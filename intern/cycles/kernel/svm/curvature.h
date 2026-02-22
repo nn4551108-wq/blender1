@@ -200,6 +200,9 @@ ccl_device_noinline
   if (stack_valid(node.out_concavity_offset)) {
     stack_store_float(stack, node.out_concavity_offset, result.z);
   }
+  if (stack_valid(node.out_both_offset)) {
+    stack_store_float3(stack, node.out_both_offset, make_float3(result.y, result.z, 0.0f));
+  }
 }
 
 #endif /* __SHADER_RAYTRACE__ */
