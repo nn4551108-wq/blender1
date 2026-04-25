@@ -102,6 +102,7 @@ ccl_device float3 svm_curvature(
     const int flags,
     const int num_samples,
     const float max_dist,
+    const float bias,
     const bool use_convexity,
     const bool use_concavity)
 {
@@ -117,6 +118,10 @@ ccl_device float3 svm_curvature(
 
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
+
+  /* Exponent for the bias calculation. */
+  const float bias_clamped = clamp(bias, 1e-6f, 1.0f);
+  const float bias_exponent = bias_clamped / (1.0f - bias_clamped);
 
   CurvaturePass convexity_pass = CurvaturePass{-sd->N, PRNG_SURFACE_CONVEXITY};
   CurvaturePass concavity_pass = CurvaturePass{sd->N, PRNG_SURFACE_CONCAVITY};
@@ -155,7 +160,7 @@ ccl_device float3 svm_curvature(
           angle = safe_divide(angle, arc_length);
 
           const float weight = 1.0f / pdf;
-          const float falloff = 1.0f - dist_factor;
+          const float falloff = 1.0f - powf(dist_factor, bias_exponent);
           pass->sum_angles += angle * max_dist * falloff * weight;
           pass->sum_weights += weight;
         }
@@ -209,6 +214,7 @@ ccl_device_noinline
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     const float distance = stack_load(stack, node.distance);
+    const float bias = stack_load(stack, node.bias);
 
     bool use_convexity = false;
     bool use_concavity = false;
@@ -234,11 +240,19 @@ ccl_device_noinline
     }
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float3>(
-        2, kg, state, sd, node.flags, node.num_samples, distance, use_convexity, use_concavity);
+    result = optixDirectCall<float3>(2,
+                                     kg,
+                                     state,
+                                     sd,
+                                     node.flags,
+                                     node.num_samples,
+                                     distance,
+                                     bias,
+                                     use_convexity,
+                                     use_concavity);
 #  else
     result = svm_curvature(
-        kg, state, sd, node.flags, node.num_samples, distance, use_convexity, use_concavity);
+        kg, state, sd, node.flags, node.num_samples, distance, bias, use_convexity, use_concavity);
 #  endif
   }
 

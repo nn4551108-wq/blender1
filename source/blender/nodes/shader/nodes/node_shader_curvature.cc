@@ -46,6 +46,16 @@ static void node_declare(NodeDeclarationBuilder &b)
       .step(0.0001f)
       .precision(4)
       .description("Distance rays will travel to sample nearby surfaces");
+  b.add_input<decl::Float>("Bias"_ustr)
+      .default_value(0.5f)
+      .min(0.0f)
+      .max(1.0f)
+      .subtype(PROP_FACTOR)
+      .description(
+          "Adjust sample weight falloff by distance from the shading point. "
+          "Approaching 0.0 means samples near the shading point are weighted more heavily. "
+          "0.5 means sample weight falls off linearly with distance. "
+          "1.0 means samples from all distances are weighted equally");
 }
 
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
