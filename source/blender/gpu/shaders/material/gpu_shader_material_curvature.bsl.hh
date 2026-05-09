@@ -8,16 +8,17 @@
 #include "gpu_shader_math_vector_safe.bsl.hh"
 
 [[node]]
-void node_ambient_occlusion(float4 color,
-                            float dist,
-                            float3 normal,
-                            const float inverted,
-                            const float sample_count,
-                            const KernelGlobals &kg,
-                            const ShadingData &sd,
-                            float4 &result_color,
-                            float &result_ao)
+void node_curvature(float4 color,
+                    float dist,
+                    float3 normal,
+                    const float inverted,
+                    const float sample_count,
+                    const KernelGlobals &kg,
+                    const ShadingData &sd,
+                    float4 &result_color,
+                    float &result_curvature)
 {
-  result_ao = ambient_occlusion_eval(kg, sd, safe_normalize(normal), dist, inverted, sample_count);
-  result_color = result_ao * color;
+  // TODO implement "curvature_eval" for EEVEE.
+  result_curvature = 1.0f;
+  result_color = result_curvature * color;
 }

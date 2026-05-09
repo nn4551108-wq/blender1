@@ -15,7 +15,7 @@
 
 namespace blender {
 
-namespace nodes::node_shader_ambient_occlusion_cc {
+namespace nodes::node_shader_curvature_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -26,31 +26,29 @@ static void node_declare(NodeDeclarationBuilder &b)
       .max(1.0f)
       .default_input_type(NODE_DEFAULT_INPUT_NORMAL_FIELD);
   b.add_output<decl::Color>("Color"_ustr);
-  b.add_output<decl::Float>("AO"_ustr);
+  b.add_output<decl::Float>("Curvature"_ustr);
 }
 
-static void node_shader_buts_ambient_occlusion(ui::Layout &layout,
-                                               bContext * /*C*/,
-                                               PointerRNA *ptr)
+static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   layout.prop(ptr, "samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "inside", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
-static int node_shader_gpu_ambient_occlusion(GPUMaterial *mat,
-                                             bNode *node,
-                                             bNodeExecData * /*execdata*/,
-                                             GPUNodeStack *in,
-                                             GPUNodeStack *out)
+static int node_shader_gpu_curvature(GPUMaterial *mat,
+                                     bNode *node,
+                                     bNodeExecData * /*execdata*/,
+                                     GPUNodeStack *in,
+                                     GPUNodeStack *out)
 {
   if (!in[2].link) {
     GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[2].link);
   }
 
-  GPU_material_flag_set(mat, GPU_MATFLAG_AO);
+  GPU_material_flag_set(mat, GPU_MATFLAG_CURVATURE);
 
-  float inverted = (node->custom2 & SHD_AO_INSIDE) ? 1.0f : 0.0f;
+  float inverted = (node->custom2 & SHD_CURVATURE_INSIDE) ? 1.0f : 0.0f;
   /* 4 is a rough mapping between a stochastic method and the horizon based method (need around 4x
    * less samples). 2 is because EEVEE does 2 horizon scan which multiplies the amount of samples
    * by 2. */
@@ -58,7 +56,7 @@ static int node_shader_gpu_ambient_occlusion(GPUMaterial *mat,
 
   return GPU_stack_link(mat,
                         node,
-                        "node_ambient_occlusion",
+                        "node_curvature",
                         in,
                         out,
                         GPU_constant(&inverted),
@@ -67,7 +65,7 @@ static int node_shader_gpu_ambient_occlusion(GPUMaterial *mat,
                         GPU_shading_data());
 }
 
-static void node_shader_init_ambient_occlusion(bNodeTree * /*ntree*/, bNode *node)
+static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
 {
   node->custom1 = 16; /* samples */
   node->custom2 = 0;
@@ -80,7 +78,7 @@ NODE_SHADER_MATERIALX_BEGIN
   /**
    * \code{.cc}
    * NodeItem maxdistance = get_input_value("Distance", NodeItem::Type::Float);
-   * NodeItem res = create_node("ambientocclusion", NodeItem::Type::Float);
+   * NodeItem res = create_node("curvature", NodeItem::Type::Float);
    * res.set_input("coneangle", val(90.0f));
    * res.set_input("maxdistance", maxdistance);
    * \endcode
@@ -90,26 +88,27 @@ NODE_SHADER_MATERIALX_BEGIN
 #endif
 NODE_SHADER_MATERIALX_END
 
-}  // namespace nodes::node_shader_ambient_occlusion_cc
+}  // namespace nodes::node_shader_curvature_cc
 
 /* node type definition */
-void register_node_type_sh_ambient_occlusion()
+void register_node_type_sh_curvature()
 {
-  namespace file_ns = nodes::node_shader_ambient_occlusion_cc;
+  namespace file_ns = nodes::node_shader_curvature_cc;
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeAmbientOcclusion"_ustr, SH_NODE_AMBIENT_OCCLUSION);
-  ntype.ui_name = "Ambient Occlusion";
+  sh_node_type_base(&ntype, "ShaderNodeCurvature"_ustr, SH_NODE_CURVATURE);
+  ntype.ui_name = "Curvature";
   ntype.ui_description =
-      "Compute how much the hemisphere above the shading point is occluded, for example to add "
-      "weathering effects to corners.\nNote: For Cycles, this may slow down renders significantly";
-  ntype.enum_name_legacy = "AMBIENT_OCCLUSION";
+      "Compute angular rate of change between the shading point normal and normals of nearby "
+      "geometry to produce convexity and concavity values.\nNote: only supported in "
+      "Cycles, and may slow down renders";
+  ntype.enum_name_legacy = "CURVATURE";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;
-  ntype.draw_buttons = file_ns::node_shader_buts_ambient_occlusion;
-  ntype.initfunc = file_ns::node_shader_init_ambient_occlusion;
-  ntype.gpu_fn = file_ns::node_shader_gpu_ambient_occlusion;
+  ntype.draw_buttons = file_ns::node_shader_buts_curvature;
+  ntype.initfunc = file_ns::node_shader_init_curvature;
+  ntype.gpu_fn = file_ns::node_shader_gpu_curvature;
   ntype.materialx_fn = file_ns::node_shader_materialx;
   ntype.deduplicate_equal = bke::node_equal_common;
   ntype.deduplicate_hash = bke::node_hash_common;
