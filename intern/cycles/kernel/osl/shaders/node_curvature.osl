@@ -6,10 +6,9 @@
 
 shader node_curvature(int samples = 16,
                       float Distance = 1.0,
-                      int inside = 0,
                       int only_local = 0,
                       output float Curvature = 1.0)
 {
   /* Abuse texture call with special @curvature token. */
-  Curvature = texture("@curvature", samples, Distance, inside, only_local, 0, 0);
+  Curvature = texture("@curvature", samples, Distance, only_local, 0, 0, 0);
 }

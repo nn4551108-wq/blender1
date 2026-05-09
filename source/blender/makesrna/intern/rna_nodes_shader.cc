@@ -1943,12 +1943,6 @@ static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .description("Number of rays to trace per shader evaluation")
       .update("rna_Node_update");
 
-  srna.add_bool("inside")
-      .sdna("custom2", SHD_CURVATURE_INSIDE)
-      .label("Inside")
-      .description("Trace rays towards the inside of the object")
-      .update(NC_NODE | NA_EDITED, "rna_Node_update");
-
   srna.add_bool("only_local")
       .sdna("custom2", SHD_CURVATURE_ONLY_LOCAL)
       .label("Only Local")

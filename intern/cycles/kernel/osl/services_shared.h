@@ -889,9 +889,6 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         const float radius = t;
         int flags = 0;
         if (int(dsdx)) {
-          flags |= NODE_CURVATURE_INSIDE;
-        }
-        if (int(dtdx)) {
           flags |= NODE_CURVATURE_ONLY_LOCAL;
         }
         result[0] = svm_curvature(kg, state, sd, radius, num_samples, flags);

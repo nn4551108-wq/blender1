@@ -26,7 +26,6 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   layout.prop(ptr, "samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "inside", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
@@ -39,7 +38,6 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
 
   GPU_material_flag_set(mat, GPU_MATFLAG_CURVATURE);
 
-  float inverted = (node->custom2 & SHD_CURVATURE_INSIDE) ? 1.0f : 0.0f;
   /* 4 is a rough mapping between a stochastic method and the horizon based method (need around 4x
    * less samples). 2 is because EEVEE does 2 horizon scan which multiplies the amount of samples
    * by 2. */
@@ -50,7 +48,6 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
                         "node_curvature",
                         in,
                         out,
-                        GPU_constant(&inverted),
                         GPU_constant(&f_samples),
                         GPU_kernel_globals(),
                         GPU_shading_data());

@@ -3794,7 +3794,6 @@ NODE_DEFINE(CurvatureNode)
 
   SOCKET_IN_FLOAT(distance, "Distance", 1.0f);
 
-  SOCKET_BOOLEAN(inside, "Inside", false);
   SOCKET_BOOLEAN(only_local, "Only Local", false);
 
   SOCKET_OUT_FLOAT(curvature, "Curvature");
@@ -3806,7 +3805,7 @@ CurvatureNode::CurvatureNode() : ShaderNode(get_node_type()) {}
 
 void CurvatureNode::compile(SVMCompiler &compiler)
 {
-  int flags = (inside ? NODE_CURVATURE_INSIDE : 0) | (only_local ? NODE_CURVATURE_ONLY_LOCAL : 0);
+  int flags = (only_local ? NODE_CURVATURE_ONLY_LOCAL : 0);
 
   compiler.add_node(this,
                     NODE_CURVATURE,
@@ -3821,7 +3820,6 @@ void CurvatureNode::compile(SVMCompiler &compiler)
 void CurvatureNode::compile(OSLCompiler &compiler)
 {
   compiler.parameter(this, "samples");
-  compiler.parameter(this, "inside");
   compiler.parameter(this, "only_local");
   compiler.add(this, "node_curvature");
 }
