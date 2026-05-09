@@ -24,6 +24,14 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Average curvature of the sampled surface. "
           "Monochrome value range with 0.5 representing flat surfaces, "
           "concavity increasing towards 0.0, and convexity increasing towards 1.0");
+  b.add_output<decl::Float>("Convexity"_ustr)
+      .description(
+          "Average convexity of the sampled surface, "
+          "with 0.0 representing flat surfaces, and convexity increasing towards 1.0");
+  b.add_output<decl::Float>("Concavity"_ustr)
+      .description(
+          "Average concavity of the sampled surface, "
+          "with 0.0 representing flat surfaces, and concavity increasing towards 1.0");
 
   b.add_input<decl::Float>("Distance"_ustr)
       .default_value(0.01f)

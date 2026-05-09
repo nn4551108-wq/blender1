@@ -884,19 +884,26 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* Curvature shader hack. */
       ConstIntegratorState state = sg->path_state;
-      if (state != nullptr) {
+      if (nchannels >= 3 && state != nullptr) {
         int flags = 0;
         if (int(s)) {
           flags |= NODE_CURVATURE_ONLY_LOCAL;
         }
         const int num_samples = int(t);
         const float distance = dsdx;
-        result[0] = svm_curvature(kg, state, sd, flags, num_samples, distance);
+        const float3 curvature = svm_curvature(kg, state, sd, flags, num_samples, distance);
+        result[0] = curvature.x;
+        result[1] = curvature.y;
+        result[2] = curvature.z;
         status = true;
       }
 #else
-      result[0] = 0.5f;
-      status = true;
+      if (nchannels >= 3) {
+        result[0] = 0.5f;
+        result[1] = 0.0f;
+        result[2] = 0.0f;
+        status = true;
+      }
 #endif
       break;
     }

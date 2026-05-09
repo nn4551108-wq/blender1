@@ -92,9 +92,9 @@ ccl_device_inline bool svm_curvature_raycast(KernelGlobals kg,
 /* Curvature shader approximating curvature by measuring angular rate of change in nearby surface
  * normals. Samples are collected by using two opposite hemispheres for convexity and concavity. */
 #  ifdef __KERNEL_OPTIX__
-extern "C" __device__ float __direct_callable__svm_node_curvature(
+extern "C" __device__ float3 __direct_callable__svm_node_curvature(
 #  else
-ccl_device float svm_curvature(
+ccl_device float3 svm_curvature(
 #  endif
     KernelGlobals kg,
     ConstIntegratorState state,
@@ -105,12 +105,12 @@ ccl_device float svm_curvature(
 {
   /* Early out if no sampling needed. */
   if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
-    return 0.5f;
+    return make_float3(0.5f, 0.0f, 0.0f);
   }
 
   /* Can't ray-trace from shaders like displacement, before BVH exists. */
   if (kernel_data.bvh.bvh_layout == BVH_LAYOUT_NONE) {
-    return 0.5f;
+    return make_float3(0.5f, 0.0f, 0.0f);
   }
 
   RNGState rng_state;
@@ -158,10 +158,13 @@ ccl_device float svm_curvature(
   const float sum_weights = convexity_pass.sum_weights + concavity_pass.sum_weights;
   float curvature = safe_divide(sum_angles, sum_weights);
 
+  const float convexity = max(0.0f, curvature);
+  const float concavity = max(0.0f, -curvature);
+
   /* Offset into monochrome output range. */
   curvature = (curvature + 1.0f) * 0.5f;
 
-  return curvature;
+  return make_float3(curvature, convexity, concavity);
 }
 
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
@@ -176,20 +179,26 @@ ccl_device_noinline
                             ccl_private float *ccl_restrict stack,
                             const ccl_global SVMNodeCurvature &ccl_restrict node)
 {
-  float result = 0.5f;
+  float3 result = make_float3(0.5f, 0.0f, 0.0f);
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     const float distance = stack_load(stack, node.distance);
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float>(2, kg, state, sd, node.flags, node.num_samples, distance);
+    result = optixDirectCall<float3>(2, kg, state, sd, node.flags, node.num_samples, distance);
 #  else
     result = svm_curvature(kg, state, sd, node.flags, node.num_samples, distance);
 #  endif
   }
 
   if (stack_valid(node.out_curvature_offset)) {
-    stack_store_float(stack, node.out_curvature_offset, result);
+    stack_store_float(stack, node.out_curvature_offset, result.x);
+  }
+  if (stack_valid(node.out_convexity_offset)) {
+    stack_store_float(stack, node.out_convexity_offset, result.y);
+  }
+  if (stack_valid(node.out_concavity_offset)) {
+    stack_store_float(stack, node.out_concavity_offset, result.z);
   }
 }
 
