@@ -90,7 +90,7 @@ static void append_point_knots(const Span<IndexRange> src_ranges,
 
   const Span<int> src_points_by_curve = src_curves.points_by_curve().data();
   const Span<int> src_knots_by_curve = src_curves.nurbs_custom_knots_by_curve().data();
-  const VArray<int8_t> src_orders = src_curves.nurbs_orders();
+  const VArray<int8_t> src_degrees = src_curves.nurbs_degrees();
   const VArray<int8_t> knot_modes = curves.nurbs_knots_modes();
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   const OffsetIndices<int> knots_by_curve = curves.nurbs_custom_knots_by_curve();
@@ -110,20 +110,20 @@ static void append_point_knots(const Span<IndexRange> src_ranges,
       continue;
     }
     const int src_curve = dst_to_src_curve[appended_curve];
-    const int order = src_orders[src_curve];
+    const int degree = src_degrees[src_curve];
     const int first_curve_point = src_points_by_curve[src_curve];
     const int first_curve_knot = src_knots_by_curve[src_curve];
     const int point_to_knot = -first_curve_point + first_curve_knot;
     const IndexRange src_range = src_ranges[range];
     const IndexRange src_knot_range = IndexRange::from_begin_size(
-        src_range.first() + point_to_knot, src_range.size() + order);
+        src_range.first() + point_to_knot, src_range.size() + degree + 1);
     const IndexRange dst_knot_range = knots_by_curve[dst_curve];
     dst_knots.slice(dst_knot_range.take_front(src_knot_range.size()))
         .copy_from(src_knots.slice(src_knot_range));
     if (dst_offsets[range].size() != points_by_curve[dst_curve].size()) {
       range++;
       const IndexRange merged_tail = src_ranges[range];
-      const IndexRange src_tail_knots = merged_tail.shift(point_to_knot + order);
+      const IndexRange src_tail_knots = merged_tail.shift(point_to_knot + degree + 1);
       const IndexRange dst_tail_knots = dst_knot_range.take_back(src_tail_knots.size());
       const float knot_shift = dst_knots[dst_tail_knots.one_before_start()] -
                                src_knots[src_tail_knots.one_before_start()];

@@ -511,7 +511,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
   };
 
   auto catmull_rom_to_nurbs = [&](const IndexMask &selection) {
-    index_mask::masked_fill<int8_t>(dst_curves.nurbs_orders_for_write(), 4, selection);
+    index_mask::masked_fill<int8_t>(dst_curves.nurbs_degrees_for_write(), 3, selection);
     index_mask::masked_fill<int8_t>(
         dst_curves.nurbs_knots_modes_for_write(), NURBS_KNOT_MODE_BEZIER, selection);
     fill_weights_if_necessary(selection);
@@ -531,7 +531,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
   };
 
   auto poly_to_nurbs = [&](const IndexMask &selection) {
-    index_mask::masked_fill<int8_t>(dst_curves.nurbs_orders_for_write(), 4, selection);
+    index_mask::masked_fill<int8_t>(dst_curves.nurbs_degrees_for_write(), 3, selection);
     array_utils::copy_group_to_group(
         src_points_by_curve, dst_points_by_curve, selection, src_positions, dst_positions);
     fill_weights_if_necessary(selection);
@@ -567,7 +567,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
     const Span<float3> src_handles_l = *src_curves.handle_positions_left();
     const Span<float3> src_handles_r = *src_curves.handle_positions_right();
 
-    index_mask::masked_fill<int8_t>(dst_curves.nurbs_orders_for_write(), 4, selection);
+    index_mask::masked_fill<int8_t>(dst_curves.nurbs_degrees_for_write(), 3, selection);
     index_mask::masked_fill<int8_t>(
         dst_curves.nurbs_knots_modes_for_write(), NURBS_KNOT_MODE_BEZIER, selection);
     fill_weights_if_necessary(selection);

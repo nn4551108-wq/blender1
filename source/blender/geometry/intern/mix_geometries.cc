@@ -297,7 +297,7 @@ void mix_geometries(bke::GeometrySet &a, const bke::GeometrySet &b, const float 
           index_map,
           bke::AttrDomain::Point,
           factor,
-          {"curve_type", "nurbs_order", "knots_mode", "handle_type_left", "handle_type_right"});
+          {"curve_type", "nurbs_degree", "knots_mode", "handle_type_left", "handle_type_right"});
     }
   }
   if (bke::Instances *instances_a = a.get_instances_for_write()) {

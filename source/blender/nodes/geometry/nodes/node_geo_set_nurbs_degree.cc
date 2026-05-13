@@ -12,7 +12,7 @@
 
 #include "node_geometry_util.hh"
 
-namespace blender::nodes::node_geo_set_nurbs_order_cc {
+namespace blender::nodes::node_geo_set_nurbs_degree_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -20,19 +20,19 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.allow_any_socket_order();
   b.add_input<decl::Geometry>("Curves"_ustr)
       .supported_type({GeometryComponent::Type::Curve, GeometryComponent::Type::GreasePencil})
-      .description("Curves to change the order of");
+      .description("Curves to change the degree of");
   b.add_output<decl::Geometry>("Curves"_ustr).propagate_all_geometry().align_with_previous();
   b.add_input<decl::Bool>("Selection"_ustr)
       .default_value(true)
       .hide_value()
       .evaluated_geometry_field();
-  b.add_input<decl::Int>("Order"_ustr).default_value(4).min(2).max(127).evaluated_geometry_field();
+  b.add_input<decl::Int>("Degree"_ustr).default_value(4).min(1).max(127).evaluated_geometry_field();
 }
 
-static void set_grease_pencil_order(GreasePencil &grease_pencil,
-                                    const Field<bool> &selection,
-                                    const Field<int8_t> &order,
-                                    std::atomic<bool> &has_nurbs)
+static void set_grease_pencil_degree(GreasePencil &grease_pencil,
+                                     const Field<bool> &selection,
+                                     const Field<int8_t> &degree,
+                                     std::atomic<bool> &has_nurbs)
 {
   using namespace blender::bke::greasepencil;
   for (const int layer_index : grease_pencil.layers().index_range()) {
@@ -45,10 +45,10 @@ static void set_grease_pencil_order(GreasePencil &grease_pencil,
       bke::try_capture_field_on_geometry(
           curves.attributes_for_write(),
           bke::GreasePencilLayerFieldContext(grease_pencil, AttrDomain::Curve, layer_index),
-          "nurbs_order",
+          "nurbs_degree",
           bke::AttrDomain::Curve,
           selection,
-          order);
+          degree);
       has_nurbs = true;
     }
     else {
@@ -61,10 +61,10 @@ static void node_geo_exec(GeoNodeExecParams params)
 {
   GeometrySet geometry_set = params.extract_input<GeometrySet>("Curves"_ustr);
   const Field<bool> selection = params.extract_input<Field<bool>>("Selection"_ustr);
-  const Field<int> order = params.extract_input<Field<int>>("Order"_ustr);
+  const Field<int> degree = params.extract_input<Field<int>>("Degree"_ustr);
 
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
-  const Field<int8_t> order_int8 = *conversions.try_convert<int8_t>(order);
+  const Field<int8_t> degree_int8 = *conversions.try_convert<int8_t>(degree);
 
   std::atomic<bool> has_nurbs = false;
 
@@ -75,15 +75,15 @@ static void node_geo_exec(GeoNodeExecParams params)
         const bke::CurvesFieldContext field_context{*curves_id, AttrDomain::Curve};
         bke::try_capture_field_on_geometry(curves.attributes_for_write(),
                                            field_context,
-                                           "nurbs_order",
+                                           "nurbs_degree",
                                            bke::AttrDomain::Curve,
                                            selection,
-                                           order_int8);
+                                           degree_int8);
         has_nurbs = true;
       }
     }
     if (GreasePencil *grease_pencil = geometry_set.get_grease_pencil_for_write()) {
-      set_grease_pencil_order(*grease_pencil, selection, order_int8, has_nurbs);
+      set_grease_pencil_degree(*grease_pencil, selection, degree_int8, has_nurbs);
     }
   });
 
@@ -98,11 +98,11 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetNURBSOrder"_ustr);
-  ntype.ui_name = "Set NURBS Order";
+  geo_node_type_base(&ntype, "GeometryNodeSetNURBSDegree"_ustr);
+  ntype.ui_name = "Set NURBS Degree";
   ntype.ui_description =
       "Control how many curve control points influence each evaluated point by changing the "
-      "\"nurbs_order\" attribute";
+      "\"nurbs_degree\" attribute";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
@@ -110,4 +110,4 @@ static void node_register()
 }
 NOD_REGISTER_NODE(node_register)
 
-}  // namespace blender::nodes::node_geo_set_nurbs_order_cc
+}  // namespace blender::nodes::node_geo_set_nurbs_degree_cc

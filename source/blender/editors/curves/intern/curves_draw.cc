@@ -887,7 +887,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
 
     if (result == 0) {
       int8_t knots_mode;
-      int8_t order;
+      int8_t degree;
       CurveType curve_type;
       if (bezier_as_nurbs) {
         bool is_cyclic_curve = calc_flag & CURVE_FIT_CALC_CYCLIC;
@@ -901,7 +901,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
                      radius_index,
                      radius_max,
                      cubic_spline);
-        order = 4;
+        degree = 3;
         knots_mode = is_cyclic_curve ? NURBS_KNOT_MODE_BEZIER : NURBS_KNOT_MODE_ENDPOINT_BEZIER;
         curve_type = CURVE_TYPE_NURBS;
       }
@@ -918,12 +918,12 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
                       cubic_spline,
                       corners_index,
                       corners_index_len);
-        order = 0;
+        degree = 0;
         knots_mode = 0;
         curve_type = CURVE_TYPE_BEZIER;
       }
       curves.nurbs_knots_modes_for_write()[curve_index] = knots_mode;
-      curves.nurbs_orders_for_write()[curve_index] = order;
+      curves.nurbs_degrees_for_write()[curve_index] = degree;
       curves.fill_curve_types(IndexRange(curve_index, 1), curve_type);
 
       /* If Bezier curve is being added, loop through all three names, otherwise through ones in
@@ -963,7 +963,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
           bke::attribute_filter_from_skip_ref({"curve_type",
                                                "resolution",
                                                "cyclic",
-                                               "nurbs_order",
+                                               "nurbs_degree",
                                                "knots_mode",
                                                ".selection",
                                                ".selection_handle_left",

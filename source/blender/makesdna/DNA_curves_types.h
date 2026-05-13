@@ -48,7 +48,7 @@ enum CurveType : int8_t {
   CURVE_TYPE_BEZIER = 2,
   /**
    * NURBS curves offer the most flexibility at the cost of increased complexity. Given the choice
-   * of different knot modes (see #KnotsMode) and different orders (see "nurbs_order" attribute),
+   * of different knot modes (see #KnotsMode) and different degrees (see "nurbs_degree" attribute),
    * any of the other types can theoretically be created with a NURBS curve.
    *
    * Note that Blender currently does not support custom knot vectors, though that should be

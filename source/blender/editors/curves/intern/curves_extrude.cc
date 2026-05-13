@@ -134,7 +134,7 @@ static void extrude_knots(const bke::CurvesGeometry &curves,
   IndexMaskMemory memory;
   const IndexMask custom_knot_curves = curves.nurbs_custom_knot_curves(memory);
   const Span<float> src_knots = curves.nurbs_custom_knots();
-  const VArray<int8_t> orders = curves.nurbs_orders();
+  const VArray<int8_t> degrees = curves.nurbs_degrees();
   const OffsetIndices<int> src_knots_by_curve = curves.nurbs_custom_knots_by_curve();
 
   dst_curves.nurbs_custom_knots_update_size();
@@ -142,7 +142,7 @@ static void extrude_knots(const bke::CurvesGeometry &curves,
 
   custom_knot_curves.foreach_index(
       [&](const int64_t curve) {
-        const int order = orders[curve];
+        const int degree = degrees[curve];
         const bool is_first_interval_selected = is_first_selected[curve];
         Span<float> src_curve_knots = src_knots.slice(src_knots_by_curve[curve]);
 
@@ -184,7 +184,7 @@ static void extrude_knots(const bke::CurvesGeometry &curves,
           int point_span = span;
           std::array<int, 2> side_spans{point_span, point_span};
           int side = 0;
-          for ([[maybe_unused]] const int i : IndexRange(order)) {
+          for ([[maybe_unused]] const int i : IndexRange(degree+1)) {
             multiplicity++;
             if (multiplicity > span_multiplicity[point_span]) {
               point_span++;

@@ -180,7 +180,7 @@ Nurb *ED_curve_add_nurbs_primitive(
 
         nu->pntsu = 4;
         nu->pntsv = 1;
-        nu->orderu = 4;
+        nu->degree_u = 3;
         nu->bp = MEM_new_array_zeroed<BPoint>(nu->pntsu, "addNurbprim3");
 
         bp = nu->bp;
@@ -215,7 +215,7 @@ Nurb *ED_curve_add_nurbs_primitive(
     case CU_PRIM_PATH: /* 5 point path */
       nu->pntsu = 5;
       nu->pntsv = 1;
-      nu->orderu = 5;
+      nu->degree_u = 4;
       nu->flagu = CU_NURB_ENDPOINT; /* endpoint */
       nu->resolu = cu->resolu;
       nu->bp = MEM_new_array_zeroed<BPoint>(nu->pntsu, "addNurbprim3");
@@ -297,7 +297,7 @@ Nurb *ED_curve_add_nurbs_primitive(
       else if (cutype == CU_NURBS) { /* nurb */
         nu->pntsu = 8;
         nu->pntsv = 1;
-        nu->orderu = 3;
+        nu->degree_u = 2;
         nu->bp = MEM_new_array_zeroed<BPoint>(nu->pntsu, "addNurbprim6");
         nu->flagu = CU_NURB_CYCLIC | CU_NURB_BEZIER | CU_NURB_ENDPOINT;
         bp = nu->bp;
@@ -332,8 +332,8 @@ Nurb *ED_curve_add_nurbs_primitive(
 
         nu->pntsu = 4;
         nu->pntsv = 4;
-        nu->orderu = 4;
-        nu->orderv = 4;
+        nu->degree_u = 3;
+        nu->degree_v = 3;
         nu->flag = CU_SMOOTH;
         nu->bp = MEM_new_array_zeroed<BPoint>((4 * 4), "addNurbprim6");
         nu->flagu = {};
@@ -393,7 +393,7 @@ Nurb *ED_curve_add_nurbs_primitive(
 
         nu->pntsu = 5;
         nu->pntsv = 1;
-        nu->orderu = 3;
+        nu->degree_u = 2;
         nu->resolu = cu->resolu;
         nu->resolv = cu->resolv;
         nu->flag = CU_SMOOTH;

@@ -665,7 +665,7 @@ static void rna_Nurb_update_knot_u(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   Nurb *nu = static_cast<Nurb *>(ptr->data);
 
-  BKE_nurb_order_clamp_u(nu);
+  BKE_nurb_degree_clamp_u(nu);
   BKE_nurb_knot_calc_u(nu);
 
   rna_Curve_update_data(bmain, scene, ptr);
@@ -675,7 +675,7 @@ static void rna_Nurb_update_knot_v(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   Nurb *nu = static_cast<Nurb *>(ptr->data);
 
-  BKE_nurb_order_clamp_v(nu);
+  BKE_nurb_degree_clamp_v(nu);
   BKE_nurb_knot_calc_v(nu);
 
   rna_Curve_update_data(bmain, scene, ptr);
@@ -738,7 +738,7 @@ static Nurb *rna_Curve_spline_new(Curve *cu, int type_i)
   nu->pntsu = 1;
   nu->pntsv = 1;
 
-  nu->orderu = nu->orderv = 4;
+  nu->degree_u = nu->degree_v = 3;
   nu->resolu = cu->resolu;
   nu->resolv = cu->resolv;
   nu->flag = CU_SMOOTH;
@@ -2063,25 +2063,25 @@ static void rna_def_curve_nurb(BlenderRNA *brna)
       prop, "Points V", "Total number points for the surface on the V direction");
   RNA_def_property_update(prop, 0, "rna_Curve_update_data");
 
-  prop = RNA_def_property(srna, "order_u", PROP_INT, PROP_NONE);
-  RNA_def_property_int_sdna(prop, nullptr, "orderu");
+  prop = RNA_def_property(srna, "degree_u", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "degree_u");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 2, 64);
-  RNA_def_property_ui_range(prop, 2, 6, 1, -1);
+  RNA_def_property_range(prop, 1, 64);
+  RNA_def_property_ui_range(prop, 1, 5, 1, -1);
   RNA_def_property_ui_text(prop,
-                           "Order U",
-                           "NURBS order in the U direction. Higher values make each point "
+                           "Degree U",
+                           "NURBS degree in the U direction. Higher values make each point "
                            "influence a greater area, but have worse performance.");
   RNA_def_property_update(prop, 0, "rna_Nurb_update_knot_u");
 
-  prop = RNA_def_property(srna, "order_v", PROP_INT, PROP_NONE);
-  RNA_def_property_int_sdna(prop, nullptr, "orderv");
+  prop = RNA_def_property(srna, "degree_v", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "degree_v");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 2, 64);
-  RNA_def_property_ui_range(prop, 2, 6, 1, -1);
+  RNA_def_property_range(prop, 1, 64);
+  RNA_def_property_ui_range(prop, 1, 5, 1, -1);
   RNA_def_property_ui_text(prop,
-                           "Order V",
-                           "NURBS order in the V direction. Higher values make each point "
+                           "Degree V",
+                           "NURBS degree in the V direction. Higher values make each point "
                            "influence a greater area, but have worse performance.");
   RNA_def_property_update(prop, 0, "rna_Nurb_update_knot_v");
 

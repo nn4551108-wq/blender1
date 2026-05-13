@@ -15,7 +15,7 @@
 namespace blender::ed::curves::tests {
 
 static bke::CurvesGeometry create_curves(const Span<Vector<float3>> all_positions,
-                                         const int order,
+                                         const int degree,
                                          const Set<int> &is_cyclic)
 {
   Array<int> offsets(all_positions.size() + 1, 0);
@@ -30,12 +30,12 @@ static bke::CurvesGeometry create_curves(const Span<Vector<float3>> all_position
   const OffsetIndices points_by_curve = curves.points_by_curve();
   MutableSpan<float3> positions = curves.positions_for_write();
   MutableSpan<bool> cyclic = curves.cyclic_for_write();
-  MutableSpan<int8_t> orders = curves.nurbs_orders_for_write();
+  MutableSpan<int8_t> degrees = curves.nurbs_degrees_for_write();
 
   for (const int curve : all_positions.index_range()) {
     positions.slice(points_by_curve[curve]).copy_from(all_positions[curve]);
     cyclic[curve] = is_cyclic.contains(curve);
-    orders[curve] = order;
+    degrees[curve] = degree;
   }
 
   curves.tag_topology_changed();
@@ -43,10 +43,10 @@ static bke::CurvesGeometry create_curves(const Span<Vector<float3>> all_position
 }
 
 static bke::CurvesGeometry create_curves(const Vector<float3> positions,
-                                         const int order,
+                                         const int degree,
                                          const Set<int> &is_cyclic)
 {
-  return create_curves(Span<Vector<float3>>(&positions, 1), order, is_cyclic);
+  return create_curves(Span<Vector<float3>>(&positions, 1), degree, is_cyclic);
 }
 
 static void validate_positions(const Span<Vector<float3>> expected_positions,
