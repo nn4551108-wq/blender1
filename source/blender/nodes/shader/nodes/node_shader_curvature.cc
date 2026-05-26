@@ -56,6 +56,15 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Approaching 0.0 means samples near the shading point are weighted more heavily. "
           "0.5 means sample weight falls off linearly with distance. "
           "1.0 means samples from all distances are weighted equally");
+  b.add_input<decl::Float>("Spread"_ustr)
+      .default_value(0.25f)
+      .min(0.0f)
+      .max(1.0f)
+      .subtype(PROP_FACTOR)
+      .description(
+          "Spread the sampling direction across the hemisphere. "
+          "Approaching 0.0 means samples will be pushed away from the normal toward the equator. "
+          "1.0 means the full hemisphere will be sampled from the equator to the normal");
 }
 
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)

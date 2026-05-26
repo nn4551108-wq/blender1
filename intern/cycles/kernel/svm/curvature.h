@@ -103,6 +103,7 @@ ccl_device float3 svm_curvature(
     const int num_samples,
     const float max_dist,
     const float bias,
+    const float spread,
     const bool use_convexity,
     const bool use_concavity)
 {
@@ -123,6 +124,10 @@ ccl_device float3 svm_curvature(
   const float bias_clamped = clamp(bias, 1e-6f, 1.0f);
   const float bias_exponent = bias_clamped / (1.0f - bias_clamped);
 
+  /* Map spread factor to the angle used for the hemisphere cone complement. */
+  const float cos_angle = cosf((1.0f - spread) * M_PI_2_F);
+  const float weight = 1.0f / pdf_uniform_hemisphere_cone_complement(cos_angle);
+
   CurvaturePass convexity_pass = CurvaturePass{-sd->N, PRNG_SURFACE_CONVEXITY};
   CurvaturePass concavity_pass = CurvaturePass{sd->N, PRNG_SURFACE_CONCAVITY};
 
@@ -139,13 +144,18 @@ ccl_device float3 svm_curvature(
   /* Sample opposite hemispheres for convexity and concavity. */
   for (int i = 0; i < num_passes; i++) {
     ccl_private CurvaturePass *pass = passes[i];
+
+    /* Create a local frame. */
+    float3 T;
+    float3 B;
+    make_orthonormals(pass->N, &T, &B);
+
     for (int sample = 0; sample < num_samples; sample++) {
       const float2 rand = path_branched_rng_2D(
           kg, &rng_state, sample, num_samples, pass->dimension);
 
-      float3 D;
-      float pdf;
-      sample_uniform_hemisphere(pass->N, rand, &D, &pdf);
+      float3 D = sample_uniform_hemisphere_cone_complement(cos_angle, rand);
+      D = to_global(D, T, B, pass->N);
 
       float angle;
       float arc_length;
@@ -159,7 +169,6 @@ ccl_device float3 svm_curvature(
           /* Rate of change of the angle across the arc length. */
           angle = safe_divide(angle, arc_length);
 
-          const float weight = 1.0f / pdf;
           const float falloff = 1.0f - powf(dist_factor, bias_exponent);
           pass->sum_angles += angle * max_dist * falloff * weight;
           pass->sum_weights += weight;
@@ -215,6 +224,7 @@ ccl_device_noinline
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     const float distance = stack_load(stack, node.distance);
     const float bias = stack_load(stack, node.bias);
+    const float spread = stack_load(stack, node.spread);
 
     bool use_convexity = false;
     bool use_concavity = false;
@@ -248,11 +258,20 @@ ccl_device_noinline
                                      node.num_samples,
                                      distance,
                                      bias,
+                                     spread,
                                      use_convexity,
                                      use_concavity);
 #  else
-    result = svm_curvature(
-        kg, state, sd, node.flags, node.num_samples, distance, bias, use_convexity, use_concavity);
+    result = svm_curvature(kg,
+                           state,
+                           sd,
+                           node.flags,
+                           node.num_samples,
+                           distance,
+                           bias,
+                           spread,
+                           use_convexity,
+                           use_concavity);
 #  endif
   }
 

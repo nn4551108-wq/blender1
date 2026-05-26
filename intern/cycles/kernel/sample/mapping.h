@@ -174,6 +174,57 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
   return N;
 }
 
+ccl_device_inline float pdf_uniform_hemisphere_cone_complement(const float cos_angle)
+{
+  if (cos_angle <= 0.0f) {
+    /* Not a true PDF, since samples are exclusively at the equator. */
+    return 1.0f;
+  }
+  else {
+    /* PDF for the region of the hemisphere, or the whole hemisphere when cos_angle = 1.0f. */
+    return M_1_2PI_F / cos_angle;
+  }
+}
+
+/* Uniformly sample a direction in the region of a hemisphere that lies outside a cone of the given
+ * angle around the local Z axis. When transformed using `to_global`, this gives the complement of
+ * `sample_uniform_cone` that completes the hemisphere. */
+ccl_device_inline float3 sample_uniform_hemisphere_cone_complement(const float cos_angle,
+                                                                   const float2 rand)
+{
+  /* Same as `sample_uniform_hemisphere` and `sample_uniform_cone`, start with a disk sample. */
+  float2 xy = sample_uniform_disk(rand);
+  const float r2 = len_squared(xy);
+  float cos_theta;
+
+  /* Avoid degenerate case where the samples collapse to the equator. */
+  if (cos_angle <= 0.0f) {
+    cos_theta = 0.0f;
+
+    /* Normalize the xy coordinate to get a direction toward the edge of the disk,
+    fall back on a vector toward the x axis if xy has no length, see `safe_normalize`. */
+    const float t = len(xy);
+    xy = (t != 0.0f) ? xy / t : make_float2(1.0f, 0.0f);
+  }
+  else if (cos_angle < 1.0f) {
+    /* Restrict the inner region of the disk (opposite of `sample_uniform_cone`).
+    This forms an annulus that can then be projected towards the hemisphere. */
+    cos_theta = (1.0f - r2) * cos_angle;
+    const float sin_theta = sin_from_cos(cos_theta);
+
+    xy = (r2 > 0.0f) ? xy * (sin_theta * inversesqrtf(r2)) : make_float2(sin_theta, 0.0f);
+  }
+  else {
+    /* Sample the whole hemisphere, see `sample_uniform_hemisphere`. */
+    cos_theta = 1.0f - r2;
+    xy *= safe_sqrtf(cos_theta + 1.0f);
+  }
+
+  /* Local space direction formed by projecting the xy coordinate from the annulus onto the
+   * hemisphere using cos_theta as the z component. */
+  return make_float3(xy, cos_theta);
+}
+
 /* sample uniform point on the surface of a sphere */
 ccl_device float3 sample_uniform_sphere(const float2 rand)
 {

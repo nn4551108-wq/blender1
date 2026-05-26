@@ -11,6 +11,7 @@
 void node_curvature(const float num_samples,
                     const float distance,
                     const float bias,
+                    const float spread,
                     const KernelGlobals &kg,
                     const ShadingData &sd,
                     float &result_curvature,

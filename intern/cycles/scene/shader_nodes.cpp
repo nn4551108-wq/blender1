@@ -3802,6 +3802,8 @@ NODE_DEFINE(CurvatureNode)
 
   SOCKET_IN_FLOAT(bias, "Bias", 0.5f);
 
+  SOCKET_IN_FLOAT(spread, "Spread", 0.25f);
+
   SOCKET_OUT_FLOAT(curvature, "Curvature");
 
   SOCKET_OUT_FLOAT(convexity, "Convexity");
@@ -3828,6 +3830,7 @@ void CurvatureNode::compile(SVMCompiler &compiler)
                         .num_samples = uint8_t(num_samples),
                         .distance = compiler.input_float("Distance"),
                         .bias = compiler.input_float("Bias"),
+                        .spread = compiler.input_float("Spread"),
                         .out_curvature_offset = compiler.output("Curvature"),
                         .out_convexity_offset = compiler.output("Convexity"),
                         .out_concavity_offset = compiler.output("Concavity"),
