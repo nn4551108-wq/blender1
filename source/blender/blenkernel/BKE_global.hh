@@ -337,6 +337,8 @@ enum {
 enum : uint64_t {
   /** General debug flag, print more info in unexpected cases. */
   G_DEBUG = (1ull << 0),
+  /** Validate & repair ID data on blend-file IO. */
+  G_DEBUG_BLEND_SANITIZE = (1ull << 1),
   /** Extra python info. */
   G_DEBUG_PYTHON = (1ull << 2),
   /** Input/window/screen events. */
