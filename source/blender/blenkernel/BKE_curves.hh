@@ -50,7 +50,7 @@ namespace curves::nurbs {
 struct BasisCache {
   /**
    * For each evaluated point, the weight for all control points that influences it.
-   * The vector's size is the evaluated point count multiplied by the curve's order.
+   * The vector's size is the evaluated point count multiplied by the curve's `degree + 1`.
    */
   Vector<float> weights;
   /**
@@ -284,11 +284,11 @@ class CurvesGeometry : public blender::CurvesGeometry {
   MutableSpan<float3> handle_positions_right_for_write();
 
   /**
-   * The order (degree plus one) of each NURBS curve, on the curve domain.
+   * The degree of each NURBS curve, on the curve domain.
    * Call #tag_topology_changed after changes.
    */
-  VArray<int8_t> nurbs_orders() const;
-  MutableSpan<int8_t> nurbs_orders_for_write();
+  VArray<int8_t> nurbs_degrees() const;
+  MutableSpan<int8_t> nurbs_degrees_for_write();
 
   /**
    * The automatic generation mode for each NURBS curve's knots vector, on the curve domain.
@@ -330,7 +330,7 @@ class CurvesGeometry : public blender::CurvesGeometry {
 
   /**
    * Resizes custom knots array depending on topological data.
-   * Depends on curve offsets, knot modes, orders and cyclic data.
+   * Depends on curve offsets, knot modes, degrees and cyclic data.
    * Used to resize internal knots array before writing knots.
    */
   void nurbs_custom_knots_update_size();
@@ -866,7 +866,7 @@ namespace nurbs {
  * Checks the conditions that a NURBS curve needs to evaluate.
  */
 bool check_valid_eval_params(
-    int points_num, int8_t order, bool cyclic, KnotsMode knots_mode, int resolution);
+    int points_num, int8_t degree, bool cyclic, KnotsMode knots_mode, int resolution);
 
 /**
  * Calculate the standard evaluated size for a NURBS curve, using the standard that
@@ -877,7 +877,7 @@ bool check_valid_eval_params(
  * shared.
  */
 int calculate_evaluated_num(int points_num,
-                            int8_t order,
+                            int8_t degree,
                             bool cyclic,
                             int resolution,
                             KnotsMode knots_mode,
@@ -888,7 +888,7 @@ int calculate_evaluated_num(int points_num,
  * The knots must be longer for a cyclic curve, for example, in order to provide weights for the
  * last evaluated points that are also influenced by the first control points.
  */
-int knots_num(int points_num, int8_t order, bool cyclic);
+int knots_num(int points_num, int8_t degree, bool cyclic);
 
 /**
  * Calculate the total number of control points for a NURBS curve including virtual/repeated points

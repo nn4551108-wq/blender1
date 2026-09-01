@@ -46,20 +46,20 @@ static void rna_Nurb_valid_message(Nurb *nu, int direction, const char **r_resul
   const short type = nu->type;
 
   int pnts;
-  short order, flag;
+  short degree, flag;
   if (direction == 0) {
     pnts = nu->pntsu;
-    order = nu->orderu;
+    degree = nu->degree_u;
     flag = nu->flagu;
   }
   else {
     pnts = nu->pntsv;
-    order = nu->orderv;
+    degree = nu->degree_v;
     flag = nu->flagv;
   }
 
   char buf[64];
-  if (BKE_nurb_valid_message(pnts, order, flag, type, is_surf, direction, buf, sizeof(buf))) {
+  if (BKE_nurb_valid_message(pnts, degree, flag, type, is_surf, direction, buf, sizeof(buf))) {
     const int buf_len = strlen(buf);
     *r_result = BLI_strdupn(buf, buf_len);
     *result_len = buf_len;

@@ -1019,8 +1019,8 @@ static wmOperatorStatus curve_draw_exec(bContext *C, wmOperator *op)
     /* Misc settings. */
     nu->resolu = cu->resolu;
     nu->resolv = 1;
-    nu->orderu = 4;
-    nu->orderv = 1;
+    nu->degree_u = 4;
+    nu->degree_v = 1;
 
     BPoint *bp = nu->bp;
 

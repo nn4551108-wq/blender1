@@ -281,12 +281,12 @@ void BKE_nurb_knot_alloc_u(Nurb *nu);
 void BKE_nurb_knot_calc_u(Nurb *nu);
 void BKE_nurb_knot_calc_v(Nurb *nu);
 
-/* nurb checks if they can be drawn, also clamp order func */
+/* nurb checks if they can be drawn, also clamp degree func */
 bool BKE_nurb_check_valid_u(const Nurb *nu);
 bool BKE_nurb_check_valid_v(const Nurb *nu);
 bool BKE_nurb_check_valid_uv(const Nurb *nu);
 bool BKE_nurb_valid_message(int pnts,
-                            short order,
+                            short degree,
                             short flag,
                             short type,
                             bool is_surf,
@@ -294,8 +294,8 @@ bool BKE_nurb_valid_message(int pnts,
                             char *message_dst,
                             size_t maxncpy);
 
-bool BKE_nurb_order_clamp_u(Nurb *nu);
-bool BKE_nurb_order_clamp_v(Nurb *nu);
+bool BKE_nurb_degree_clamp_u(Nurb *nu);
+bool BKE_nurb_degree_clamp_v(Nurb *nu);
 
 void BKE_nurb_direction_switch(Nurb *nu);
 /**

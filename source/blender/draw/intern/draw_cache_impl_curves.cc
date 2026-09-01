@@ -168,7 +168,7 @@ void CurvesEvalCache::clear()
   this->handles_positions_right_buf.reset();
   this->bezier_offsets_buf.reset();
 
-  this->curves_order_buf.reset();
+  this->curves_degree_buf.reset();
   this->control_weights_buf.reset();
   this->basis_cache_buf.reset();
   this->basis_cache_offset_buf.reset();
@@ -765,14 +765,14 @@ void CurvesEvalCache::ensure_bezier(const bke::CurvesGeometry &curves)
 
 void CurvesEvalCache::ensure_nurbs(const bke::CurvesGeometry &curves)
 {
-  if (curves_order_buf) {
+  if (curves_degree_buf) {
     return;
   }
   using BasisCache = bke::curves::nurbs::BasisCache;
 
   /* TODO(fclem): Optimize shaders to avoid needing to upload this data if data is uniform.
    * This concerns all varray. */
-  this->curves_order_buf = gpu::VertBuf::from_varray(curves.nurbs_orders());
+  this->curves_degree_buf = gpu::VertBuf::from_varray(curves.nurbs_degrees());
   if (curves.nurbs_weights().has_value()) {
     this->control_weights_buf = gpu::VertBuf::from_span(curves.nurbs_weights().value());
   }

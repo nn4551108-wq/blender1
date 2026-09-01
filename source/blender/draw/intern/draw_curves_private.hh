@@ -167,8 +167,8 @@ struct CurvesEvalCache {
 
   /* --- Buffers only needed if geometry has Nurbs curves. Dummy sized otherwise. --- */
 
-  /** Buffer containing `CurveGeometry::nurbs_orders()`. */
-  gpu::VertBufPtr curves_order_buf;
+  /** Buffer containing `CurveGeometry::nurbs_degrees()`. */
+  gpu::VertBufPtr curves_degree_buf;
   /** Buffer containing `CurveGeometry::nurbs_weights()`. */
   gpu::VertBufPtr control_weights_buf;
   /** Buffer containing all `nurbs::BasisCache` concatenated. */

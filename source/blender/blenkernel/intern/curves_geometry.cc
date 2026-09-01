@@ -53,7 +53,7 @@ constexpr StringRef ATTR_HANDLE_TYPE_LEFT = "handle_type_left";
 constexpr StringRef ATTR_HANDLE_TYPE_RIGHT = "handle_type_right";
 constexpr StringRef ATTR_HANDLE_POSITION_LEFT = "handle_left";
 constexpr StringRef ATTR_HANDLE_POSITION_RIGHT = "handle_right";
-constexpr StringRef ATTR_NURBS_ORDER = "nurbs_order";
+constexpr StringRef ATTR_NURBS_DEGREE = "nurbs_degree";
 constexpr StringRef ATTR_NURBS_WEIGHT = "nurbs_weight";
 constexpr StringRef ATTR_NURBS_KNOTS_MODE = "knots_mode";
 constexpr StringRef ATTR_SURFACE_UV_COORDINATE = "surface_uv_coordinate";
@@ -1763,7 +1763,7 @@ void CurvesGeometry::remove_attributes_based_on_types()
   }
   if (!this->has_curve_with_type(CURVE_TYPE_NURBS)) {
     attributes.remove(ATTR_NURBS_WEIGHT);
-    attributes.remove(ATTR_NURBS_ORDER);
+    attributes.remove(ATTR_NURBS_DEGREE);
     attributes.remove(ATTR_NURBS_KNOTS_MODE);
   }
   if (!this->has_curve_with_type({CURVE_TYPE_BEZIER, CURVE_TYPE_CATMULL_ROM, CURVE_TYPE_NURBS})) {
