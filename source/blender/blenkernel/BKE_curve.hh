@@ -76,9 +76,9 @@ enum eNurbHandleTest_Mode {
 };
 
 #define KNOTSU(nu) \
-  ((nu)->orderu + (nu)->pntsu + (((nu)->flagu & CU_NURB_CYCLIC) ? ((nu)->orderu - 1) : 0))
+  ((nu)->degree_u + 1 + (nu)->pntsu + (((nu)->flagu & CU_NURB_CYCLIC) ? ((nu)->degree_u) : 0))
 #define KNOTSV(nu) \
-  ((nu)->orderv + (nu)->pntsv + (((nu)->flagv & CU_NURB_CYCLIC) ? ((nu)->orderv - 1) : 0))
+  ((nu)->degree_v + 1 + (nu)->pntsv + (((nu)->flagv & CU_NURB_CYCLIC) ? ((nu)->degree_v) : 0))
 
 /* Non cyclic nurbs have 1 less segment */
 #define SEGMENTSU(nu) (((nu)->flagu & CU_NURB_CYCLIC) ? (nu)->pntsu : (nu)->pntsu - 1)

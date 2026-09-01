@@ -65,7 +65,7 @@ namespace blender {
 enum class NURBSValidationStatus {
   Valid,
   AtLeastTwoPointsRequired,
-  MorePointsThanOrderRequired,
+  MorePointsThanDegreeRequired,
   MoreRowsForBezierRequired,
   MorePointsForBezierRequired
 };
@@ -1134,21 +1134,21 @@ void BKE_nurb_bpoint_calc_plane(Nurb *nu, BPoint *bp, float r_plane[3])
 
 /* ~~~~~~~~~~~~~~~~~~~~Non Uniform Rational B Spline calculations ~~~~~~~~~~~ */
 
-static void calcknots(float *knots, const int pnts, const short order, const short flag)
+static void calcknots(float *knots, const int pnts, const short degree, const short flag)
 {
   const bool is_cyclic = flag & CU_NURB_CYCLIC;
   const bool is_bezier = flag & CU_NURB_BEZIER;
   const bool is_end_point = flag & CU_NURB_ENDPOINT;
   /* Inner knots are always repeated once except on Bezier case. */
-  const int repeat_inner = is_bezier ? order - 1 : 1;
+  const int repeat_inner = is_bezier ? degree : 1;
   /* How many times to repeat 0.0 at the beginning of knot. */
-  const int head = is_end_point ? (order - (is_cyclic ? 1 : 0)) :
+  const int head = is_end_point ? (degree + (is_cyclic ? 0 : 1)) :
                                   (is_bezier ? min_ii(2, repeat_inner) : 1);
   /* Number of knots replicating widths of the starting knots.
    * Covers both Cyclic and EndPoint cases. */
-  const int tail = is_cyclic ? 2 * order - 1 : (is_end_point ? order : 0);
+  const int tail = is_cyclic ? 2 * degree : (is_end_point ? degree + 1 : 0);
 
-  const int knot_count = pnts + order + (is_cyclic ? order - 1 : 0);
+  const int knot_count = pnts + degree + 1 + (is_cyclic ? degree : 0);
 
   int r = head;
   float current = 0.0f;
@@ -1183,7 +1183,7 @@ static void makeknots(Nurb *nu, short uv)
       }
       if (BKE_nurb_check_valid_u(nu)) {
         nu->knotsu = MEM_new_array_zeroed<float>(size_t(KNOTSU(nu)) + 1, "makeknots");
-        calcknots(nu->knotsu, nu->pntsu, nu->orderu, nu->flagu);
+        calcknots(nu->knotsu, nu->pntsu, nu->degree_u, nu->flagu);
         nu->flagu &= ~CU_NURB_CUSTOM;
       }
       else {
@@ -1196,7 +1196,7 @@ static void makeknots(Nurb *nu, short uv)
       }
       if (BKE_nurb_check_valid_v(nu)) {
         nu->knotsv = MEM_new_array_zeroed<float>(size_t(KNOTSV(nu)) + 1, "makeknots");
-        calcknots(nu->knotsv, nu->pntsv, nu->orderv, nu->flagv);
+        calcknots(nu->knotsv, nu->pntsv, nu->degree_v, nu->flagv);
         nu->flagv &= ~CU_NURB_CUSTOM;
       }
       else {
@@ -1222,13 +1222,13 @@ void BKE_nurb_knot_calc_v(Nurb *nu)
 }
 
 static void basisNurb(
-    float t, short order, int pnts, const float *knots, float *basis, int *start, int *end)
+    float t, short degree, int pnts, const float *knots, float *basis, int *start, int *end)
 {
   float d, e;
-  int i, i1 = 0, i2 = 0, j, orderpluspnts, opp2, o2;
+  int i, i1 = 0, i2 = 0, j, degreepluspnts, opp2, o2;
 
-  orderpluspnts = order + pnts;
-  opp2 = orderpluspnts - 1;
+  degreepluspnts = degree + pnts;
+  opp2 = degreepluspnts;
 
   /* this is for float inaccuracy */
   if (t < knots[0]) {
@@ -1238,8 +1238,8 @@ static void basisNurb(
     t = knots[opp2];
   }
 
-  /* this part is order '1' */
-  o2 = order + 1;
+  /* this part is degree '0' */
+  o2 = degree + 2;
   for (i = 0; i < opp2; i++) {
     if (knots[i] != knots[i + 1] && t >= knots[i] && t <= knots[i + 1]) {
       basis[i] = 1.0;
@@ -1258,10 +1258,10 @@ static void basisNurb(
   }
   basis[i] = 0.0;
 
-  /* this is order 2, 3, ... */
-  for (j = 2; j <= order; j++) {
+  /* this is order 1, 2, ... */
+  for (j = 2; j <= degree + 1; j++) {
 
-    if (i2 + j >= orderpluspnts) {
+    if (i2 + j >= degreepluspnts + 1) {
       i2 = opp2 - j;
     }
 
@@ -1310,10 +1310,10 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   if (nu->knotsu == nullptr || nu->knotsv == nullptr) {
     return;
   }
-  if (nu->orderu > nu->pntsu) {
+  if (nu->degree_u + 1 > nu->pntsu) {
     return;
   }
-  if (nu->orderv > nu->pntsv) {
+  if (nu->degree_v + 1 > nu->pntsv) {
     return;
   }
   if (coord_array == nullptr) {
@@ -1340,9 +1340,9 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   }
 
   fp = nu->knotsu;
-  ustart = fp[nu->orderu - 1];
+  ustart = fp[nu->degree_u];
   if (nu->flagu & CU_NURB_CYCLIC) {
-    uend = fp[nu->pntsu + nu->orderu - 1];
+    uend = fp[nu->pntsu + nu->degree_u];
   }
   else {
     uend = fp[nu->pntsu];
@@ -1352,10 +1352,10 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   basisu = MEM_new_array_uninitialized<float>(size_t(KNOTSU(nu)), "makeNurbfaces3");
 
   fp = nu->knotsv;
-  vstart = fp[nu->orderv - 1];
+  vstart = fp[nu->degree_v];
 
   if (nu->flagv & CU_NURB_CYCLIC) {
-    vend = fp[nu->pntsv + nu->orderv - 1];
+    vend = fp[nu->pntsv + nu->degree_v];
   }
   else {
     vend = fp[nu->pntsv];
@@ -1369,7 +1369,7 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
 
   /* Pre-calculation of `basisv` and `jstart`, `jend`. */
   if (nu->flagv & CU_NURB_CYCLIC) {
-    cycl = nu->orderv - 1;
+    cycl = nu->degree_v;
   }
   else {
     cycl = 0;
@@ -1378,13 +1378,13 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   basis = basisv;
   curv = totv;
   while (curv--) {
-    basisNurb(v, nu->orderv, nu->pntsv + cycl, nu->knotsv, basis, jstart + curv, jend + curv);
+    basisNurb(v, nu->degree_v, nu->pntsv + cycl, nu->knotsv, basis, jstart + curv, jend + curv);
     basis += KNOTSV(nu);
     v += vstep;
   }
 
   if (nu->flagu & CU_NURB_CYCLIC) {
-    cycl = nu->orderu - 1;
+    cycl = nu->degree_u;
   }
   else {
     cycl = 0;
@@ -1393,7 +1393,7 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   u = ustart;
   curu = totu;
   while (curu--) {
-    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
+    basisNurb(u, nu->degree_u, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
 
     basis = basisv;
     curv = totv;
@@ -1509,7 +1509,7 @@ void BKE_nurb_makeCurve(const Nurb *nu,
   if (nu->knotsu == nullptr) {
     return;
   }
-  if (nu->orderu > nu->pntsu) {
+  if (nu->degree_u + 1 > nu->pntsu) {
     return;
   }
   if (coord_array == nullptr) {
@@ -1531,9 +1531,9 @@ void BKE_nurb_makeCurve(const Nurb *nu,
   }
 
   fp = nu->knotsu;
-  ustart = fp[nu->orderu - 1];
+  ustart = fp[nu->degree_u];
   if (nu->flagu & CU_NURB_CYCLIC) {
-    uend = fp[nu->pntsu + nu->orderu - 1];
+    uend = fp[nu->pntsu + nu->degree_u];
   }
   else {
     uend = fp[nu->pntsu];
@@ -1543,7 +1543,7 @@ void BKE_nurb_makeCurve(const Nurb *nu,
   basisu = MEM_new_array_uninitialized<float>(size_t(KNOTSU(nu)), "makeNurbcurve3");
 
   if (nu->flagu & CU_NURB_CYCLIC) {
-    cycl = nu->orderu - 1;
+    cycl = nu->degree_u;
   }
   else {
     cycl = 0;
@@ -1551,7 +1551,7 @@ void BKE_nurb_makeCurve(const Nurb *nu,
 
   u = ustart;
   while (resolu--) {
-    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
+    basisNurb(u, nu->degree_u, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
 
     /* calc sum */
     sumdiv = 0.0;
@@ -2608,7 +2608,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
       continue;
     }
 
-    /* check we are a single point? also check we are not a surface and that the orderu is sane,
+    /* check we are a single point? also check we are not a surface and that the degree_u is sane,
      * enforced in the UI but can go wrong possibly */
     if (!BKE_nurb_check_valid_u(&nu)) {
       BevList *bl = MEM_new<BevList>("makeBevelList1");
@@ -4521,7 +4521,7 @@ void BKE_nurb_direction_switch(Nurb *nu)
           fp1++;
           fp2--;
         }
-        /* and make in increasing order again */
+        /* and make in increasing degree again */
         a = KNOTSU(nu);
         fp1 = nu->knotsu;
         fp2 = tempf = MEM_new_array_uninitialized<float>(size_t(a), "switchdirect");
@@ -4721,7 +4721,7 @@ void BKE_curve_nurbs_key_vert_tilts_apply(ListBaseT<Nurb> *lb, const float *key)
 }
 
 static NURBSValidationStatus nurb_check_valid(const int pnts,
-                                              const short order,
+                                              const short degree,
                                               const short flag,
                                               const short type,
                                               const bool is_surf,
@@ -4731,17 +4731,17 @@ static NURBSValidationStatus nurb_check_valid(const int pnts,
     return NURBSValidationStatus::AtLeastTwoPointsRequired;
   }
   if (type == CU_NURBS) {
-    if (pnts < order) {
-      return NURBSValidationStatus::MorePointsThanOrderRequired;
+    if (pnts < degree + 1) {
+      return NURBSValidationStatus::MorePointsThanDegreeRequired;
     }
     if (flag & CU_NURB_BEZIER) {
       int points_needed = 0;
       if (flag & CU_NURB_CYCLIC) {
-        const int remainder = pnts % (order - 1);
-        points_needed = remainder > 0 ? order - 1 - remainder : 0;
+        const int remainder = pnts % degree;
+        points_needed = remainder > 0 ? degree - remainder : 0;
       }
-      else if (((flag & CU_NURB_ENDPOINT) == 0) && pnts <= order) {
-        points_needed = order + 1 - pnts;
+      else if (((flag & CU_NURB_ENDPOINT) == 0) && pnts <= degree + 1) {
+        points_needed = degree + 2 - pnts;
       }
       if (points_needed) {
         *r_points_needed = points_needed;
@@ -4754,7 +4754,7 @@ static NURBSValidationStatus nurb_check_valid(const int pnts,
 }
 
 bool BKE_nurb_valid_message(const int pnts,
-                            const short order,
+                            const short degree,
                             const short flag,
                             const short type,
                             const bool is_surf,
@@ -4764,7 +4764,7 @@ bool BKE_nurb_valid_message(const int pnts,
 {
   int points_needed;
   NURBSValidationStatus status = nurb_check_valid(
-      pnts, order, flag, type, is_surf, &points_needed);
+      pnts, degree, flag, type, is_surf, &points_needed);
 
   switch (status) {
     case NURBSValidationStatus::Valid:
@@ -4778,8 +4778,8 @@ bool BKE_nurb_valid_message(const int pnts,
       }
       BLI_strncpy(message_dst, RPT_("At least two points required"), maxncpy);
       break;
-    case NURBSValidationStatus::MorePointsThanOrderRequired:
-      BLI_strncpy(message_dst, RPT_("Must have more control points than Order"), maxncpy);
+    case NURBSValidationStatus::MorePointsThanDegreeRequired:
+      BLI_strncpy(message_dst, RPT_("Must have more control points than Degree + 1"), maxncpy);
       break;
     case NURBSValidationStatus::MoreRowsForBezierRequired:
       BLI_snprintf(message_dst,
@@ -4802,7 +4802,7 @@ bool BKE_nurb_check_valid_u(const Nurb *nu)
   int points_needed;
   return NURBSValidationStatus::Valid ==
          nurb_check_valid(
-             nu->pntsu, nu->orderu, nu->flagu, nu->type, nu->pntsv > 1, &points_needed);
+             nu->pntsu, nu->degree_u, nu->flagu, nu->type, nu->pntsv > 1, &points_needed);
 }
 
 bool BKE_nurb_check_valid_v(const Nurb *nu)
@@ -4810,7 +4810,7 @@ bool BKE_nurb_check_valid_v(const Nurb *nu)
   int points_needed;
   return NURBSValidationStatus::Valid ==
          nurb_check_valid(
-             nu->pntsv, nu->orderv, nu->flagv, nu->type, nu->pntsv > 1, &points_needed);
+             nu->pntsv, nu->degree_v, nu->flagv, nu->type, nu->pntsv > 1, &points_needed);
 }
 
 bool BKE_nurb_check_valid_uv(const Nurb *nu)
@@ -4825,21 +4825,21 @@ bool BKE_nurb_check_valid_uv(const Nurb *nu)
   return true;
 }
 
-bool BKE_nurb_order_clamp_u(Nurb *nu)
+bool BKE_nurb_degree_clamp_u(Nurb *nu)
 {
   bool changed = false;
-  if (nu->pntsu < nu->orderu) {
-    nu->orderu = max_ii(2, nu->pntsu);
+  if (nu->pntsu < nu->degree_u + 1) {
+    nu->degree_u = max_ii(1, nu->pntsu);
     changed = true;
   }
   return changed;
 }
 
-bool BKE_nurb_order_clamp_v(Nurb *nu)
+bool BKE_nurb_degree_clamp_v(Nurb *nu)
 {
   bool changed = false;
-  if (nu->pntsv < nu->orderv) {
-    nu->orderv = max_ii(2, nu->pntsv);
+  if (nu->pntsv < nu->degree_v + 1) {
+    nu->degree_v = max_ii(1, nu->pntsv);
     changed = true;
   }
   return changed;
@@ -4879,7 +4879,7 @@ bool BKE_nurb_type_convert(Nurb *nu,
     }
     else if (type == CU_NURBS) {
       nu->type = CU_NURBS;
-      nu->orderu = 4;
+      nu->degree_u = 3;
       nu->flagu &= CU_NURB_CYCLIC; /* disable all flags except for cyclic */
       BKE_nurb_knot_calc_u(nu);
       a = nu->pntsu * nu->pntsv;
@@ -4929,8 +4929,8 @@ bool BKE_nurb_type_convert(Nurb *nu,
       nu->bezt = nullptr;
       nu->pntsu = nr;
       nu->pntsv = 1;
-      nu->orderu = 4;
-      nu->orderv = 1;
+      nu->degree_u = 3;
+      nu->degree_v = 0;
       nu->type = type;
 
       if (type == CU_NURBS) {

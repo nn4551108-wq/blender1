@@ -73,10 +73,10 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
   }
 
   static bke::CurvesGeometry create_rational_nurbs(
-      Span<float3> points, Span<float> weights, bool cyclic, int8_t order, KnotsMode mode)
+      Span<float3> points, Span<float> weights, bool cyclic, int8_t degree, KnotsMode mode)
   {
     bke::CurvesGeometry curves = create_curves(points, cyclic);
-    curves.nurbs_orders_for_write()[0] = order;
+    curves.nurbs_degrees_for_write()[0] = degree;
     curves.nurbs_knots_modes_for_write()[0] = int8_t(mode);
     curves.nurbs_weights_for_write().copy_from(weights);
 
@@ -85,11 +85,11 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
 
   static bke::CurvesGeometry create_nurbs(Span<float3> points,
                                           bool cyclic,
-                                          int8_t order,
+                                          int8_t degree,
                                           KnotsMode mode)
   {
     bke::CurvesGeometry curves = create_curves(points, cyclic);
-    curves.nurbs_orders_for_write()[0] = order;
+    curves.nurbs_degrees_for_write()[0] = degree;
     curves.nurbs_knots_modes_for_write()[0] = int8_t(mode);
     curves.nurbs_weights_for_write().fill(1.0f);
 
@@ -97,7 +97,7 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
   }
 
   void run_nurbs_test(const Span<float3> points,
-                      const int8_t order,
+                      const int8_t degree,
                       const KnotsMode mode,
                       const bool cyclic,
                       bke::CurvesGeometry &src_curve,
@@ -111,7 +111,7 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
     std::string out_file_path = tempdir + BLI_path_basename("io_obj/tmp_6f5273f4.obj");
 
     /* Write/Read */
-    src_curve = OBJCurvesTest::create_nurbs(points, cyclic, order, mode);
+    src_curve = OBJCurvesTest::create_nurbs(points, cyclic, degree, mode);
     ASSERT_TRUE(src_curve.cyclic()[0] == cyclic); /* Validate test function */
 
     write_curves(src_curve, default_export_params(out_file_path));
@@ -122,7 +122,7 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
     result_curve = &result[0].get_curves()->geometry.wrap();
 
     /* Validate properties */
-    EXPECT_EQ(result_curve->nurbs_orders()[0], order);
+    EXPECT_EQ(result_curve->nurbs_degrees()[0], degree);
     EXPECT_EQ(result_curve->cyclic()[0], expected_cyclic ? *expected_cyclic : cyclic);
     EXPECT_EQ(result_curve->nurbs_knots_modes()[0], int8_t(expected_mode ? *expected_mode : mode));
 
@@ -159,7 +159,7 @@ const Span<float3> position_data = Span<float3>(position_array);
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_polyline)
 {
-  const int8_t order = 2;
+  const int8_t degree = 1;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_NORMAL;
   const bool cyclic = false;
   const Span<float3> positions = position_data.slice(0, 5);
@@ -168,12 +168,12 @@ TEST_F(OBJCurvesTest, nurbs_io_uniform_polyline)
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, cyclic, src, result, positions, &expected_mode);
+  run_nurbs_test(positions, degree, mode, cyclic, src, result, positions, &expected_mode);
 
   /* Validate uniform knots, don't do this in general as it only verifies the knot generator
    * `bke::curves::nurbs::calculate_knots`. */
-  Vector<float> knot_buffer(bke::curves::nurbs::knots_num(positions.size(), order, cyclic));
-  bke::curves::nurbs::calculate_knots(positions.size(), mode, order, cyclic, knot_buffer);
+  Vector<float> knot_buffer(bke::curves::nurbs::knots_num(positions.size(), degree, cyclic));
+  bke::curves::nurbs::calculate_knots(positions.size(), mode, degree, cyclic, knot_buffer);
   const Vector<int> multiplicity = bke::curves::nurbs::calculate_multiplicity_sequence(
       knot_buffer);
 
@@ -184,51 +184,51 @@ TEST_F(OBJCurvesTest, nurbs_io_uniform_polyline)
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_deg5)
 {
-  const int8_t order = 6;
+  const int8_t degree = 5;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_NORMAL;
   const Span<float3> positions = position_data.slice(0, 8);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_clamped_polyline)
 {
-  const int8_t order = 2;
+  const int8_t degree = 1;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT;
   const Span<float3> positions = position_data.slice(0, 5);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_endpoint_clamped_deg3)
 {
-  const int8_t order = 3;
+  const int8_t degree = 2;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT;
   const Span<float3> positions = position_data.slice(0, 5);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_endpoint_clamped_deg5)
 {
-  const int8_t order = 6;
+  const int8_t degree = 5;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_NORMAL;
   const Span<float3> positions = position_data.slice(0, 8);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_cyclic_polyline)
 {
-  const int8_t order = 2;
+  const int8_t degree = 1;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_NORMAL;
   const Span<float3> positions = position_data.slice(0, 5);
 
@@ -236,29 +236,29 @@ TEST_F(OBJCurvesTest, nurbs_io_uniform_cyclic_polyline)
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result, positions, &expected_mode);
+  run_nurbs_test(positions, degree, mode, true, src, result, positions, &expected_mode);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_cyclic_deg4)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_NORMAL;
   const Span<float3> positions = position_data.slice(0, 8);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result);
+  run_nurbs_test(positions, degree, mode, true, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_uniform_cyclic_clamped_deg4)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT;
   const Span<float3> positions = position_data.slice(0, 12);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result);
+  run_nurbs_test(positions, degree, mode, true, src, result);
 }
 
 /** \} */
@@ -269,51 +269,51 @@ TEST_F(OBJCurvesTest, nurbs_io_uniform_cyclic_clamped_deg4)
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_single_segment_deg2)
 {
-  const int8_t order = 3;
+  const int8_t degree = 2;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 3);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_single_segment_deg4)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 5);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_deg2)
 {
-  const int8_t order = 3;
+  const int8_t degree = 2;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 7);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result);
+  run_nurbs_test(positions, degree, mode, false, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_uneven_deg2)
 {
-  const int8_t order = 3;
+  const int8_t degree = 2;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 8);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, false, src, result, positions.slice(0, 7));
+  run_nurbs_test(positions, degree, mode, false, src, result, positions.slice(0, 7));
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_deg4)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 13);
 
@@ -321,13 +321,13 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_deg4)
   {
     bke::CurvesGeometry src;
     const bke::CurvesGeometry *result;
-    run_nurbs_test(positions, order, mode, false, src, result);
+    run_nurbs_test(positions, degree, mode, false, src, result);
   }
 
   {
     bke::CurvesGeometry src;
     const bke::CurvesGeometry *result;
-    run_nurbs_test(positions.slice(0, 9), order, mode, false, src, result);
+    run_nurbs_test(positions.slice(0, 9), degree, mode, false, src, result);
   }
 
   /* Uneven (incomplete segment). */
@@ -335,47 +335,47 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_deg4)
   {
     bke::CurvesGeometry src;
     const bke::CurvesGeometry *result;
-    run_nurbs_test(positions.slice(0, 12), order, mode, false, src, result, positions.slice(0, 9));
+    run_nurbs_test(positions.slice(0, 12), degree, mode, false, src, result, positions.slice(0, 9));
   }
 
   {
     bke::CurvesGeometry src;
     const bke::CurvesGeometry *result;
-    run_nurbs_test(positions.slice(0, 11), order, mode, false, src, result, positions.slice(0, 9));
+    run_nurbs_test(positions.slice(0, 11), degree, mode, false, src, result, positions.slice(0, 9));
   }
 
   {
     bke::CurvesGeometry src;
     const bke::CurvesGeometry *result;
-    run_nurbs_test(positions.slice(0, 10), order, mode, false, src, result, positions.slice(0, 9));
+    run_nurbs_test(positions.slice(0, 10), degree, mode, false, src, result, positions.slice(0, 9));
   }
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_looped_12)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 12);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions.slice(0, 12), order, mode, true, src, result);
+  run_nurbs_test(positions.slice(0, 12), degree, mode, true, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_looped_8)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 8);
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result);
+  run_nurbs_test(positions, degree, mode, true, src, result);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_13)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data;
 
@@ -388,12 +388,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_13)
   const bke::CurvesGeometry *result;
 
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_11)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 11);
 
@@ -406,12 +406,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_11)
   const bke::CurvesGeometry *result;
 
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_10)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 10);
 
@@ -424,12 +424,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_10)
   const bke::CurvesGeometry *result;
 
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_9)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER;
   const Span<float3> positions = position_data.slice(0, 9);
 
@@ -442,7 +442,7 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_9)
   const bke::CurvesGeometry *result;
 
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 /** \} */
@@ -453,7 +453,7 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_clamped_cyclic_deg4_discontinous_9)
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_12)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 12);
 
@@ -465,12 +465,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_12)
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result, expected, &expect_mode);
+  run_nurbs_test(positions, degree, mode, true, src, result, expected, &expect_mode);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_13)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 13);
 
@@ -485,12 +485,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_13)
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_11)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 11);
 
@@ -505,12 +505,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_11)
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_10)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 10);
 
@@ -525,12 +525,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_10)
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_9)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 9);
 
@@ -545,12 +545,12 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_discontinous_9)
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
   run_nurbs_test(
-      positions, order, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
+      positions, degree, mode, true, src, result, expected, &expect_mode, &expect_cyclic);
 }
 
 TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_8)
 {
-  const int8_t order = 5;
+  const int8_t degree = 4;
   const KnotsMode mode = KnotsMode::NURBS_KNOT_MODE_BEZIER;
   const Span<float3> positions = position_data.slice(0, 8);
 
@@ -562,7 +562,7 @@ TEST_F(OBJCurvesTest, nurbs_io_bezier_cyclic_deg4_looped_8)
 
   bke::CurvesGeometry src;
   const bke::CurvesGeometry *result;
-  run_nurbs_test(positions, order, mode, true, src, result, expected, &expect_mode);
+  run_nurbs_test(positions, degree, mode, true, src, result, expected, &expect_mode);
 }
 
 /** \} */

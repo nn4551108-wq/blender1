@@ -30,13 +30,13 @@ namespace io::obj {
  * Finds the range within the control points that represents the sequence of valid spans or
  * 'segments'.
  *
- * For example, if a NURBS curve of order 2 has following 5 knots:
+ * For example, if a NURBS curve of degree 1 has following 5 knots:
  *      [0, 0, 0, 1, 1]
  * associated to three control points. Valid control point range would be
  * the interval [1, 2] and the knot sequence [0, 0, 1, 1] since the first
  * knot/point does not contribute to any span/segment.
  */
-Span<float> valid_nurb_control_point_range(int8_t order,
+Span<float> valid_nurb_control_point_range(int8_t degree,
                                            Span<float> knots,
                                            IndexRange &point_range);
 

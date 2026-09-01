@@ -1316,7 +1316,7 @@ void ED_curve_editnurb_load(Main *bmain, Object *obedit)
       BLI_addtail(&newnurb, newnu);
 
       if (nu.type == CU_NURBS) {
-        BKE_nurb_order_clamp_u(&nu);
+        BKE_nurb_degree_clamp_u(&nu);
       }
     }
 
@@ -1799,7 +1799,7 @@ static void ed_surf_delete_selected(Object *obedit)
           nu.pntsv = newv;
           MEM_delete(nu.bp);
           nu.bp = newbp;
-          BKE_nurb_order_clamp_v(&nu);
+          BKE_nurb_degree_clamp_v(&nu);
 
           BKE_nurb_knot_calc_v(&nu);
         }
@@ -1828,13 +1828,13 @@ static void ed_surf_delete_selected(Object *obedit)
           if (newu == 1 && nu.pntsv > 1) { /* make a U spline */
             nu.pntsu = nu.pntsv;
             nu.pntsv = 1;
-            std::swap(nu.orderu, nu.orderv);
-            BKE_nurb_order_clamp_u(&nu);
+            std::swap(nu.degree_u, nu.degree_v);
+            BKE_nurb_degree_clamp_u(&nu);
             MEM_SAFE_DELETE(nu.knotsv);
           }
           else {
             nu.pntsu = newu;
-            BKE_nurb_order_clamp_u(&nu);
+            BKE_nurb_degree_clamp_u(&nu);
           }
           BKE_nurb_knot_calc_u(&nu);
         }
@@ -1909,11 +1909,11 @@ static void ed_curve_delete_selected(Object *obedit, View3D *v3d)
       }
     }
 
-/* Never allow the order to exceed the number of points
+/* Never allow the degree to exceed the number of points minus one
  * NOTE: this is ok but changes unselected nurbs, disable for now. */
 #if 0
     if (!nu_deleted && (nu.type == CU_NURBS)) {
-      clamp_nurb_order_u(&nu);
+      clamp_nurb_degree_u(&nu);
     }
 #else
     UNUSED_VARS(nu_deleted);
@@ -1970,15 +1970,15 @@ static void ed_curve_delete_selected(Object *obedit, View3D *v3d)
         MEM_delete(nu.bp);
         nu.bp = bp1;
 
-/* Never allow the order to exceed the number of points
+/* Never allow the degree to exceed the number of points minus one
  * NOTE: this is ok but changes unselected nurbs, disable for now. */
 #if 0
         if (nu->type == CU_NURBS) {
-          clamp_nurb_order_u(nu);
+          clamp_nurb_degree_u(nu);
         }
 #endif
       }
-      BKE_nurb_order_clamp_u(&nu);
+      BKE_nurb_degree_clamp_u(&nu);
       BKE_nurb_knot_calc_u(&nu);
     }
   }
@@ -2163,7 +2163,7 @@ bool ed_editnurb_extrude_flag(EditNurb *editnurb, const eBezTriple_Flag flag)
     nu.bp = new_bp;
     nu.pntsu = new_pntsu;
     if (nu.pntsv == 1 && new_pntsv > 1) {
-      nu.orderv = 2;
+      nu.degree_v = 1;
     }
     nu.pntsv = new_pntsv;
     BLI_assert(nu.pntsu >= 1 && nu.pntsv >= 1);
@@ -2597,7 +2597,7 @@ static void adduplicateflagNurb(Object *obedit,
       }
       else {
         /* knots done after duplicate as pntsu may change */
-        BKE_nurb_order_clamp_u(&nu);
+        BKE_nurb_degree_clamp_u(&nu);
         BKE_nurb_knot_calc_u(&nu);
 
         if (obedit->type == OB_SURF) {
@@ -2605,7 +2605,7 @@ static void adduplicateflagNurb(Object *obedit,
             bp->f1 &= ~SURF_SEEN;
           }
 
-          BKE_nurb_order_clamp_v(&nu);
+          BKE_nurb_degree_clamp_v(&nu);
           BKE_nurb_knot_calc_v(&nu);
         }
       }
@@ -3702,10 +3702,10 @@ static void subdividenurb(Object *obedit, View3D *v3d, int number_cuts)
        * knot vector where a certain knot value must be inserted, or
        * by picking an appropriate knot value between two existing
        * ones. The number of control-points that is influenced by the
-       * insertion depends on the order of the curve. A certain
-       * minimum number of knots is needed to form high-order
+       * insertion depends on the degree of the curve. A certain
+       * minimum number of knots is needed to form high-degree
        * curves, as can be seen from the equation above. In Blender,
-       * currently NURBs may be up to 6th order, so we modify at
+       * currently NURBs may be up to 5th degree, so we modify at
        * most 6 points. One point is added. For an n-degree curve,
        * n points are discarded, and n+1 points inserted
        * (so effectively, n points are modified).  (that holds for
@@ -3715,7 +3715,7 @@ static void subdividenurb(Object *obedit, View3D *v3d, int number_cuts)
        * offset to keep the knot series ascending. The knot series
        * is always a series of monotonically ascending integers in
        * Blender. When not enough control points are available to
-       * fit the order, duplicates of the endpoints are added as
+       * fit the degree, duplicates of the endpoints are added as
        * needed.
        */
       /* selection-arrays */
@@ -3870,7 +3870,7 @@ static void subdividenurb(Object *obedit, View3D *v3d, int number_cuts)
                    * One thing that bugs me here is that the
                    * orders of things are not the same as in
                    * the JW piece. Also, this implies that we
-                   * handle at most 3rd order curves? I miss
+                   * handle at most 2nd degree curves? I miss
                    * some symmetry here...
                    */
                   for (int i = 0; i < number_cuts; i++) {
@@ -4224,7 +4224,7 @@ static void rotate_direction_nurb(Nurb *nu)
   int u, v;
 
   std::swap(nu->pntsu, nu->pntsv);
-  std::swap(nu->orderu, nu->orderv);
+  std::swap(nu->degree_u, nu->degree_v);
   std::swap(nu->resolu, nu->resolv);
   std::swap(nu->flagu, nu->flagv);
 
@@ -4353,10 +4353,10 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
     /* pass */
   }
   else {
-    /* For 2D curves blender uses (orderv = 0). It doesn't make any sense mathematically. */
-    /* but after rotating (orderu = 0) will be confusing. */
-    if (nu1->orderv == 0) {
-      nu1->orderv = 1;
+    /* For 2D curves blender uses (degree_v = 0). It doesn't make any sense mathematically. */
+    /* but after rotating (degree_u = 0) will be confusing. */
+    if (nu1->degree_v == 0) {
+      nu1->degree_v = 1;
     }
 
     rotate_direction_nurb(nu1);
@@ -4389,8 +4389,8 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
     /* pass */
   }
   else {
-    if (nu2->orderv == 0) {
-      nu2->orderv = 1;
+    if (nu2->degree_v == 0) {
+      nu2->degree_v = 1;
     }
     rotate_direction_nurb(nu2);
     if (is_u_selected(nu2, 0)) {
@@ -4446,11 +4446,11 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
   /* merge */
   origu = nu1->pntsu;
   nu1->pntsu += nu2->pntsu;
-  if (nu1->orderu < 3 && nu1->orderu < nu1->pntsu) {
-    nu1->orderu++;
+  if (nu1->degree_u < 2 && nu1->degree_u + 1 < nu1->pntsu) {
+    nu1->degree_u++;
   }
-  if (nu1->orderv < 3 && nu1->orderv < nu1->pntsv) {
-    nu1->orderv++;
+  if (nu1->degree_v < 2 && nu1->degree_v + 1 < nu1->pntsv) {
+    nu1->degree_v++;
   }
   temp = nu1->bp;
   nu1->bp = MEM_new_array_uninitialized<BPoint>(nu1->pntsu * nu1->pntsv, "mergeBP");
@@ -4750,7 +4750,7 @@ static wmOperatorStatus make_segment_exec(bContext *C, wmOperator *op)
           MEM_delete(nu1->bp);
           nu1->bp = bp;
 
-          // a = nu1->pntsu + nu1->orderu; /* UNUSED */
+          // a = nu1->pntsu + nu1->degree_u + 1; /* UNUSED */
 
           nu1->pntsu += nu2->pntsu;
           BLI_remlink(nubase, nu2);
@@ -5143,7 +5143,7 @@ bool ed_editnurb_spin(
   if (ok) {
     for (Nurb &nu : *editnurb) {
       if (ED_curve_nurb_select_check(v3d, &nu)) {
-        nu.orderv = 3;
+        nu.degree_v = 2;
         /* It is challenging to create a good approximation of a circle with uniform knots vector
          * (which is forced in Blender for cyclic NURBS curves). Here a NURBS circle is constructed
          * by connecting four Bezier arcs. */
@@ -5604,7 +5604,7 @@ int ed_editcurve_addvert(Curve *cu, EditNurb *editnurb, View3D *v3d, const float
       nurb_new = MEM_new<Nurb>("BLI_editcurve_addvert new_bezt_nurb 2");
       nurb_new->type = CU_BEZIER;
       nurb_new->resolu = cu->resolu;
-      nurb_new->orderu = 4;
+      nurb_new->degree_u = 3;
       nurb_new->flag |= CU_SMOOTH;
       BKE_nurb_bezierPoints_add(nurb_new, 1);
     }
@@ -6536,11 +6536,11 @@ static bool curve_delete_segments(Object *obedit, View3D *v3d, const bool split)
         }
       }
 
-      BKE_nurb_order_clamp_u(&nu);
+      BKE_nurb_degree_clamp_u(&nu);
       BKE_nurb_knot_calc_u(&nu);
 
       if (nu.pntsv > 1) {
-        BKE_nurb_order_clamp_v(&nu);
+        BKE_nurb_degree_clamp_v(&nu);
         BKE_nurb_knot_calc_v(&nu);
       }
     }
