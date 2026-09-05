@@ -22,6 +22,8 @@
 
 #include "FN_lazy_function_graph_executor.hh"
 
+#include "BLI_lazy_threading.hh"
+
 #include "BLT_translation.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -156,6 +158,15 @@ class ForeachGeometryElementNodeExecuteWrapper : public lf::GraphExecutorNodeExe
       /* The node is not a loop body node, just execute it normally. */
       fn.execute(params, context);
       return;
+    }
+
+    if (lf_body_nodes_->size() >= 10) {
+      /* When there are many iterations, evaluating the entire zone will take a while. Tell the
+       * schedulers further up the stack (including the one evaluating the other iterations of this
+       * zone) that they should distribute their remaining work over multiple threads. Without
+       * this, the zone would only be parallelized if some node deep inside of the loop body
+       * happens to send this hint by itself. */
+      lazy_threading::send_hint();
     }
 
     /* Setup context for the loop body evaluation. */
