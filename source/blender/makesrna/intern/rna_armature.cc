@@ -719,6 +719,16 @@ static void rna_Armature_redraw_data(Main * /*bmain*/, Scene * /*scene*/, Pointe
   WM_main_add_notifier(NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 }
 
+/* Invalidate the "In Front" cache if a bone is modified. */
+static void rna_Bone_show_in_front_update(Main *bmain, Scene *scene, PointerRNA *ptr)
+{
+  bArmature *arm = id_cast<bArmature *>(ptr->owner_id);
+  if (arm->runtime) {
+    arm->runtime->bone_in_front_cache.reset();
+  }
+  rna_Armature_redraw_data(bmain, scene, ptr);
+}
+
 /* Unselect bones when hidden or not selectable. */
 static void rna_EditBone_hide_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
@@ -1489,6 +1499,14 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
           "Bone is always displayed in wireframe regardless of viewport shading mode "
           "(useful for non-obstructive custom bone shapes)")
       .update("rna_Armature_redraw_data");
+
+  srna.add_bool("show_in_front")
+      .sdna("flag", BONE_DRAW_IN_FRONT)
+      .label("In Front")
+      .description(
+          "Draw this bone in front of others."
+          "Object's own In Front setting")
+      .update("rna_Bone_show_in_front_update");
 
   /* XXX: use_cyclic_offset is deprecated in 2.5. May/may not return */
   srna.add_bool("use_cyclic_offset")
