@@ -1504,8 +1504,7 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .sdna("flag", BONE_DRAW_IN_FRONT)
       .label("In Front")
       .description(
-          "Draw this bone in front of others "
-          "(independent of the Armature's In Front setting)")
+          "Always draw this bone in front, independent of the Armature's In Front setting")
       .update("rna_Bone_show_in_front_update");
 
   /* XXX: use_cyclic_offset is deprecated in 2.5. May/may not return */
