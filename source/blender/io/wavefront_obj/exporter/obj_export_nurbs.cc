@@ -121,7 +121,7 @@ int OBJCurves::total_spline_vertices(int spline_index) const
 int OBJCurves::num_control_points_u(int spline_index) const
 {
   return bke::curves::nurbs::control_points_num(curve_.points_by_curve()[spline_index].size(),
-                                                get_nurbs_degree_u(spline_index) + 1,
+                                                get_nurbs_degree_u(spline_index),
                                                 get_cyclic_u(spline_index));
 }
 
@@ -132,7 +132,7 @@ int OBJCurves::num_control_points_v(int /*spline_index*/) const
 
 int OBJCurves::get_nurbs_degree_u(int spline_index) const
 {
-  return curve_.nurbs_orders()[spline_index] - 1;
+  return curve_.nurbs_degrees()[spline_index];
 }
 
 int OBJCurves::get_nurbs_degree_v(int /*spline_index*/) const
@@ -148,13 +148,13 @@ bool OBJCurves::get_cyclic_u(int spline_index) const
 Span<float> OBJCurves::get_knots_u(int spline_index, Vector<float> &knot_buffer) const
 {
   const int point_count = curve_.points_by_curve()[spline_index].size();
-  const int8_t order = curve_.nurbs_orders()[spline_index];
+  const int8_t degree = curve_.nurbs_degrees()[spline_index];
   const bool cyclic = curve_.cyclic()[spline_index];
   const KnotsMode mode = KnotsMode(curve_.nurbs_knots_modes()[spline_index]);
-  const int knot_count = bke::curves::nurbs::knots_num(point_count, order, cyclic);
+  const int knot_count = bke::curves::nurbs::knots_num(point_count, degree, cyclic);
 
   knot_buffer.resize(knot_count);
-  bke::curves::nurbs::calculate_knots(point_count, mode, order, cyclic, knot_buffer);
+  bke::curves::nurbs::calculate_knots(point_count, mode, degree, cyclic, knot_buffer);
   return knot_buffer;
 }
 
@@ -223,7 +223,7 @@ int OBJLegacyCurve::num_control_points_u(int spline_index) const
   const Nurb *const nurb = get_spline(spline_index);
 
   return bke::curves::nurbs::control_points_num(
-      nurb->pntsu, get_nurbs_degree_u(spline_index) + 1, get_cyclic_u(spline_index));
+      nurb->pntsu, get_nurbs_degree_u(spline_index), get_cyclic_u(spline_index));
 }
 
 int OBJLegacyCurve::num_control_points_v(int spline_index) const
@@ -235,13 +235,13 @@ int OBJLegacyCurve::num_control_points_v(int spline_index) const
 int OBJLegacyCurve::get_nurbs_degree_u(const int spline_index) const
 {
   const Nurb *const nurb = get_spline(spline_index);
-  return nurb->type == CU_POLY ? 1 : nurb->orderu - 1;
+  return nurb->type == CU_POLY ? 1 : nurb->degree_u;
 }
 
 int OBJLegacyCurve::get_nurbs_degree_v(const int spline_index) const
 {
   const Nurb *const nurb = get_spline(spline_index);
-  return nurb->type == CU_POLY ? 1 : nurb->orderv - 1;
+  return nurb->type == CU_POLY ? 1 : nurb->degree_v;
 }
 
 bool OBJLegacyCurve::get_cyclic_u(int spline_index) const
@@ -254,10 +254,10 @@ Span<float> OBJLegacyCurve::get_knots_u(int spline_index, Vector<float> &knot_bu
 {
   const Nurb *const nurb = get_spline(spline_index);
   const short flag = nurb->flagu;
-  const int8_t order = get_nurbs_degree_u(spline_index) + 1; /* Use utility in case of POLY */
+  const int8_t degree = get_nurbs_degree_u(spline_index); /* Use utility in case of POLY */
   const bool cyclic = flag & CU_NURB_CYCLIC;
 
-  const int knot_count = bke::curves::nurbs::knots_num(nurb->pntsu, order, cyclic);
+  const int knot_count = bke::curves::nurbs::knots_num(nurb->pntsu, degree, cyclic);
 
   if (flag & CU_NURB_CUSTOM) {
     return Span<float>(nurb->knotsu, knot_count);
@@ -265,7 +265,7 @@ Span<float> OBJLegacyCurve::get_knots_u(int spline_index, Vector<float> &knot_bu
 
   knot_buffer.resize(knot_count);
   bke::curves::nurbs::calculate_knots(
-      nurb->pntsu, bke::knots_mode_from_legacy(flag), order, cyclic, knot_buffer);
+      nurb->pntsu, bke::knots_mode_from_legacy(flag), degree, cyclic, knot_buffer);
   return knot_buffer;
 }
 

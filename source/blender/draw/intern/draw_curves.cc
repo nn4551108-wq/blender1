@@ -232,7 +232,7 @@ void CurvesModule::evaluate_curve_attribute(const bool has_catmull,
     PassSimple::Sub &sub = pass.sub("Nurbs");
     sub.specialize_constant(shader, "evaluated_type", int(CURVE_TYPE_NURBS));
     sub.shader_set(shader);
-    sub.bind_ssbo("curves_resolution_buf", cache.curves_order_buf);
+    sub.bind_ssbo("curves_resolution_buf", cache.curves_degree_buf);
     sub.bind_ssbo("handles_positions_left_buf", cache.basis_cache_buf);
     sub.bind_ssbo("handles_positions_right_buf",
                   cache.control_weights_buf.get() ? cache.control_weights_buf :

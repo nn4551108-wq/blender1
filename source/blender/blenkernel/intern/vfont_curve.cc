@@ -322,8 +322,8 @@ static Nurb *build_underline(const Curve &cu,
   }
   nu->pntsu = 4;
   nu->pntsv = 1;
-  nu->orderu = 4;
-  nu->orderv = 1;
+  nu->degree_u = 3;
+  nu->degree_v = 0;
   nu->flagu = CU_NURB_CYCLIC;
 
   bp = MEM_new_array_zeroed<BPoint>(4, "underline_bp");

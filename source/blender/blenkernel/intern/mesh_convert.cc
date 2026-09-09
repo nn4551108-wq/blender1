@@ -479,7 +479,7 @@ void BKE_mesh_to_curve_nurblist(const Mesh *mesh,
 
         nu->pntsu = faces_num;
         nu->pntsv = 1;
-        nu->orderu = 4;
+        nu->degree_u = 4;
         nu->flagu = CU_NURB_ENDPOINT | (closed ? CU_NURB_CYCLIC : eNurbKnotFlag{}); /* endpoint */
         nu->resolu = 12;
 

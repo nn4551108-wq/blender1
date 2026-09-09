@@ -129,7 +129,7 @@ union TransformMedian {
 
 struct CurvesDataPanelState {
   KnotsMode nurbs_knot_mode;
-  int order;
+  int degree;
   int resolution;
   char cyclic;
 

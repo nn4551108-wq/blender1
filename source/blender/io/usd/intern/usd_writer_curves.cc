@@ -292,7 +292,7 @@ static void populate_curve_props_for_nurbs(const bke::CurvesGeometry &curves,
   const Span<float> custom_knots = curves.nurbs_custom_knots();
   const std::optional<Span<float>> nurbs_weights = curves.nurbs_weights();
 
-  VArray<int8_t> geom_orders = curves.nurbs_orders();
+  VArray<int8_t> geom_degrees = curves.nurbs_degrees();
   VArray<int8_t> knots_modes = curves.nurbs_knots_modes();
   const VArray<float> radii = curves.radius();
 
@@ -315,7 +315,7 @@ static void populate_curve_props_for_nurbs(const bke::CurvesGeometry &curves,
 
     /* Repeat the first degree(order - 1) number of points and weights if curve is cyclic. */
     if (is_cyclic) {
-      for (const int i_point : points.take_front(geom_orders[i_curve] - 1)) {
+      for (const int i_point : points.take_front(geom_degrees[i_curve])) {
         verts.push_back(
             pxr::GfVec3f(positions[i_point][0], positions[i_point][1], positions[i_point][2]));
         widths.push_back(radii[i_point] * 2.0f);
@@ -329,16 +329,16 @@ static void populate_curve_props_for_nurbs(const bke::CurvesGeometry &curves,
     const int tot_usd_points = int(verts.size() - curr_vert_num);
     control_point_counts[i_curve] = tot_usd_points;
 
-    const int8_t order = geom_orders[i_curve];
-    orders[i_curve] = int(geom_orders[i_curve]);
+    const int8_t degree = geom_degrees[i_curve];
+    orders[i_curve] = int(geom_degrees[i_curve] + 1);
 
     const KnotsMode mode = KnotsMode(knots_modes[i_curve]);
 
-    const int knots_num = bke::curves::nurbs::knots_num(tot_blender_points, order, is_cyclic);
+    const int knots_num = bke::curves::nurbs::knots_num(tot_blender_points, degree, is_cyclic);
     Array<float> temp_knots(knots_num);
     bke::curves::nurbs::load_curve_knots(mode,
                                          tot_blender_points,
-                                         order,
+                                         degree,
                                          is_cyclic,
                                          custom_knots_by_curve[i_curve],
                                          custom_knots,

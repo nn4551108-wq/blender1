@@ -564,7 +564,7 @@ OffsetIndices<int> CurvesGeometry::nurbs_custom_knots_by_curve() const
     const OffsetIndices<int> points_by_curve = this->points_by_curve();
     const VArray<int8_t> curve_types = this->curve_types();
     const VArray<int8_t> knot_modes = this->nurbs_knots_modes();
-    const VArray<int8_t> orders = this->nurbs_orders();
+    const VArray<int8_t> degrees = this->nurbs_degrees();
 
     threading::parallel_for(this->curves_range(), 1024, [&](const IndexRange range) {
       for (const int curve : range) {
@@ -663,7 +663,7 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
     handle_types_right = curves.handle_types_right();
   }
 
-  const VArray<int8_t> nurbs_orders = curves.nurbs_orders();
+  const VArray<int8_t> nurbs_degrees = curves.nurbs_degrees();
   const VArray<int8_t> nurbs_knots_modes = curves.nurbs_knots_modes();
   const OffsetIndices<int> custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
   const Span<float> all_custom_knots = curves.nurbs_custom_knots();
@@ -687,7 +687,7 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
       }
       case CURVE_TYPE_NURBS:
         const bool is_cyclic = cyclic[curve_index];
-        const int8_t order = nurbs_orders[curve_index];
+        const int8_t degree = nurbs_degrees[curve_index];
         const KnotsMode knots_mode = KnotsMode(nurbs_knots_modes[curve_index]);
         const IndexRange custom_knots_range = custom_knots_by_curve[curve_index];
         const Span<float> custom_knots = knots_mode == NURBS_KNOT_MODE_CUSTOM &&
@@ -696,7 +696,7 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
                                              all_custom_knots.slice(custom_knots_range) :
                                              Span<float>();
         return curves::nurbs::calculate_evaluated_num(
-            points.size(), order, is_cyclic, resolution[curve_index], knots_mode, custom_knots);
+            points.size(), degree, is_cyclic, resolution[curve_index], knots_mode, custom_knots);
     }
     BLI_assert_unreachable();
     return 0;
@@ -779,7 +779,7 @@ void CurvesGeometry::ensure_nurbs_basis_cache() const
     const OffsetIndices<int> evaluated_points_by_curve = this->evaluated_points_by_curve();
     const OffsetIndices<int> custom_knots_by_curve = this->nurbs_custom_knots_by_curve();
     const VArray<bool> cyclic = this->cyclic();
-    const VArray<int8_t> orders = this->nurbs_orders();
+    const VArray<int8_t> degrees = this->nurbs_degrees();
     const VArray<int> resolutions = this->resolution();
     const VArray<int8_t> knots_modes = this->nurbs_knots_modes();
     const Span<float> custom_knots = this->nurbs_custom_knots();
@@ -791,22 +791,22 @@ void CurvesGeometry::ensure_nurbs_basis_cache() const
             const IndexRange points = points_by_curve[curve_index];
             const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
 
-            const int8_t order = orders[curve_index];
+            const int8_t degree = degrees[curve_index];
             const int resolution = resolutions[curve_index];
             const bool is_cyclic = cyclic[curve_index];
             const KnotsMode mode = KnotsMode(knots_modes[curve_index]);
 
             if (!curves::nurbs::check_valid_eval_params(
-                    points.size(), order, is_cyclic, mode, resolution))
+                    points.size(), degree, is_cyclic, mode, resolution))
             {
               r_data[curve_index].invalid = true;
               continue;
             }
-            const int knots_num = curves::nurbs::knots_num(points.size(), order, is_cyclic);
+            const int knots_num = curves::nurbs::knots_num(points.size(), degree, is_cyclic);
             knots.reinitialize(knots_num);
             curves::nurbs::load_curve_knots(mode,
                                             points.size(),
-                                            order,
+                                            degree,
                                             is_cyclic,
                                             custom_knots_by_curve[curve_index],
                                             custom_knots,
@@ -814,7 +814,7 @@ void CurvesGeometry::ensure_nurbs_basis_cache() const
 
             curves::nurbs::calculate_basis_cache(points.size(),
                                                  evaluated_points.size(),
-                                                 order,
+                                                 degree,
                                                  resolution,
                                                  is_cyclic,
                                                  mode,
@@ -888,7 +888,7 @@ Span<float3> CurvesGeometry::evaluated_positions() const
     };
     auto evaluate_nurbs = [&](const IndexMask &selection) {
       this->ensure_nurbs_basis_cache();
-      const VArray<int8_t> nurbs_orders = this->nurbs_orders();
+      const VArray<int8_t> nurbs_degrees = this->nurbs_degrees();
       const std::optional<Span<float>> nurbs_weights = this->nurbs_weights();
       const Span<curves::nurbs::BasisCache> nurbs_basis_cache = runtime.nurbs_basis_cache.data();
       selection.foreach_index(
@@ -896,7 +896,7 @@ Span<float3> CurvesGeometry::evaluated_positions() const
             const IndexRange points = points_by_curve[curve_index];
             const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
             curves::nurbs::interpolate_to_evaluated(nurbs_basis_cache[curve_index],
-                                                    nurbs_orders[curve_index],
+                                                    nurbs_degrees[curve_index],
                                                     nurbs_weights ? nurbs_weights->slice(points) :
                                                                     Span<float>(),
                                                     positions.slice(points),
@@ -1003,7 +1003,7 @@ struct EvalData {
   const VArray<int> &resolution;
   const Span<int> all_bezier_evaluated_offsets;
   const Span<curves::nurbs::BasisCache> nurbs_basis_cache;
-  const VArray<int8_t> &nurbs_orders;
+  const VArray<int8_t> &nurbs_degrees;
   const std::optional<Span<float>> nurbs_weights;
 };
 
@@ -1030,7 +1030,7 @@ static void evaluate_generic_data_for_curve(const EvalData &eval_data,
     case CURVE_TYPE_NURBS:
       curves::nurbs::interpolate_to_evaluated(
           eval_data.nurbs_basis_cache[curve_index],
-          eval_data.nurbs_orders[curve_index],
+          eval_data.nurbs_degrees[curve_index],
           eval_data.nurbs_weights ? eval_data.nurbs_weights->slice(points) : Span<float>(),
           src,
           dst);
@@ -1057,7 +1057,7 @@ Span<float3> CurvesGeometry::evaluated_normals() const
         this->resolution(),
         runtime.evaluated_offsets_cache.data().all_bezier_offsets,
         runtime.nurbs_basis_cache.data(),
-        this->nurbs_orders(),
+        this->nurbs_degrees(),
         this->nurbs_weights(),
     };
     const VArray<float> tilt = this->tilt();
@@ -1145,7 +1145,7 @@ void CurvesGeometry::interpolate_to_evaluated(const int curve_index,
       this->resolution(),
       runtime.evaluated_offsets_cache.data().all_bezier_offsets,
       runtime.nurbs_basis_cache.data(),
-      this->nurbs_orders(),
+      this->nurbs_degrees(),
       this->nurbs_weights(),
   };
   BLI_assert(src.size() == this->points_by_curve()[curve_index].size());
@@ -1164,7 +1164,7 @@ void CurvesGeometry::interpolate_to_evaluated(const GSpan src, GMutableSpan dst)
       this->resolution(),
       runtime.evaluated_offsets_cache.data().all_bezier_offsets,
       runtime.nurbs_basis_cache.data(),
-      this->nurbs_orders(),
+      this->nurbs_degrees(),
       this->nurbs_weights(),
   };
   const OffsetIndices evaluated_points_by_curve = this->evaluated_points_by_curve();
@@ -1437,7 +1437,7 @@ static void copy_point_selection_custom_knots(const CurvesGeometry &curves,
                                               CurvesGeometry &dst_curves)
 {
   const OffsetIndices points_by_curve = curves.points_by_curve();
-  const VArray<int8_t> orders = curves.nurbs_orders();
+  const VArray<int8_t> degrees = curves.nurbs_degrees();
   const VArray<bool> cyclic = curves.cyclic();
 
   IndexMaskMemory memory;
@@ -1450,7 +1450,7 @@ static void copy_point_selection_custom_knots(const CurvesGeometry &curves,
   int dst_knot_count = 0;
   custom_knot_curves.foreach_index([&](const int64_t curve) {
     dst_knot_count += curves::nurbs::knots_num(
-        curve_point_counts[curve], orders[curve], cyclic[curve]);
+        curve_point_counts[curve], degrees[curve], cyclic[curve]);
   });
   const OffsetIndices<int> src_knots_by_curve = curves.nurbs_custom_knots_by_curve();
   const Span<float> src_knots = curves.nurbs_custom_knots();
@@ -1463,8 +1463,8 @@ static void copy_point_selection_custom_knots(const CurvesGeometry &curves,
       points_by_curve,
       [&](int curve, IndexRange points, Span<IndexRange> ranges_to_copy) {
         const IndexRange src_range = src_knots_by_curve[curve];
-        const int order = orders[curve];
-        const int leading_spans = order / 2;
+        const int degree = degrees[curve];
+        const int leading_spans = (degree + 1) / 2;
         const int point_to_knot = -points.start() + src_range.start();
         const int point_to_span = point_to_knot + leading_spans;
 
