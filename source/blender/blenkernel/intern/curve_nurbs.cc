@@ -14,16 +14,16 @@
 namespace blender::bke::curves::nurbs {
 
 bool check_valid_eval_params(const int points_num,
-                             const int8_t order,
+                             const int8_t degree,
                              const bool cyclic,
                              const KnotsMode knots_mode,
                              const int resolution)
 {
-  if (points_num < order) {
+  if (points_num < degree + 1) {
     return false;
   }
 
-  if (order < 2) {
+  if (degree < 1) {
     return false;
   }
 
@@ -32,10 +32,10 @@ bool check_valid_eval_params(const int points_num,
   }
 
   if (ELEM(knots_mode, NURBS_KNOT_MODE_BEZIER, NURBS_KNOT_MODE_ENDPOINT_BEZIER)) {
-    if (knots_mode == NURBS_KNOT_MODE_BEZIER && points_num <= order) {
+    if (knots_mode == NURBS_KNOT_MODE_BEZIER && points_num <= degree + 1) {
       return false;
     }
-    return (!cyclic || points_num % (order - 1) == 0);
+    return (!cyclic || points_num % degree == 0);
   }
 
   return true;
@@ -43,20 +43,20 @@ bool check_valid_eval_params(const int points_num,
 
 static int calc_nonzero_knot_spans(const int points_num,
                                    const KnotsMode mode,
-                                   const int8_t order,
+                                   const int8_t degree,
                                    const bool cyclic)
 {
-  BLI_assert(order >= 2);
+  BLI_assert(degree >= 1);
   const bool is_bezier = ELEM(mode, NURBS_KNOT_MODE_BEZIER, NURBS_KNOT_MODE_ENDPOINT_BEZIER);
   const bool is_end_point = ELEM(mode, NURBS_KNOT_MODE_ENDPOINT, NURBS_KNOT_MODE_ENDPOINT_BEZIER);
   /* Inner knots are always repeated once except on Bezier case. */
-  const int repeat_inner = is_bezier ? order - 1 : 1;
+  const int repeat_inner = is_bezier ? degree : 1;
   /* For non endpoint Bezier repeated knots are shifted by one. */
-  const int knots_before_geometry = order + int(is_bezier && !is_end_point && order > 2);
-  const int knots_after_geometry = order - 1 +
-                                   (cyclic && mode == NURBS_KNOT_MODE_ENDPOINT ? order - 2 : 0);
+  const int knots_before_geometry = degree + 1 + int(is_bezier && !is_end_point && degree > 1);
+  const int knots_after_geometry = degree +
+                                   (cyclic && mode == NURBS_KNOT_MODE_ENDPOINT ? degree - 1 : 0);
 
-  const int knots_total = knots_num(points_num, order, cyclic);
+  const int knots_total = knots_num(points_num, degree, cyclic);
   /* On these knots as parameters actual geometry is generated. */
   const int geometry_knots = knots_total - knots_before_geometry - knots_after_geometry;
   /* `repeat_inner - 1` is added to `ceil`. */
@@ -70,15 +70,14 @@ static bool is_breakpoint(const Span<float> knots, const int knot_span)
 }
 
 static int count_nonzero_knot_spans(const int points_num,
-                                    const int order,
+                                    const int degree,
                                     const bool cyclic,
                                     const Span<float> knots)
 {
   BLI_assert(points_num > 0);
-  const int degree = order - 1;
   int span_num = 0;
 
-  const int wrapped_points_num = control_points_num(points_num, order, cyclic);
+  const int wrapped_points_num = control_points_num(points_num, degree, cyclic);
   for (const int knot_span : IndexRange::from_begin_end(degree, wrapped_points_num)) {
     span_num += is_breakpoint(knots, knot_span);
   }
@@ -86,23 +85,23 @@ static int count_nonzero_knot_spans(const int points_num,
 }
 
 int calculate_evaluated_num(const int points_num,
-                            const int8_t order,
+                            const int8_t degree,
                             const bool cyclic,
                             const int resolution,
                             const KnotsMode knots_mode,
                             const Span<float> knots)
 {
-  if (!check_valid_eval_params(points_num, order, cyclic, knots_mode, resolution)) {
+  if (!check_valid_eval_params(points_num, degree, cyclic, knots_mode, resolution)) {
     return points_num;
   }
   const int nonzero_span_num = knots_mode == KnotsMode::NURBS_KNOT_MODE_CUSTOM &&
                                        !knots.is_empty() ?
-                                   count_nonzero_knot_spans(points_num, order, cyclic, knots) :
-                                   calc_nonzero_knot_spans(points_num, knots_mode, order, cyclic);
+                                   count_nonzero_knot_spans(points_num, degree, cyclic, knots) :
+                                   calc_nonzero_knot_spans(points_num, knots_mode, degree, cyclic);
   return resolution * nonzero_span_num + int(!cyclic);
 }
 
-static void copy_custom_knots(const int8_t order,
+static void copy_custom_knots(const int8_t degree,
                               const bool cyclic,
                               const Span<float> custom_knots,
                               MutableSpan<float> knots)
@@ -110,33 +109,33 @@ static void copy_custom_knots(const int8_t order,
   knots.slice(0, custom_knots.size()).copy_from(custom_knots);
   if (cyclic) {
     const float last_knot = custom_knots.last();
-    const float shift = last_knot - knots[order - 1];
-    const MutableSpan<float> tail = knots.take_back(order - 1);
+    const float shift = last_knot - knots[degree];
+    const MutableSpan<float> tail = knots.take_back(degree);
     for (const int knot : tail.index_range()) {
-      tail[knot] = knots[order + knot] + shift;
+      tail[knot] = knots[degree + 1 + knot] + shift;
     }
   }
 }
 
 void calculate_knots(const int points_num,
                      const KnotsMode mode,
-                     const int8_t order,
+                     const int8_t degree,
                      const bool cyclic,
                      MutableSpan<float> knots)
 {
-  BLI_assert(knots.size() == knots_num(points_num, order, cyclic));
+  BLI_assert(knots.size() == knots_num(points_num, degree, cyclic));
   UNUSED_VARS_NDEBUG(points_num);
 
   const bool is_bezier = ELEM(mode, NURBS_KNOT_MODE_BEZIER, NURBS_KNOT_MODE_ENDPOINT_BEZIER);
   const bool is_end_point = ELEM(mode, NURBS_KNOT_MODE_ENDPOINT, NURBS_KNOT_MODE_ENDPOINT_BEZIER);
   /* Inner knots are always repeated once except on Bezier case. */
-  const int repeat_inner = is_bezier ? order - 1 : 1;
+  const int repeat_inner = is_bezier ? degree : 1;
   /* How many times to repeat 0.0 at the beginning of knot. */
-  const int head = is_end_point ? (order - (cyclic ? 1 : 0)) :
+  const int head = is_end_point ? (degree + (cyclic ? 0 : 1)) :
                                   (is_bezier ? min_ii(2, repeat_inner) : 1);
   /* Number of knots replicating widths of the starting knots.
    * Covers both Cyclic and EndPoint cases. */
-  const int tail = cyclic ? 2 * order - 1 : (is_end_point ? order : 0);
+  const int tail = cyclic ? 2 * degree + 1 : (is_end_point ? degree + 1 : 0);
 
   int r = head;
   float current = 0.0f;
@@ -164,7 +163,7 @@ void calculate_knots(const int points_num,
 
 void load_curve_knots(const KnotsMode mode,
                       const int points_num,
-                      const int8_t order,
+                      const int8_t degree,
                       const bool cyclic,
                       const IndexRange curve_knots,
                       const Span<float> custom_knots,
@@ -173,10 +172,10 @@ void load_curve_knots(const KnotsMode mode,
   if (mode == NURBS_KNOT_MODE_CUSTOM) {
     BLI_assert(!custom_knots.is_empty());
     BLI_assert(!curve_knots.is_empty());
-    copy_custom_knots(order, cyclic, custom_knots.slice(curve_knots), knots);
+    copy_custom_knots(degree, cyclic, custom_knots.slice(curve_knots), knots);
   }
   else {
-    calculate_knots(points_num, mode, order, cyclic, knots);
+    calculate_knots(points_num, mode, degree, cyclic, knots);
   }
 }
 
@@ -236,7 +235,7 @@ static void calculate_basis_for_point(const Span<float> knots,
 
 void calculate_basis_cache(const int points_num,
                            const int evaluated_num,
-                           const int8_t order,
+                           const int8_t degree,
                            const int resolution,
                            const bool cyclic,
                            const KnotsMode knots_mode,
@@ -245,7 +244,7 @@ void calculate_basis_cache(const int points_num,
 {
   BLI_assert(points_num > 0);
 
-  const int8_t degree = order - 1;
+  const int8_t order = degree + 1;
   const int wrapped_points_num = control_points_num(points_num, order, cyclic);
 
   basis_cache.weights.resize(evaluated_num * order);
@@ -314,10 +313,11 @@ void calculate_basis_cache(const int points_num,
 
 template<typename T>
 static void interpolate_to_evaluated(const BasisCache &basis_cache,
-                                     const int8_t order,
+                                     const int8_t degree,
                                      const Span<T> src,
                                      MutableSpan<T> dst)
 {
+  const int8_t order = degree + 1;
   attribute_math::DefaultMixer<T> mixer{dst};
 
   threading::parallel_for(dst.index_range(), 128, [&](const IndexRange range) {
@@ -334,11 +334,12 @@ static void interpolate_to_evaluated(const BasisCache &basis_cache,
 
 template<typename T>
 static void interpolate_to_evaluated_rational(const BasisCache &basis_cache,
-                                              const int8_t order,
+                                              const int8_t degree,
                                               const Span<float> control_weights,
                                               const Span<T> src,
                                               MutableSpan<T> dst)
 {
+  const int8_t order = degree + 1;
   attribute_math::DefaultMixer<T> mixer{dst};
 
   threading::parallel_for(dst.index_range(), 128, [&](const IndexRange range) {
@@ -356,7 +357,7 @@ static void interpolate_to_evaluated_rational(const BasisCache &basis_cache,
 }
 
 void interpolate_to_evaluated(const BasisCache &basis_cache,
-                              const int8_t order,
+                              const int8_t degree,
                               const Span<float> control_weights,
                               const GSpan src,
                               GMutableSpan dst)
@@ -370,11 +371,11 @@ void interpolate_to_evaluated(const BasisCache &basis_cache,
   attribute_math::to_static_type(src.type(), [&]<typename T>() {
     if constexpr (!std::is_void_v<attribute_math::DefaultMixer<T>>) {
       if (control_weights.is_empty()) {
-        interpolate_to_evaluated(basis_cache, order, src.typed<T>(), dst.typed<T>());
+        interpolate_to_evaluated(basis_cache, degree, src.typed<T>(), dst.typed<T>());
       }
       else {
         interpolate_to_evaluated_rational(
-            basis_cache, order, control_weights, src.typed<T>(), dst.typed<T>());
+            basis_cache, degree, control_weights, src.typed<T>(), dst.typed<T>());
       }
     }
   });

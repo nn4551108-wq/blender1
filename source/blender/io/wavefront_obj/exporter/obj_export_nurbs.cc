@@ -30,11 +30,11 @@ namespace blender::io::obj {
  * Find the multiplicity entry with the valid span occurring on the right side of the related
  * break-point/knot.
  */
-static int find_leftmost_span(const int8_t order, const Span<int> multiplicity)
+static int find_leftmost_span(const int8_t degree, const Span<int> multiplicity)
 {
   int index = -1;
   int acc = 0;
-  while (acc < order) {
+  while (acc <= degree) {
     acc += multiplicity[++index];
   }
   BLI_assert(index > -1);
@@ -45,23 +45,24 @@ static int find_leftmost_span(const int8_t order, const Span<int> multiplicity)
  * Find the multiplicity entry with the valid span occurring on the left side of the related
  * break-point/knot.
  */
-static int find_rightmost_span(const int8_t order, const Span<int> multiplicity)
+static int find_rightmost_span(const int8_t degree, const Span<int> multiplicity)
 {
   int index = multiplicity.size();
   int acc = 0;
-  while (acc < order) {
+  while (acc <= degree) {
     acc += multiplicity[--index];
   }
   BLI_assert(index < multiplicity.size());
   return index;
 }
 
-Span<float> valid_nurb_control_point_range(const int8_t order,
+Span<float> valid_nurb_control_point_range(const int8_t degree,
                                            const Span<float> knots,
                                            IndexRange &point_range)
 {
   /* No consideration for cyclic, export must expand the knot vector! */
-  BLI_assert(knots.size() == bke::curves::nurbs::knots_num(point_range.size(), order, false));
+  BLI_assert(knots.size() == bke::curves::nurbs::knots_num(point_range.size(), degree, false));
+  const int8_t order = degree + 1;
 
   /* This assumes multiplicity < order * 2 */
   const int order2 = order * 2;
@@ -70,8 +71,8 @@ Span<float> valid_nurb_control_point_range(const int8_t order,
   Vector<int> right_mult = bke::curves::nurbs::calculate_multiplicity_sequence(
       knots.slice(knots.size() - order2, order2));
 
-  const int leftmost = find_leftmost_span(order, left_mult);
-  const int rightmost = find_rightmost_span(order, right_mult);
+  const int leftmost = find_leftmost_span(degree, left_mult);
+  const int rightmost = find_rightmost_span(degree, right_mult);
 
   /* For reasonable curve knots they should add up to 0 */
   const int acc_start = std::accumulate(left_mult.begin(), left_mult.begin() + leftmost + 1, 0);

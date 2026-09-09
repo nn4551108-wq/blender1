@@ -569,8 +569,8 @@ TEST_F(CurvesGeometryTest, NURBSEvaluateZeroOrderBezierDeg3)
   positions[2] = {0.0f, -0.29f, -0.2f};
   positions[3] = {-5.12f, 0.0f, -0.1f};
 
-  for (int8_t i = -1; i < 2; i++) {
-    curves.nurbs_orders_for_write().fill(i);
+  for (int8_t i = -2; i < 1; i++) {
+    curves.nurbs_degrees_for_write().fill(i);
     curves.tag_topology_changed();
     Span<float3> evaluated_positions = curves.evaluated_positions();
     EXPECT_NEAR_SPAN<float>(
@@ -589,8 +589,8 @@ TEST_F(CurvesGeometryTest, NURBSEvaluateZeroOrderClampedDeg3)
   positions[2] = {0.0f, -0.29f, 0.2f};
   positions[3] = {-5.12f, 0.0f, 0.1f};
 
-  for (int8_t i = -1; i < 2; i++) {
-    curves.nurbs_orders_for_write().fill(i);
+  for (int8_t i = -2; i < 1; i++) {
+    curves.nurbs_degrees_for_write().fill(i);
     curves.tag_topology_changed();
     Span<float3> evaluated_positions = curves.evaluated_positions();
     EXPECT_NEAR_SPAN<float>(
@@ -606,7 +606,7 @@ TEST_F(CurvesGeometryTest, NURBSEvaluateZeroOrderClampedDeg3)
 
 TEST_F(CurvesGeometryTest, BasisCacheBezierSegmentDeg2)
 {
-  const int order = 3;
+  const int degree = 2;
   const int point_count = 3;
   const int resolution = 3;
   const bool is_cyclic = false;
@@ -631,13 +631,13 @@ TEST_F(CurvesGeometryTest, BasisCacheBezierSegmentDeg2)
 
   /* Test */
   const int evaluated_num = curves::nurbs::calculate_evaluated_num(
-      point_count, order, is_cyclic, resolution, KnotsMode::NURBS_KNOT_MODE_CUSTOM, knots);
+      point_count, degree, is_cyclic, resolution, KnotsMode::NURBS_KNOT_MODE_CUSTOM, knots);
   EXPECT_EQ(evaluated_num, resolution + 1);
 
   curves::nurbs::BasisCache cache;
   curves::nurbs::calculate_basis_cache(point_count,
                                        evaluated_num,
-                                       order,
+                                       degree,
                                        resolution,
                                        is_cyclic,
                                        KnotsMode::NURBS_KNOT_MODE_CUSTOM,
@@ -648,7 +648,7 @@ TEST_F(CurvesGeometryTest, BasisCacheBezierSegmentDeg2)
 
 TEST_F(CurvesGeometryTest, BasisCacheNonUniformDeg2)
 {
-  const int order = 3;
+  const int degree = 2;
   const int point_count = 8;
   const int resolution = 3;
   const bool is_cyclic = false;
@@ -699,13 +699,13 @@ TEST_F(CurvesGeometryTest, BasisCacheNonUniformDeg2)
 
   /* Test */
   const int evaluated_num = curves::nurbs::calculate_evaluated_num(
-      point_count, order, is_cyclic, resolution, KnotsMode::NURBS_KNOT_MODE_CUSTOM, knots);
+      point_count, degree, is_cyclic, resolution, KnotsMode::NURBS_KNOT_MODE_CUSTOM, knots);
   EXPECT_EQ(evaluated_num, 5 * resolution + 1);
 
   curves::nurbs::BasisCache cache;
   curves::nurbs::calculate_basis_cache(point_count,
                                        evaluated_num,
-                                       order,
+                                       degree,
                                        resolution,
                                        is_cyclic,
                                        KnotsMode::NURBS_KNOT_MODE_CUSTOM,
@@ -720,12 +720,12 @@ class KnotVectorTest : public BlenderGTestBase {};
 
 TEST_F(KnotVectorTest, KnotVectorUniform)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num = 7;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_NORMAL, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_NORMAL, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}), multiplicity);
@@ -733,12 +733,12 @@ TEST_F(KnotVectorTest, KnotVectorUniform)
 
 TEST_F(KnotVectorTest, KnotVectorUniformClamped)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num = 7;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({3, 1, 1, 1, 1, 3}), multiplicity);
@@ -750,12 +750,12 @@ TEST_F(KnotVectorTest, KnotVectorUniformClamped)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedSegmentDeg2)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num = 3;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({3, 3}), multiplicity);
@@ -763,12 +763,12 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedSegmentDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedSegmentDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num = 5;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({5, 5}), multiplicity);
@@ -776,12 +776,12 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedSegmentDeg4)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedDeg2)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num = 9;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({3, 2, 2, 2, 3}), multiplicity);
@@ -789,12 +789,12 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedUnevenDeg2)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num = 8;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({3, 2, 2, 4}), multiplicity);
@@ -802,12 +802,12 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedUnevenDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num = 13;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({5, 4, 4, 5}), multiplicity);
@@ -815,7 +815,7 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedDeg4)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedUnevenDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num[4] = {12, 11, 10, 9};
   const std::array<std::array<int, 3>, 4> expectation = {std::array<int, 3>{5, 4, 8},
                                                          std::array<int, 3>{5, 4, 7},
@@ -823,9 +823,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedUnevenDeg4)
                                                          std::array<int, 3>{5, 4, 5}};
 
   for (int i = 0; i < expectation.size(); i++) {
-    Vector<float> knots(curves::nurbs::knots_num(points_num[i], order, false));
+    Vector<float> knots(curves::nurbs::knots_num(points_num[i], degree, false));
     curves::nurbs::calculate_knots(
-        points_num[i], KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, false, knots);
+        points_num[i], KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, false, knots);
 
     const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
     EXPECT_EQ_SPAN<int>(Span(expectation[i]), multiplicity);
@@ -834,12 +834,12 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedUnevenDeg4)
 
 TEST_F(KnotVectorTest, KnotVectorCircleCyclicUnevenDeg2)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num = 8;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, true));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, true));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, true, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, true, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({1, 2, 2, 2, 2, 2, 2}), multiplicity);
@@ -847,7 +847,7 @@ TEST_F(KnotVectorTest, KnotVectorCircleCyclicUnevenDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierClampedCyclicUnevenDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num[4] = {12, 11, 10, 9};
   const std::array<std::array<int, 6>, 4> expectation = {std::array<int, 6>{1, 4, 4, 4, 4, 4},
                                                          std::array<int, 6>{1, 4, 4, 3, 4, 4},
@@ -855,9 +855,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedCyclicUnevenDeg4)
                                                          std::array<int, 6>{1, 4, 4, 1, 4, 4}};
 
   for (int i = 0; i < expectation.size(); i++) {
-    Vector<float> knots(curves::nurbs::knots_num(points_num[i], order, true));
+    Vector<float> knots(curves::nurbs::knots_num(points_num[i], degree, true));
     curves::nurbs::calculate_knots(
-        points_num[i], KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, order, true, knots);
+        points_num[i], KnotsMode::NURBS_KNOT_MODE_ENDPOINT_BEZIER, degree, true, knots);
 
     const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
     EXPECT_EQ_SPAN<int>(Span(expectation[i]), multiplicity);
@@ -875,9 +875,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierSegmentDeg2)
   constexpr int8_t order = 4;
   constexpr int points_num = 4;
 
-  Vector<float> knots(curves::nurbs::knots_num(points_num, order, false));
+  Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));
   curves::nurbs::calculate_knots(
-      points_num, KnotsMode::NURBS_KNOT_MODE_BEZIER, order, false, knots);
+      points_num, KnotsMode::NURBS_KNOT_MODE_BEZIER, degree, false, knots);
 
   const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
   EXPECT_EQ_SPAN<int>(Span({2, 3, 3}), multiplicity);
@@ -885,7 +885,7 @@ TEST_F(KnotVectorTest, KnotVectorBezierSegmentDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg2)
 {
-  constexpr int8_t order = 3;
+  constexpr int8_t degree = 2;
   constexpr int points_num[4] = {8, 7, 6, 5};
   const std::array<std::array<int, 6>, 4> expectation = {std::array<int, 6>{2, 2, 2, 2, 2, 1},
                                                          std::array<int, 6>{2, 2, 2, 2, 2, -1},
@@ -893,9 +893,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg2)
                                                          std::array<int, 6>{2, 2, 2, 2, -1, -1}};
 
   for (int i = 0; i < expectation.size(); i++) {
-    Vector<float> knots(curves::nurbs::knots_num(points_num[i], order, false));
+    Vector<float> knots(curves::nurbs::knots_num(points_num[i], degree, false));
     curves::nurbs::calculate_knots(
-        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, order, false, knots);
+        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, degree, false, knots);
 
     const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
     EXPECT_EQ_SPAN<int>(Span(expectation[i].data(), multiplicity.size()), multiplicity);
@@ -904,7 +904,7 @@ TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg2)
 
 TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num[6] = {14, 13, 12, 11, 10, 9};
   const std::array<std::array<int, 6>, 6> expectation = {std::array<int, 6>{2, 4, 4, 4, 4, 1},
                                                          std::array<int, 6>{2, 4, 4, 4, 4, -1},
@@ -914,9 +914,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg4)
                                                          std::array<int, 6>{2, 4, 4, 4, -1, -1}};
 
   for (int i = 0; i < expectation.size(); i++) {
-    Vector<float> knots(curves::nurbs::knots_num(points_num[i], order, false));
+    Vector<float> knots(curves::nurbs::knots_num(points_num[i], degree, false));
     curves::nurbs::calculate_knots(
-        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, order, false, knots);
+        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, degree, false, knots);
 
     const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
     EXPECT_EQ_SPAN<int>(Span(expectation[i].data(), multiplicity.size()), multiplicity);
@@ -925,7 +925,7 @@ TEST_F(KnotVectorTest, KnotVectorBezierUnevenDeg4)
 
 TEST_F(KnotVectorTest, KnotVectorBezierCyclicUnevenDeg4)
 {
-  constexpr int8_t order = 5;
+  constexpr int8_t degree = 4;
   constexpr int points_num[4] = {12, 11, 10, 9};
   const std::array<std::array<int, 6>, 4> expectation = {std::array<int, 6>{2, 4, 4, 4, 4, 3},
                                                          std::array<int, 6>{2, 4, 4, 3, 4, 3},
@@ -933,9 +933,9 @@ TEST_F(KnotVectorTest, KnotVectorBezierCyclicUnevenDeg4)
                                                          std::array<int, 6>{2, 4, 5, 4, 3, -1}};
 
   for (int i = 0; i < expectation.size(); i++) {
-    Vector<float> knots(curves::nurbs::knots_num(points_num[i], order, true));
+    Vector<float> knots(curves::nurbs::knots_num(points_num[i], degree, true));
     curves::nurbs::calculate_knots(
-        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, order, true, knots);
+        points_num[i], KnotsMode::NURBS_KNOT_MODE_BEZIER, degree, true, knots);
 
     const Vector<int> multiplicity = curves::nurbs::calculate_multiplicity_sequence(knots);
     EXPECT_EQ_SPAN<int>(Span(expectation[i].data(), multiplicity.size()), multiplicity);

@@ -467,15 +467,15 @@ MutableSpan<float3> CurvesGeometry::handle_positions_right_for_write()
                                        this->points_num());
 }
 
-VArray<int8_t> CurvesGeometry::nurbs_orders() const
+VArray<int8_t> CurvesGeometry::nurbs_degrees() const
 {
   return get_varray_attribute<int8_t>(
-      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_ORDER, this->curves_num(), 4);
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 4);
 }
-MutableSpan<int8_t> CurvesGeometry::nurbs_orders_for_write()
+MutableSpan<int8_t> CurvesGeometry::nurbs_degrees_for_write()
 {
   return get_mutable_attribute<int8_t>(
-      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_ORDER, this->curves_num(), 4);
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 4);
 }
 
 std::optional<Span<float>> CurvesGeometry::nurbs_weights() const
@@ -576,7 +576,7 @@ OffsetIndices<int> CurvesGeometry::nurbs_custom_knots_by_curve() const
           r_data[curve] = 0;
           continue;
         }
-        r_data[curve] = points_by_curve[curve].size() + orders[curve];
+        r_data[curve] = points_by_curve[curve].size() + degrees[curve] + 1;
       }
     });
     offset_indices::accumulate_counts_to_offsets(r_data.as_mutable_span());

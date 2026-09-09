@@ -180,7 +180,7 @@ Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> 
   auto create_nurbs = [&](const IndexMask &selection) {
     MutableSpan<int> resolutions = curves.resolution_for_write();
     MutableSpan<float> nurbs_weights = curves.nurbs_weights_for_write();
-    MutableSpan<int8_t> nurbs_orders = curves.nurbs_orders_for_write();
+    MutableSpan<int8_t> nurbs_degrees = curves.nurbs_degrees_for_write();
     MutableSpan<int8_t> nurbs_knots_modes = curves.nurbs_knots_modes_for_write();
 
     selection.foreach_index(
@@ -190,7 +190,7 @@ Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> 
           const IndexRange points = points_by_curve[curve_i];
 
           resolutions[curve_i] = src_curve.resolu;
-          nurbs_orders[curve_i] = src_curve.orderu;
+          nurbs_degrees[curve_i] = src_curve.degree_u;
           nurbs_knots_modes[curve_i] = knots_mode_from_legacy(src_curve.flagu);
 
           for (const int i : src_points.index_range()) {

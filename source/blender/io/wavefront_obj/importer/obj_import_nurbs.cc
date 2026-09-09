@@ -79,15 +79,15 @@ static int8_t get_valid_nurbs_degree(const NurbsElement &element)
  * Get the number of control points repeated for a cyclic curve given the multiplicity found
  * at the endpoints (assumes cyclic curve).
  */
-static int repeating_cyclic_point_num(const int8_t order, const Span<float> knots)
+static int repeating_cyclic_point_num(const int8_t degree, const Span<float> knots)
 {
   /* Due to the additional start knot, drop first.
    */
   Vector<int> multiplicity = bke::curves::nurbs::calculate_multiplicity_sequence(
-      knots.slice(1, order - 1));
+      knots.slice(1, degree));
 
-  BLI_assert(order > multiplicity.first());
-  return order - multiplicity.first();
+  BLI_assert(degree + 1 > multiplicity.first());
+  return degree + 1 - multiplicity.first();
 }
 
 void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import_params)
@@ -104,7 +104,7 @@ void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import
   nurb->pntsu = 0;
   /* Total points = pntsu * pntsv. */
   nurb->pntsv = 1;
-  nurb->orderu = nurb->orderv = degree + 1;
+  nurb->degree_u = nurb->degree_v = degree;
   nurb->resolu = nurb->resolv = curve->resolu;
 
   const Vector<int> multiplicity = bke::curves::nurbs::calculate_multiplicity_sequence(
@@ -113,7 +113,7 @@ void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import
       import_params, degree, nurbs_geometry.curv_indices, nurbs_geometry.parm, multiplicity);
 
   const int repeated_points = nurb->flagu & CU_NURB_CYCLIC ?
-                                  repeating_cyclic_point_num(nurb->orderu, nurbs_geometry.parm) :
+                                  repeating_cyclic_point_num(nurb->degree_u, nurbs_geometry.parm) :
                                   0;
   const Span<int> indices = nurbs_geometry.curv_indices.as_span().slice(
       nurbs_geometry.curv_indices.index_range().drop_back(repeated_points));
@@ -151,7 +151,7 @@ void CurveFromGeometry::create_nurbs(bke::CurvesGeometry &curves,
       import_params, degree, nurbs_geometry.curv_indices, nurbs_geometry.parm, multiplicity);
 
   const bool is_cyclic = knot_flag & CU_NURB_CYCLIC;
-  const int repeated_points = is_cyclic ? repeating_cyclic_point_num(order, nurbs_geometry.parm) :
+  const int repeated_points = is_cyclic ? repeating_cyclic_point_num(degree, nurbs_geometry.parm) :
                                           0;
   const Span<int> indices = nurbs_geometry.curv_indices.as_span().slice(
       nurbs_geometry.curv_indices.index_range().drop_back(repeated_points));
@@ -162,11 +162,11 @@ void CurveFromGeometry::create_nurbs(bke::CurvesGeometry &curves,
 
   MutableSpan<int8_t> types = curves.curve_types_for_write();
   MutableSpan<bool> cyclic = curves.cyclic_for_write();
-  MutableSpan<int8_t> orders = curves.nurbs_orders_for_write();
+  MutableSpan<int8_t> degrees = curves.nurbs_degrees_for_write();
   MutableSpan<int8_t> modes = curves.nurbs_knots_modes_for_write();
   types.first() = CURVE_TYPE_NURBS;
   cyclic.first() = is_cyclic;
-  orders.first() = order;
+  degrees.first() = degree;
   modes.first() = bke::knots_mode_from_legacy(knot_flag);
   curves.update_curve_types();
 

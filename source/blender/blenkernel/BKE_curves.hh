@@ -894,15 +894,15 @@ int knots_num(int points_num, int8_t degree, bool cyclic);
  * Calculate the total number of control points for a NURBS curve including virtual/repeated points
  * for a cyclic/closed curve.
  */
-int control_points_num(int points_num, int8_t order, bool cyclic);
+int control_points_num(int points_num, int8_t degree, bool cyclic);
 
 /**
  * Depending on KnotsMode calculates knots or copies custom knots into given `MutableSpan`.
- * Adds `order - 1` length tail for cyclic curves.
+ * Adds `degree` length tail for cyclic curves.
  */
 void load_curve_knots(KnotsMode mode,
                       int points_num,
-                      int8_t order,
+                      int8_t degree,
                       bool cyclic,
                       IndexRange curve_knots,
                       Span<float> custom_knots,
@@ -917,7 +917,7 @@ void load_curve_knots(KnotsMode mode,
  * changes, and is generally more intuitive than defining the knot vector manually.
  */
 void calculate_knots(
-    int points_num, KnotsMode mode, int8_t order, bool cyclic, MutableSpan<float> knots);
+    int points_num, KnotsMode mode, int8_t degree, bool cyclic, MutableSpan<float> knots);
 
 /**
  * Compute the number of occurrences of each unique knot value (so knot multiplicity),
@@ -930,14 +930,14 @@ void calculate_knots(
 Vector<int> calculate_multiplicity_sequence(Span<float> knots);
 
 /**
- * Based on the knots, the order, and other properties of a NURBS curve, calculate a cache that can
+ * Based on the knots, the degree, and other properties of a NURBS curve, calculate a cache that can
  * be used to more simply interpolate attributes to the evaluated points later. The cache includes
  * two pieces of information for every evaluated point: the first control point that influences it,
  * and a weight for each control point.
  */
 void calculate_basis_cache(int points_num,
                            int evaluated_num,
-                           int8_t order,
+                           int8_t degree,
                            int resolution,
                            bool cyclic,
                            KnotsMode knots_mode,
@@ -953,7 +953,7 @@ void calculate_basis_cache(int points_num,
  * curve the "Rational" behavior that's part of its acronym; otherwise it is a NUBS.
  */
 void interpolate_to_evaluated(const BasisCache &basis_cache,
-                              int8_t order,
+                              int8_t degree,
                               Span<float> control_weights,
                               GSpan src,
                               GMutableSpan dst);
@@ -1153,15 +1153,15 @@ inline float3 calculate_vector_handle(const float3 &point, const float3 &next_po
 
 namespace nurbs {
 
-inline int knots_num(const int points_num, const int8_t order, const bool cyclic)
+inline int knots_num(const int points_num, const int8_t degree, const bool cyclic)
 {
-  /* Cyclic: points_num + order * 2 - 1 */
-  return points_num + order + cyclic * (order - 1);
+  /* Cyclic: points_num + degree * 2 + 1 */
+  return points_num + degree + 1 + cyclic * degree;
 }
 
-inline int control_points_num(const int points_num, const int8_t order, const bool cyclic)
+inline int control_points_num(const int points_num, const int8_t degree, const bool cyclic)
 {
-  return points_num + cyclic * (order - 1);
+  return points_num + cyclic * degree;
 }
 
 }  // namespace nurbs
