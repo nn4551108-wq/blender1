@@ -233,6 +233,8 @@ static void handle_operator_asset_reference_props(const bContext &C,
   opptr.data = bke::idprop::create_group("wmOperatorProperties").release();
   IDP_CopyPropertyContent(opptr.data_as<IDProperty>(), umi_op.prop);
   if (ed::asset::operator_asset_reference_props_is_set(opptr)) {
+    const AssetLibraryReference all_library_ref = asset_system::all_library_reference();
+    ed::asset::list::storage_fetch(&all_library_ref, &C);
     const bool loading_finished = all_loading_finished();
     if (!loading_finished) {
       row.label(IFACE_("Loading Asset Libraries"), ICON_STATUS_INFO);
