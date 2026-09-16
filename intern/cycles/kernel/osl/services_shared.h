@@ -792,6 +792,39 @@ ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
       tex.width, tex.height, tex.channels, tex.average_color, dataname, datatype, data);
 }
 
+/* Image sampling settings requested by the OSL texture call. */
+ccl_device_inline ExtensionType osl_texture_wrap_to_extension(const int wrap)
+{
+  switch (wrap) {
+    case OSL_TEXTURE_WRAP_BLACK:
+      return EXTENSION_CLIP;
+    case OSL_TEXTURE_WRAP_CLAMP:
+      return EXTENSION_EXTEND;
+    case OSL_TEXTURE_WRAP_PERIODIC:
+    case OSL_TEXTURE_WRAP_PERIODIC_POW2:
+    case OSL_TEXTURE_WRAP_PERIODIC_SHARED_BORDER:
+      return EXTENSION_REPEAT;
+    case OSL_TEXTURE_WRAP_MIRROR:
+      return EXTENSION_MIRROR;
+    default:
+      return EXTENSION_NUM_TYPES;
+  }
+}
+
+ccl_device_inline InterpolationType osl_texture_interp_to_interpolation(const int interp)
+{
+  switch (interp) {
+    case OSL_TEXTURE_INTERP_CLOSEST:
+      return INTERPOLATION_CLOSEST;
+    case OSL_TEXTURE_INTERP_BILINEAR:
+      return INTERPOLATION_LINEAR;
+    case OSL_TEXTURE_INTERP_BICUBIC:
+      return INTERPOLATION_CUBIC;
+    default:
+      return INTERPOLATION_NUM_TYPES;
+  }
+}
+
 ccl_device bool osl_shared_texture(KernelGlobals kg,
                                    ccl_private ShaderGlobals *sg,
                                    ccl_private void *texture_handle,
@@ -814,8 +847,12 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   switch (type) {
     case OSLTextureHandleType::IMAGE: {
       const dual2 uv({s, t}, {dsdx, dtdx}, {dsdy, dtdy});
+      KernelImageOverrides overrides;
+      overrides.extension = osl_texture_wrap_to_extension(int(opt->swrap));
+      overrides.interpolation = osl_texture_interp_to_interpolation(int(opt->interpmode));
+      overrides.missing_rgba = get_missingcolor(opt->missingcolor, nchannels);
       const float4 rgba = kernel_image_interp_with_udim(
-          kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
+          kg, sd, image_texture_or_udim_id, uv, overrides);
 
       rgba_to_nchannels(rgba, nchannels, result);
 
@@ -950,8 +987,10 @@ ccl_device bool osl_shared_environment(KernelGlobals kg,
     const dual3 R_dual(R, dRdx, dRdy);
     /* Environment call is always equirectangular. */
     const dual2 uv(direction_to_equirectangular(R_dual.val));
+    KernelImageOverrides overrides;
+    overrides.missing_rgba = get_missingcolor(opt->missingcolor, nchannels);
     const float4 rgba = kernel_image_interp_with_udim(
-        kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
+        kg, sd, image_texture_or_udim_id, uv, overrides);
     rgba_to_nchannels(rgba, nchannels, result);
     return true;
   }

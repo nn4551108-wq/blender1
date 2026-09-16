@@ -148,7 +148,8 @@ struct ShaderGlobals {
 struct OSLNoiseOptions {};
 
 /* This is copied out of OSL's TextureOpt struct, and it differs between versions.
- * Currently only missingcolor, sblur and tblur are used in Cycles code. */
+ * Currently only swrap, twrap, interpmode, missingcolor, sblur and tblur are used in Cycles
+ * code. */
 
 #ifndef OIIO_VERSION
 #  error "OIIO_VERSION must be defined to select the matching OSL TextureOpt layout"
@@ -217,7 +218,38 @@ static_assert(offsetof(OSLTextureOptions, tblur) == offsetof(OSL::TextureOpt, tb
               "OSLTextureOptions::tblur offsetof mismatch.");
 static_assert(offsetof(OSLTextureOptions, missingcolor) == offsetof(OSL::TextureOpt, missingcolor),
               "OSLTextureOptions::missingcolor offsetof mismatch.");
+static_assert(sizeof(OSLTextureOptions::swrap) == sizeof(OSL::TextureOpt::swrap),
+              "OSLTextureOptions::swrap size mismatch.");
+static_assert(sizeof(OSLTextureOptions::twrap) == sizeof(OSL::TextureOpt::twrap),
+              "OSLTextureOptions::twrap size mismatch.");
+static_assert(sizeof(OSLTextureOptions::interpmode) == sizeof(OSL::TextureOpt::interpmode),
+              "OSLTextureOptions::interpmode size mismatch.");
+static_assert(offsetof(OSLTextureOptions, swrap) == offsetof(OSL::TextureOpt, swrap),
+              "OSLTextureOptions::swrap offsetof mismatch.");
+static_assert(offsetof(OSLTextureOptions, twrap) == offsetof(OSL::TextureOpt, twrap),
+              "OSLTextureOptions::twrap offsetof mismatch.");
+static_assert(offsetof(OSLTextureOptions, interpmode) == offsetof(OSL::TextureOpt, interpmode),
+              "OSLTextureOptions::interpmode offsetof mismatch.");
 #endif
+
+/* Values of OIIO's Tex::Wrap and Tex::InterpMode, as stored in the swrap, twrap and interpmode
+ * members of OSLTextureOptions. */
+enum OSLTextureWrap {
+  OSL_TEXTURE_WRAP_DEFAULT = 0,
+  OSL_TEXTURE_WRAP_BLACK = 1,
+  OSL_TEXTURE_WRAP_CLAMP = 2,
+  OSL_TEXTURE_WRAP_PERIODIC = 3,
+  OSL_TEXTURE_WRAP_MIRROR = 4,
+  OSL_TEXTURE_WRAP_PERIODIC_POW2 = 5,
+  OSL_TEXTURE_WRAP_PERIODIC_SHARED_BORDER = 6,
+};
+
+enum OSLTextureInterp {
+  OSL_TEXTURE_INTERP_CLOSEST = 0,
+  OSL_TEXTURE_INTERP_BILINEAR = 1,
+  OSL_TEXTURE_INTERP_BICUBIC = 2,
+  OSL_TEXTURE_INTERP_SMART_BICUBIC = 3,
+};
 
 /* Note: starting from 1 instead of 0 so that the encoded handle is never a null pointer
  * the OSL will interpret as an invalid handle. */

@@ -26,7 +26,9 @@ ccl_device float4 svm_image_texture(KernelGlobals kg,
                                     const uint flags,
                                     const float4 missing_rgba)
 {
-  float4 r = kernel_image_interp_with_udim(kg, sd, id, uv, missing_rgba);
+  KernelImageOverrides overrides;
+  overrides.missing_rgba = missing_rgba;
+  float4 r = kernel_image_interp_with_udim(kg, sd, id, uv, overrides);
   const float alpha = r.w;
 
   if ((flags & NODE_IMAGE_ALPHA_UNASSOCIATE) && alpha != 1.0f && alpha != 0.0f) {

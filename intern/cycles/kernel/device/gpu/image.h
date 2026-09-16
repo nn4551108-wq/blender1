@@ -96,10 +96,10 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
                                       ccl_private ShaderData *sd,
                                       const int image_texture_id,
                                       dual2 uv,
-                                      const float4 missing_rgba)
+                                      ccl_private const KernelImageOverrides &opt = {})
 {
   if (image_texture_id == KERNEL_IMAGE_NONE) {
-    return missing_rgba;
+    return opt.missing_rgba;
   }
   const ccl_global KernelImageTexture &tex = kernel_data_fetch(image_textures, image_texture_id);
   const ccl_global KernelImageInfo *info;
@@ -108,9 +108,14 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (tex.tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
     /* Wrapping. */
-    if (!kernel_image_tile_wrap(
-            ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
-    {
+    const ExtensionType tile_extension_s = (opt.extension_s != EXTENSION_NUM_TYPES) ?
+                                               opt.extension_s :
+                                               ExtensionType(tex.extension_s);
+
+    const ExtensionType tile_extension_t = (opt.extension_t != EXTENSION_NUM_TYPES) ?
+                                               opt.extension_t :
+                                               ExtensionType(tex.extension_t);
+    if (!kernel_image_tile_wrap(tile_extension_s, tile_extension_t, uv.val)) {
       return zero_float4();
     }
 
@@ -120,7 +125,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
         kg, sd, tex, image_texture_id, uv, xy);
 
     if (!kernel_tile_descriptor_loaded(tile_descriptor)) {
-      return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? missing_rgba : tex.average_color;
+      return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? opt.missing_rgba : tex.average_color;
     }
 
     info = &kernel_data_fetch(image_info, kernel_tile_descriptor_image_info_id(tile_descriptor));
@@ -131,19 +136,23 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
   else {
     /* Full image sampling. */
     if (tex.image_info_id == KERNEL_IMAGE_NONE) {
-      return missing_rgba;
+      return opt.missing_rgba;
     }
 
     info = &kernel_data_fetch(image_info, tex.image_info_id);
     sample_uv = uv.val;
   }
 
+  const uint interpolation = (opt.interpolation != INTERPOLATION_NUM_TYPES) ?
+                                 uint(opt.interpolation) :
+                                 info->interpolation;
+
   /* float4, byte4, ushort4 and half4 */
   const int texture_type = info->data_type;
   if (texture_type == IMAGE_DATA_TYPE_FLOAT4 || texture_type == IMAGE_DATA_TYPE_BYTE4 ||
       texture_type == IMAGE_DATA_TYPE_HALF4 || texture_type == IMAGE_DATA_TYPE_USHORT4)
   {
-    if (info->interpolation == INTERPOLATION_CUBIC || info->interpolation == INTERPOLATION_SMART) {
+    if (interpolation == INTERPOLATION_CUBIC || interpolation == INTERPOLATION_SMART) {
       return kernel_image_interp_bicubic<float4>(*info, sample_uv);
     }
     else {
@@ -155,7 +164,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
   else {
     float f;
 
-    if (info->interpolation == INTERPOLATION_CUBIC || info->interpolation == INTERPOLATION_SMART) {
+    if (interpolation == INTERPOLATION_CUBIC || interpolation == INTERPOLATION_SMART) {
       f = kernel_image_interp_bicubic<float>(*info, sample_uv);
     }
     else {
@@ -167,18 +176,19 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
   }
 }
 
-ccl_device_forceinline float4 kernel_image_interp_with_udim(KernelGlobals kg,
-                                                            ccl_private ShaderData *sd,
-                                                            const int udim_id,
-                                                            dual2 uv,
-                                                            const float4 missing_rgba)
+ccl_device_forceinline float4
+kernel_image_interp_with_udim(KernelGlobals kg,
+                              ccl_private ShaderData *sd,
+                              const int udim_id,
+                              dual2 uv,
+                              ccl_private const KernelImageOverrides &opt = {})
 {
   const int image_texture_id = kernel_image_udim_map(kg, udim_id, uv.val);
   if (image_texture_id == KERNEL_IMAGE_NONE) {
-    return missing_rgba;
+    return opt.missing_rgba;
   }
 
-  return kernel_image_interp(kg, sd, image_texture_id, uv, missing_rgba);
+  return kernel_image_interp(kg, sd, image_texture_id, uv, opt);
 }
 
 CCL_NAMESPACE_END

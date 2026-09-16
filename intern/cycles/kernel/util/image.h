@@ -330,10 +330,10 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
                                       ccl_private ShaderData *sd,
                                       const int image_texture_id,
                                       dual2 uv,
-                                      const float4 missing_rgba)
+                                      ccl_private const KernelImageOverrides &opt = {})
 {
   if (image_texture_id == KERNEL_IMAGE_NONE) {
-    return missing_rgba;
+    return opt.missing_rgba;
   }
   const ccl_global KernelImageTexture &tex = kernel_data_fetch(image_textures, image_texture_id);
   const ccl_global KernelImageInfo *info;
@@ -342,9 +342,16 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (tex.tile_descriptor_offset != UINT_MAX) {
     /* Wrapping. */
+<<<<<<< HEAD
     if (!kernel_image_tile_wrap(
             ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
     {
+=======
+    const ExtensionType tile_extension = (opt.extension != EXTENSION_NUM_TYPES) ?
+                                             opt.extension :
+                                             ExtensionType(tex.extension);
+    if (!kernel_image_tile_wrap(tile_extension, uv.val)) {
+>>>>>>> f58205a67a9 (Cycles: Honor OSL texture() wrap and interpolation options)
       return zero_float4();
     }
 
@@ -353,7 +360,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
         kg, sd, tex, image_texture_id, uv, xy);
 
     if (!kernel_tile_descriptor_loaded(tile_descriptor)) {
-      return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? missing_rgba : tex.average_color;
+      return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? opt.missing_rgba : tex.average_color;
     }
 
     info = &kernel_data_fetch(image_info, kernel_tile_descriptor_image_info_id(tile_descriptor));
@@ -361,7 +368,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
   else {
     /* Full image sampling. */
     if (tex.image_info_id == KERNEL_IMAGE_NONE) {
-      return missing_rgba;
+      return opt.missing_rgba;
     }
 
     /* Convert to pixel space. */
@@ -371,6 +378,22 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (UNLIKELY(!info->data)) {
     return zero_float4();
+  }
+
+  KernelImageInfo info_override;
+  const bool override_ext = (opt.extension != EXTENSION_NUM_TYPES) &&
+                            !(tex.tile_descriptor_offset != UINT_MAX);
+  const bool override_interp = (opt.interpolation != INTERPOLATION_NUM_TYPES) &&
+                               opt.interpolation != info->interpolation;
+  if (override_ext || override_interp) {
+    info_override = *info;
+    if (override_ext) {
+      info_override.extension = opt.extension;
+    }
+    if (override_interp) {
+      info_override.interpolation = opt.interpolation;
+    }
+    info = &info_override;
   }
 
   switch (info->data_type) {
@@ -400,22 +423,23 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
       return ImageInterpolator<float4>::interp(*info, xy.x, xy.y);
     default:
       kernel_assert(0);
-      return missing_rgba;
+      return opt.missing_rgba;
   }
 }
 
-ccl_device_forceinline float4 kernel_image_interp_with_udim(KernelGlobals kg,
-                                                            ccl_private ShaderData *sd,
-                                                            const int udim_id,
-                                                            dual2 uv,
-                                                            const float4 missing_rgba)
+ccl_device_forceinline float4
+kernel_image_interp_with_udim(KernelGlobals kg,
+                              ccl_private ShaderData *sd,
+                              const int udim_id,
+                              dual2 uv,
+                              ccl_private const KernelImageOverrides &opt = {})
 {
   const int image_texture_id = kernel_image_udim_map(kg, udim_id, uv.val);
   if (image_texture_id == KERNEL_IMAGE_NONE) {
-    return missing_rgba;
+    return opt.missing_rgba;
   }
 
-  return kernel_image_interp(kg, sd, image_texture_id, uv, missing_rgba);
+  return kernel_image_interp(kg, sd, image_texture_id, uv, opt);
 }
 
 #ifndef __KERNEL_GPU__

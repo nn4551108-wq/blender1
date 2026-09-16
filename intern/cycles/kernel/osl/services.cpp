@@ -315,6 +315,21 @@ bool OSLRenderServices::is_udim(OSL::TextureSystem::TextureHandle *texture_handl
          OSL_TEXTURE_HANDLE_ID(texture_handle) <= -1;
 }
 
+static_assert(int(OIIO::Tex::Wrap::Default) == OSL_TEXTURE_WRAP_DEFAULT &&
+                  int(OIIO::Tex::Wrap::Black) == OSL_TEXTURE_WRAP_BLACK &&
+                  int(OIIO::Tex::Wrap::Clamp) == OSL_TEXTURE_WRAP_CLAMP &&
+                  int(OIIO::Tex::Wrap::Periodic) == OSL_TEXTURE_WRAP_PERIODIC &&
+                  int(OIIO::Tex::Wrap::Mirror) == OSL_TEXTURE_WRAP_MIRROR &&
+                  int(OIIO::Tex::Wrap::PeriodicPow2) == OSL_TEXTURE_WRAP_PERIODIC_POW2 &&
+                  int(OIIO::Tex::Wrap::PeriodicSharedBorder) ==
+                      OSL_TEXTURE_WRAP_PERIODIC_SHARED_BORDER,
+              "OSLTextureWrap does not match OIIO::Tex::Wrap.");
+static_assert(int(OIIO::Tex::InterpMode::Closest) == OSL_TEXTURE_INTERP_CLOSEST &&
+                  int(OIIO::Tex::InterpMode::Bilinear) == OSL_TEXTURE_INTERP_BILINEAR &&
+                  int(OIIO::Tex::InterpMode::Bicubic) == OSL_TEXTURE_INTERP_BICUBIC &&
+                  int(OIIO::Tex::InterpMode::SmartBicubic) == OSL_TEXTURE_INTERP_SMART_BICUBIC,
+              "OSLTextureInterp does not match OIIO::Tex::InterpMode.");
+
 bool OSLRenderServices::texture(OSLUStringHash filename,
                                 TextureHandle *texture_handle,
                                 TexturePerthread * /*texture_thread_info*/,
