@@ -2339,6 +2339,22 @@ static std::string wm_call_panel_get_name(wmOperatorType *ot, PointerRNA *ptr)
                 CTX_IFACE_(ot->translation_context, ot->name);
 }
 
+static std::string wm_call_panel_get_description(bContext * /*C*/,
+                                                 wmOperatorType * /*ot*/,
+                                                 PointerRNA *ptr)
+{
+  char idname[BKE_ST_MAXNAME];
+  RNA_string_get(ptr, "name", idname);
+  PanelType *pt = WM_paneltype_find(idname, true);
+  if (!pt) {
+    return "";
+  }
+  if (!pt->description) {
+    return "";
+  }
+  return CTX_TIP_(pt->translation_context, pt->description);
+}
+
 static void WM_OT_call_panel(wmOperatorType *ot)
 {
   ot->name = "Call Panel";
@@ -2348,6 +2364,7 @@ static void WM_OT_call_panel(wmOperatorType *ot)
   ot->exec = wm_call_panel_exec;
   ot->poll = WM_operator_winactive;
   ot->get_name = wm_call_panel_get_name;
+  ot->get_description = wm_call_panel_get_description;
 
   ot->flag = OPTYPE_INTERNAL;
 
