@@ -607,7 +607,6 @@ void curve_populate_trans_data_structs(const TransInfo &t,
         exec_mode::grain_size(512));
   }
 
-  const Array<int> point_to_curve_map = curves.point_to_curve_map();
   for (const int selection_i : position_offsets_in_td.index_range()) {
     if (position_offsets_in_td[selection_i].is_empty()) {
       continue;
@@ -617,57 +616,62 @@ void curve_populate_trans_data_structs(const TransInfo &t,
     const IndexMask points_to_transform = points_to_transform_per_attr[selection_i];
     const VArray<bool> selection = selection_attrs[selection_i];
 
-    points_to_transform.foreach_index(
-        [&](const int64_t domain_i, const int64_t transform_i) {
-          const int curve_i = point_to_curve_map[domain_i];
+    index_mask::foreach_segment_with_group(
+        points_to_transform,
+        points_by_curve,
+        [&](const IndexMaskSegment segment, const int64_t segment_pos, const int curve_i) {
+          for (const int64_t i : segment.index_range()) {
+            const int64_t domain_i = segment[i];
+            const int64_t transform_i = segment_pos + i;
 
-          TransData &td = tc_data[transform_i];
-          float3 *elem = &positions[transform_i];
+            TransData &td = tc_data[transform_i];
+            float3 *elem = &positions[transform_i];
 
-          float3 center;
-          const bool use_local_center = hide_handles || use_individual_origin ||
-                                        point_selection[domain_i];
-          const bool use_mean_center = use_individual_origin &&
-                                       !(curve_types[curve_i] == CURVE_TYPE_BEZIER);
-          if (use_mean_center) {
-            center = mean_center_point_per_curve[curve_i];
-          }
-          else if (use_local_center) {
-            center = point_positions[domain_i];
-          }
-          else {
-            center = *elem;
-          }
+            float3 center;
+            const bool use_local_center = hide_handles || use_individual_origin ||
+                                          point_selection[domain_i];
+            const bool use_mean_center = use_individual_origin &&
+                                         !(curve_types[curve_i] == CURVE_TYPE_BEZIER);
+            if (use_mean_center) {
+              center = mean_center_point_per_curve[curve_i];
+            }
+            else if (use_local_center) {
+              center = point_positions[domain_i];
+            }
+            else {
+              center = *elem;
+            }
 
-          copy_v3_v3(td.iloc, *elem);
-          copy_v3_v3(td.center, center);
-          td.loc = *elem;
+            copy_v3_v3(td.iloc, *elem);
+            copy_v3_v3(td.center, center);
+            td.loc = *elem;
 
-          td.flag = 0;
-          if (selection[domain_i]) {
-            td.flag = TD_SELECTED;
-          }
+            td.flag = 0;
+            if (selection[domain_i]) {
+              td.flag = TD_SELECTED;
+            }
 
-          td.extra = extra;
+            td.extra = extra;
 
-          if (value_attribute) {
-            float *value = &((*value_attribute)[domain_i]);
-            td.val = value;
-            td.ival = *value;
-          }
-          else {
-            td.val = nullptr;
-          }
+            if (value_attribute) {
+              float *value = &((*value_attribute)[domain_i]);
+              td.val = value;
+              td.ival = *value;
+            }
+            else {
+              td.val = nullptr;
+            }
 
-          if (deformation.deform_mats.is_empty()) {
-            copy_m3_m3(td.smtx, smtx_base.ptr());
-            copy_m3_m3(td.mtx, mtx_base.ptr());
-          }
-          else {
-            const float3x3 mtx = deformation.deform_mats[domain_i] * mtx_base;
-            const float3x3 smtx = math::pseudo_invert(mtx);
-            copy_m3_m3(td.smtx, smtx.ptr());
-            copy_m3_m3(td.mtx, mtx.ptr());
+            if (deformation.deform_mats.is_empty()) {
+              copy_m3_m3(td.smtx, smtx_base.ptr());
+              copy_m3_m3(td.mtx, mtx_base.ptr());
+            }
+            else {
+              const float3x3 mtx = deformation.deform_mats[domain_i] * mtx_base;
+              const float3x3 smtx = math::pseudo_invert(mtx);
+              copy_m3_m3(td.smtx, smtx.ptr());
+              copy_m3_m3(td.mtx, mtx.ptr());
+            }
           }
         },
         exec_mode::grain_size(1024));
