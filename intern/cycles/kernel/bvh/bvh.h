@@ -280,12 +280,12 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 #  ifdef __BVH_LOCAL__
 
 #    define BVH_FUNCTION_NAME bvh_intersect_local
-#    define BVH_FUNCTION_FEATURES BVH_HAIR
+#    define BVH_FUNCTION_FEATURES BVH_HAIR | BVH_POINTCLOUD
 #    include "kernel/bvh/local.h"
 
 #    if defined(__OBJECT_MOTION__)
 #      define BVH_FUNCTION_NAME bvh_intersect_local_motion
-#      define BVH_FUNCTION_FEATURES BVH_MOTION | BVH_HAIR
+#      define BVH_FUNCTION_FEATURES BVH_MOTION | BVH_HAIR | BVH_POINTCLOUD
 #      include "kernel/bvh/local.h"
 #    endif
 
@@ -316,6 +316,9 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 
   IF_NOT_USING_EMBREE
   {
+    /* TODO(sergey): Add variation with/without curves.
+     * It could probably be done even more eagerly than the regular traversal: only compile-in
+     * primitive type that matches the local object's type. */
 #    ifdef __OBJECT_MOTION__
     if (kernel_data.bvh.have_motion) {
       return bvh_intersect_local_motion(kg, ray, local_isects, local_object, lcg_state, max_hits);

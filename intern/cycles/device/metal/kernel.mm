@@ -627,12 +627,22 @@ void MetalKernelPipeline::compile()
                                "__intersection__curve_shadow_all",
                                "__intersection__point_shadow_all");
     add_intersection_functions(METALRT_TABLE_VOLUME, "__intersection__volume_tri");
-    add_intersection_functions(METALRT_TABLE_LOCAL, "__intersection__local_tri");
-    add_intersection_functions(METALRT_TABLE_LOCAL_MBLUR, "__intersection__local_tri_mblur");
+    add_intersection_functions(METALRT_TABLE_LOCAL,
+                               "__intersection__local_tri",
+                               "__intersection__local_curve",
+                               "__intersection__local_point");
+    add_intersection_functions(METALRT_TABLE_LOCAL_MBLUR,
+                               "__intersection__local_tri_mblur",
+                               "__intersection__local_curve_mblur",
+                               "__intersection__local_point_mblur");
     add_intersection_functions(METALRT_TABLE_LOCAL_SINGLE_HIT,
-                               "__intersection__local_tri_single_hit");
+                               "__intersection__local_tri_single_hit",
+                               "__intersection__local_curve_single_hit",
+                               "__intersection__local_point_single_hit");
     add_intersection_functions(METALRT_TABLE_LOCAL_SINGLE_HIT_MBLUR,
-                               "__intersection__local_tri_single_hit_mblur");
+                               "__intersection__local_tri_single_hit_mblur",
+                               "__intersection__local_curve_single_hit_mblur",
+                               "__intersection__local_point_single_hit_mblur");
 
     linked_functions = [[NSArray arrayWithArray:[unique_functions allObjects]]
         sortedArrayUsingComparator:^NSComparisonResult(id<MTLFunction> f1, id<MTLFunction> f2) {

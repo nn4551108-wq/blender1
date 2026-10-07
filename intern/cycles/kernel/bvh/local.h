@@ -208,6 +208,96 @@ ccl_device_inline
             break;
           }
 #endif
+#if BVH_FEATURE(BVH_HAIR) && defined(__HAIR__)
+          case PRIMITIVE_CURVE_THICK:
+          case PRIMITIVE_MOTION_CURVE_THICK:
+          case PRIMITIVE_CURVE_RIBBON:
+          case PRIMITIVE_MOTION_CURVE_RIBBON:
+          case PRIMITIVE_CURVE_THICK_LINEAR:
+          case PRIMITIVE_MOTION_CURVE_THICK_LINEAR: {
+            if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
+              const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
+              if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                break;
+              }
+            }
+
+            /* Only intersect with matching object, for instanced objects we
+             * already know we are only intersecting the right object. */
+            if (object == OBJECT_NONE) {
+              if (kernel_data_fetch(prim_object, prim_addr) != local_object) {
+                continue;
+              }
+            }
+
+            /* Skip self intersection. */
+            const int prim = kernel_data_fetch(prim_index, prim_addr);
+            if (intersection_skip_self_local(ray->self, prim)) {
+              continue;
+            }
+
+            const int curve_type = kernel_data_fetch(prim_type, prim_addr);
+            if (curve_intersect_local(kg,
+                                      local_isects,
+                                      P,
+                                      dir,
+                                      tmin,
+                                      isect_t,
+                                      local_object,
+                                      prim,
+                                      ray->time,
+                                      curve_type,
+                                      lcg_state,
+                                      max_hits))
+            {
+              return true;
+            }
+            break;
+          }
+#endif /* BVH_FEATURE(BVH_HAIR) */
+#if BVH_FEATURE(BVH_POINTCLOUD)
+#  if defined(__POINTCLOUD__)
+          case PRIMITIVE_POINT:
+          case PRIMITIVE_MOTION_POINT: {
+            for (; prim_addr < prim_addr2; prim_addr++) {
+              kernel_assert((kernel_data_fetch(prim_type, prim_addr) & PRIMITIVE_ALL) ==
+                            (type & PRIMITIVE_ALL));
+
+              /* Only intersect with matching object, for instanced objects we
+               * already know we are only intersecting the right object. */
+              if (object == OBJECT_NONE) {
+                if (kernel_data_fetch(prim_object, prim_addr) != local_object) {
+                  continue;
+                }
+              }
+
+              /* Skip self intersection. */
+              const int prim = kernel_data_fetch(prim_index, prim_addr);
+              if (intersection_skip_self_local(ray->self, prim)) {
+                continue;
+              }
+
+              if (point_intersect_local(kg,
+                                        local_isects,
+                                        P,
+                                        dir,
+                                        tmin,
+                                        isect_t,
+                                        local_object,
+                                        prim,
+                                        ray->time,
+                                        type,
+                                        lcg_state,
+                                        max_hits))
+              {
+                return true;
+              }
+            }
+            break;
+          }
+#  endif
+          // XXX: GSplat support.
+#endif
           default: {
             break;
           }

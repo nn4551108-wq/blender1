@@ -78,7 +78,7 @@ ccl_device_inline
 #ifdef __HAIR__
   if (sd->type & PRIMITIVE_CURVE) {
     /* curve */
-    curve_shader_setup(kg, sd, ray->P, ray->D, isect->t, isect->prim);
+    curve_shader_setup(kg, sd, ray->P, ray->D, isect->t);
   }
   else
 #endif

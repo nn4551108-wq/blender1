@@ -24,10 +24,8 @@ struct MetalRTIntersectionPayload {
 };
 
 struct MetalRTIntersectionLocalPayloadSingleHit {
-  int self_primitive_id;
-#if defined(__METALRT_MOTION__)
   int self_object;
-#endif
+  int self_primitive_id;
 };
 
 /* Payload for the local intersection queries.
@@ -319,16 +317,21 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   }
 #  endif
 
-  metalrt_intersect.assume_geometry_type(metal::raytracing::geometry_type::triangle);
+  metalrt_intersect.assume_geometry_type(
+      metal::raytracing::geometry_type::triangle |
+      (kernel_data.bvh.have_curves ? metal::raytracing::geometry_type::curve :
+                                     metal::raytracing::geometry_type::none) |
+      (kernel_data.bvh.have_points ? metal::raytracing::geometry_type::bounding_box :
+                                     metal::raytracing::geometry_type::none));
 
   if (single_hit) {
     MetalRTIntersectionLocalPayloadSingleHit payload;
+    payload.self_object = local_object;
     payload.self_primitive_id = ray->self.prim - primitive_id_offset;
 
 #  if defined(__METALRT_MOTION__)
     /* We can't skip over the top-level BVH in the motion blur case, so still need to do
      * the self-object check. */
-    payload.self_object = local_object;
     metalrt_intersect.force_opacity(metal::raytracing::forced_opacity::non_opaque);
     intersection = metalrt_intersect.intersect(r,
                                                metal_ancillaries->accel_struct,
@@ -357,6 +360,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     uint prim = intersection.primitive_id + primitive_id_offset;
     int prim_type = kernel_data_fetch(objects, local_object).primitive_type;
 
+    // XXX: Make to work for any primitive type.
     local_isects->num_hits = 1;
     local_isects->hits[0].prim = prim;
     local_isects->hits[0].type = prim_type;

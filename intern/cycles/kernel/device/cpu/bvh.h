@@ -64,6 +64,7 @@ using numhit_t = uint32_t;
       RTC_FEATURE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS | RTC_FEATURE_FLAG_MOTION_BLUR))
 
 #define EMBREE_IS_HAIR(x) (x & 1)
+#define EMBREE_IS_HAIR_HIT(hit) ((hit)->geomID & 1)
 
 /* Intersection context. */
 
@@ -85,7 +86,7 @@ struct CCLLocalContext : public RTCRayQueryContext {
   int local_object_id;
   LocalIntersections *local_isects;
   uint *lcg_state;
-  bool is_sss;
+  bool has_object_bvh;
 };
 
 struct CCLVolumeContext : public RTCRayQueryContext {
@@ -145,8 +146,7 @@ ccl_device_inline bool kernel_embree_is_self_intersection(const KernelGlobals kg
     return false;
   }
 
-  const bool is_hair = hit->geomID & 1;
-  if (is_hair) {
+  if (EMBREE_IS_HAIR_HIT(hit)) {
     prim = kernel_data_fetch(curve_segments, prim).prim;
   }
 
@@ -165,8 +165,7 @@ ccl_device_inline void kernel_embree_convert_hit(KernelGlobals kg,
   isect->prim = hit->primID + prim_offset;
   isect->object = object;
 
-  const bool is_hair = hit->geomID & 1;
-  if (is_hair) {
+  if (EMBREE_IS_HAIR_HIT(hit)) {
     const KernelCurveSegment segment = kernel_data_fetch(curve_segments, isect->prim);
     isect->type = segment.type;
     isect->prim = segment.prim;
@@ -180,7 +179,7 @@ ccl_device_inline void kernel_embree_convert_hit(KernelGlobals kg,
   }
 }
 
-ccl_device_inline void kernel_embree_convert_sss_hit(
+ccl_device_inline void kernel_embree_convert_local_hit(
     KernelGlobals kg, const RTCRay *ray, const RTCHit *hit, Intersection *isect, const int object)
 {
   const int prim_offset = kernel_data_fetch(object_prim_offset, object);
@@ -190,7 +189,15 @@ ccl_device_inline void kernel_embree_convert_sss_hit(
   isect->t = ray->tfar;
   isect->prim = hit->primID + prim_offset;
   isect->object = object;
-  isect->type = kernel_data_fetch(objects, object).primitive_type;
+
+  if (EMBREE_IS_HAIR_HIT(hit)) {
+    const KernelCurveSegment segment = kernel_data_fetch(curve_segments, isect->prim);
+    isect->type = segment.type;
+    isect->prim = segment.prim;
+  }
+  else {
+    isect->type = kernel_data_fetch(objects, object).primitive_type;
+  }
 }
 
 /* Ray filter functions. */
@@ -431,8 +438,8 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
 
   /* Check if it's hitting the correct object. */
   Intersection current_isect;
-  if (ctx->is_sss) {
-    kernel_embree_convert_sss_hit(kg, ray, hit, &current_isect, ctx->local_object_id);
+  if (ctx->has_object_bvh) {
+    kernel_embree_convert_local_hit(kg, ray, hit, &current_isect, ctx->local_object_id);
   }
   else {
     kernel_embree_convert_hit(kg, ray, hit, &current_isect);
@@ -449,13 +456,6 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
 
   /* No intersection information requested, just return a hit. */
   if (ctx->max_hits == 0) {
-    return;
-  }
-
-  /* Ignore curves. */
-  if (EMBREE_IS_HAIR(hit->geomID)) {
-    /* This tells Embree to continue tracing. */
-    *args->valid = 0;
     return;
   }
 
@@ -654,7 +654,7 @@ ccl_device_intersect bool kernel_embree_intersect_local(
   CCLLocalContext ctx;
   rtcInitRayQueryContext(&ctx);
   ctx.kg = kg;
-  ctx.is_sss = has_bvh;
+  ctx.has_object_bvh = has_bvh;
   ctx.lcg_state = lcg_state;
   ctx.max_hits = max_hits;
   ctx.ray = ray;

@@ -7,6 +7,7 @@
 #include "kernel/globals.h"
 #include "kernel/types.h"
 
+#include "kernel/geom/geom_intersect.h"
 #include "kernel/geom/gsplat.h"
 #include "kernel/geom/motion_point.h"
 #include "kernel/geom/object.h"
@@ -137,6 +138,56 @@ ccl_device_inline void point_shader_setup(KernelGlobals kg,
   make_orthonormals(sd->Ng, &sd->dPdu, &sd->dPdv);
 #  endif
 }
+
+#  ifdef __BVH_LOCAL__
+template<class LocalIntersections, class LCGStateType = uint>
+ccl_device_forceinline bool point_intersect_local(KernelGlobals kg,
+                                                  ccl_private LocalIntersections *local_isects,
+                                                  const float3 ray_P,
+                                                  const float3 ray_D,
+                                                  const float ray_tmin,
+                                                  const float ray_tmax,
+                                                  const int object,
+                                                  const int prim,
+                                                  const float time,
+                                                  const int type,
+                                                  ccl_private LCGStateType *lcg_state,
+                                                  const int max_hits)
+{
+  const int position_offset = kernel_data_fetch(objects, object).position_offset;
+  const float4 point = (type & PRIMITIVE_MOTION) ?
+                           motion_point(kg, object, prim, time) :
+                           kernel_data_fetch(points, position_offset + prim);
+
+  float t;
+  if (!point_intersect_test(point, ray_P, ray_D, ray_tmin, ray_tmax, &t)) {
+    return false;
+  }
+
+  /* If no actual hit information is requested, just return here. */
+  if (max_hits == 0) {
+    return true;
+  }
+
+  const int hit_index = local_intersect_get_record_index(local_isects, t, lcg_state, max_hits);
+  if (hit_index == -1) {
+    return false;
+  }
+
+  /* Record intersection. */
+  local_isects->hits[hit_index].t = t;
+  local_isects->hits[hit_index].u = 0.0f;
+  local_isects->hits[hit_index].v = 0.0f;
+  local_isects->hits[hit_index].prim = prim;
+  local_isects->hits[hit_index].type = type;
+
+  /* Record geometric normal. */
+  const float3 P = ray_P + ray_D * t;
+  local_isects->Ng[hit_index] = normalize(P - make_float3(point));
+
+  return false;
+}
+#  endif /* __BVH_LOCAL__ */
 
 #endif
 

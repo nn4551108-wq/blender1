@@ -171,6 +171,11 @@ ccl_device void subsurface_shader_data_setup(KernelGlobals kg, ccl_private Shade
 
 ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState state)
 {
+  const int object = INTEGRATOR_STATE(state, isect, object);
+  if (kernel_data_fetch(objects, object).primitive_type & PRIMITIVE_CURVE) {
+    return false;
+  }
+
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
 
@@ -188,7 +193,6 @@ ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState stat
     }
   }
 
-  const int object = INTEGRATOR_STATE(state, isect, object);
   const uint object_flags = kernel_data_fetch(object_flag, object);
 
 #  ifdef __VOLUME__

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "kernel/geom/geom_intersect.h"
 #include "kernel/geom/motion_curve.h"
 #include "kernel/geom/object.h"
 
@@ -795,28 +796,20 @@ ccl_device bool linear_curve_intersect(const float3 ray_P,
   return true;
 }
 
-ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
-                                            ccl_private Intersection *isect,
-                                            const float3 ray_P,
-                                            const float3 ray_D,
-                                            const float tmin,
-                                            const float tmax,
-                                            const int object,
-                                            const int prim,
-                                            const float time,
-                                            const int type)
+ccl_device_forceinline void curve_get_keys(KernelGlobals kg,
+                                           const int object,
+                                           const int prim,
+                                           const int type,
+                                           const float time,
+                                           float4 curve[4])
 {
-  const bool is_motion = (type & PRIMITIVE_MOTION);
-
   const KernelCurve kcurve = kernel_data_fetch(curves, prim);
-
   const int k0 = kcurve.first_key + PRIMITIVE_UNPACK_SEGMENT(type);
   const int k1 = k0 + 1;
   const int ka = max(k0 - 1, kcurve.first_key);
   const int kb = min(k1 + 1, kcurve.first_key + kcurve.num_keys - 1);
 
-  float4 curve[4];
-  if (!is_motion) {
+  if ((type & PRIMITIVE_MOTION) == 0) {
     const int position_offset = kernel_data_fetch(objects, object).position_offset;
     curve[0] = kernel_data_fetch(curve_keys, position_offset + ka);
     curve[1] = kernel_data_fetch(curve_keys, position_offset + k0);
@@ -826,7 +819,19 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
   else {
     motion_curve_keys(kg, object, time, ka, k0, k1, kb, curve);
   }
+}
 
+ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
+                                            float4 curve[4],
+                                            ccl_private Intersection *isect,
+                                            const float3 ray_P,
+                                            const float3 ray_D,
+                                            const float tmin,
+                                            const float tmax,
+                                            const int object,
+                                            const int prim,
+                                            const int type)
+{
   switch (type & PRIMITIVE_CURVE) {
     case PRIMITIVE_CURVE_RIBBON: {
       /* todo: adaptive number of subdivisions could help performance here. */
@@ -862,6 +867,107 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
   return false;
 }
 
+ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
+                                            ccl_private Intersection *isect,
+                                            const float3 ray_P,
+                                            const float3 ray_D,
+                                            const float tmin,
+                                            const float tmax,
+                                            const int object,
+                                            const int prim,
+                                            const float time,
+                                            const int type)
+{
+  float4 curve[4];
+  curve_get_keys(kg, object, prim, type, time, curve);
+
+  return curve_intersect(kg, curve, isect, ray_P, ray_D, tmin, tmax, object, prim, type);
+}
+
+ccl_device_forceinline float3 curve_thick_normal(
+    const float3 P_object, const float3 wi, const float u, const int type, const float4 P_curve[4])
+{
+  /* Thick curves, compute normal using direction from inside the curve.
+   * This could be optimized by recording the normal in the intersection,
+   * however for Optix this would go beyond the size of the payload. */
+  /* NOTE: It is possible that P will be the same as P_inside (precision issues, or very small
+   * radius). In this case use the view direction to approximate the normal. */
+  const float3 P_inside = (type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_THICK_LINEAR ?
+                              make_float3(linear_basis_eval(P_curve, u)) :
+                              make_float3(catmull_rom_basis_eval(P_curve, u));
+  return (!isequal(P_object, P_inside)) ? normalize(P_object - P_inside) : -wi;
+}
+
+#  ifdef __BVH_LOCAL__
+ccl_device_inline bool curve_intersect_local(KernelGlobals kg,
+                                             ccl_private LocalIntersections *local_isects,
+                                             const float3 ray_P,
+                                             const float3 ray_D,
+                                             const float ray_tmin,
+                                             const float ray_tmax,
+                                             const int object,
+                                             const int prim,
+                                             const float time,
+                                             const int type,
+                                             ccl_private uint *lcg_state,
+                                             const int max_hits)
+{
+  float4 curve[4];
+  curve_get_keys(kg, object, prim, type, time, curve);
+
+  /* Make a copy of the curve data, as the curve_intersect() modifies it to make its math easier.
+   * Only do it for the non-ribbon, as ribbons don't need the curve data. */
+  float4 P_curve[4];
+  if ((type & PRIMITIVE_CURVE) != PRIMITIVE_CURVE_RIBBON) {
+    P_curve[0] = curve[0];
+    P_curve[1] = curve[1];
+    P_curve[2] = curve[2];
+    P_curve[3] = curve[3];
+  }
+
+  Intersection current_isect;
+  if (!curve_intersect(
+          kg, curve, &current_isect, ray_P, ray_D, ray_tmin, ray_tmax, object, prim, type))
+  {
+    return false;
+  }
+
+  /* If no actual hit information is requested, just return here. */
+  if (max_hits == 0) {
+    return true;
+  }
+
+  const int hit_index = local_intersect_get_record_index(
+      local_isects, current_isect.t, lcg_state, max_hits);
+  if (hit_index == -1) {
+    return false;
+  }
+
+  /* Record intersection. */
+  local_isects->hits[hit_index] = intersection_to_local(current_isect);
+
+  /* Record geometric normal. */
+  if ((type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) {
+    local_isects->Ng[hit_index] = -ray_D;  // XXX: Normalize?
+  }
+  else {
+    float3 P_object = ray_P + ray_D * current_isect.t;
+    if ((kernel_data_fetch(object_flag, object) & SD_OBJECT_TRANSFORM_APPLIED) == 0) {
+#    ifdef __OBJECT_MOTION__
+      const Transform tfm = object_fetch_transform(kg, object, OBJECT_INVERSE_TRANSFORM);
+#    else
+      const Transform tfm = object_fetch_transform(kg, object, OBJECT_INVERSE_TRANSFORM);
+#    endif
+      P_object = transform_point(&tfm, P_object);
+    }
+    local_isects->Ng[hit_index] = curve_thick_normal(
+        P_object, -ray_D, current_isect.u, type, P_curve);
+  }
+
+  return false;
+}
+#  endif /* __BVH_LOCAL__ */
+
 ccl_device_forceinline float3 curve_object_space_point(KernelGlobals kg,
                                                        ccl_private ShaderData *sd,
                                                        const float3 point)
@@ -888,30 +994,12 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
                                           ccl_private ShaderData *sd,
                                           const float3 ray_P,
                                           const float3 ray_D,
-                                          const float t,
-                                          const int isect_prim)
+                                          const float t)
 {
   sd->P = ray_P + ray_D * t;
 
-  const KernelCurve kcurve = kernel_data_fetch(curves, isect_prim);
-
-  const int k0 = kcurve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
-  const int k1 = k0 + 1;
-  const int ka = max(k0 - 1, kcurve.first_key);
-  const int kb = min(k1 + 1, kcurve.first_key + kcurve.num_keys - 1);
-
   float4 P_curve[4];
-
-  if (!(sd->type & PRIMITIVE_MOTION)) {
-    const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
-    P_curve[0] = kernel_data_fetch(curve_keys, position_offset + ka);
-    P_curve[1] = kernel_data_fetch(curve_keys, position_offset + k0);
-    P_curve[2] = kernel_data_fetch(curve_keys, position_offset + k1);
-    P_curve[3] = kernel_data_fetch(curve_keys, position_offset + kb);
-  }
-  else {
-    motion_curve_keys(kg, sd->object, sd->time, ka, k0, k1, kb, P_curve);
-  }
+  curve_get_keys(kg, sd->object, sd->prim, sd->type, sd->time, P_curve);
 
   const float4 dPdu4 = (sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_THICK_LINEAR ?
                            linear_basis_derivative(P_curve, sd->u) :
@@ -936,18 +1024,8 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
 #  endif
   }
   else {
-    /* Thick curves, compute normal using direction from inside the curve.
-     * This could be optimized by recording the normal in the intersection,
-     * however for Optix this would go beyond the size of the payload. */
-    /* NOTE: It is possible that P will be the same as P_inside (precision issues, or very small
-     * radius). In this case use the view direction to approximate the normal. */
     const float3 P_object = curve_object_space_point(kg, sd, sd->P);
-    const float3 P_inside = (sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_THICK_LINEAR ?
-                                make_float3(linear_basis_eval(P_curve, sd->u)) :
-                                make_float3(catmull_rom_basis_eval(P_curve, sd->u));
-    const float3 N = (!isequal(P_object, P_inside)) ? normalize(P_object - P_inside) : -sd->wi;
-
-    sd->N = N;
+    sd->N = curve_thick_normal(P_object, sd->wi, sd->u, sd->type, P_curve);
     sd->v = 0.0f;
   }
 
