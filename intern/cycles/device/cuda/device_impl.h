@@ -35,6 +35,10 @@ class CUDADevice : public GPUDevice {
   int cuDevArchitecture;
   bool first_error;
   int scene_max_shaders_ = 0;
+  /* Create image objects for all samplers, for OSL texture() options. */
+  bool use_image_samplers = false;
+  /* Image objects for all samplers, indexed by image slot and sampler. */
+  device_vector<uint64_t> image_sampler_data{this, "image_sampler_data", MEM_GLOBAL};
 
   CUDADeviceKernels kernels;
 

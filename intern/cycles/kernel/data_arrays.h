@@ -98,5 +98,7 @@ KERNEL_DATA_ARRAY_WRITABLE(uint8_t, image_texture_tile_access_state)
 KERNEL_DATA_ARRAY(KernelImageUDIM, image_texture_udims)
 KERNEL_DATA_ARRAY(KernelImageInfo, image_info)
 
+KERNEL_DATA_ARRAY(uint64_t, image_sampler_data) /* TODO: Move this somewhere else. OptiX only */
+
 #undef KERNEL_DATA_ARRAY
 #undef KERNEL_DATA_ARRAY_WRITABLE

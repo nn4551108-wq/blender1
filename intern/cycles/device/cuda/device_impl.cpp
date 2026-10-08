@@ -145,6 +145,7 @@ CUDADevice::CUDADevice(const DeviceInfo &info, Stats &stats, Profiler &profiler,
 CUDADevice::~CUDADevice()
 {
   image_info.free();
+  image_sampler_data.free();
   if (cuModule) {
     cuda_assert(cuModuleUnload(cuModule));
   }
@@ -966,6 +967,43 @@ void CUDADevice::image_alloc(device_image &mem)
     cuda_assert(cuTexObjectCreate(&cmem->texobject, &resDesc, &texDesc, nullptr));
 
     tex_info.data = (uint64_t)cmem->texobject;
+
+    /* copy_to_device() below allocates through generic_alloc(),
+     * which locks it again. */
+    lock.unlock();
+
+    /* Image objects for other samplers, for OSL texture() options. */
+    if (use_image_samplers && mem.data_height > 0) {
+      const uint image_sampler = kernel_image_sampler(
+          mem.info.extension_s, mem.info.extension_t, mem.info.interpolation);
+
+      const size_t sampler_offset = size_t(mem.image_info_id) * KERNEL_IMAGE_NUM_SAMPLERS;
+      if (sampler_offset + KERNEL_IMAGE_NUM_SAMPLERS > image_sampler_data.size()) {
+        /* Should we allocate more in advance? */
+        image_sampler_data.resize(sampler_offset + 128 * KERNEL_IMAGE_NUM_SAMPLERS);
+      }
+
+      for (uint sampler = 0; sampler < KERNEL_IMAGE_NUM_SAMPLERS; sampler++) {
+        if (sampler == image_sampler) {
+          cmem->sampler_texobject[sampler] = cmem->texobject;
+        }
+        else {
+          const uint ext_s = kernel_image_sampler_extension_s(sampler);
+          const uint ext_t = kernel_image_sampler_extension_t(sampler);
+          texDesc.addressMode[0] = cuda_address_mode(ExtensionType(ext_s));
+          texDesc.addressMode[1] = cuda_address_mode(ExtensionType(ext_t));
+          texDesc.addressMode[2] = cuda_address_mode(ExtensionType(ext_s));
+          texDesc.filterMode = kernel_image_sampler_is_closest(sampler) ? CU_TR_FILTER_MODE_POINT :
+                                                                          CU_TR_FILTER_MODE_LINEAR;
+
+          cuda_assert(
+              cuTexObjectCreate(&cmem->sampler_texobject[sampler], &resDesc, &texDesc, nullptr));
+        }
+        image_sampler_data[sampler_offset + sampler] = (uint64_t)cmem->sampler_texobject[sampler];
+      }
+
+      image_sampler_data.copy_to_device();
+    }
   }
   else {
     tex_info.data = (uint64_t)mem.device_pointer;
@@ -1028,6 +1066,11 @@ void CUDADevice::image_free(device_image &mem)
   if (cmem.texobject) {
     /* Free bindless texture. */
     cuTexObjectDestroy(cmem.texobject);
+  }
+  for (const texMemObject sampler_texobject : cmem.sampler_texobject) {
+    if (sampler_texobject && sampler_texobject != cmem.texobject) {
+      cuTexObjectDestroy(sampler_texobject);
+    }
   }
 
   if (!mem.is_resident(this)) {

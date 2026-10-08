@@ -56,6 +56,10 @@ OptiXDevice::OptiXDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
       sbt_data(this, "__sbt", MEM_READ_ONLY),
       launch_params(this, "kernel_params", false)
 {
+#  ifdef WITH_OSL
+  use_image_samplers = true;
+#  endif
+
   /* Make the CUDA context current. */
   if (!cuContext) {
     /* Do not initialize if CUDA context creation failed already. */
@@ -1060,7 +1064,7 @@ bool OptiXDevice::load_osl_kernels()
   OptixProgramGroupOptions group_options = {}; /* There are no options currently. */
   OptixModuleCompileOptions module_options = {};
   module_options.optLevel = OPTIX_COMPILE_OPTIMIZATION_LEVEL_3;
-  module_options.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+  module_options.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_FULL;
 
   /* In addition to the modules for each OSL group, we need to load our own osl_services.ptx
    * as well as the shadeops.ptx that's embedded in OSL. */

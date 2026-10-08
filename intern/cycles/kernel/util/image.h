@@ -342,16 +342,13 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (tex.tile_descriptor_offset != UINT_MAX) {
     /* Wrapping. */
-<<<<<<< HEAD
-    if (!kernel_image_tile_wrap(
-            ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
-    {
-=======
-    const ExtensionType tile_extension = (opt.extension != EXTENSION_NUM_TYPES) ?
-                                             opt.extension :
-                                             ExtensionType(tex.extension);
-    if (!kernel_image_tile_wrap(tile_extension, uv.val)) {
->>>>>>> f58205a67a9 (Cycles: Honor OSL texture() wrap and interpolation options)
+    const ExtensionType tile_extension_s = (opt.extension_s != EXTENSION_NUM_TYPES) ?
+                                               opt.extension_s :
+                                               ExtensionType(tex.extension_s);
+    const ExtensionType tile_extension_t = (opt.extension_t != EXTENSION_NUM_TYPES) ?
+                                               opt.extension_t :
+                                               ExtensionType(tex.extension_t);
+    if (!kernel_image_tile_wrap(tile_extension_s, tile_extension_t, uv.val)) {
       return zero_float4();
     }
 
@@ -380,21 +377,28 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
     return zero_float4();
   }
 
+#if defined(__OSL__)
   KernelImageInfo info_override;
-  const bool override_ext = (opt.extension != EXTENSION_NUM_TYPES) &&
-                            !(tex.tile_descriptor_offset != UINT_MAX);
-  const bool override_interp = (opt.interpolation != INTERPOLATION_NUM_TYPES) &&
-                               opt.interpolation != info->interpolation;
-  if (override_ext || override_interp) {
+  const bool override_extension_s = (opt.extension_s != EXTENSION_NUM_TYPES) &&
+                                    !(tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE);
+  const bool override_extension_t = (opt.extension_t != EXTENSION_NUM_TYPES) &&
+                                    !(tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE);
+  const bool override_interpolation = (opt.interpolation != INTERPOLATION_NUM_TYPES) &&
+                                      opt.interpolation != info->interpolation;
+  if (override_extension_s || override_extension_t || override_interpolation) {
     info_override = *info;
-    if (override_ext) {
-      info_override.extension = opt.extension;
+    if (override_extension_s) {
+      info_override.extension_s = opt.extension_s;
     }
-    if (override_interp) {
+    if (override_extension_t) {
+      info_override.extension_t = opt.extension_t;
+    }
+    if (override_interpolation) {
       info_override.interpolation = opt.interpolation;
     }
     info = &info_override;
   }
+#endif
 
   switch (info->data_type) {
     case IMAGE_DATA_TYPE_HALF: {

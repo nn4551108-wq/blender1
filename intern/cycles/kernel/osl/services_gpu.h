@@ -438,19 +438,33 @@ ccl_device_extern void osl_texture_set_firstchannel(ccl_private OSLTextureOption
 {
 }
 
-ccl_device_extern int osl_texture_decode_wrapmode(DeviceString /*name_*/)
+ccl_device_extern int osl_texture_decode_wrapmode(DeviceString name_)
 {
-  return 0;
+  if (name_ == DeviceStrings::u_wrap_black) {
+    return OSL_TEXTURE_WRAP_BLACK;
+  }
+  if (name_ == DeviceStrings::u_wrap_clamp) {
+    return OSL_TEXTURE_WRAP_CLAMP;
+  }
+  if (name_ == DeviceStrings::u_wrap_periodic) {
+    return OSL_TEXTURE_WRAP_PERIODIC;
+  }
+  if (name_ == DeviceStrings::u_wrap_mirror) {
+    return OSL_TEXTURE_WRAP_MIRROR;
+  }
+  return OSL_TEXTURE_WRAP_DEFAULT;
 }
 
-ccl_device_extern void osl_texture_set_swrap_code(ccl_private OSLTextureOptions * /*opt*/,
-                                                  const int /*mode*/)
+ccl_device_extern void osl_texture_set_swrap_code(ccl_private OSLTextureOptions *opt,
+                                                  const int mode)
 {
+  opt->swrap = mode;
 }
 
-ccl_device_extern void osl_texture_set_twrap_code(ccl_private OSLTextureOptions * /*opt*/,
-                                                  const int /*mode*/)
+ccl_device_extern void osl_texture_set_twrap_code(ccl_private OSLTextureOptions *opt,
+                                                  const int mode)
 {
+  opt->twrap = mode;
 }
 
 ccl_device_extern void osl_texture_set_rwrap_code(ccl_private OSLTextureOptions * /*opt*/,
@@ -458,9 +472,33 @@ ccl_device_extern void osl_texture_set_rwrap_code(ccl_private OSLTextureOptions 
 {
 }
 
-ccl_device_extern void osl_texture_set_stwrap_code(ccl_private OSLTextureOptions * /*opt*/,
-                                                   const int /*mode*/)
+ccl_device_extern void osl_texture_set_stwrap_code(ccl_private OSLTextureOptions *opt,
+                                                   const int mode)
 {
+  opt->swrap = mode;
+  opt->twrap = mode;
+}
+
+ccl_device_extern void osl_texture_set_swrap(ccl_private OSLTextureOptions *opt, DeviceString name)
+{
+  opt->swrap = osl_texture_decode_wrapmode(name);
+}
+
+ccl_device_extern void osl_texture_set_twrap(ccl_private OSLTextureOptions *opt, DeviceString name)
+{
+  opt->twrap = osl_texture_decode_wrapmode(name);
+}
+
+ccl_device_extern void osl_texture_set_rwrap(ccl_private OSLTextureOptions * /*opt*/,
+                                             DeviceString /*name*/)
+{
+}
+
+ccl_device_extern void osl_texture_set_stwrap(ccl_private OSLTextureOptions *opt,
+                                              DeviceString name)
+{
+  opt->swrap = osl_texture_decode_wrapmode(name);
+  opt->twrap = opt->swrap;
 }
 
 ccl_device_extern void osl_texture_set_sblur(ccl_private OSLTextureOptions * /*opt*/,
@@ -513,9 +551,30 @@ ccl_device_extern void osl_texture_set_time(ccl_private OSLTextureOptions * /*op
 {
 }
 
-ccl_device_extern void osl_texture_set_interp_code(ccl_private OSLTextureOptions * /*opt*/,
-                                                   const int /*mode*/)
+ccl_device_extern int osl_texture_decode_interpmode(DeviceString name_)
 {
+  if (name_ == DeviceStrings::u_interp_closest) {
+    return OSL_TEXTURE_INTERP_CLOSEST;
+  }
+  if (name_ == DeviceStrings::u_interp_linear) {
+    return OSL_TEXTURE_INTERP_BILINEAR;
+  }
+  if (name_ == DeviceStrings::u_interp_cubic) {
+    return OSL_TEXTURE_INTERP_BICUBIC;
+  }
+  return OSL_TEXTURE_INTERP_SMART_BICUBIC;
+}
+
+ccl_device_extern void osl_texture_set_interp_code(ccl_private OSLTextureOptions *opt,
+                                                   const int mode)
+{
+  opt->interpmode = mode;
+}
+
+ccl_device_extern void osl_texture_set_interp(ccl_private OSLTextureOptions *opt,
+                                              DeviceString name)
+{
+  opt->interpmode = osl_texture_decode_interpmode(name);
 }
 
 ccl_device_extern void osl_texture_set_subimage(ccl_private OSLTextureOptions * /*opt*/,

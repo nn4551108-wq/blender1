@@ -7,9 +7,7 @@
 // clang-format off
 #include "kernel/device/optix/compat.h"
 #include "kernel/device/optix/globals.h"
-
 #include "kernel/device/gpu/image.h"  /* Texture lookup uses normal CUDA intrinsics. */
-
 #include "kernel/osl/services_gpu.h"
 // clang-format on
 

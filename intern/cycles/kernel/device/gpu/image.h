@@ -66,10 +66,10 @@ ccl_device_inline
 #else
 ccl_device_noinline
 #endif
-    T kernel_image_interp_bicubic(const ccl_global KernelImageInfo &info, const float2 uv)
+    T kernel_image_interp_bicubic(const ccl_global KernelImageInfo &info,
+                                  const ccl_gpu_image_object_2D tex,
+                                  const float2 uv)
 {
-  ccl_gpu_image_object_2D tex = (ccl_gpu_image_object_2D)info.data;
-
   const float x = (uv.x * (float)info.width) - 0.5f;
   const float y = (uv.y * (float)info.height) - 0.5f;
 
@@ -143,9 +143,35 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
     sample_uv = uv.val;
   }
 
-  const uint interpolation = (opt.interpolation != INTERPOLATION_NUM_TYPES) ?
-                                 uint(opt.interpolation) :
-                                 info->interpolation;
+  ccl_gpu_image_object_2D data = (ccl_gpu_image_object_2D)info->data;
+  uint interpolation = info->interpolation;
+
+#if defined(__KERNEL_OPTIX__) && defined(__OSL__)
+  /* Index into the the image object that match the sampler options
+   * of the OSL texture call. Tiled images already handle extension
+   * with wrapping and padding. */
+  const bool is_tiled = (tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE);
+  const uint extension_s = (opt.extension_s != EXTENSION_NUM_TYPES && is_tiled) ?
+                               opt.extension_s :
+                               info->extension_s;
+
+  const uint extension_t = (opt.extension_t != EXTENSION_NUM_TYPES && is_tiled) ?
+                               opt.extension_t :
+                               info->extension_t;
+
+  if (opt.interpolation != INTERPOLATION_NUM_TYPES) {
+    interpolation = opt.interpolation;
+  }
+
+  const uint sampler = kernel_image_sampler(extension_s, extension_t, interpolation);
+  const uint native = kernel_image_sampler(
+      info->extension_s, info->extension_t, info->interpolation);
+  if (sampler != native) {
+    const uint image_index = uint(info - &kernel_data_fetch(image_info, 0));
+    data = (ccl_gpu_image_object_2D)kernel_data_fetch(
+        image_sampler_data, image_index * KERNEL_IMAGE_NUM_SAMPLERS + sampler);
+  }
+#endif
 
   /* float4, byte4, ushort4 and half4 */
   const int texture_type = info->data_type;
@@ -153,11 +179,10 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
       texture_type == IMAGE_DATA_TYPE_HALF4 || texture_type == IMAGE_DATA_TYPE_USHORT4)
   {
     if (interpolation == INTERPOLATION_CUBIC || interpolation == INTERPOLATION_SMART) {
-      return kernel_image_interp_bicubic<float4>(*info, sample_uv);
+      return kernel_image_interp_bicubic<float4>(*info, data, sample_uv);
     }
     else {
-      ccl_gpu_image_object_2D tex = (ccl_gpu_image_object_2D)info->data;
-      return ccl_gpu_image_object_read_2D<float4>(tex, sample_uv.x, sample_uv.y);
+      return ccl_gpu_image_object_read_2D<float4>(data, sample_uv.x, sample_uv.y);
     }
   }
   /* float, byte and half */
@@ -165,11 +190,10 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
     float f;
 
     if (interpolation == INTERPOLATION_CUBIC || interpolation == INTERPOLATION_SMART) {
-      f = kernel_image_interp_bicubic<float>(*info, sample_uv);
+      f = kernel_image_interp_bicubic<float>(*info, data, sample_uv);
     }
     else {
-      ccl_gpu_image_object_2D tex = (ccl_gpu_image_object_2D)info->data;
-      f = ccl_gpu_image_object_read_2D<float>(tex, sample_uv.x, sample_uv.y);
+      f = ccl_gpu_image_object_read_2D<float>(data, sample_uv.x, sample_uv.y);
     }
 
     return make_float4(f, f, f, 1.0f);

@@ -424,6 +424,7 @@ class GPUDevice : public Device {
     Mem() = default;
 
     texMemObject texobject = 0;
+    texMemObject sampler_texobject[KERNEL_IMAGE_NUM_SAMPLERS] = {};
     arrayMemObject array = 0;
   };
   using MemMap = map<device_memory *, Mem>;

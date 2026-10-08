@@ -137,6 +137,15 @@ OSL_DEVICE_STRING(u_random_walk, "random_walk", 11360609267673527222ull)
 OSL_DEVICE_STRING(u_random_walk_skin, "random_walk_skin", 3096325052680726300ull)
 OSL_DEVICE_STRING(u_random_walk_legacy, "random_walk_legacy", 3162086485308246001ull)
 
+OSL_DEVICE_STRING(u_wrap_periodic, "periodic", 14770780192028912361ull)
+OSL_DEVICE_STRING(u_wrap_clamp, "clamp", 1730437840281002934ull)
+OSL_DEVICE_STRING(u_wrap_black, "black", 10160056722971730041ull)
+OSL_DEVICE_STRING(u_wrap_mirror, "mirror", 10553604195413638313ull)
+
+OSL_DEVICE_STRING(u_interp_closest, "closest", 11380784598556418758ull)
+OSL_DEVICE_STRING(u_interp_linear, "linear", 13405781946781760968ull)
+OSL_DEVICE_STRING(u_interp_cubic, "cubic", 18390124104457257991ull)
+
 }  // namespace DeviceStrings
 
 #undef OSL_DEVICE_STRING

@@ -124,6 +124,32 @@ enum ExtensionType {
   EXTENSION_NUM_TYPES,
 };
 
+#define KERNEL_IMAGE_NUM_FILTERS 2
+#define KERNEL_IMAGE_NUM_SAMPLERS \
+  (KERNEL_IMAGE_NUM_FILTERS * EXTENSION_NUM_TYPES * EXTENSION_NUM_TYPES)
+
+/* Index = (filter * N + extension_s) * N + extension_t */
+ccl_device_inline uint kernel_image_sampler(const uint extension_s,
+                                            const uint extension_t,
+                                            const uint interpolation)
+{
+  const uint filter = (interpolation == INTERPOLATION_CLOSEST) ? 0 : 1;
+  return (filter * EXTENSION_NUM_TYPES + extension_s) * EXTENSION_NUM_TYPES + extension_t;
+}
+
+ccl_device_inline uint kernel_image_sampler_extension_t(const uint sampler)
+{
+  return sampler % EXTENSION_NUM_TYPES;
+}
+ccl_device_inline uint kernel_image_sampler_extension_s(const uint sampler)
+{
+  return (sampler / EXTENSION_NUM_TYPES) % EXTENSION_NUM_TYPES;
+}
+ccl_device_inline bool kernel_image_sampler_is_closest(const uint sampler)
+{
+  return sampler < EXTENSION_NUM_TYPES * EXTENSION_NUM_TYPES;
+}
+
 /* Kernel data structure describing device image objects. */
 struct KernelImageInfo {
   /* Pointer, offset or image/texture object depending on device. */
