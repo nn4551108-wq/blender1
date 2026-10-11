@@ -466,6 +466,7 @@ class ShaderModule {
   StaticShader legacy_curve_edit_wires = shader_clippable("overlay_edit_curve_wire");
   StaticShader light_spot_cone = shader_clippable("overlay_extra_spot_cone");
   StaticShader mesh_analysis = shader_clippable("overlay_edit_mesh_analysis");
+  StaticShader mesh_edit_resolve = {"overlay_edit_mesh_resolve"};
   StaticShader mesh_edit_depth = shader_clippable("overlay_edit_mesh_depth");
   StaticShader mesh_edit_edge = shader_clippable("overlay_edit_mesh_edge");
   StaticShader mesh_edit_face = shader_clippable("overlay_edit_mesh_face");

@@ -19,6 +19,8 @@
 #include "BKE_paint.hh"
 #include "BKE_subdiv_modifier.hh"
 
+#include "BLI_math_color_c.hh"
+
 #include "DEG_depsgraph_query.hh"
 
 #include "DNA_brush_types.h"
@@ -29,6 +31,7 @@
 #include "ED_view3d.hh"
 
 #include "GPU_capabilities.hh"
+#include "GPU_framebuffer.hh"
 
 #include "draw_cache.hh"
 #include "draw_cache_impl.hh"
@@ -64,6 +67,14 @@ class Meshes : Overlay {
   /* Depth pre-pass to cull edit cage in case the object is not opaque. */
   PassSimple edit_mesh_prepass_ps_ = {"Prepass"};
 
+  PassSimple edit_mesh_resolve_ps_ = {"Resolve"};
+
+  draw::Framebuffer framebuffer_prepass_ = {"EditMeshPrepass"};
+  draw::TextureFromPool prepass_depth_tx_ = {"prepass_depth"};
+  draw::TextureFromPool prepass_color_inner_tx_ = {"prepass_color_inner"};
+  draw::TextureFromPool prepass_color_outer_tx_ = {"prepass_color_outer"};
+  draw::TextureFromPool prepass_line_tx_ = {"prepass_line"};
+
   bool xray_enabled_ = false;
   bool xray_flag_enabled_ = false;
 
@@ -81,9 +92,9 @@ class Meshes : Overlay {
    * Depth offsets applied in screen space to different edit overlay components.
    * This is multiplied by a factor based on zoom level computed by `GPU_polygon_offset_calc`.
    */
-  static constexpr float cage_ndc_offset_ = 0.5f;
-  static constexpr float edge_ndc_offset_ = 1.0f;
-  static constexpr float vert_ndc_offset_ = 1.5f;
+  static constexpr float cage_ndc_offset_ = 0.0f;
+  static constexpr float edge_ndc_offset_ = 0.0f;
+  static constexpr float vert_ndc_offset_ = 0.0f;
 
   /* TODO(fclem): This is quite wasteful and expensive, prefer in shader Z modification like the
    * retopology offset. */
@@ -138,7 +149,8 @@ class Meshes : Overlay {
      * Doing so lets us distinguish back-faces from front-faces. */
     DRWState face_culling = (show_retopology_) ? DRW_STATE_CULL_BACK : DRWState(0);
 
-    gpu::Texture **depth_tex = (state.xray_flag_enabled) ? &res.depth_tx : &res.dummy_depth_tx;
+    /* Note: valid because using own custom depth buffer. */
+    gpu::Texture **depth_tex = &res.depth_tx;
 
     {
       auto &pass = edit_mesh_prepass_ps_;
@@ -240,11 +252,10 @@ class Meshes : Overlay {
       auto &pass = edit_mesh_edges_ps_;
       pass.init();
       /* Change first vertex convention to match blender loop structure. */
-      pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_BLEND_ALPHA |
+      pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL |
                          DRW_STATE_FIRST_VERTEX_CONVENTION,
                      state.clipping_plane_count);
       pass.shader_set(res.shaders->mesh_edit_edge.get());
-      pass.push_constant("do_smooth_wire", do_smooth_wire);
       pass.push_constant("use_vertex_selection", select_vert_);
       mesh_edit_common_resource_bind(pass, backwire_opacity, edge_ndc_offset_);
     }
@@ -293,6 +304,19 @@ class Meshes : Overlay {
       pass.push_constant("retopology_offset", retopology_offset);
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
+    }
+
+    {
+      auto &pass = edit_mesh_resolve_ps_;
+      pass.init();
+      /* Change first vertex convention to match blender loop structure. */
+      pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH | DRW_STATE_BLEND_ALPHA);
+      pass.shader_set(res.shaders->mesh_edit_resolve.get());
+      pass.bind_texture("depth_tx", &prepass_depth_tx_);
+      pass.bind_texture("color_inner_tx", &prepass_color_inner_tx_);
+      pass.bind_texture("color_outer_tx", &prepass_color_outer_tx_);
+      pass.bind_texture("line_tx", &prepass_line_tx_);
+      pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
     }
   }
 
@@ -346,7 +370,7 @@ class Meshes : Overlay {
 
     {
       Batch *geom = DRW_mesh_batch_cache_get_edit_edges(mesh);
-      edit_mesh_edges_ps_.draw_expand(geom, GPU_PRIM_TRIS, 2, 1, res_handle);
+      edit_mesh_edges_ps_.draw(geom, res_handle);
     }
     {
       Batch *geom = DRW_mesh_batch_cache_get_edit_triangles(mesh);
@@ -378,58 +402,51 @@ class Meshes : Overlay {
 
     GPU_debug_group_begin("Mesh Edit");
 
-    GPU_framebuffer_bind(framebuffer);
+    int2 extent = GPU_framebuffer_extent_get(framebuffer);
+    prepass_depth_tx_.acquire_2d(extent, gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8);
+    prepass_line_tx_.acquire_2d(extent, gpu::TextureFormat::UNORM_8_8_8_8);
+    prepass_color_inner_tx_.acquire_2d(extent, gpu::TextureFormat::UNORM_8_8_8_8);
+    prepass_color_outer_tx_.acquire_2d(extent, gpu::TextureFormat::UNORM_8_8_8_8);
+
+    framebuffer_prepass_.ensure(GPU_ATTACHMENT_TEXTURE(prepass_depth_tx_),
+                                GPU_ATTACHMENT_TEXTURE(prepass_color_inner_tx_),
+                                GPU_ATTACHMENT_TEXTURE(prepass_line_tx_),
+                                GPU_ATTACHMENT_TEXTURE(prepass_color_outer_tx_));
+
+    GPU_framebuffer_bind(framebuffer_prepass_);
+    /* TODO(fclem): Reverse depth. */
+    GPU_framebuffer_clear_color_depth(framebuffer_prepass_, double4(0.0), 1.0f);
+
+    GPU_framebuffer_subpass_transition(
+        framebuffer_prepass_,
+        {GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_IGNORE});
+
     manager.submit(edit_mesh_prepass_ps_, view);
     manager.submit(edit_mesh_analysis_ps_, view);
     manager.submit(edit_mesh_weight_ps_, view);
 
-    if (!xray_enabled_) {
-      /* Still use depth-testing for selected faces when X-Ray flag is enabled but transparency is
-       * off (X-Ray Opacity == 1.0 or in Preview/Render mode) (See #135325). */
-      manager.submit(edit_mesh_faces_ps_, view);
-      manager.submit(edit_mesh_cages_ps_, view);
-    }
-
-    if (xray_flag_enabled_) {
-      GPU_debug_group_end();
-      return;
-    }
-
     manager.submit(edit_mesh_normals_ps_, view);
-    manager.submit(edit_mesh_edges_ps_, view);
     manager.submit(edit_mesh_verts_ps_, view);
     manager.submit(edit_mesh_skin_roots_ps_, view);
     manager.submit(edit_mesh_facedots_ps_, view);
 
-    GPU_debug_group_end();
-  }
+    GPU_framebuffer_subpass_transition(
+        framebuffer_prepass_,
+        {GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_WRITE});
 
-  void draw_line_only(Framebuffer &framebuffer, Manager &manager, View &view) final
-  {
-    if (!enabled_) {
-      return;
-    }
-
-    if (xray_enabled_) {
-      /* Still use depth-testing for selected faces when X-Ray flag is enabled but transparency is
-       * off (X-Ray Opacity == 1.0 or in Preview/Render mode) (See #135325). */
-      GPU_framebuffer_bind(framebuffer);
-      manager.submit(edit_mesh_faces_ps_, view);
-      manager.submit(edit_mesh_cages_ps_, view);
-    }
-
-    if (!xray_flag_enabled_) {
-      return;
-    }
-
-    GPU_debug_group_begin("Mesh Edit Line Only");
+    manager.submit(edit_mesh_edges_ps_, view);
 
     GPU_framebuffer_bind(framebuffer);
-    manager.submit(edit_mesh_normals_ps_, view);
-    manager.submit(edit_mesh_edges_ps_, view);
-    manager.submit(edit_mesh_verts_ps_, view);
-    manager.submit(edit_mesh_skin_roots_ps_, view);
-    manager.submit(edit_mesh_facedots_ps_, view);
+    /* Still use depth-testing for selected faces when X-Ray flag is enabled but transparency is
+     * off (X-Ray Opacity == 1.0 or in Preview/Render mode) (See #135325). */
+    manager.submit(edit_mesh_faces_ps_, view);
+    manager.submit(edit_mesh_cages_ps_, view);
+    manager.submit(edit_mesh_resolve_ps_, view);
+
+    prepass_depth_tx_.release();
+    prepass_color_inner_tx_.release();
+    prepass_color_outer_tx_.release();
+    prepass_line_tx_.release();
 
     GPU_debug_group_end();
   }
