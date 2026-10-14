@@ -862,20 +862,36 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
   return false;
 }
 
-ccl_device_inline void curve_shader_setup(KernelGlobals kg,
-                                          ccl_private ShaderData *sd,
-                                          float3 P,
-                                          float3 D,
-                                          float t,
-                                          const int isect_prim)
+ccl_device_forceinline float3 curve_object_space_point(KernelGlobals kg,
+                                                       ccl_private ShaderData *sd,
+                                                       const float3 point)
 {
   if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
     const Transform tfm = object_get_inverse_transform(kg, sd);
-
-    P = transform_point(&tfm, P);
-    D = transform_direction(&tfm, D * t);
-    D = safe_normalize_len(D, &t);
+    return transform_point(&tfm, point);
   }
+  return point;
+}
+
+ccl_device_forceinline float3 curve_object_space_direction(KernelGlobals kg,
+                                                           ccl_private ShaderData *sd,
+                                                           const float3 dir)
+{
+  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    const Transform tfm = object_get_inverse_transform(kg, sd);
+    return transform_direction(&tfm, dir);
+  }
+  return dir;
+}
+
+ccl_device_inline void curve_shader_setup(KernelGlobals kg,
+                                          ccl_private ShaderData *sd,
+                                          const float3 ray_P,
+                                          const float3 ray_D,
+                                          const float t,
+                                          const int isect_prim)
+{
+  sd->P = ray_P + ray_D * t;
 
   const KernelCurve kcurve = kernel_data_fetch(curves, isect_prim);
 
@@ -897,8 +913,6 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
     motion_curve_keys(kg, sd->object, sd->time, ka, k0, k1, kb, P_curve);
   }
 
-  P = P + D * t;
-
   const float4 dPdu4 = (sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_THICK_LINEAR ?
                            linear_basis_derivative(P_curve, sd->u) :
                            catmull_rom_basis_derivative(P_curve, sd->u);
@@ -906,8 +920,9 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
 
   if ((sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) {
     /* Rounded smooth normals for ribbons, to approximate thick curve shape. */
+    const float3 D_object = safe_normalize(curve_object_space_direction(kg, sd, ray_D));
     const float3 tangent = normalize(dPdu);
-    const float3 bitangent = normalize(cross(tangent, -D));
+    const float3 bitangent = normalize(cross(tangent, -D_object));
     const float sine = sd->v;
     const float cosine = cos_from_sin(sine);
 
@@ -926,10 +941,11 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
      * however for Optix this would go beyond the size of the payload. */
     /* NOTE: It is possible that P will be the same as P_inside (precision issues, or very small
      * radius). In this case use the view direction to approximate the normal. */
+    const float3 P_object = curve_object_space_point(kg, sd, sd->P);
     const float3 P_inside = (sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_THICK_LINEAR ?
                                 make_float3(linear_basis_eval(P_curve, sd->u)) :
                                 make_float3(catmull_rom_basis_eval(P_curve, sd->u));
-    const float3 N = (!isequal(P, P_inside)) ? normalize(P - P_inside) : -sd->wi;
+    const float3 N = (!isequal(P_object, P_inside)) ? normalize(P_object - P_inside) : -sd->wi;
 
     sd->N = N;
     sd->v = 0.0f;
@@ -942,12 +958,10 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
 
   /* Convert to world space. */
   if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_position_transform(kg, sd, &P);
     object_normal_transform(kg, sd, &sd->N);
     object_dir_transform(kg, sd, &sd->dPdu);
   }
 
-  sd->P = P;
   sd->Ng = ((sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? sd->wi : sd->N;
   sd->dPdv = cross(sd->dPdu, sd->Ng);
   sd->shader = kernel_data_fetch(curves, sd->prim).shader_id;
