@@ -92,7 +92,7 @@ BLOCKLIST = [
     "mesh_light_textured_transparent.blend",
 
     ### Cycles only tests go here ###
-    "gsplat.*.blend",
+    # ...
 ]
 
 BLOCKLIST_METAL = [
