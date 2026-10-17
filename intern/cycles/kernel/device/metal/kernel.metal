@@ -45,7 +45,7 @@ enum { METALRT_HIT_TRIANGLE, METALRT_HIT_CURVE, METALRT_HIT_BOUNDING_BOX };
                metal::raytracing::triangle_data,
                metal::raytracing::curve_data)]] PrimitiveIntersectionResult
 __intersection__local_tri_single_hit(
-    ray_data MetalKernelContext::MetalRTIntersectionLocalPayload_single_hit &payload [[payload]],
+    ray_data MetalKernelContext::MetalRTIntersectionLocalPayloadSingleHit &payload [[payload]],
     uint primitive_id [[primitive_id]])
 {
   PrimitiveIntersectionResult result;
@@ -59,7 +59,7 @@ __intersection__local_tri_single_hit(
                metal::raytracing::curve_data,
                METALRT_TAGS METALRT_LIMITS)]] PrimitiveIntersectionResult
 __intersection__local_tri_single_hit_mblur(
-    ray_data MetalKernelContext::MetalRTIntersectionLocalPayload_single_hit &payload [[payload]],
+    ray_data MetalKernelContext::MetalRTIntersectionLocalPayloadSingleHit &payload [[payload]],
 #  if defined(__METALRT_MOTION__)
     uint object [[instance_id]],
 #  endif

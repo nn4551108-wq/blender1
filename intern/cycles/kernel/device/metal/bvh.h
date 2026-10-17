@@ -23,7 +23,7 @@ struct MetalRTIntersectionPayload {
   uint visibility;
 };
 
-struct MetalRTIntersectionLocalPayload_single_hit {
+struct MetalRTIntersectionLocalPayloadSingleHit {
   int self_prim;
 #if defined(__METALRT_MOTION__)
   int self_object;
@@ -329,7 +329,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   metalrt_intersect.assume_geometry_type(metal::raytracing::geometry_type::triangle);
 
   if (single_hit) {
-    MetalRTIntersectionLocalPayload_single_hit payload;
+    MetalRTIntersectionLocalPayloadSingleHit payload;
     payload.self_prim = ray->self.prim - primitive_id_offset;
 
 #  if defined(__METALRT_MOTION__)
