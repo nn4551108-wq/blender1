@@ -101,18 +101,9 @@ TReturn metalrt_local_hit(constant KernelParamsMetal &launch_params_metal,
     return result;
   }
 
-  /* Make a copy of the lcg_state in the private address space, allowing to use utility function
-   * to find the hit index to write the intersection to. This function is used from both HW-RT
-   * code-path and non-HW-RT, making it hard to deal with the address spaces in the function
-   * signature. Hopefully, compiler is smart enough to eliminate this temporary copy. */
-  uint lcg_state = payload.lcg_state;
-
   MetalKernelContext context(launch_params_metal);
   const int hit_index = context.local_intersect_get_record_index(
-      &payload, ray_tmax, payload.has_lcg_state ? &lcg_state : nullptr, max_hits);
-
-  payload.lcg_state = lcg_state;
-
+      &payload, ray_tmax, payload.has_lcg_state ? &payload.lcg_state : nullptr, max_hits);
   if (hit_index == -1) {
     result.accept = false;
     result.continue_search = true;

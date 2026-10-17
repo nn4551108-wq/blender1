@@ -16,15 +16,19 @@ CCL_NAMESPACE_BEGIN
  * be stored. If the return value -1, then the intersection is to be ignored (nothing is to be
  * written to the local_isect->hits, and the intersection test function is to return false.
  *
- * The LocalIntersection is a templated type, allowing different types that implement similar data
- * layout to be passed here. This is needed for the MetalRT, where it is not possible to access the
- * pointer to actual LocalIntersection from the git function. */
+ * The LocalIntersectionType is a templated type, allowing different types that implement similar
+ * data layout to be passed here. This is needed for the MetalRT, where it is not possible to
+ * access the pointer to actual LocalIntersection from the hit function.
+ *
+ * Having both local_isect and lcg_state templated allows Metal compiler to also use appropriate
+ * address based on the function usage. For example, it allows to pass pointer to a lcg_state from
+ * Metal-RT payload that is ray_data. */
 #ifdef __BVH_LOCAL__
-template<class LocalIntersection>
+template<class LocalIntersectionType, class LCGStateType>
 ccl_device_forceinline int local_intersect_get_record_index(
-    ccl_private LocalIntersection *local_isect,
+    ccl_private LocalIntersectionType *local_isect,
     const float isect_t,
-    ccl_private uint *lcg_state,
+    ccl_private LCGStateType *lcg_state,
     const int max_hits)
 {
   if (lcg_state) {
