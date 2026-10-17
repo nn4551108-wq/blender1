@@ -24,15 +24,10 @@ struct MetalRTIntersectionPayload {
 };
 
 struct MetalRTIntersectionLocalPayloadSingleHit {
-  int self_prim;
+  int self_primitive_id;
 #if defined(__METALRT_MOTION__)
   int self_object;
 #endif
-};
-
-struct MetalRTLocalHit {
-  uint prim;
-  float t, u, v;
 };
 
 /* Payload for the local intersection queries.
@@ -40,16 +35,14 @@ struct MetalRTLocalHit {
  * it is not possible to store a pointer to the actual LocalIntersections in the payload. So some
  * data is duplicated into the payload and then copied back to the LocalIntersection. */
 struct MetalRTIntersectionLocalPayload {
-  int self_prim;
-#if defined(__METALRT_MOTION__)
   int self_object;
-#endif
+  int self_primitive_id;
 
   uint lcg_state;
-  MetalRTLocalHit hits[LOCAL_MAX_HITS];
-  int max_hits;
-  int num_hits;
   bool has_lcg_state;
+
+  int max_hits;
+  LocalIntersections local_isects;
 };
 
 struct MetalRTIntersectionShadowPayload {
@@ -330,7 +323,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 
   if (single_hit) {
     MetalRTIntersectionLocalPayloadSingleHit payload;
-    payload.self_prim = ray->self.prim - primitive_id_offset;
+    payload.self_primitive_id = ray->self.prim - primitive_id_offset;
 
 #  if defined(__METALRT_MOTION__)
     /* We can't skip over the top-level BVH in the motion blur case, so still need to do
@@ -381,9 +374,10 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   }
   else {
     MetalRTIntersectionLocalPayload payload;
-    payload.self_prim = ray->self.prim - primitive_id_offset;
+    payload.self_object = local_object;
+    payload.self_primitive_id = ray->self.prim - primitive_id_offset;
     payload.max_hits = max_hits;
-    payload.num_hits = 0;
+    payload.local_isects.num_hits = 0;
     if (lcg_state) {
       payload.has_lcg_state = true;
       payload.lcg_state = *lcg_state;
@@ -397,7 +391,6 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 #  if defined(__METALRT_MOTION__)
     /* We can't skip over the top-level BVH in the motion blur case, so still need to do
      * the self-object check. */
-    payload.self_object = local_object;
     intersection = metalrt_intersect.intersect(r,
                                                metal_ancillaries->accel_struct,
                                                ~0,
@@ -412,42 +405,25 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
         payload);
 #  endif
 
+    if (lcg_state) {
+      *lcg_state = payload.lcg_state;
+    }
+
     if (max_hits == 0) {
       /* Special case for when no hit information is requested, just report that something was hit
        */
       return (intersection.type != metal::raytracing::intersection_type::none);
     }
 
-    if (lcg_state) {
-      *lcg_state = payload.lcg_state;
+    local_isects->num_hits = payload.local_isects.num_hits;
+
+    /* Number of hits counted can be higher than recorded due to reservoir sampling. */
+    const int num_recorded_hits = min(payload.local_isects.num_hits, max_hits);
+    for (int hit = 0; hit < num_recorded_hits; hit++) {
+      local_isects->hits[hit] = payload.local_isects.hits[hit];
+      local_isects->Ng[hit] = payload.local_isects.Ng[hit];
     }
-
-    const int num_hits = payload.num_hits;
-    if (local_isects) {
-
-      /* Record geometric normal */
-      int prim_type = kernel_data_fetch(objects, local_object).primitive_type;
-
-      /* Number of hits counted can be higher than recorded due to reservoir sampling. */
-      local_isects->num_hits = num_hits;
-      const int num_recorded_hits = min(payload.num_hits, max_hits);
-      for (int hit = 0; hit < num_recorded_hits; hit++) {
-        const uint prim = payload.hits[hit].prim + primitive_id_offset;
-        local_isects->hits[hit].prim = prim;
-        local_isects->hits[hit].t = payload.hits[hit].t;
-        local_isects->hits[hit].u = payload.hits[hit].u;
-        local_isects->hits[hit].v = payload.hits[hit].v;
-        local_isects->hits[hit].type = prim_type;
-
-        const int position_offset = kernel_data_fetch(objects, local_object).position_offset;
-        const packed_uint3 tri_vindex = kernel_data_fetch(tri_vindex, prim);
-        const float3 tri_a = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.x));
-        const float3 tri_b = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.y));
-        const float3 tri_c = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.z));
-        local_isects->Ng[hit] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
-      }
-    }
-    return num_hits > 0;
+    return local_isects->num_hits > 0;
   }
 }
 #endif

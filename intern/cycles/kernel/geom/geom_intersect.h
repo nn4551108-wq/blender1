@@ -16,10 +16,6 @@ CCL_NAMESPACE_BEGIN
  * be stored. If the return value -1, then the intersection is to be ignored (nothing is to be
  * written to the local_isect->hits, and the intersection test function is to return false.
  *
- * The LocalIntersectionType is a templated type, allowing different types that implement similar
- * data layout to be passed here. This is needed for the MetalRT, where it is not possible to
- * access the pointer to actual LocalIntersection from the hit function.
- *
  * Having both local_isects and lcg_state templated allows Metal compiler to also use appropriate
  * address based on the function usage. For example, it allows to pass pointer to a lcg_state from
  * Metal-RT payload that is ray_data. */

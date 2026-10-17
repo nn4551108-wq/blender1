@@ -50,7 +50,7 @@ __intersection__local_tri_single_hit(
 {
   PrimitiveIntersectionResult result;
   result.continue_search = true;
-  result.accept = (payload.self_prim != primitive_id);
+  result.accept = (payload.self_primitive_id != primitive_id);
   return result;
 }
 
@@ -68,24 +68,25 @@ __intersection__local_tri_single_hit_mblur(
   PrimitiveIntersectionResult result;
   result.continue_search = true;
 #  if defined(__METALRT_MOTION__)
-  result.accept = (payload.self_prim != primitive_id) && (payload.self_object == object);
+  result.accept = (payload.self_primitive_id != primitive_id) && (payload.self_object == object);
 #  else
-  result.accept = (payload.self_prim != primitive_id);
+  result.accept = (payload.self_primitive_id != primitive_id);
 #  endif
   return result;
 }
 
-template<typename TReturn, uint intersection_type>
-TReturn metalrt_local_hit(constant KernelParamsMetal &launch_params_metal,
-                          ray_data MetalKernelContext::MetalRTIntersectionLocalPayload &payload,
-                          const uint prim,
-                          const float2 barycentrics,
-                          const float ray_tmax)
+PrimitiveIntersectionResult metalrt_local_tri_hit(
+    constant KernelParamsMetal &launch_params_metal,
+    ray_data MetalKernelContext::MetalRTIntersectionLocalPayload &payload,
+    const uint primitive_id,
+    const float2 barycentrics,
+    const float ray_tmax,
+    const int type)
 {
-  TReturn result;
+  PrimitiveIntersectionResult result;
 
 #  ifdef __BVH_LOCAL__
-  if (payload.self_prim == prim) {
+  if (payload.self_primitive_id == primitive_id) {
     /* Only intersect with matching object and skip self-intersection. */
     result.accept = false;
     result.continue_search = true;
@@ -103,17 +104,31 @@ TReturn metalrt_local_hit(constant KernelParamsMetal &launch_params_metal,
 
   MetalKernelContext context(launch_params_metal);
   const int hit_index = context.local_intersect_get_record_index(
-      &payload, ray_tmax, payload.has_lcg_state ? &payload.lcg_state : nullptr, max_hits);
+      &payload.local_isects,
+      ray_tmax,
+      payload.has_lcg_state ? &payload.lcg_state : nullptr,
+      max_hits);
   if (hit_index == -1) {
     result.accept = false;
     result.continue_search = true;
     return result;
   }
 
-  payload.hits[hit_index].prim = prim;
-  payload.hits[hit_index].t = ray_tmax;
-  payload.hits[hit_index].u = barycentrics.x;
-  payload.hits[hit_index].v = barycentrics.y;
+  const int object = payload.self_object;
+  const int primitive_id_offset = kernel_data_fetch(object_prim_offset, object);
+  const int prim = primitive_id + primitive_id_offset;
+  payload.local_isects.hits[hit_index].t = ray_tmax;
+  payload.local_isects.hits[hit_index].u = barycentrics.x;
+  payload.local_isects.hits[hit_index].v = barycentrics.y;
+  payload.local_isects.hits[hit_index].prim = prim;
+  payload.local_isects.hits[hit_index].type = type;
+
+  const int position_offset = kernel_data_fetch(objects, object).position_offset;
+  const packed_uint3 tri_vindex = kernel_data_fetch(tri_vindex, prim);
+  const float3 tri_a = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.x));
+  const float3 tri_b = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.y));
+  const float3 tri_c = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.z));
+  payload.local_isects.Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
 
   /* Continue tracing (without this the trace call would return after the first hit). */
   result.accept = false;
@@ -132,12 +147,8 @@ __intersection__local_tri(constant KernelParamsMetal &launch_params_metal [[buff
                           float2 barycentrics [[barycentric_coord]],
                           float ray_tmax [[distance]])
 {
-  /* instance_id, aka the user_id has been removed. If we take this function we optimized the
-   * SSS for starting traversal from a primitive acceleration structure instead of the root of the
-   * global AS. this means we will always be intersecting the correct object no need for the
-   * user-id to check */
-  return metalrt_local_hit<PrimitiveIntersectionResult, METALRT_HIT_TRIANGLE>(
-      launch_params_metal, payload, primitive_id, barycentrics, ray_tmax);
+  return metalrt_local_tri_hit(
+      launch_params_metal, payload, primitive_id, barycentrics, ray_tmax, PRIMITIVE_TRIANGLE);
 }
 
 [[intersection(triangle,
@@ -163,8 +174,12 @@ __intersection__local_tri_mblur(
   }
 #  endif
 
-  return metalrt_local_hit<PrimitiveIntersectionResult, METALRT_HIT_TRIANGLE>(
-      launch_params_metal, payload, primitive_id, barycentrics, ray_tmax);
+  return metalrt_local_tri_hit(launch_params_metal,
+                               payload,
+                               primitive_id,
+                               barycentrics,
+                               ray_tmax,
+                               PRIMITIVE_MOTION_TRIANGLE);
 }
 
 inline bool metalrt_curve_skip_end_cap(const int type, const float u)
