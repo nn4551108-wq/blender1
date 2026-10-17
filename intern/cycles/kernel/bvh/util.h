@@ -103,7 +103,7 @@ ccl_device int intersections_compare(const void *a, const void *b)
 
 /* For subsurface scattering, only sorting a small amount of intersections
  * so bubble sort is fine for CPU and GPU. */
-ccl_device_inline void sort_intersections_and_normals(ccl_private Intersection *hits,
+ccl_device_inline void sort_intersections_and_normals(ccl_private LocalIntersection *hits,
                                                       ccl_private float3 *Ng,
                                                       uint num_hits)
 {
@@ -112,7 +112,7 @@ ccl_device_inline void sort_intersections_and_normals(ccl_private Intersection *
     swapped = false;
     for (uint j = 0; j < num_hits - 1; ++j) {
       if (hits[j].t > hits[j + 1].t) {
-        Intersection tmp_hit = hits[j];
+        LocalIntersection tmp_hit = hits[j];
         float3 tmp_Ng = Ng[j];
         hits[j] = hits[j + 1];
         Ng[j] = Ng[j + 1];
@@ -175,6 +175,12 @@ ccl_device_forceinline int intersection_get_shader_from_isect_prim(KernelGlobals
 
 ccl_device_forceinline int intersection_get_shader(
     KernelGlobals kg, const ccl_private Intersection *ccl_restrict isect)
+{
+  return intersection_get_shader_from_isect_prim(kg, isect->prim, isect->type);
+}
+
+ccl_device_forceinline int intersection_get_shader(
+    KernelGlobals kg, const ccl_private LocalIntersection *ccl_restrict isect)
 {
   return intersection_get_shader_from_isect_prim(kg, isect->prim, isect->type);
 }
@@ -312,6 +318,30 @@ ccl_device_forceinline bool intersection_skip_shadow_already_recoded(IntegratorS
     }
   }
   return false;
+}
+
+ccl_device_forceinline LocalIntersection intersection_to_local(const Intersection isect)
+{
+  LocalIntersection local_isect;
+  local_isect.t = isect.t;
+  local_isect.u = isect.u;
+  local_isect.v = isect.v;
+  local_isect.prim = isect.prim;
+  local_isect.type = isect.type;
+  return local_isect;
+}
+
+ccl_device_forceinline Intersection intersection_from_local(const LocalIntersection local_isect,
+                                                            const int object)
+{
+  Intersection isect;
+  isect.t = local_isect.t;
+  isect.u = local_isect.u;
+  isect.v = local_isect.v;
+  isect.prim = local_isect.prim;
+  isect.object = object;
+  isect.type = local_isect.type;
+  return isect;
 }
 
 CCL_NAMESPACE_END

@@ -37,7 +37,7 @@ struct MetalRTLocalHit {
 
 /* Payload for the local intersection queries.
  * It embeds a subset of storage that is typically found in the LocalIntersection. This is because
- * it is not possible to store a pointer to the actual LocalIntersection in the payload. So some
+ * it is not possible to store a pointer to the actual LocalIntersections in the payload. So some
  * data is duplicated into the payload and then copied back to the LocalIntersection. */
 struct MetalRTIntersectionLocalPayload {
   int self_prim;
@@ -302,7 +302,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
                                                 const ccl_private Ray *ray,
-                                                ccl_private LocalIntersection *local_isect,
+                                                ccl_private LocalIntersections *local_isects,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
                                                 const int max_hits)
@@ -357,27 +357,26 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 #  endif
 
     if (intersection.type == metal::raytracing::intersection_type::none) {
-      local_isect->num_hits = 0;
+      local_isects->num_hits = 0;
       return false;
     }
 
     uint prim = intersection.primitive_id + primitive_id_offset;
     int prim_type = kernel_data_fetch(objects, local_object).primitive_type;
 
-    local_isect->num_hits = 1;
-    local_isect->hits[0].prim = prim;
-    local_isect->hits[0].type = prim_type;
-    local_isect->hits[0].object = local_object;
-    local_isect->hits[0].u = intersection.triangle_barycentric_coord.x;
-    local_isect->hits[0].v = intersection.triangle_barycentric_coord.y;
-    local_isect->hits[0].t = intersection.distance;
+    local_isects->num_hits = 1;
+    local_isects->hits[0].prim = prim;
+    local_isects->hits[0].type = prim_type;
+    local_isects->hits[0].u = intersection.triangle_barycentric_coord.x;
+    local_isects->hits[0].v = intersection.triangle_barycentric_coord.y;
+    local_isects->hits[0].t = intersection.distance;
 
     const int position_offset = kernel_data_fetch(objects, local_object).position_offset;
     const packed_uint3 tri_vindex = kernel_data_fetch(tri_vindex, prim);
     const float3 tri_a = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.x));
     const float3 tri_b = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.y));
     const float3 tri_c = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.z));
-    local_isect->Ng[0] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
+    local_isects->Ng[0] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
     return true;
   }
   else {
@@ -424,29 +423,28 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     }
 
     const int num_hits = payload.num_hits;
-    if (local_isect) {
+    if (local_isects) {
 
       /* Record geometric normal */
       int prim_type = kernel_data_fetch(objects, local_object).primitive_type;
 
       /* Number of hits counted can be higher than recorded due to reservoir sampling. */
-      local_isect->num_hits = num_hits;
+      local_isects->num_hits = num_hits;
       const int num_recorded_hits = min(payload.num_hits, max_hits);
       for (int hit = 0; hit < num_recorded_hits; hit++) {
         const uint prim = payload.hits[hit].prim + primitive_id_offset;
-        local_isect->hits[hit].prim = prim;
-        local_isect->hits[hit].t = payload.hits[hit].t;
-        local_isect->hits[hit].u = payload.hits[hit].u;
-        local_isect->hits[hit].v = payload.hits[hit].v;
-        local_isect->hits[hit].object = local_object;
-        local_isect->hits[hit].type = prim_type;
+        local_isects->hits[hit].prim = prim;
+        local_isects->hits[hit].t = payload.hits[hit].t;
+        local_isects->hits[hit].u = payload.hits[hit].u;
+        local_isects->hits[hit].v = payload.hits[hit].v;
+        local_isects->hits[hit].type = prim_type;
 
         const int position_offset = kernel_data_fetch(objects, local_object).position_offset;
         const packed_uint3 tri_vindex = kernel_data_fetch(tri_vindex, prim);
         const float3 tri_a = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.x));
         const float3 tri_b = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.y));
         const float3 tri_c = float3(kernel_data_fetch(tri_verts, position_offset + tri_vindex.z));
-        local_isect->Ng[hit] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
+        local_isects->Ng[hit] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
       }
     }
     return num_hits > 0;

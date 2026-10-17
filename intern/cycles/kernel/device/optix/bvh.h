@@ -138,15 +138,15 @@ extern "C" __global__ void __anyhit__kernel_optix_local_hit()
 
   const float isect_t = optixGetRayTmax();
   uint *const lcg_state = get_payload_ptr_0<uint>();
-  LocalIntersection *const local_isect = get_payload_ptr_2<LocalIntersection>();
+  LocalIntersectionss *const local_isects = get_payload_ptr_2<LocalIntersection>();
 
   const int hit_index = local_intersect_get_record_index(
-      local_isect, isect_t, lcg_state, max_hits);
+      local_isects, isect_t, lcg_state, max_hits);
   if (hit_index == -1) {
     return optixIgnoreIntersection();
   }
 
-  Intersection *isect = &local_isect->hits[hit_index];
+  Intersection *isect = &local_isects->hits[hit_index];
   isect->t = isect_t;
   isect->prim = prim;
   isect->object = get_object_id();
@@ -163,7 +163,7 @@ extern "C" __global__ void __anyhit__kernel_optix_local_hit()
   const float3 tri_b = kernel_data_fetch(tri_verts, position_offset + tri_vindex.y);
   const float3 tri_c = kernel_data_fetch(tri_verts, position_offset + tri_vindex.z);
 
-  local_isect->Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
+  local_isects->Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
 
   /* Continue tracing (without this the trace call would return after the first hit). */
   optixIgnoreIntersection();
@@ -498,7 +498,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
                                                 const ccl_private Ray *ray,
-                                                ccl_private LocalIntersection *local_isect,
+                                                ccl_private LocalIntersections *local_isects,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
                                                 const int max_hits)
@@ -508,8 +508,8 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
    * details. */
   uint p0 = pointer_pack_to_uint_0(lcg_state);
   uint p1 = pointer_pack_to_uint_1(lcg_state);
-  uint p2 = pointer_pack_to_uint_0(local_isect);
-  uint p3 = pointer_pack_to_uint_1(local_isect);
+  uint p2 = pointer_pack_to_uint_0(local_isects);
+  uint p3 = pointer_pack_to_uint_1(local_isects);
   uint p4 = local_object;
   uint p6 = pointer_pack_to_uint_0(ray);
   uint p7 = pointer_pack_to_uint_1(ray);
@@ -517,8 +517,8 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   /* Is set to zero on miss or if ray is aborted, so can be used as return value. */
   uint p5 = max_hits;
 
-  if (local_isect) {
-    local_isect->num_hits = 0; /* Initialize hit count to zero. */
+  if (local_isects) {
+    local_isects->num_hits = 0; /* Initialize hit count to zero. */
   }
   optixTraverse(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
                 ray->P,

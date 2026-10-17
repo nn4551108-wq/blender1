@@ -26,7 +26,7 @@ ccl_device_inline
 #endif
     bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
                                      const ccl_private Ray *ray,
-                                     ccl_private LocalIntersection *local_isect,
+                                     ccl_private LocalIntersections *local_isects,
                                      const int local_object,
                                      ccl_private uint *lcg_state,
                                      const int max_hits)
@@ -54,10 +54,10 @@ ccl_device_inline
   int object = OBJECT_NONE;
   float isect_t = ray->tmax;
 
-  if (local_isect != nullptr) {
-    local_isect->num_hits = 0;
+  if (local_isects != nullptr) {
+    local_isects->num_hits = 0;
   }
-  kernel_assert((local_isect == nullptr) == (max_hits == 0));
+  kernel_assert((local_isects == nullptr) == (max_hits == 0));
 
   const uint object_flag = kernel_data_fetch(object_flag, local_object);
   if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
@@ -154,7 +154,7 @@ ccl_device_inline
               }
 
               if (triangle_intersect_local(kg,
-                                           local_isect,
+                                           local_isects,
                                            P,
                                            dir,
                                            local_object,
@@ -191,7 +191,7 @@ ccl_device_inline
               }
 
               if (motion_triangle_intersect_local(kg,
-                                                  local_isect,
+                                                  local_isects,
                                                   P,
                                                   dir,
                                                   ray->time,
@@ -221,12 +221,12 @@ ccl_device_inline
 
 ccl_device_inline bool BVH_FUNCTION_NAME(KernelGlobals kg,
                                          const ccl_private Ray *ray,
-                                         ccl_private LocalIntersection *local_isect,
+                                         ccl_private LocalIntersections *local_isects,
                                          const int local_object,
                                          ccl_private uint *lcg_state,
                                          const int max_hits)
 {
-  return BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, local_isect, local_object, lcg_state, max_hits);
+  return BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, local_isects, local_object, lcg_state, max_hits);
 }
 
 #undef BVH_FUNCTION_NAME

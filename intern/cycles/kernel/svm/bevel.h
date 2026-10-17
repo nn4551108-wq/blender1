@@ -124,7 +124,7 @@ ccl_device float3 svm_bevel(
   }
 
   /* Setup for multi intersection. */
-  LocalIntersection isect;
+  LocalIntersections local_isects;
   uint lcg_state = lcg_state_init(INTEGRATOR_STATE(state, path, rng_pixel),
                                   INTEGRATOR_STATE(state, path, rng_offset),
                                   INTEGRATOR_STATE(state, path, sample),
@@ -136,6 +136,8 @@ ccl_device float3 svm_bevel(
   /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
+
+  const int object = sd->object;
 
   for (int sample = 0; sample < num_samples; sample++) {
     float2 rand_disk = path_branched_rng_2D(
@@ -205,29 +207,31 @@ ccl_device float3 svm_bevel(
 
     /* Intersect with the same object. if multiple intersections are found it
      * will use at most LOCAL_MAX_HITS hits, a random subset of all hits. */
-    scene_intersect_local(kg, &ray, &isect, sd->object, &lcg_state, LOCAL_MAX_HITS);
+    scene_intersect_local(kg, &ray, &local_isects, sd->object, &lcg_state, LOCAL_MAX_HITS);
 
-    const int num_eval_hits = min(isect.num_hits, LOCAL_MAX_HITS);
+    const int num_eval_hits = min(local_isects.num_hits, LOCAL_MAX_HITS);
 
     for (int hit = 0; hit < num_eval_hits; hit++) {
       /* Quickly retrieve P and Ng without setting up ShaderData. */
       float3 hit_P;
       if (sd->type == PRIMITIVE_TRIANGLE) {
-        hit_P = triangle_point_from_uv(
-            kg, sd, isect.hits[hit].prim, isect.hits[hit].u, isect.hits[hit].v);
+        hit_P = triangle_point_from_uv(kg,
+                                       sd,
+                                       local_isects.hits[hit].prim,
+                                       local_isects.hits[hit].u,
+                                       local_isects.hits[hit].v);
       }
 #  ifdef __OBJECT_MOTION__
       else if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {
         float3 verts[3];
-        motion_triangle_vertices(kg, sd->object, isect.hits[hit].prim, sd->time, verts);
+        motion_triangle_vertices(kg, sd->object, local_isects.hits[hit].prim, sd->time, verts);
         hit_P = triangle_point_from_uv_and_verts(
-            kg, sd, isect.hits[hit].u, isect.hits[hit].v, verts);
+            kg, sd, local_isects.hits[hit].u, local_isects.hits[hit].v, verts);
       }
 #  endif /* __OBJECT_MOTION__ */
 
       /* Get geometric normal. */
-      float3 hit_Ng = isect.Ng[hit];
-      const int object = isect.hits[hit].object;
+      float3 hit_Ng = local_isects.Ng[hit];
       const uint object_flag = kernel_data_fetch(object_flag, object);
       if (object_negative_scale_applied(object_flag)) {
         hit_Ng = -hit_Ng;
@@ -235,12 +239,12 @@ ccl_device float3 svm_bevel(
 
       /* Compute smooth normal. */
       float3 N = hit_Ng;
-      const int prim = isect.hits[hit].prim;
+      const int prim = local_isects.hits[hit].prim;
       const int shader = kernel_data_fetch(tri_shader, prim);
 
       if (shader & SHADER_SMOOTH_NORMAL) {
-        const float u = isect.hits[hit].u;
-        const float v = isect.hits[hit].v;
+        const float u = local_isects.hits[hit].u;
+        const float v = local_isects.hits[hit].v;
 
         if (sd->type == PRIMITIVE_TRIANGLE) {
           N = triangle_smooth_normal(kg, N, object, object_flag, prim, u, v);
@@ -267,8 +271,8 @@ ccl_device float3 svm_bevel(
        * found to be slightly better than balance heuristic. pdf_N
        * in the MIS weight and denominator canceled out. */
       float w = pdf_N / (sqr(pdf_N) + sqr(pdf_T) + sqr(pdf_B));
-      if (isect.num_hits > LOCAL_MAX_HITS) {
-        w *= isect.num_hits / (float)LOCAL_MAX_HITS;
+      if (local_isects.num_hits > LOCAL_MAX_HITS) {
+        w *= local_isects.num_hits / (float)LOCAL_MAX_HITS;
       }
 
       /* Real distance to sampled point. */

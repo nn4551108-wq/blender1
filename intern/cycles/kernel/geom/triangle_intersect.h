@@ -69,7 +69,7 @@ ccl_device_inline bool triangle_intersect(KernelGlobals kg,
 
 #ifdef __BVH_LOCAL__
 ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
-                                                ccl_private LocalIntersection *local_isect,
+                                                ccl_private LocalIntersections *local_isects,
                                                 const float3 P,
                                                 const float3 dir,
                                                 const int object,
@@ -97,22 +97,21 @@ ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
     return true;
   }
 
-  const int hit_index = local_intersect_get_record_index(local_isect, t, lcg_state, max_hits);
+  const int hit_index = local_intersect_get_record_index(local_isects, t, lcg_state, max_hits);
   if (hit_index == -1) {
     return false;
   }
 
   /* Record intersection. */
-  ccl_private Intersection *isect = &local_isect->hits[hit_index];
+  ccl_private LocalIntersection *isect = &local_isects->hits[hit_index];
   isect->prim = prim;
-  isect->object = object;
   isect->type = PRIMITIVE_TRIANGLE;
   isect->u = u;
   isect->v = v;
   isect->t = t;
 
   /* Record geometric normal. */
-  local_isect->Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
+  local_isects->Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));
 
   return false;
 }

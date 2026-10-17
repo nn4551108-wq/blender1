@@ -203,7 +203,7 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
                                               IntegratorState state,
                                               RNGState rng_state,
                                               ccl_private Ray &ray,
-                                              ccl_private LocalIntersection &ss_isect)
+                                              ccl_private LocalIntersections &ss_isects)
 {
   const float3 P = INTEGRATOR_STATE(state, ray, P);
   const float3 D = INTEGRATOR_STATE(state, ray, D);
@@ -413,11 +413,11 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
       ray.self.object = OBJECT_NONE;
       ray.self.prim = PRIM_NONE;
     }
-    scene_intersect_local<true>(kg, &ray, &ss_isect, object, nullptr, 1);
-    hit = (ss_isect.num_hits > 0);
+    scene_intersect_local<true>(kg, &ray, &ss_isects, object, nullptr, 1);
+    hit = (ss_isects.num_hits > 0);
 
     if (hit) {
-      ray.tmax = ss_isect.hits[0].t;
+      ray.tmax = ss_isects.hits[0].t;
     }
 
     if (bounce == 0) {

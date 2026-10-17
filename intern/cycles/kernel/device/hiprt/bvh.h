@@ -14,7 +14,7 @@ struct LocalPayload {
   int local_object;
   uint max_hits;
   uint *lcg_state;
-  LocalIntersection *local_isect;
+  LocalIntersections *local_isects;
 };
 
 /* --------------------------------------------------------------------
@@ -160,7 +160,7 @@ ccl_device_inline bool motion_triangle_custom_local_intersect(const hiprtRay &ra
   }
 
   return motion_triangle_intersect_local(kg,
-                                         payload->local_isect,
+                                         payload->local_isects,
                                          ray.origin,
                                          ray.direction,
                                          payload->ray_time,
@@ -352,12 +352,12 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
   }
 
   const int hit_index = local_intersect_get_record_index(
-      payload->local_isect, hit.t, payload->lcg_state, max_hits);
+      payload->local_isects, hit.t, payload->lcg_state, max_hits);
   if (hit_index == -1) {
     return true; /* Continue search. */
   }
 
-  Intersection *isect = &payload->local_isect->hits[hit_index];
+  Intersection *isect = &payload->local_isects->hits[hit_index];
   isect->t = hit.t;
   isect->u = hit.uv.x;
   isect->v = hit.uv.y;
@@ -365,7 +365,7 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
   isect->object = object_id;
   isect->type = primitive_type;
 
-  payload->local_isect->Ng[hit_index] = hit.normal;
+  payload->local_isects->Ng[hit_index] = hit.normal;
 
   return true;
 #else
@@ -536,13 +536,13 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
                                                 const ccl_private Ray *ray,
-                                                ccl_private LocalIntersection *local_isect,
+                                                ccl_private LocalIntersections *local_isects,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
                                                 const int max_hits)
 {
-  if (local_isect != nullptr) {
-    local_isect->num_hits = 0;
+  if (local_isects != nullptr) {
+    local_isects->num_hits = 0;
   }
 
   if (!intersection_ray_valid(ray)) {
@@ -582,7 +582,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   payload.local_object = local_object;
   payload.max_hits = max_hits;
   payload.lcg_state = lcg_state;
-  payload.local_isect = local_isect;
+  payload.local_isects = local_isectss;
 
   Stack stack(kg->global_stack_buffer, kg->shared_stack);
   Instance_Stack instance_stack;

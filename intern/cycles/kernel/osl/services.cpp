@@ -645,10 +645,10 @@ bool OSLRenderServices::trace(TraceOpt &options,
   }
 
   if (options.traceset == DeviceStrings::u_traceset_only_local) {
-    LocalIntersection local_isect;
-    scene_intersect_local(kg, &ray, &local_isect, sd->object, nullptr, 1);
-    if (local_isect.num_hits > 0) {
-      tracedata->isect = local_isect.hits[0];
+    LocalIntersections local_isects;
+    scene_intersect_local(kg, &ray, &local_isects, sd->object, nullptr, 1);
+    if (local_isects.num_hits > 0) {
+      tracedata->isect = intersection_from_local(local_isects.hits[0], sd->object);
       tracedata->hit = true;
       tracedata->self_hit = true;
     }

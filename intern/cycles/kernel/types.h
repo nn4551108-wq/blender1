@@ -636,6 +636,8 @@ struct Ray {
 
 /* Intersection */
 
+struct LocalIntersection;
+
 struct Intersection {
   float t, u, v;
   int prim;
@@ -1192,10 +1194,17 @@ struct VolumeStack {
 };
 #endif
 
-/* Struct to gather multiple nearby intersections. */
+/* Intersection with an externally-known object ID. */
 struct LocalIntersection {
+  float t, u, v;
+  int prim;
+  int type;
+};
+
+/* Struct to gather multiple nearby intersections of the same object. */
+struct LocalIntersections {
   int num_hits;
-  Intersection hits[LOCAL_MAX_HITS];
+  LocalIntersection hits[LOCAL_MAX_HITS];
   float3 Ng[LOCAL_MAX_HITS];
 };
 

@@ -83,7 +83,7 @@ struct CCLLocalContext : public RTCRayQueryContext {
   const Ray *ray;
   numhit_t max_hits;
   int local_object_id;
-  LocalIntersection *local_isect;
+  LocalIntersections *local_isects;
   uint *lcg_state;
   bool is_sss;
 };
@@ -459,17 +459,17 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
     return;
   }
 
-  LocalIntersection *local_isect = ctx->local_isect;
+  LocalIntersections *local_isects = ctx->local_isects;
   const int hit_index = local_intersect_get_record_index(
-      local_isect, ray->tfar, ctx->lcg_state, ctx->max_hits);
+      local_isects, ray->tfar, ctx->lcg_state, ctx->max_hits);
   if (hit_index == -1) {
     *args->valid = 0;
     return;
   }
 
   /* Record intersection and geometric normal. */
-  local_isect->hits[hit_index] = current_isect;
-  local_isect->Ng[hit_index] = normalize(make_float3(hit->Ng_x, hit->Ng_y, hit->Ng_z));
+  local_isects->hits[hit_index] = intersection_to_local(current_isect);
+  local_isects->Ng[hit_index] = normalize(make_float3(hit->Ng_x, hit->Ng_y, hit->Ng_z));
 
   /* This tells Embree to continue tracing. */
   *args->valid = 0;
@@ -641,12 +641,13 @@ ccl_device_intersect bool kernel_embree_intersect(KernelGlobals kg,
 }
 
 #ifdef __BVH_LOCAL__
-ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
-                                                        const ccl_private Ray *ray,
-                                                        ccl_private LocalIntersection *local_isect,
-                                                        const int local_object,
-                                                        ccl_private uint *lcg_state,
-                                                        const int max_hits)
+ccl_device_intersect bool kernel_embree_intersect_local(
+    KernelGlobals kg,
+    const ccl_private Ray *ray,
+    ccl_private LocalIntersections *local_isects,
+    const int local_object,
+    ccl_private uint *lcg_state,
+    const int max_hits)
 {
   const bool has_bvh = !(kernel_data_fetch(object_flag, local_object) &
                          SD_OBJECT_TRANSFORM_APPLIED);
@@ -657,9 +658,9 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
   ctx.lcg_state = lcg_state;
   ctx.max_hits = max_hits;
   ctx.ray = ray;
-  ctx.local_isect = local_isect;
-  if (local_isect) {
-    local_isect->num_hits = 0;
+  ctx.local_isects = local_isects;
+  if (local_isects) {
+    local_isects->num_hits = 0;
   }
   ctx.local_object_id = local_object;
   RTCRay rtc_ray;
@@ -700,7 +701,7 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
   }
 
   /* rtcOccluded1 sets tfar to -inf if a hit was found. */
-  return (local_isect && local_isect->num_hits > 0) || (rtc_ray.tfar < 0);
+  return (local_isects && local_isects->num_hits > 0) || (rtc_ray.tfar < 0);
 }
 #endif
 

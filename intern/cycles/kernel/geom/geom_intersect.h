@@ -20,34 +20,34 @@ CCL_NAMESPACE_BEGIN
  * data layout to be passed here. This is needed for the MetalRT, where it is not possible to
  * access the pointer to actual LocalIntersection from the hit function.
  *
- * Having both local_isect and lcg_state templated allows Metal compiler to also use appropriate
+ * Having both local_isects and lcg_state templated allows Metal compiler to also use appropriate
  * address based on the function usage. For example, it allows to pass pointer to a lcg_state from
  * Metal-RT payload that is ray_data. */
 #ifdef __BVH_LOCAL__
-template<class LocalIntersectionType, class LCGStateType>
+template<class LocalIntersectionsType, class LCGStateType>
 ccl_device_forceinline int local_intersect_get_record_index(
-    ccl_private LocalIntersectionType *local_isect,
+    ccl_private LocalIntersectionsType *local_isects,
     const float isect_t,
     ccl_private LCGStateType *lcg_state,
     const int max_hits)
 {
   if (lcg_state) {
     /* Record up to max_hits intersections. */
-    for (int i = min(max_hits, int(local_isect->num_hits)) - 1; i >= 0; --i) {
-      if (local_isect->hits[i].t == isect_t) {
+    for (int i = min(max_hits, int(local_isects->num_hits)) - 1; i >= 0; --i) {
+      if (local_isects->hits[i].t == isect_t) {
         return -1;
       }
     }
 
-    local_isect->num_hits++;
+    local_isects->num_hits++;
 
-    if (local_isect->num_hits <= max_hits) {
-      return local_isect->num_hits - 1;
+    if (local_isects->num_hits <= max_hits) {
+      return local_isects->num_hits - 1;
     }
 
     /* Reservoir sampling: if we are at the maximum number of hits, randomly replace element or
      * skip it. */
-    const int hit = lcg_step_uint(lcg_state) % local_isect->num_hits;
+    const int hit = lcg_step_uint(lcg_state) % local_isects->num_hits;
     if (hit >= max_hits) {
       return -1;
     }
@@ -55,10 +55,10 @@ ccl_device_forceinline int local_intersect_get_record_index(
   }
 
   /* Record closest intersection only. */
-  if (local_isect->num_hits && isect_t > local_isect->hits[0].t) {
+  if (local_isects->num_hits && isect_t > local_isects->hits[0].t) {
     return -1;
   }
-  local_isect->num_hits = 1;
+  local_isects->num_hits = 1;
   return 0;
 }
 #endif /* __BVH_LOCAL__ */

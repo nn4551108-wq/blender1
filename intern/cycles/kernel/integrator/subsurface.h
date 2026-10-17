@@ -175,26 +175,26 @@ ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState stat
   path_state_rng_load(state, &rng_state);
 
   Ray ray ccl_optional_struct_init;
-  LocalIntersection ss_isect ccl_optional_struct_init;
+  LocalIntersections ss_isects ccl_optional_struct_init;
 
   if (INTEGRATOR_STATE(state, path, flag) & PATH_RAY_SUBSURFACE_RANDOM_WALK) {
-    if (!subsurface_random_walk(kg, state, rng_state, ray, ss_isect)) {
+    if (!subsurface_random_walk(kg, state, rng_state, ray, ss_isects)) {
       return false;
     }
   }
   else {
-    if (!subsurface_disk(kg, state, rng_state, ray, ss_isect)) {
+    if (!subsurface_disk(kg, state, rng_state, ray, ss_isects)) {
       return false;
     }
   }
 
+  const int object = INTEGRATOR_STATE(state, isect, object);
+  const uint object_flags = kernel_data_fetch(object_flag, object);
+
 #  ifdef __VOLUME__
   /* Update volume stack if needed. */
   if (kernel_data.integrator.use_volumes) {
-    const int object = ss_isect.hits[0].object;
-    const uint object_flag = kernel_data_fetch(object_flag, object);
-
-    if (object_flag & SD_OBJECT_INTERSECTS_VOLUME) {
+    if (object_flags & SD_OBJECT_INTERSECTS_VOLUME) {
       const float3 P = INTEGRATOR_STATE(state, ray, P);
 
       integrator_volume_stack_update_for_subsurface(kg, state, P, ray.P);
@@ -208,15 +208,14 @@ ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState stat
   ray.P += ray.D * ray.tmax * 2.0f;
   ray.D = -ray.D;
 
-  integrator_state_write_isect(state, &ss_isect.hits[0]);
+  integrator_state_write_isect(state, &ss_isects.hits[0], object);
   integrator_state_write_ray(state, &ray);
 
   /* Advance random number offset for bounce. */
   INTEGRATOR_STATE_WRITE(state, path, rng_offset) += PRNG_BOUNCE_NUM;
 
-  const int shader = intersection_get_shader(kg, &ss_isect.hits[0]);
+  const int shader = intersection_get_shader(kg, &ss_isects.hits[0]);
   const int shader_flags = kernel_data_fetch(shaders, shader).flags;
-  const uint object_flags = intersection_get_object_flags(kg, &ss_isect.hits[0]);
   const bool use_caustics = kernel_data.integrator.use_caustics &&
                             (object_flags & SD_OBJECT_CAUSTICS_RECEIVER);
   const bool use_raytrace_kernel = (shader_flags & SD_HAS_RAYTRACE);

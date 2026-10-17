@@ -176,6 +176,19 @@ ccl_device_forceinline void integrator_state_write_isect(
 #endif
 }
 
+ccl_device_forceinline void integrator_state_write_isect(
+    IntegratorState state,
+    const ccl_private LocalIntersection *ccl_restrict isect,
+    const int object)
+{
+  INTEGRATOR_STATE_WRITE(state, isect, t) = isect->t;
+  INTEGRATOR_STATE_WRITE(state, isect, u) = isect->u;
+  INTEGRATOR_STATE_WRITE(state, isect, v) = isect->v;
+  INTEGRATOR_STATE_WRITE(state, isect, object) = object;
+  INTEGRATOR_STATE_WRITE(state, isect, prim) = isect->prim;
+  INTEGRATOR_STATE_WRITE(state, isect, type) = isect->type;
+}
+
 ccl_device_forceinline void integrator_state_read_isect(
     ConstIntegratorState state, ccl_private Intersection *ccl_restrict isect)
 {

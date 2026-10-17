@@ -75,17 +75,18 @@ ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
  * Returns whether traversal should be stopped.
  */
 #ifdef __BVH_LOCAL__
-ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
-                                                       ccl_private LocalIntersection *local_isect,
-                                                       const float3 P,
-                                                       const float3 dir,
-                                                       const float time,
-                                                       const int object,
-                                                       const int prim,
-                                                       const float tmin,
-                                                       const float tmax,
-                                                       ccl_private uint *lcg_state,
-                                                       const int max_hits)
+ccl_device_inline bool motion_triangle_intersect_local(
+    KernelGlobals kg,
+    ccl_private LocalIntersections *local_isects,
+    const float3 P,
+    const float3 dir,
+    const float time,
+    const int object,
+    const int prim,
+    const float tmin,
+    const float tmax,
+    ccl_private uint *lcg_state,
+    const int max_hits)
 {
   /* Get vertex locations for intersection. */
   float3 verts[3];
@@ -103,22 +104,21 @@ ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
     return true;
   }
 
-  const int hit_index = local_intersect_get_record_index(local_isect, t, lcg_state, max_hits);
+  const int hit_index = local_intersect_get_record_index(local_isects, t, lcg_state, max_hits);
   if (hit_index == -1) {
     return false;
   }
 
   /* Record intersection. */
-  ccl_private Intersection *isect = &local_isect->hits[hit_index];
+  ccl_private LocalIntersection *isect = &local_isects->hits[hit_index];
   isect->t = t;
   isect->u = u;
   isect->v = v;
   isect->prim = prim;
-  isect->object = object;
   isect->type = PRIMITIVE_MOTION_TRIANGLE;
 
   /* Record geometric normal. */
-  local_isect->Ng[hit_index] = normalize(cross(verts[1] - verts[0], verts[2] - verts[0]));
+  local_isects->Ng[hit_index] = normalize(cross(verts[1] - verts[0], verts[2] - verts[0]));
 
   return false;
 }

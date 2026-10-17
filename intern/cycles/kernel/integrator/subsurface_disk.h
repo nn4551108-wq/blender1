@@ -38,7 +38,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
                                        IntegratorState state,
                                        RNGState rng_state,
                                        ccl_private Ray &ray,
-                                       ccl_private LocalIntersection &ss_isect)
+                                       ccl_private LocalIntersections &ss_isects)
 
 {
   float2 rand_disk = path_state_rng_2D(kg, &rng_state, PRNG_SUBSURFACE_DISK);
@@ -118,24 +118,23 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
       rng_state.rng_pixel, rng_state.rng_offset, rng_state.sample, 0x68bc21eb);
   const int max_hits = BSSRDF_MAX_HITS;
 
-  scene_intersect_local(kg, &ray, &ss_isect, object, &lcg_state, max_hits);
-  const int num_eval_hits = min(ss_isect.num_hits, max_hits);
+  scene_intersect_local(kg, &ray, &ss_isects, object, &lcg_state, max_hits);
+  const int num_eval_hits = min(ss_isects.num_hits, max_hits);
   if (num_eval_hits == 0) {
     return false;
   }
 
   /* Sort for consistent renders between CPU and GPU, independent of the BVH
    * traversal algorithm. */
-  sort_intersections_and_normals(ss_isect.hits, ss_isect.Ng, num_eval_hits);
+  sort_intersections_and_normals(ss_isects.hits, ss_isects.Ng, num_eval_hits);
 
   Spectrum weights[BSSRDF_MAX_HITS]; /* TODO: zero? */
   float sum_weights = 0.0f;
 
+  const uint object_flag = kernel_data_fetch(object_flag, object);
   for (int hit = 0; hit < num_eval_hits; hit++) {
     /* Get geometric normal. */
-    const int object = ss_isect.hits[hit].object;
-    const uint object_flag = kernel_data_fetch(object_flag, object);
-    float3 hit_Ng = ss_isect.Ng[hit];
+    float3 hit_Ng = ss_isects.Ng[hit];
     if (path_flag & PATH_RAY_SUBSURFACE_BACKFACING) {
       hit_Ng = -hit_Ng;
     }
@@ -151,7 +150,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
     }
 
     /* Quickly retrieve P and Ng without setting up ShaderData. */
-    const float3 hit_P = ray.P + ray.D * ss_isect.hits[hit].t;
+    const float3 hit_P = ray.P + ray.D * ss_isects.hits[hit].t;
 
     /* Probability densities for local frame axes. */
     const float pdf_N = pick_pdf_N * fabsf(dot(disk_N, hit_Ng));
@@ -162,8 +161,8 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
      * found to be slightly better than balance heuristic. pdf_N
      * in the MIS weight and denominator cancelled out. */
     float w = pdf_N / (sqr(pdf_N) + sqr(pdf_T) + sqr(pdf_B));
-    if (ss_isect.num_hits > max_hits) {
-      w *= ss_isect.num_hits / (float)max_hits;
+    if (ss_isects.num_hits > max_hits) {
+      w *= ss_isects.num_hits / (float)max_hits;
     }
 
     /* Real distance to sampled point. */
@@ -173,7 +172,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
     const Spectrum weight = subsurface_disk_eval(radius, disk_r, r) * w;
 
     /* Store result. */
-    ss_isect.Ng[hit] = hit_Ng;
+    ss_isects.Ng[hit] = hit_Ng;
     weights[hit] = weight;
     sum_weights += average(fabs(weight));
   }
@@ -196,11 +195,11 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
       /* Return exit point. */
       const Spectrum resampled_weight = weight * sum_weights / sample_weight;
       INTEGRATOR_STATE_WRITE(state, path, throughput) *= resampled_weight;
-      ss_isect.hits[0] = ss_isect.hits[hit];
-      ss_isect.Ng[0] = ss_isect.Ng[hit];
+      ss_isects.hits[0] = ss_isects.hits[hit];
+      ss_isects.Ng[0] = ss_isects.Ng[hit];
 
-      ray.P = ray.P + ray.D * ss_isect.hits[hit].t;
-      ray.D = ss_isect.Ng[hit];
+      ray.P = ray.P + ray.D * ss_isects.hits[hit].t;
+      ray.D = ss_isects.Ng[hit];
       ray.tmin = 0.0f;
       ray.tmax = 1.0f;
 
