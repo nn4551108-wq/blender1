@@ -987,6 +987,7 @@ class SEQUENCER_MT_strip_input(Menu):
 
     def draw(self, context):
         layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
         strip = context.active_strip
 
         layout.operator("sequencer.reload", text="Reload Strips", icon='FILE_REFRESH')
