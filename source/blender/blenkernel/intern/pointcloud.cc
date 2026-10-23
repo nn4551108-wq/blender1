@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "BLI_function_ref.hh"
+#include "BLI_math_vector.hh"
 #include "MEM_guardedalloc.h"
 
 #include "DNA_material_types.h"
@@ -77,6 +78,8 @@ static void pointcloud_copy_data(Main * /*bmain*/,
   pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
   pointcloud_dst->runtime->bounds_with_radius_cache =
       pointcloud_src->runtime->bounds_with_radius_cache;
+  pointcloud_dst->runtime->bounds_with_splat_scale_cache =
+      pointcloud_src->runtime->bounds_with_splat_scale_cache;
   pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
   if (pointcloud_src->runtime->bake_materials) {
     pointcloud_dst->runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
@@ -267,27 +270,79 @@ void BKE_pointcloud_nomain_to_pointcloud(PointCloud *pointcloud_src, PointCloud 
 std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) const
 {
   using namespace blender::bke;
+
   if (this->totpoint == 0) {
     return std::nullopt;
   }
+
+  const bool type_is_gsplat = this->type == PointCloudType::GSplat;
+
   if (use_radius) {
-    this->runtime->bounds_with_radius_cache.ensure([&](Bounds<float3> &r_bounds) {
-      const VArray<float> radius = this->radius();
-      if (const std::optional radius_single = radius.get_if_single()) {
-        r_bounds = *this->bounds_min_max(false);
-        r_bounds.pad(*radius_single);
-        return;
-      }
-      const Span radius_span = radius.get_internal_span();
-      r_bounds = *bounds::min_max_with_radii(this->positions(), radius_span);
-    });
+    if (type_is_gsplat) {
+      /* Splats do not have a built-in radius, but an extent defined by a Gaussian equation. We can
+       * use the R3 scaling parameter to calculate a bounding radius that restricts the gaussian
+       * to a cutoff value. This mirrors the Cycles implementation. Refer to Eq. 7 in the below:
+       *
+       *   Nicolas Moenne-Loccoz et. al.
+       *   "3D Gaussian Ray Tracing: Fast Tracing of Particle Scenes" (2024)
+       *   ACM Transactions on Graphics and SIGGRAPH Asia
+       *   https://gaussiantracer.github.io/
+       */
+      this->runtime->bounds_with_splat_scale_cache.ensure([&](Bounds<float3> &r_bounds) {
+        constexpr float exp_scale_default = 1e-3f;
+        constexpr float4 value_radiance_default = float4(0.0f, 0.0f, 0.0f, 0.5f);
+
+        const bke::AttributeAccessor attributes = this->attributes();
+        const VArray<float3> exp_scale = *attributes.lookup_or_default<float3>(
+            "scale", bke::AttrDomain::Point, float3(exp_scale_default));
+        const VArray<float4> radiance_base = *attributes.lookup_or_default<float4>(
+            "radiance:base", bke::AttrDomain::Point, value_radiance_default);
+
+        auto estimate_radius = [](const float opacity, const float3 scale) {
+          /* Minimum acceptable response. The value is significantly increased from the paper,
+           * as rasterized splats in Workbench/EEVEE truncate earlier. */
+          constexpr float cutoff = 0.1f;
+          if (opacity < cutoff) {
+            return 0.0f;
+          }
+
+          /* Inverse of `f(x) = a * exp(-0.5 * x^2)`. */
+          const float factor = std::sqrt(2.0f * std::log(opacity / cutoff));
+          return math::reduce_max(math::abs(scale * factor));
+        };
+
+        Vector<float> estimated_radius(exp_scale.size());
+        threading::parallel_for(exp_scale.index_range(), 4096, [&](IndexRange range) {
+          for (const int i : range) {
+            estimated_radius[i] = estimate_radius(radiance_base[i].w, exp_scale[i]);
+          }
+        });
+        r_bounds = *bounds::min_max_with_radii(this->positions(), estimated_radius.as_span());
+      });
+    }
+    else {
+      this->runtime->bounds_with_radius_cache.ensure([&](Bounds<float3> &r_bounds) {
+        const VArray<float> radius = this->radius();
+        if (const std::optional radius_single = radius.get_if_single()) {
+          r_bounds = *this->bounds_min_max(false);
+          r_bounds.pad(*radius_single);
+          return;
+        }
+        const Span radius_span = radius.get_internal_span();
+        r_bounds = *bounds::min_max_with_radii(this->positions(), radius_span);
+      });
+    }
   }
   else {
     this->runtime->bounds_cache.ensure(
         [&](Bounds<float3> &r_bounds) { r_bounds = *bounds::min_max(this->positions()); });
   }
-  return use_radius ? this->runtime->bounds_with_radius_cache.data() :
-                      this->runtime->bounds_cache.data();
+
+  if (use_radius) {
+    return type_is_gsplat ? this->runtime->bounds_with_splat_scale_cache.data() :
+                            this->runtime->bounds_with_radius_cache.data();
+  }
+  return this->runtime->bounds_cache.data();
 }
 
 void PointCloud::bounds_set_eager(const Bounds<float3> &bounds)
