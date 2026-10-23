@@ -307,7 +307,7 @@ std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) 
           return math::reduce_max(math::abs(scale * factor));
         };
 
-        Vector<float> estimated_radius(exp_scale.size());
+        Array<float> estimated_radius(exp_scale.size());
         threading::parallel_for(exp_scale.index_range(), 4096, [&](IndexRange range) {
           for (const int i : range) {
             estimated_radius[i] = estimate_radius(radiance_base[i].w, exp_scale[i]);
