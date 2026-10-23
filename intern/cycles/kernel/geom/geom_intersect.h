@@ -41,17 +41,15 @@ ccl_device_forceinline int local_intersect_get_record_index(
 
     local_isect->num_hits++;
 
-    int hit;
     if (local_isect->num_hits <= max_hits) {
-      hit = local_isect->num_hits - 1;
+      return local_isect->num_hits - 1;
     }
-    else {
-      /* Reservoir sampling: if we are at the maximum number of hits, randomly replace element or
-       * skip it. */
-      hit = lcg_step_uint(lcg_state) % local_isect->num_hits;
-      if (hit >= max_hits) {
-        return -1;
-      }
+
+    /* Reservoir sampling: if we are at the maximum number of hits, randomly replace element or
+     * skip it. */
+    const int hit = lcg_step_uint(lcg_state) % local_isect->num_hits;
+    if (hit >= max_hits) {
+      return -1;
     }
     return hit;
   }
