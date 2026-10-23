@@ -46,7 +46,6 @@ struct StepObject {
   /* Store the bounds caches because they are small. */
   SharedCache<Bounds<float3>> bounds_cache;
   SharedCache<Bounds<float3>> bounds_with_radius_cache;
-  SharedCache<Bounds<float3>> bounds_with_splat_scale_cache;
 };
 
 struct PointCloudUndoStep {
@@ -76,7 +75,6 @@ static bool step_encode(bContext *C, Main *bmain, UndoStep *us_p)
       object.attribute_storage.wrap() = pointcloud.attribute_storage.wrap();
       object.bounds_cache = pointcloud.runtime->bounds_cache;
       object.bounds_with_radius_cache = pointcloud.runtime->bounds_with_radius_cache;
-      object.bounds_with_splat_scale_cache = pointcloud.runtime->bounds_with_splat_scale_cache;
       object.totpoint = pointcloud.totpoint;
     }
   });
@@ -124,7 +122,6 @@ static void step_decode(
     pointcloud.totpoint = object.totpoint;
     pointcloud.runtime->bounds_cache = object.bounds_cache;
     pointcloud.runtime->bounds_with_radius_cache = object.bounds_with_radius_cache;
-    pointcloud.runtime->bounds_with_splat_scale_cache = object.bounds_with_splat_scale_cache;
     if (positions_changed) {
       pointcloud.runtime->bvh_cache.tag_dirty();
     }

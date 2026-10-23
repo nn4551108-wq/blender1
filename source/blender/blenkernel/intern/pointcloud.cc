@@ -78,8 +78,6 @@ static void pointcloud_copy_data(Main * /*bmain*/,
   pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
   pointcloud_dst->runtime->bounds_with_radius_cache =
       pointcloud_src->runtime->bounds_with_radius_cache;
-  pointcloud_dst->runtime->bounds_with_splat_scale_cache =
-      pointcloud_src->runtime->bounds_with_splat_scale_cache;
   pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
   if (pointcloud_src->runtime->bake_materials) {
     pointcloud_dst->runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
@@ -260,8 +258,6 @@ void BKE_pointcloud_nomain_to_pointcloud(PointCloud *pointcloud_src, PointCloud 
   pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
   pointcloud_dst->runtime->bounds_with_radius_cache =
       pointcloud_src->runtime->bounds_with_radius_cache;
-  pointcloud_dst->runtime->bounds_with_splat_scale_cache =
-      pointcloud_src->runtime->bounds_with_splat_scale_cache;
   pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
 
   BKE_id_free(nullptr, pointcloud_src);
@@ -288,7 +284,7 @@ std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) 
        *   ACM Transactions on Graphics and SIGGRAPH Asia
        *   https://gaussiantracer.github.io/
        */
-      this->runtime->bounds_with_splat_scale_cache.ensure([&](Bounds<float3> &r_bounds) {
+      this->runtime->bounds_with_radius_cache.ensure([&](Bounds<float3> &r_bounds) {
         constexpr float exp_scale_default = 1e-3f;
         constexpr float4 value_radiance_default = float4(0.0f, 0.0f, 0.0f, 0.5f);
 
@@ -338,11 +334,8 @@ std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) 
         [&](Bounds<float3> &r_bounds) { r_bounds = *bounds::min_max(this->positions()); });
   }
 
-  if (use_radius) {
-    return type_is_gsplat ? this->runtime->bounds_with_splat_scale_cache.data() :
-                            this->runtime->bounds_with_radius_cache.data();
-  }
-  return this->runtime->bounds_cache.data();
+  return use_radius ? this->runtime->bounds_with_radius_cache.data() :
+                      this->runtime->bounds_cache.data();
 }
 
 void PointCloud::bounds_set_eager(const Bounds<float3> &bounds)
@@ -516,14 +509,12 @@ void PointCloud::tag_positions_changed()
 {
   this->runtime->bounds_cache.tag_dirty();
   this->runtime->bounds_with_radius_cache.tag_dirty();
-  this->runtime->bounds_with_splat_scale_cache.tag_dirty();
   this->runtime->bvh_cache.tag_dirty();
 }
 
 void PointCloud::tag_radii_changed()
 {
   this->runtime->bounds_with_radius_cache.tag_dirty();
-  this->runtime->bounds_with_splat_scale_cache.tag_dirty();
 }
 
 /* Draw Cache */
