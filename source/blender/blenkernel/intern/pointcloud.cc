@@ -294,23 +294,23 @@ std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) 
         const VArray<float4> radiance_base = *attributes.lookup_or_default<float4>(
             "radiance:base", bke::AttrDomain::Point, value_radiance_default);
 
-        auto estimate_radius = [](const float opacity, const float3 scale) {
-          /* Minimum acceptable response. The value is significantly increased from the paper,
-           * as rasterized splats in Workbench/EEVEE truncate earlier. */
-          constexpr float cutoff = 0.1f;
-          if (opacity < cutoff) {
-            return 0.0f;
-          }
-
-          /* Inverse of `f(x) = a * exp(-0.5 * x^2)`. */
-          const float factor = std::sqrt(2.0f * std::log(opacity / cutoff));
-          return math::reduce_max(math::abs(scale * factor));
-        };
-
         Array<float> estimated_radius(exp_scale.size());
         threading::parallel_for(exp_scale.index_range(), 4096, [&](IndexRange range) {
           for (const int i : range) {
-            estimated_radius[i] = estimate_radius(radiance_base[i].w, exp_scale[i]);
+            const float opacity = radiance_base[i].w;
+            const float3 scale = exp_scale[i];
+
+            /* Minimum acceptable response. The value is significantly increased from the paper,
+             * as rasterized splats in Workbench/EEVEE truncate earlier. */
+            constexpr float cutoff = 0.1f;
+            if (opacity < cutoff) {
+              estimated_radius[i] = 0.0f;
+              continue;
+            }
+
+            /* Inverse of `f(x) = a * exp(-0.5 * x^2)`. */
+            const float factor = std::sqrt(2.0f * std::log(opacity / cutoff));
+            estimated_radius[i] = math::reduce_max(math::abs(scale * factor));
           }
         });
         r_bounds = *bounds::min_max_with_radii(this->positions(), estimated_radius.as_span());
