@@ -257,6 +257,8 @@ void BKE_pointcloud_nomain_to_pointcloud(PointCloud *pointcloud_src, PointCloud 
   pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
   pointcloud_dst->runtime->bounds_with_radius_cache =
       pointcloud_src->runtime->bounds_with_radius_cache;
+  pointcloud_dst->runtime->bounds_with_splat_scale_cache =
+      pointcloud_src->runtime->bounds_with_splat_scale_cache;
   pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
 
   BKE_id_free(nullptr, pointcloud_src);
@@ -459,12 +461,14 @@ void PointCloud::tag_positions_changed()
 {
   this->runtime->bounds_cache.tag_dirty();
   this->runtime->bounds_with_radius_cache.tag_dirty();
+  this->runtime->bounds_with_splat_scale_cache.tag_dirty();
   this->runtime->bvh_cache.tag_dirty();
 }
 
 void PointCloud::tag_radii_changed()
 {
   this->runtime->bounds_with_radius_cache.tag_dirty();
+  this->runtime->bounds_with_splat_scale_cache.tag_dirty();
 }
 
 /* Draw Cache */
