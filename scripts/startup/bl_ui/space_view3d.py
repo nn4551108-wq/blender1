@@ -6078,7 +6078,7 @@ class VIEW3D_MT_edit_greasepencil_stroke(Menu):
 
         layout.separator()
 
-        layout.operator("grease_pencil.cyclical_set", text="Close").type = 'CLOSE'
+        layout.operator("grease_pencil.cyclical_set", text="Close", text_ctxt=i18n_contexts.id_gpencil).type = 'CLOSE'
         layout.operator("grease_pencil.cyclical_set", text="Toggle Cyclic").type = 'TOGGLE'
         layout.operator_menu_enum("grease_pencil.caps_set", text="Set Caps", property="type")
         layout.operator("grease_pencil.stroke_switch_direction")

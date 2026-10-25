@@ -1087,10 +1087,10 @@ static void knife_update_header(bContext *C, wmOperator *op, KnifeTool_OpData *k
        kcd->angle_snapping_increment <= KNIFE_MAX_ANGLE_SNAPPING_INCREMENT) ?
           kcd->angle_snapping_increment :
           KNIFE_DEFAULT_ANGLE_SNAPPING_INCREMENT,
-      kcd->angle_snapping ?
-          ((kcd->angle_snapping_mode == KNF_CONSTRAIN_ANGLE_MODE_SCREEN) ? IFACE_("Screen") :
-                                                                           IFACE_("Relative")) :
-          IFACE_("Off"), /* TODO: Can this be simplified? */
+      kcd->angle_snapping ? ((kcd->angle_snapping_mode == KNF_CONSTRAIN_ANGLE_MODE_SCREEN) ?
+                                 CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Screen") :
+                                 IFACE_("Relative")) :
+                            IFACE_("Off"), /* TODO: Can this be simplified? */
       (kcd->angle_snapping_mode == KNF_CONSTRAIN_ANGLE_MODE_RELATIVE) ? " - " : "",
       (kcd->angle_snapping_mode == KNF_CONSTRAIN_ANGLE_MODE_RELATIVE) ?
           get_modal_key_str(KNF_MODAL_CYCLE_ANGLE_SNAP_EDGE) :

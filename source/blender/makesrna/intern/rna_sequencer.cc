@@ -4874,6 +4874,7 @@ static void rna_def_compressor_modifier(BlenderRNA *brna)
       .precision(-1)
       .label("Release")
       .description("Time in ms for compression to stop after signal drops below threshold")
+      .translation_context(BLT_I18NCONTEXT_ID_SOUND)
       .update(NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update")
       .animatable(false);
 
