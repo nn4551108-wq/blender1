@@ -10,6 +10,7 @@
 #include "util/atomic.h"
 #include "util/defines.h"
 #include "util/math_fast.h"
+#include "util/types_float2.h"
 #include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
@@ -73,7 +74,11 @@ ccl_device_forceinline bool kernel_image_tile_wrap(const ExtensionType extension
                                                    const ExtensionType extension_t,
                                                    ccl_private float2 &uv)
 {
-  return kernel_image_wrap(extension_s, uv.x) && kernel_image_wrap(extension_t, uv.y);
+  float u = uv.x;
+  float v = uv.y;
+  bool valid = kernel_image_wrap(extension_s, u) && kernel_image_wrap(extension_t, v);
+  uv = make_float2(u, v);
+  return valid;
 }
 
 /* From UV coordinates in 0..1 range, compute tile and pixel coordinates. */

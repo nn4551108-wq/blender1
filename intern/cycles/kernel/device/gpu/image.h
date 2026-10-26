@@ -108,7 +108,9 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (tex.tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
     /* Wrapping. */
-    if (!kernel_image_tile_wrap(ExtensionType(tex.extension), ExtensionType(tex.extension_t), uv.val)) {
+    if (!kernel_image_tile_wrap(
+            ExtensionType(tex.extension), ExtensionType(tex.extension_t), uv.val))
+    {
       return zero_float4();
     }
 
