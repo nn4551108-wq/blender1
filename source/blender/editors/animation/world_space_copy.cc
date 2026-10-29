@@ -9,6 +9,8 @@
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
 
+#include "BLT_translation.hh"
+
 #include "BKE_action.hh"
 #include "BKE_appdir.hh"
 #include "BKE_armature.hh"
@@ -575,8 +577,8 @@ static void copy_world_space(Main &bmain,
   if (added_names.size() == transformables.size()) {
     const char *transformable_type_name = transformables[0].type() ==
                                                   AnimTransformable::Type::OBJECT ?
-                                              "objects" :
-                                              "bones";
+                                              RPT_("objects") :
+                                              RPT_("bones");
     BKE_reportf(&reports,
                 RPT_INFO,
                 "Copied %d %s across %d frames to the clipboard",
@@ -859,8 +861,8 @@ static void paste_world_space(Main &bmain,
 
   const char *transformable_type_name = transformables[0].type() ==
                                                 AnimTransformable::Type::OBJECT ?
-                                            "objects" :
-                                            "bones";
+                                            RPT_("objects") :
+                                            RPT_("bones");
   if (sorted_transformables.size() == clipboard_data.size()) {
     BKE_reportf(&reports,
                 RPT_INFO,
