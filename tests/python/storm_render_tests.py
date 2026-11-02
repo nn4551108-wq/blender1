@@ -267,19 +267,8 @@ def main():
     if args.gpu_backend == "metal":
         blocklist += BLOCKLIST_METAL
     elif args.gpu_backend == "vulkan":
-        blocklist += BLOCKLIST_VULKAN
-        if args.export_method == 'HYDRA':
-            blocklist += BLOCKLIST_VULKAN_HYDRA
-        else:
-            blocklist += BLOCKLIST_VULKAN_USD
-        if os.getenv("BLENDER_TEST_IGNORE_VENDOR_BLOCKLIST") is None:
-            gpu_vendor = render_report.get_gpu_device_vendor(args.blender, args.gpu_backend)
-            if gpu_vendor == "NVIDIA":
-                blocklist += BLOCKLIST_VULKAN_NVIDIA
-            elif gpu_vendor == "AMD":
-                blocklist += BLOCKLIST_VULKAN_AMD
-            elif gpu_vendor == "INTEL" and sys.platform == "linux":
-                blocklist += BLOCKLIST_VULKAN_INTEL_LINUX
+        # TEMPORARY: ignore all Vulkan and vendor blocklists to see what fails on each GPU.
+        pass
     else:
         if os.getenv("BLENDER_TEST_IGNORE_VENDOR_BLOCKLIST") is None:
             gpu_vendor = render_report.get_gpu_device_vendor(args.blender, args.gpu_backend)
