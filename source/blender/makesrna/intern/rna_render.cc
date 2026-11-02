@@ -545,6 +545,41 @@ void rna_RenderPass_rect_set(PointerRNA *ptr, const float *values)
   memcpy(buffer, values, size_in_bytes);
 }
 
+static void rna_RenderPass_subsamples_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
+{
+  RenderPass *rpass = static_cast<RenderPass *>(ptr->data);
+  rna_iterator_array_begin(iter,
+                           ptr,
+                           rpass->subsamples.data(),
+                           sizeof(ImBuf *),
+                           rpass->subsamples.size(),
+                           false,
+                           nullptr);
+}
+
+static int rna_RenderPassSubsample_rect_get_length(const PointerRNA *ptr,
+                                                   int length[RNA_MAX_ARRAY_DIMENSION])
+{
+  const ImBuf *ibuf = static_cast<ImBuf *>(ptr->data);
+
+  length[0] = ibuf->x * ibuf->y;
+  length[1] = ibuf->channels;
+
+  return length[0] * length[1];
+}
+
+static void rna_RenderPassSubsample_rect_get(PointerRNA *ptr, float *values)
+{
+  const ImBuf *ibuf = static_cast<ImBuf *>(ptr->data);
+  memcpy(values, ibuf->float_data(), sizeof(float) * ibuf->x * ibuf->y * ibuf->channels);
+}
+
+static void rna_RenderPassSubsample_rect_set(PointerRNA *ptr, const float *values)
+{
+  ImBuf *ibuf = static_cast<ImBuf *>(ptr->data);
+  memcpy(ibuf->float_data_for_write(), values, sizeof(float) * ibuf->x * ibuf->y * ibuf->channels);
+}
+
 static RenderPass *rna_RenderPass_find_by_name(RenderLayer *rl, const char *name, const char *view)
 {
   return RE_pass_find_by_name(rl, name, view);
@@ -708,6 +743,15 @@ static void rna_def_render_engine(BlenderRNA *brna)
                  0,
                  "View",
                  "Single view to get render result for"); /* nullptr ok here */
+  RNA_def_int(func,
+              "aa_samples",
+              0,
+              0,
+              INT_MAX,
+              "Anti-Aliasing Samples",
+              "Number of subsamples to allocate for every render pass",
+              0,
+              INT_MAX);
   parm = RNA_def_pointer(func, "result", "RenderResult", "Result", "");
   RNA_def_function_return(func, parm);
 
@@ -1269,9 +1313,33 @@ static void rna_def_render_pass(BlenderRNA *brna)
   RNA_def_property_float_funcs(
       prop, "rna_RenderPass_rect_get", "rna_RenderPass_rect_set", nullptr);
 
+  prop = RNA_def_property(srna, "subsamples", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_struct_type(prop, "RenderPassSubsample");
+  RNA_def_property_collection_funcs(prop,
+                                    "rna_RenderPass_subsamples_begin",
+                                    "rna_iterator_array_next",
+                                    "rna_iterator_array_end",
+                                    "rna_iterator_array_dereference_get",
+                                    nullptr,
+                                    nullptr,
+                                    nullptr,
+                                    nullptr);
+  RNA_def_property_ui_text(
+      prop, "Subsamples", "Per anti-aliasing sample images, composited before accumulation");
+
   prop = RNA_def_property(srna, "view_id", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "view_id");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+
+  srna = RNA_def_struct(brna, "RenderPassSubsample", nullptr);
+  RNA_def_struct_ui_text(srna, "Render Pass Subsample", "");
+
+  prop = RNA_def_property(srna, "rect", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_DYNAMIC);
+  RNA_def_property_multi_array(prop, 2, nullptr);
+  RNA_def_property_dynamic_array_funcs(prop, "rna_RenderPassSubsample_rect_get_length");
+  RNA_def_property_float_funcs(
+      prop, "rna_RenderPassSubsample_rect_get", "rna_RenderPassSubsample_rect_set", nullptr);
 
   RNA_define_verify_sdna(true);
 }

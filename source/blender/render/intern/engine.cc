@@ -38,6 +38,7 @@
 #  include "BPY_extern.hh"
 #endif
 
+#include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
 #include "RE_bake.h"
@@ -326,8 +327,14 @@ static void render_result_to_bake(RenderEngine *engine, RenderResult *rr)
 
 /* Render Results */
 
-RenderResult *RE_engine_begin_result(
-    RenderEngine *engine, int x, int y, int w, int h, const char *layername, const char *viewname)
+RenderResult *RE_engine_begin_result(RenderEngine *engine,
+                                     int x,
+                                     int y,
+                                     int w,
+                                     int h,
+                                     const char *layername,
+                                     const char *viewname,
+                                     const int aa_samples)
 {
   if (engine->bake.targets) {
     RenderResult *result = render_result_from_bake(engine, x, y, w, h, layername);
@@ -358,12 +365,33 @@ RenderResult *RE_engine_begin_result(
   disprect.ymin = y;
   disprect.ymax = y + h;
 
-  result = render_result_new(re, &disprect, layername, viewname);
+  result = render_result_new(re, &disprect, layername, viewname, aa_samples);
 
   /* TODO: make this thread safe. */
 
   /* can be nullptr if we CLAMP the width or height to 0 */
   if (result) {
+    /* Match the subsamples of the requested layer and view in the full result, so the cloned
+     * passes get them too and the result can be merged. */
+    BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+    for (RenderLayer &rl : re->result->layers) {
+      if (layername && layername[0] && !STREQ(rl.name, layername)) {
+        continue;
+      }
+      for (RenderPass &rp : rl.passes) {
+        if (viewname && viewname[0] && !STREQ(rp.view, viewname)) {
+          continue;
+        }
+        if (aa_samples != rp.subsamples.size()) {
+          BLI_assert(rp.subsamples.is_empty());
+          // TODO: Python error for addons in release builds?
+          rp.subsamples.resize(aa_samples, nullptr);
+          re->result->passes_allocated = false;
+        }
+      }
+    }
+    BLI_rw_mutex_unlock(&re->resultmutex);
+
     render_result_clone_passes(re, result, viewname);
     render_result_passes_allocated_ensure(result);
 

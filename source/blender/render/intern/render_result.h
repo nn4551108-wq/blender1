@@ -39,7 +39,8 @@ struct rcti;
 struct RenderResult *render_result_new(struct Render *re,
                                        const struct rcti *partrct,
                                        const char *layername,
-                                       const char *viewname);
+                                       const char *viewname,
+                                       int aa_samples = 0);
 
 void render_result_passes_allocated_ensure(struct RenderResult *rr);
 
@@ -91,7 +92,8 @@ struct RenderPass *render_layer_add_pass(struct RenderResult *rr,
                                          const char *name,
                                          const char *viewname,
                                          const char *chan_id,
-                                         bool allocate);
+                                         bool allocate,
+                                         int aa_samples = 0);
 
 /**
  * Called for reading temp files, and for external engines.

@@ -84,8 +84,12 @@ void render_result_free(RenderResult *rr)
       RenderPass *rpass = rl->passes.first();
 
       IMB_freeImBuf(rpass->ibuf);
+      for (ImBuf *ibuf : rpass->subsamples) {
+        IMB_freeImBuf(ibuf);
+      }
 
-      BLI_freelinkN(&rl->passes, rpass);
+      BLI_remlink(&rl->passes, rpass);
+      MEM_delete(rpass);
     }
     BLI_remlink(&rr->layers, rl);
     MEM_delete(rl);
@@ -182,38 +186,54 @@ static void assign_render_pass_ibuf_colorspace(RenderPass &render_pass)
 
   const char *data_colorspace = IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA);
   IMB_colormanagement_assign_float_colorspace(render_pass.ibuf, data_colorspace);
+  for (ImBuf *ibuf : render_pass.subsamples) {
+    if (ibuf) {
+      IMB_colormanagement_assign_float_colorspace(ibuf, data_colorspace);
+    }
+  }
 }
 
 static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
 {
-  if (rp->ibuf && rp->ibuf->float_data()) {
-    return;
+  auto new_ibuf = [&]() {
+    /* NOTE: In-lined manual allocation to support floating point buffers of an arbitrary number
+     * of channels. */
+
+    const size_t rectsize = size_t(rr->rectx) * rr->recty * rp->channels;
+    float *buffer_data = MEM_new_array_zeroed<float>(rectsize, rp->name);
+
+    ImBuf *ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
+    ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
+    ibuf->channels = rp->channels;
+    copy_v2_v2_db(ibuf->ppm, rr->ppm);
+    ibuf->assign_float_data(buffer_data);
+
+    if (STREQ(rp->name, RE_PASSNAME_VECTOR)) {
+      /* initialize to max speed */
+      for (int x = rectsize - 1; x >= 0; x--) {
+        buffer_data[x] = PASS_VECTOR_MAX;
+      }
+    }
+    else if (STREQ(rp->name, RE_PASSNAME_DEPTH)) {
+      for (int x = rectsize - 1; x >= 0; x--) {
+        buffer_data[x] = 1e10f;
+      }
+    }
+
+    return ibuf;
+  };
+
+  if (!rp->ibuf || !rp->ibuf->float_data()) {
+    rp->ibuf = new_ibuf();
   }
 
-  /* NOTE: In-lined manual allocation to support floating point buffers of an arbitrary number of
-   * channels. */
+  for (ImBuf *&ibuf : rp->subsamples) {
+    if (!ibuf) {
+      ibuf = new_ibuf();
+    }
+  }
 
-  const size_t rectsize = size_t(rr->rectx) * rr->recty * rp->channels;
-  float *buffer_data = MEM_new_array_zeroed<float>(rectsize, rp->name);
-
-  rp->ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
-  rp->ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
-  rp->ibuf->channels = rp->channels;
-  copy_v2_v2_db(rp->ibuf->ppm, rr->ppm);
-  rp->ibuf->assign_float_data(buffer_data);
   assign_render_pass_ibuf_colorspace(*rp);
-
-  if (STREQ(rp->name, RE_PASSNAME_VECTOR)) {
-    /* initialize to max speed */
-    for (int x = rectsize - 1; x >= 0; x--) {
-      buffer_data[x] = PASS_VECTOR_MAX;
-    }
-  }
-  else if (STREQ(rp->name, RE_PASSNAME_DEPTH)) {
-    for (int x = rectsize - 1; x >= 0; x--) {
-      buffer_data[x] = 1e10f;
-    }
-  }
 }
 
 RenderPass *render_layer_add_pass(RenderResult *rr,
@@ -222,7 +242,8 @@ RenderPass *render_layer_add_pass(RenderResult *rr,
                                   const char *name,
                                   const char *viewname,
                                   const char *chan_id,
-                                  const bool allocate)
+                                  bool allocate,
+                                  int aa_samples)
 {
   const int view_id = BLI_findstringindex(&rr->views, viewname, offsetof(RenderView, name));
   RenderPass *rpass = MEM_new<RenderPass>(name);
@@ -231,6 +252,7 @@ RenderPass *render_layer_add_pass(RenderResult *rr,
   rpass->rectx = rl->rectx;
   rpass->recty = rl->recty;
   rpass->view_id = view_id;
+  rpass->subsamples.resize(aa_samples, nullptr);
 
   STRNCPY(rpass->name, name);
   STRNCPY(rpass->chan_id, chan_id);
@@ -254,7 +276,8 @@ RenderPass *render_layer_add_pass(RenderResult *rr,
 RenderResult *render_result_new(Render *re,
                                 const rcti *partrct,
                                 const char *layername,
-                                const char *viewname)
+                                const char *viewname,
+                                const int aa_samples)
 {
   RenderResult *rr;
   RenderLayer *rl;
@@ -312,7 +335,7 @@ RenderResult *render_result_new(Render *re,
       }
 
       /* A render-layer should always have a "Combined" pass. */
-      render_layer_add_pass(rr, rl, 4, "Combined", view, "RGBA", false);
+      render_layer_add_pass(rr, rl, 4, "Combined", view, "RGBA", false, aa_samples);
     }
   }
   FOREACH_VIEW_LAYER_TO_RENDER_END;
@@ -335,7 +358,7 @@ RenderResult *render_result_new(Render *re,
       }
 
       /* A render-layer should always have a "Combined" pass. */
-      render_layer_add_pass(rr, rl, 4, RE_PASSNAME_COMBINED, view, "RGBA", false);
+      render_layer_add_pass(rr, rl, 4, RE_PASSNAME_COMBINED, view, "RGBA", false, aa_samples);
     }
 
     /* NOTE: this has to be in sync with `scene.cc`. */
@@ -379,11 +402,23 @@ void render_result_clone_passes(Render *re, RenderResult *rr, const char *viewna
       }
 
       /* Compare `fullname` to make sure that the view also is equal. */
-      const RenderPass *rp = static_cast<const RenderPass *>(
-          BLI_findstring(&rl.passes, main_rp.fullname, offsetof(RenderPass, fullname)));
-      if (!rp) {
-        render_layer_add_pass(
-            rr, &rl, main_rp.channels, main_rp.name, main_rp.view, main_rp.chan_id, false);
+      if (RenderPass *rp = static_cast<RenderPass *>(
+              BLI_findstring(&rl.passes, main_rp.fullname, offsetof(RenderPass, fullname))))
+      {
+        if (main_rp.subsamples.size() != rp->subsamples.size()) {
+          BLI_assert(rp->subsamples.is_empty());
+          rp->subsamples.resize(main_rp.subsamples.size(), nullptr);
+        }
+      }
+      else {
+        render_layer_add_pass(rr,
+                              &rl,
+                              main_rp.channels,
+                              main_rp.name,
+                              main_rp.view,
+                              main_rp.chan_id,
+                              false,
+                              main_rp.subsamples.size());
       }
     }
   }
@@ -753,6 +788,18 @@ void render_result_merge(RenderResult *rr, RenderResult *rrpart)
                       rpass->channels);
 
         IMB_partial_update_mark_region(rpass->ibuf, tile_region);
+
+        BLI_assert(rpass->subsamples.size() == rpassp->subsamples.size());
+        for (const int i : rpassp->subsamples.index_range()) {
+          if (rpass->subsamples[i] == nullptr || rpassp->subsamples[i] == nullptr) {
+            continue;
+          }
+          do_merge_tile(rr,
+                        rrpart,
+                        rpass->subsamples[i]->float_data_for_write(),
+                        rpassp->subsamples[i]->float_data_for_write(),
+                        rpass->channels);
+        }
 
         /* manually get next render pass */
         rpassp = rpassp->next;
@@ -1215,6 +1262,9 @@ static RenderPass *duplicate_render_pass(RenderPass *rpass)
   new_rpass->next = new_rpass->prev = nullptr;
 
   new_rpass->ibuf = IMB_dupImBuf(rpass->ibuf);
+  for (ImBuf *&ibuf : new_rpass->subsamples) {
+    ibuf = IMB_dupImBuf(ibuf);
+  }
 
   return new_rpass;
 }

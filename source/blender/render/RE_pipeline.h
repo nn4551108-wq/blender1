@@ -12,6 +12,8 @@
 #include "DNA_listBase.h"
 #include "DNA_vec_types.h"
 
+#include "BLI_vector.hh"
+
 class GHOST_IContext;
 
 namespace blender {
@@ -70,6 +72,12 @@ struct RenderPass {
    * (via either CPU buffer of GPU texture) the ibuf is not allocated.
    */
   struct ImBuf *ibuf;
+
+  /**
+   * Optional, lazily allocated, subsamples for the AA Compositor.
+   * When used, the main `ibuf` contains the converged result after compositing.
+   */
+  Vector<ImBuf *> subsamples;
 
   int rectx, recty;
 
