@@ -39,9 +39,12 @@ ExternalProject_Add(external_materialx
 
   PATCH_COMMAND ${PATCH_CMD} -p 1 -d
     ${BUILD_DIR}/materialx/src/external_materialx <
-    ${PATCH_DIR}/materialx_no_x11.diff
-  
-  CMAKE_ARGS
+    ${PATCH_DIR}/materialx_no_x11.diff &&
+  ${PATCH_CMD} -p 1 -d
+    ${BUILD_DIR}/materialx/src/external_materialx
+    -i ${PATCH_DIR}/materialx_thinfilm_nan.diff
+
+   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/materialx
     ${DEFAULT_CMAKE_FLAGS}
     ${MATERIALX_EXTRA_ARGS}

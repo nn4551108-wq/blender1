@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Mon, 2 Nov 2026 18:54:19 +0100
+Subject: [PATCH] Fix NaN in thin film iridescence
+
+r123p and r123s were computed as max(sqrt(R12 * R23), 0.0). The product can
+be slightly negative from rounding, for example when the thin film IOR is
+clamped to 1. The sqrt then gives NaN, and the result of max() with a NaN is
+undefined, which showed up as black speckles when rendering with Vulkan.
+
+Clamp before the sqrt instead.
+---
+ libraries/pbrlib/genglsl/lib/mx_microfacet_specular.glsl | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/libraries/pbrlib/genglsl/lib/mx_microfacet_specular.glsl b/libraries/pbrlib/genglsl/lib/mx_microfacet_specular.glsl
+index 43ea62b..ae2076a 100644
+--- a/libraries/pbrlib/genglsl/lib/mx_microfacet_specular.glsl
++++ b/libraries/pbrlib/genglsl/lib/mx_microfacet_specular.glsl
+@@ -355,8 +355,8 @@ vec3 mx_fresnel_airy(float cosTheta, FresnelData fd)
+     {
+         mx_fresnel_conductor_phase_polarized(cosThetaT, eta2, eta3, kappa3, phi23p, phi23s);
+     }
+-    vec3 r123p = max(sqrt(R12.x*R23p), 0.0);
+-    vec3 r123s = max(sqrt(R12.y*R23s), 0.0);
++    vec3 r123p = sqrt(max(R12.x*R23p, 0.0));
++    vec3 r123s = sqrt(max(R12.y*R23s, 0.0));
+ 
+     // Iridescence term
+     vec3 I = vec3(0.0);
