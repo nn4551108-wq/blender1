@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Mon, 2 Nov 2026 20:10:42 +0100
+Subject: [PATCH] hgiVulkan: Synchronize default texture layouts with compute
+ shaders
+
+Barriers for a texture's default layout only covered graphics stages, and
+GetDefaultAccessFlags ignored HgiTextureUsageBitsShaderWrite. Compute shader
+writes to a storage image, for example the dome light cubemap, were therefore
+not synchronized with the layout transition. Synchronization validation
+reports this as a WRITE_AFTER_WRITE hazard, when
+syncval_shader_accesses_heuristic is enabled.
+
+Add HgiVulkanTexture::DEFAULT_STAGES covering graphics and compute, use it for
+these barriers, and include shader writes in the default access flags.
+---
+ pxr/imaging/hgiVulkan/blitCmds.cpp | 14 +++++++-------
+ pxr/imaging/hgiVulkan/texture.cpp  | 11 +++++++----
+ pxr/imaging/hgiVulkan/texture.h    |  5 +++++
+ 3 files changed, 19 insertions(+), 11 deletions(-)
+
+diff --git a/pxr/imaging/hgiVulkan/blitCmds.cpp b/pxr/imaging/hgiVulkan/blitCmds.cpp
+index 201d5c5..b7fc585 100644
+--- a/pxr/imaging/hgiVulkan/blitCmds.cpp
++++ b/pxr/imaging/hgiVulkan/blitCmds.cpp
+@@ -81,7 +81,7 @@ std::pair<VkAccessFlags, VkPipelineStageFlags>
+ _GetOldAccessAndPipelineStageFlags(const VkImageLayout oldLayout)
+ {
+     VkAccessFlags srcAccess = VK_ACCESS_NONE;
+-    VkPipelineStageFlags srcStage = VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT;
++    VkPipelineStageFlags srcStage = HgiVulkanTexture::DEFAULT_STAGES;
+     switch (oldLayout) {
+         case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+             srcAccess = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+@@ -189,7 +189,7 @@ HgiVulkanBlitCmds::CopyTextureGpuToCpu(
+         HgiVulkanTexture::NO_PENDING_WRITES, // no pending writes
+         access,                              // type of access
+         VK_PIPELINE_STAGE_TRANSFER_BIT,      // producer stage
+-        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT); // consumer stage
++        HgiVulkanTexture::DEFAULT_STAGES); // consumer stage
+ 
+     // Offset into the dst buffer
+     char* dst = ((char*) copyOp.cpuDestinationBuffer) +
+@@ -388,7 +388,7 @@ void HgiVulkanBlitCmds::BlitTexture(HgiTextureHandle src, HgiTextureHandle dst)
+         HgiVulkanTexture::NO_PENDING_WRITES,
+         accessSrc,
+         VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
++        HgiVulkanTexture::DEFAULT_STAGES);
+ 
+     // Transition dst image back to what it was.
+     const VkAccessFlags accessDst = HgiVulkanTexture::GetDefaultAccessFlags(
+@@ -400,7 +400,7 @@ void HgiVulkanBlitCmds::BlitTexture(HgiTextureHandle src, HgiTextureHandle dst)
+         VK_ACCESS_TRANSFER_WRITE_BIT,
+         accessDst,
+         VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
++        HgiVulkanTexture::DEFAULT_STAGES);
+ }
+ 
+ void HgiVulkanBlitCmds::CopyBufferCpuToGpu(
+@@ -604,7 +604,7 @@ HgiVulkanBlitCmds::CopyTextureToBuffer(HgiTextureToBufferOp const& copyOp)
+         /*producerAccess*/VK_ACCESS_TRANSFER_WRITE_BIT,
+         /*consumerAccess*/access,
+         /*producerStage*/VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        /*consumerStage*/VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
++        /*consumerStage*/HgiVulkanTexture::DEFAULT_STAGES,
+         copyOp.mipLevel);
+ }
+ 
+@@ -690,7 +690,7 @@ HgiVulkanBlitCmds::CopyBufferToTexture(HgiBufferToTextureOp const& copyOp)
+         /*producerAccess*/VK_ACCESS_TRANSFER_WRITE_BIT,
+         /*consumerAccess*/access,
+         /*producerStage*/VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        /*consumerStage*/VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
++        /*consumerStage*/HgiVulkanTexture::DEFAULT_STAGES,
+         copyOp.mipLevel);
+ }
+ 
+@@ -802,7 +802,7 @@ HgiVulkanBlitCmds::GenerateMipMaps(HgiTextureHandle const& texture)
+         VK_ACCESS_TRANSFER_READ_BIT,
+         access,
+         VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
++        HgiVulkanTexture::DEFAULT_STAGES);
+ }
+ 
+ void
+diff --git a/pxr/imaging/hgiVulkan/texture.cpp b/pxr/imaging/hgiVulkan/texture.cpp
+index 1e4bf43..a2e245b 100644
+--- a/pxr/imaging/hgiVulkan/texture.cpp
++++ b/pxr/imaging/hgiVulkan/texture.cpp
+@@ -228,7 +228,7 @@ HgiVulkanTexture::HgiVulkanTexture(
+                 NO_PENDING_WRITES,
+                 GetDefaultAccessFlags(desc.usage),
+                 VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
++                DEFAULT_STAGES);
+         }
+     }
+ 
+@@ -498,7 +498,7 @@ HgiVulkanTexture::CopyBufferToTexture(
+         VK_ACCESS_TRANSFER_WRITE_BIT,
+         access,
+         VK_PIPELINE_STAGE_TRANSFER_BIT,
+-        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
++        DEFAULT_STAGES);
+ }
+ 
+ void
+@@ -573,7 +573,7 @@ HgiVulkanTexture::SubmitLayoutChange(HgiTextureUsage newLayout)
+     // an infrastructure for access mask selection based on layouts.
+     // Feel free to update depending on need and use cases.
+     VkAccessFlags srcAccessMask = VK_ACCESS_NONE;
+-    VkPipelineStageFlags srcStageMask = VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT;
++    VkPipelineStageFlags srcStageMask = DEFAULT_STAGES;
+     switch (oldVkLayout) {
+     case VK_IMAGE_LAYOUT_PREINITIALIZED:
+         srcAccessMask = VK_ACCESS_HOST_WRITE_BIT |
+@@ -603,7 +603,7 @@ HgiVulkanTexture::SubmitLayoutChange(HgiTextureUsage newLayout)
+     }
+ 
+     VkAccessFlags dstAccessMask = VK_ACCESS_NONE;
+-    VkPipelineStageFlags dstStageMask = VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT;
++    VkPipelineStageFlags dstStageMask = DEFAULT_STAGES;
+     switch (newVkLayout) {
+     case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+         dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+@@ -713,6 +713,9 @@ HgiVulkanTexture::GetDefaultAccessFlags(HgiTextureUsage usage)
+     if (usage & HgiTextureUsageBitsShaderRead) {
+         flags |= VK_ACCESS_SHADER_READ_BIT;
+     }
++    if (usage & HgiTextureUsageBitsShaderWrite) {
++        flags |= VK_ACCESS_SHADER_WRITE_BIT;
++    }
+     if (usage & HgiTextureUsageBitsDepthTarget) {
+         flags |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+     } else if (usage & HgiTextureUsageBitsColorTarget) {
+diff --git a/pxr/imaging/hgiVulkan/texture.h b/pxr/imaging/hgiVulkan/texture.h
+index 8d61857..d549651 100644
+--- a/pxr/imaging/hgiVulkan/texture.h
++++ b/pxr/imaging/hgiVulkan/texture.h
+@@ -31,6 +31,11 @@ class HgiVulkanTexture final : public HgiTexture
+ public:
+     static const uint32_t NO_PENDING_WRITES = 0;
+ 
++    /// Stages that may access a texture in its default layout.
++    static constexpr VkPipelineStageFlags DEFAULT_STAGES =
++        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT |
++        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++
+     HGIVULKAN_API
+     ~HgiVulkanTexture() override;
+ 
