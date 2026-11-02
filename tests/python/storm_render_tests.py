@@ -148,13 +148,6 @@ BLOCKLIST_VULKAN = [
 
     # Light linking; image black
     "shadow_link_simple_point_cloud.blend",
-
-    # Mesh; some spheres (Intel Linux) or all spheres (every other vendor) not rendered
-    "normal_types.blend",
-    "normal_types_motion.blend",
-
-    # Shader; image 100% transparent
-    "normal.blend",
 ]
 BLOCKLIST_VULKAN_HYDRA = [
     # Motion blur; sporadic black image on NVIDIA and Intel

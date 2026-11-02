@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Mon, 2 Nov 2026 18:54:18 +0100
+Subject: [PATCH] hdSt: Fix uncleared attachments when the first draw batch is
+ empty
+
+The pipeline draw batch only applies attachment clears when firstDrawBatch
+is true, and this was always passed to the first batch in the list. A batch
+with nothing to draw, for example from an empty mesh, returns early without
+binding a pipeline, so the clear never happens. Later batches then load
+uncleared color and depth, and all geometry can fail the depth test, leaving
+a blank image.
+
+Pass firstDrawBatch to the first batch that actually draws. When no batch
+draws, HgiVulkanGraphicsCmds already clears the attachments on submit.
+---
+ pxr/imaging/hdSt/commandBuffer.cpp   | 11 ++++++++---
+ pxr/imaging/hdSt/drawBatch.h         |  4 ++++
+ pxr/imaging/hdSt/pipelineDrawBatch.h |  3 +++
+ 3 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/pxr/imaging/hdSt/commandBuffer.cpp b/pxr/imaging/hdSt/commandBuffer.cpp
+index 3469792..3508035 100644
+--- a/pxr/imaging/hdSt/commandBuffer.cpp
++++ b/pxr/imaging/hdSt/commandBuffer.cpp
+@@ -334,9 +334,12 @@ HdStCommandBuffer::PrepareDraw(
+ 
+     computeCmds->InsertMemoryBarrier(HgiMemoryBarrierAll);
+ 
++    // The first batch that draws applies the attachment clears, so a leading
++    // empty batch must not count as first.
++    bool firstDrawBatch = true;
+     for (auto const& batch : _drawBatches) {
+-        batch->EncodeDraw(renderPassState, resourceRegistry,
+-            /*firstDrawBatch*/batch == *_drawBatches.begin());
++        batch->EncodeDraw(renderPassState, resourceRegistry, firstDrawBatch);
++        firstDrawBatch = firstDrawBatch && batch->HasNothingToDraw();
+     }
+ 
+     computeCmds->InsertMemoryBarrier(HgiMemoryBarrierAll);
+@@ -367,9 +370,11 @@ HdStCommandBuffer::ExecuteDraw(
+     //
+     // draw batches
+     //
++    bool firstDrawBatch = true;
+     for (auto const& batch : _drawBatches) {
+         batch->ExecuteDraw(gfxCmds, renderPassState, resourceRegistry,
+-            /*firstDrawBatch*/batch == *_drawBatches.begin());
++                           firstDrawBatch);
++        firstDrawBatch = firstDrawBatch && batch->HasNothingToDraw();
+     }
+ 
+     HD_PERF_COUNTER_SET(HdPerfTokens->drawBatches, _drawBatches.size());
+diff --git a/pxr/imaging/hdSt/drawBatch.h b/pxr/imaging/hdSt/drawBatch.h
+index 82bd8ee..4186bc2 100644
+--- a/pxr/imaging/hdSt/drawBatch.h
++++ b/pxr/imaging/hdSt/drawBatch.h
+@@ -92,6 +92,10 @@ public:
+         HdStResourceRegistrySharedPtr const & resourceRegistry,
+         bool firstDrawBatch) = 0;
+ 
++    /// Returns whether this batch skips drawing, e.g. for an empty mesh. Only
++    /// valid after PrepareDraw, which compiles the batch.
++    virtual bool HasNothingToDraw() const { return false; }
++
+     /// Returns the draw item instances in this batch.
+     std::vector<HdStDrawItemInstance const*> const &
+     GetDrawItemInstances() const {
+diff --git a/pxr/imaging/hdSt/pipelineDrawBatch.h b/pxr/imaging/hdSt/pipelineDrawBatch.h
+index 035fc8f..8f8c943 100644
+--- a/pxr/imaging/hdSt/pipelineDrawBatch.h
++++ b/pxr/imaging/hdSt/pipelineDrawBatch.h
+@@ -66,6 +66,9 @@ public:
+         HdStResourceRegistrySharedPtr const & resourceRegistry,
+         bool firstDrawBatch) override;
+ 
++    HDST_API
++    bool HasNothingToDraw() const override { return _HasNothingToDraw(); }
++
+     HDST_API
+     void DrawItemInstanceChanged(
+         HdStDrawItemInstance const * instance) override;
