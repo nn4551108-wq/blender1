@@ -522,7 +522,7 @@ class Armatures : Overlay {
     {
       const bool bone_in_front = (bone_in_front_mode == BONE_IN_FRONT_FOLLOW_ARMATURE) ?
                                      object_in_front :
-                                     (bone_in_front_mode == BONE_IN_FRONT_ALWAYS_ON);
+                                     (bone_in_front_mode == BONE_IN_FRONT_ALWAYS);
       return bone_in_front != is_infront_layer;
     }
 
@@ -533,7 +533,7 @@ class Armatures : Overlay {
       if (bone_in_front_mode == BONE_IN_FRONT_FOLLOW_ARMATURE) {
         return ob->dtx & OB_DRAW_IN_FRONT;
       }
-      return bone_in_front_mode == BONE_IN_FRONT_ALWAYS_ON;
+      return bone_in_front_mode == BONE_IN_FRONT_ALWAYS;
     }
   };
 

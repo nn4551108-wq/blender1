@@ -193,13 +193,13 @@ enum eBone_InheritScaleMode : char {
 };
 
 /* bone->in_front_mode */
-enum eBone_InFrontMode : char {
+enum eBone_InFrontMode : int8_t {
   /* Draw in front when the armature object is drawn in front. */
   BONE_IN_FRONT_FOLLOW_ARMATURE = 0,
   /* Always draw in front. */
-  BONE_IN_FRONT_ALWAYS_ON = 1,
+  BONE_IN_FRONT_ALWAYS = 1,
   /* Never draw in front. */
-  BONE_IN_FRONT_ALWAYS_OFF = 2,
+  BONE_IN_FRONT_NEVER = 2,
 };
 
 /* bone->bbone_prev_type, bbone_next_type */

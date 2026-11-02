@@ -1176,8 +1176,7 @@ void Instance::armature_sync_other_layer(ObjectRef &ob_ref,
                                          const bool edit_mode)
 {
   /* Bones overriding the "In Front" state of their armature are drawn by the other layer. */
-  const eBone_InFrontMode override_mode = ob_in_front ? BONE_IN_FRONT_ALWAYS_OFF :
-                                                        BONE_IN_FRONT_ALWAYS_ON;
+  const eBone_InFrontMode override_mode = ob_in_front ? BONE_IN_FRONT_NEVER : BONE_IN_FRONT_ALWAYS;
   const bool has_override = edit_mode ?
                                 Armatures::object_has_bone_in_front_mode_edit(ob_ref.object,
                                                                               override_mode) :
