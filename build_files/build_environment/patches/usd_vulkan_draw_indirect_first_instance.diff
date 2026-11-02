@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Mon, 2 Nov 2026 20:10:32 +0100
+Subject: [PATCH] hgiVulkan: Enable drawIndirectFirstInstance for multi draw
+ indirect
+
+Storm indirect draws store a per draw item index in firstInstance, but the
+drawIndirectFirstInstance feature was never enabled. This is invalid usage,
+VUID-VkDrawIndexedIndirectCommand-firstInstance-00554. It is only reported
+by GPU assisted validation, as core validation can't see the contents of
+indirect buffers.
+
+Enable the feature, and only report multi draw indirect support when both
+multiDrawIndirect and drawIndirectFirstInstance are available, so that Storm
+otherwise falls back to immediate draws.
+---
+ pxr/imaging/hgiVulkan/capabilities.cpp | 4 +++-
+ pxr/imaging/hgiVulkan/device.cpp       | 3 +++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/pxr/imaging/hgiVulkan/capabilities.cpp b/pxr/imaging/hgiVulkan/capabilities.cpp
+index 1e506c2..300bd81 100644
+--- a/pxr/imaging/hgiVulkan/capabilities.cpp
++++ b/pxr/imaging/hgiVulkan/capabilities.cpp
+@@ -364,7 +364,9 @@ HgiVulkanCapabilities::HgiVulkanCapabilities(HgiVulkanDevice* device)
+         VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
+     const bool shaderDrawParametersEnabled =
+         vkVulkan11Features.shaderDrawParameters;
+-    bool multiDrawIndirectEnabled = true;
++    bool multiDrawIndirectEnabled =
++        vkDeviceFeatures2.features.multiDrawIndirect &&
++        vkDeviceFeatures2.features.drawIndirectFirstInstance;
+     bool builtinBarycentricsEnabled =
+         barycentricExtSupported &&
+         vkBarycentricFeatures.fragmentShaderBarycentric;
+diff --git a/pxr/imaging/hgiVulkan/device.cpp b/pxr/imaging/hgiVulkan/device.cpp
+index c064d92..376c90b 100644
+--- a/pxr/imaging/hgiVulkan/device.cpp
++++ b/pxr/imaging/hgiVulkan/device.cpp
+@@ -293,6 +293,9 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
+ 
+     features2.features.multiDrawIndirect =
+         _capabilities->vkDeviceFeatures2.features.multiDrawIndirect;
++    // Storm indirect draws pass the drawing coordinate through firstInstance.
++    features2.features.drawIndirectFirstInstance =
++        _capabilities->vkDeviceFeatures2.features.drawIndirectFirstInstance;
+     features2.features.samplerAnisotropy =
+         _capabilities->vkDeviceFeatures2.features.samplerAnisotropy;
+     features2.features.shaderSampledImageArrayDynamicIndexing =
