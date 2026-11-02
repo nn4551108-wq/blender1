@@ -332,7 +332,7 @@ class BONE_PT_display(BoneButtonsPanel, Panel):
             col.prop(pose_bone, "hide", text="Hide", toggle=False)
             hide_select_sub.active = not pose_bone.hide
         hide_select_sub.prop(bone, "hide_select", invert_checkbox=True)
-        col.prop(bone, "show_in_front")
+        col.prop(bone, "in_front_mode")
         col.prop(bone, "display_type", text="Display As")
 
         if not pose_bone:
@@ -363,7 +363,7 @@ class BONE_PT_display(BoneButtonsPanel, Panel):
         hide_select_sub = col.column()
         hide_select_sub.active = not bone.hide
         hide_select_sub.prop(bone, "hide_select", invert_checkbox=True)
-        col.prop(bone, "show_in_front")
+        col.prop(bone, "in_front_mode")
         col.prop(bone, "display_type", text="Display As")
         layout.prop(bone.color, "palette", text="Bone Color")
         self.draw_bone_color_ui(layout, bone.color)

@@ -173,8 +173,6 @@ enum eBone_Flag : int {
   BONE_TRANSFORM_MIRROR = (1 << 25),
   /** this bone is associated with a locked vertex group, ONLY USE FOR DRAWING */
   BONE_DRAW_LOCKED_WEIGHT = (1 << 26),
-  /** Bone is drawn in front of others, like the Armature's "In Front" setting, but per-bone. */
-  BONE_DRAW_IN_FRONT = (1 << 27),
 };
 ENUM_OPERATORS(eBone_Flag)
 
@@ -192,6 +190,16 @@ enum eBone_InheritScaleMode : char {
   BONE_INHERIT_SCALE_NONE_LEGACY = 4,
   /* Inherit parent X scale as child X scale etc. */
   BONE_INHERIT_SCALE_ALIGNED = 5,
+};
+
+/* bone->in_front_mode */
+enum eBone_InFrontMode : char {
+  /* Draw in front when the armature object is drawn in front. */
+  BONE_IN_FRONT_FOLLOW_ARMATURE = 0,
+  /* Always draw in front. */
+  BONE_IN_FRONT_ALWAYS_ON = 1,
+  /* Never draw in front. */
+  BONE_IN_FRONT_ALWAYS_OFF = 2,
 };
 
 /* bone->bbone_prev_type, bbone_next_type */
@@ -332,7 +340,8 @@ struct Bone {
 
   eBone_Flag flag = {};
   int8_t drawtype = ARM_DRAW_TYPE_ARMATURE_DEFINED; /* eArmature_Drawtype */
-  char _pad1[3] = {};
+  eBone_InFrontMode in_front_mode = BONE_IN_FRONT_FOLLOW_ARMATURE;
+  char _pad1[2] = {};
   BoneColor color; /* MUST be named the same as in bPoseChannel and EditBone structs. */
 
   eBone_InheritScaleMode inherit_scale_mode = {};
@@ -494,12 +503,6 @@ struct bArmature {
 
   const Bone *bone_get_indexed(int64_t bone_index) const;
   Bone *bone_get_indexed(int64_t bone_index);
-
-  /**
-   * Whether any Bone in this armature has the per-bone "In Front" flag.
-   * Cached and invalidated when a bone's flag changes.
-   */
-  bool bone_flag_any_in_front() const;
 
 #endif
 };

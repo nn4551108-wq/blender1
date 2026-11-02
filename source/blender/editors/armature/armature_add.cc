@@ -1492,6 +1492,7 @@ static wmOperatorStatus armature_symmetrize_exec(bContext *C, wmOperator *op)
 
         /* Copy Viewport Display. */
         ebone->drawtype = ebone_iter->drawtype;
+        ebone->in_front_mode = ebone_iter->in_front_mode;
         if (copy_bone_colors) {
           ebone->color.palette_index = ebone_iter->color.palette_index;
           copy_v4_v4_uchar(ebone->color.custom.active, ebone_iter->color.custom.active);
@@ -1740,6 +1741,7 @@ static wmOperatorStatus armature_extrude_exec(bContext *C, wmOperator *op)
 
           newbone->color = ebone->color;
           newbone->drawtype = ebone->drawtype;
+          newbone->in_front_mode = ebone->in_front_mode;
 
           newbone->weight = ebone->weight;
           newbone->dist = ebone->dist;

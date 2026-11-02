@@ -145,10 +145,10 @@ class Armatures : Overlay {
   Armatures(const SelectionType selection_type, const bool is_infront_layer)
       : selection_type_(selection_type), is_infront_layer_(is_infront_layer) {};
 
-  /* Returns true if any bone of this armature (in Pose mode) has its "In Front" flag set.*/
-  static bool object_has_bone_in_front_pose(const Object *ob);
-  /* Returns true if any bone of this armature (in Edit mode) has its "In Front" flag set.*/
-  static bool object_has_bone_in_front_edit(const Object *ob);
+  /* Whether any bone of this armature (in Object or Pose mode) use "In Front" mode. */
+  static bool object_has_bone_in_front_mode_pose(const Object *ob, eBone_InFrontMode mode);
+  /* Whether any bone of this armature (in Edit mode) use "In Front" mode. */
+  static bool object_has_bone_in_front_mode_edit(const Object *ob, eBone_InFrontMode mode);
 
   void begin_sync(Resources &res, const State &state) final
   {
@@ -506,20 +506,34 @@ class Armatures : Overlay {
     bool show_text = false;
     /* Draw the inner part of the bones, otherwise render just outlines. */
     bool is_filled = false;
-    /* Whether the whole armature Object has "In Front" set. */
+    /* Whether the whole armature Object is drawn "In Front". */
     bool object_in_front = false;
-    /* When some of its bones have their "In Front" flag set. */
+    /* Whether the bones are drawn into the "In Front" layer. */
     bool is_infront_layer = false;
+    /* Whether the current bone is picked ahead of objects that aren't "In Front". */
+    bool select_in_front = false;
 
     const ThemeWireColor *bcolor = nullptr; /* Pose-channel color. */
 
     DrawContext() = default;
 
     /* Whether a bone belong to the other layer (regular vs. in-front), so it can be skipped. */
-    bool skip_bone_for_layer(const eBone_Flag bone_flag) const
+    bool skip_bone_for_layer(const eBone_InFrontMode bone_in_front_mode) const
     {
-      const bool bone_in_front = object_in_front || (bone_flag & BONE_DRAW_IN_FRONT);
+      const bool bone_in_front = (bone_in_front_mode == BONE_IN_FRONT_FOLLOW_ARMATURE) ?
+                                     object_in_front :
+                                     (bone_in_front_mode == BONE_IN_FRONT_ALWAYS_ON);
       return bone_in_front != is_infront_layer;
+    }
+
+    /* Bones overriding the "In Front" state of the armature Object override picking priority,
+     * see #select::SelectMap::in_front_map. */
+    bool bone_select_in_front(const eBone_InFrontMode bone_in_front_mode) const
+    {
+      if (bone_in_front_mode == BONE_IN_FRONT_FOLLOW_ARMATURE) {
+        return ob->dtx & OB_DRAW_IN_FRONT;
+      }
+      return bone_in_front_mode == BONE_IN_FRONT_ALWAYS_ON;
     }
   };
 

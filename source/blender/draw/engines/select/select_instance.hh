@@ -90,7 +90,7 @@ struct SelectMap {
 
   /** Mapping between internal IDs and `object->runtime->select_id`. */
   Vector<uint> select_id_map;
-  /** Track objects with OB_DRAW_IN_FRONT. */
+  /** Track objects with OB_DRAW_IN_FRONT, or sub-objects overriding it. */
   Vector<bool> in_front_map;
 #ifndef NDEBUG
   /** Debug map containing a copy of the object name. */
@@ -111,6 +111,14 @@ struct SelectMap {
    * reference directly. This would isolate the selection logic to this class. */
   [[nodiscard]] const ID select_id(const ObjectRef &ob_ref, uint sub_object_id = 0)
   {
+    return select_id(ob_ref, sub_object_id, ob_ref.object->dtx & OB_DRAW_IN_FRONT);
+  }
+
+  /**
+   * Variant with an "In Front" state for sub-objects that can override it (e.g. bones).
+   */
+  [[nodiscard]] const ID select_id(const ObjectRef &ob_ref, uint sub_object_id, bool in_front)
+  {
     if (selection_type == SelectionType::DISABLED) {
       return {0};
     }
@@ -123,7 +131,7 @@ struct SelectMap {
 
     uint object_id = ob_ref.object->runtime->select_id;
     uint id = select_id_map.append_and_get_index(object_id | sub_object_id);
-    in_front_map.append(ob_ref.object->dtx & OB_DRAW_IN_FRONT);
+    in_front_map.append(in_front);
 
 #ifdef DEBUG_PRINT
     /* Print mapping from object name, select id and the mapping to internal select id.

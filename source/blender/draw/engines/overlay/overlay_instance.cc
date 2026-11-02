@@ -618,8 +618,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
         break;
       case OB_ARMATURE:
         layer.armatures.edit_object_sync(manager, ob_ref, resources, state);
-        armature_sync_infront_bones(
-            ob_ref, manager, object_is_in_front(ob_ref.object, state), true);
+        armature_sync_other_layer(ob_ref, manager, object_is_in_front(ob_ref.object, state), true);
         break;
       case OB_SURF:
       case OB_CURVES_LEGACY:
@@ -670,7 +669,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
       case OB_ARMATURE:
         if (!in_edit_mode) {
           layer.armatures.object_sync(manager, ob_ref, resources, state);
-          armature_sync_infront_bones(
+          armature_sync_other_layer(
               ob_ref, manager, object_is_in_front(ob_ref.object, state), false);
         }
         break;
@@ -1171,25 +1170,28 @@ bool Instance::object_is_in_front(const Object *object, const State &state)
   }
 }
 
-void Instance::armature_sync_infront_bones(ObjectRef &ob_ref,
-                                           Manager &manager,
-                                           const bool ob_in_front,
-                                           const bool edit_mode)
+void Instance::armature_sync_other_layer(ObjectRef &ob_ref,
+                                         Manager &manager,
+                                         const bool ob_in_front,
+                                         const bool edit_mode)
 {
-  if (ob_in_front) {
+  /* Bones overriding the "In Front" state of their armature are drawn by the other layer. */
+  const eBone_InFrontMode override_mode = ob_in_front ? BONE_IN_FRONT_ALWAYS_OFF :
+                                                        BONE_IN_FRONT_ALWAYS_ON;
+  const bool has_override = edit_mode ?
+                                Armatures::object_has_bone_in_front_mode_edit(ob_ref.object,
+                                                                              override_mode) :
+                                Armatures::object_has_bone_in_front_mode_pose(ob_ref.object,
+                                                                              override_mode);
+  if (!has_override) {
     return;
   }
-  const bool any_bone_in_front = edit_mode ?
-                                     Armatures::object_has_bone_in_front_edit(ob_ref.object) :
-                                     Armatures::object_has_bone_in_front_pose(ob_ref.object);
-  if (!any_bone_in_front) {
-    return;
-  }
+  OverlayLayer &other_layer = ob_in_front ? regular : infront;
   if (edit_mode) {
-    infront.armatures.edit_object_sync(manager, ob_ref, resources, state);
+    other_layer.armatures.edit_object_sync(manager, ob_ref, resources, state);
   }
   else {
-    infront.armatures.object_sync(manager, ob_ref, resources, state);
+    other_layer.armatures.object_sync(manager, ob_ref, resources, state);
   }
 }
 

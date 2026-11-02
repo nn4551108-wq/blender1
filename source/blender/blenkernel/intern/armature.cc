@@ -3644,17 +3644,6 @@ Bone *bArmature::bone_get_indexed(const int64_t bone_index)
   return const_cast<Bone *>(std::as_const(*this).bone_get_indexed(bone_index));
 }
 
-bool bArmature::bone_flag_any_in_front() const
-{
-  bool any_in_front = false;
-  BKE_armature_foreach_bone(*this, [&](const int /*bone_index*/, const Bone &bone) {
-    if (bone.flag & BONE_DRAW_IN_FRONT) {
-      any_in_front = true;
-    }
-  });
-  return any_in_front;
-}
-
 /** \} */
 
 static int visit_bone_and_descendants(const Bone &bone,

@@ -1405,6 +1405,24 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
        "Display bones as thin wires, showing subdivision and B-Splines"},
   };
 
+  static const EnumPropertyItem prop_in_front_mode_items[] = {
+      {BONE_IN_FRONT_FOLLOW_ARMATURE,
+       "FOLLOW_ARMATURE",
+       0,
+       "Follow Armature",
+       "Display the bone in front when the armature object is displayed in front (default)"},
+      {BONE_IN_FRONT_ALWAYS_ON,
+       "ALWAYS_ON",
+       0,
+       "Always On",
+       "Always display the bone in front of other objects"},
+      {BONE_IN_FRONT_ALWAYS_OFF,
+       "ALWAYS_OFF",
+       0,
+       "Always Off",
+       "Never display the bone in front of other objects"},
+  };
+
   /* strings */
   srna.add_string("name")
       .sdna("name")
@@ -1426,6 +1444,14 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .sdna("drawtype")
       .items(prop_drawtype_items)
       .label("Display Type")
+      .update("rna_Armature_redraw_data")
+      .library_editable();
+
+  srna.add_enum("in_front_mode")
+      .sdna("in_front_mode")
+      .items(prop_in_front_mode_items)
+      .label("In Front")
+      .description("Make the bone display in front of other objects")
       .update("rna_Armature_redraw_data")
       .library_editable();
 
@@ -1489,14 +1515,6 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
           "Bone is always displayed in wireframe regardless of viewport shading mode "
           "(useful for non-obstructive custom bone shapes)")
       .update("rna_Armature_redraw_data");
-
-  srna.add_bool("show_in_front")
-      .sdna("flag", BONE_DRAW_IN_FRONT)
-      .label("In Front")
-      .description(
-          "Always draw this bone in front, independent of the Armature's In Front setting")
-      .update("rna_Armature_redraw_data")
-      .library_editable();
 
   /* XXX: use_cyclic_offset is deprecated in 2.5. May/may not return */
   srna.add_bool("use_cyclic_offset")

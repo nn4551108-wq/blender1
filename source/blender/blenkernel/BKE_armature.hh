@@ -73,6 +73,7 @@ struct EditBone {
   eBone_Flag flag = {};
   int layer = 0;
   int drawtype = 0; /* eArmature_Drawtype */
+  eBone_InFrontMode in_front_mode = BONE_IN_FRONT_FOLLOW_ARMATURE;
   eBone_InheritScaleMode inherit_scale_mode = BONE_INHERIT_SCALE_FULL;
 
   /* Envelope distance & weight */

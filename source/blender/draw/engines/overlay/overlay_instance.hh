@@ -150,11 +150,11 @@ class Instance : public DrawEngine {
   bool object_is_in_front(const Object *object, const State &state);
   bool object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode);
 
-  /* Syncs "In Front" bones into the in-front layer. */
-  void armature_sync_infront_bones(ObjectRef &ob_ref,
-                                   Manager &manager,
-                                   bool ob_in_front,
-                                   bool edit_mode);
+  /* Syncs the bones whose "In Front" mode overrides their armature into the other layer. */
+  void armature_sync_other_layer(ObjectRef &ob_ref,
+                                 Manager &manager,
+                                 bool ob_in_front,
+                                 bool edit_mode);
 
   /* Returns true if the object is rendered transparent by the render engine.
    * Overlays should not rely on the correct depth being available (and do a depth pre-pass). */

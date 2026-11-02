@@ -465,6 +465,7 @@ static EditBone *make_boneList_recursive(ListBaseT<EditBone> *edbo,
     eBone->flag = curBone.flag;
     eBone->inherit_scale_mode = curBone.inherit_scale_mode;
     eBone->drawtype = curBone.drawtype;
+    eBone->in_front_mode = curBone.in_front_mode;
 
     /* fix selection flags */
     if (eBone->flag & BONE_SELECTED) {
@@ -742,6 +743,7 @@ void ED_armature_from_edit(Main *bmain, bArmature *arm)
     newBone->flag = eBone.flag;
     newBone->inherit_scale_mode = eBone.inherit_scale_mode;
     newBone->drawtype = eBone.drawtype;
+    newBone->in_front_mode = eBone.in_front_mode;
 
     if (&eBone == arm->act_edbone) {
       /* Don't change active selection, this messes up separate which uses

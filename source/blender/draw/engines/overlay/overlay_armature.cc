@@ -252,7 +252,7 @@ static void drw_shgroup_bone_stick(const Armatures::DrawContext *ctx,
   float3 head = math::transform_point(ctx->ob->object_to_world(), bmat.location());
   float3 tail = math::transform_point(ctx->ob->object_to_world(), bmat.location() + bmat.y_axis());
 
-  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id);
+  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id, ctx->select_in_front);
 
   ctx->bone_buf->stick_buf.append({head,
                                    tail,
@@ -316,8 +316,9 @@ static void drw_shgroup_bone_envelope(const Armatures::DrawContext *ctx,
   head_sph[3] = *radius_head * obscale;
   tail_sph[3] = *radius_tail * obscale;
 
-  auto sel_id = (ctx->bone_buf) ? ctx->res->select_id(*ctx->ob_ref, select_id) :
-                                  draw::select::SelectMap::select_invalid_id();
+  auto sel_id = (ctx->bone_buf) ?
+                    ctx->res->select_id(*ctx->ob_ref, select_id, ctx->select_in_front) :
+                    draw::select::SelectMap::select_invalid_id();
 
   if (head_sph[3] < 0.0f || tail_sph[3] < 0.0f) {
     draw::overlay::BoneInstanceData inst_data;
@@ -622,8 +623,9 @@ static void drw_shgroup_bone_sphere(const Armatures::DrawContext *ctx,
                                     const float outline_color[4],
                                     const int select_id)
 {
-  auto sel_id = (ctx->bone_buf) ? ctx->res->select_id(*ctx->ob_ref, select_id) :
-                                  draw::select::SelectMap::select_invalid_id();
+  auto sel_id = (ctx->bone_buf) ?
+                    ctx->res->select_id(*ctx->ob_ref, select_id, ctx->select_in_front) :
+                    draw::select::SelectMap::select_invalid_id();
   float4x4 mat = ctx->ob->object_to_world() * float4x4(bone_mat);
 
   if (ctx->is_filled) {
@@ -645,7 +647,8 @@ static void drw_shgroup_bone_axes(const Armatures::DrawContext *ctx,
   ExtraInstanceData data(mat, color, 0.25f);
   /* NOTE: Axes are not drawn in bone selection (pose or edit mode).
    * They are only drawn and selectable in object mode. So only load the object select ID. */
-  ctx->bone_buf->arrows_buf.append(data, ctx->res->select_id(*ctx->ob_ref));
+  ctx->bone_buf->arrows_buf.append(data,
+                                   ctx->res->select_id(*ctx->ob_ref, 0, ctx->select_in_front));
 }
 
 /* Relationship lines */
@@ -1384,7 +1387,7 @@ static void bone_draw_custom_shape(const Armatures::DrawContext *ctx,
   const float *col_hint = get_bone_hint_color(ctx, boneflag);
   const float (*disp_mat)[4] = bone.disp_mat();
 
-  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE);
+  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE, ctx->select_in_front);
 
   /* Custom bone shapes are only supported in pose mode for now. */
   const bPoseChannel *pchan = bone.as_posebone();
@@ -1421,7 +1424,7 @@ static void bone_draw_octa(const Armatures::DrawContext *ctx,
   const float *col_wire = get_bone_wire_color(ctx, boneflag);
   const float *col_hint = get_bone_hint_color(ctx, boneflag);
 
-  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE);
+  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE, ctx->select_in_front);
   float4x4 bone_mat = ctx->ob->object_to_world() * float4x4(bone.disp_mat());
 
   if (ctx->is_filled) {
@@ -1521,7 +1524,7 @@ static void bone_draw_b_bone(const Armatures::DrawContext *ctx,
         bone.as_editbone()->segments};
   }
 
-  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE);
+  auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE, ctx->select_in_front);
 
   for (const Mat4 &in_bone_mat : bbone_matrices) {
     float4x4 bone_mat = ctx->ob->object_to_world() * float4x4(in_bone_mat.mat);
@@ -1594,7 +1597,9 @@ static void bone_draw_wire(const Armatures::DrawContext *ctx,
 
   const float *col_wire = get_bone_wire_color(ctx, boneflag);
 
-  auto sel_id = (ctx->bone_buf) ? ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE) :
+  auto sel_id = (ctx->bone_buf) ? ctx->res->select_id(*ctx->ob_ref,
+                                                      select_id | BONESEL_BONE,
+                                                      ctx->select_in_front) :
                                   draw::select::SelectMap::select_invalid_id();
 
   /* NOTE: Cannot reinterpret as float4x4 because of alignment requirement of float4x4.
@@ -1938,26 +1943,30 @@ static void bone_draw_update_display_matrix(const eArmature_Drawtype drawtype,
   }
 }
 
-bool Armatures::object_has_bone_in_front_edit(const Object *ob)
+bool Armatures::object_has_bone_in_front_mode_edit(const Object *ob, const eBone_InFrontMode mode)
 {
   const bArmature &arm = DRW_object_get_data_for_drawing<bArmature>(*ob);
-
-  /* `edbo` isn't covered by `bone_flag_any_in_front()`, which only iterates `bones`. */
   if (arm.edbo == nullptr) {
     return false;
   }
   for (const EditBone &ebone : *arm.edbo) {
-    if (ebone.flag & BONE_DRAW_IN_FRONT) {
+    if (ebone.in_front_mode == mode) {
       return true;
     }
   }
   return false;
 }
 
-bool Armatures::object_has_bone_in_front_pose(const Object *ob)
+bool Armatures::object_has_bone_in_front_mode_pose(const Object *ob, const eBone_InFrontMode mode)
 {
   const bArmature &arm = DRW_object_get_data_for_drawing<bArmature>(*ob);
-  return arm.bone_flag_any_in_front();
+  bool has_mode = false;
+  BKE_armature_foreach_bone(arm, [&](const int /*bone_index*/, const Bone &bone) {
+    if (bone.in_front_mode == mode) {
+      has_mode = true;
+    }
+  });
+  return has_mode;
 }
 
 void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
@@ -1989,9 +1998,10 @@ void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
       continue;
     }
 
-    if (ctx->skip_bone_for_layer(eBone->flag)) {
+    if (ctx->skip_bone_for_layer(eBone->in_front_mode)) {
       continue;
     }
+    ctx->select_in_front = ctx->bone_select_in_front(eBone->in_front_mode);
 
     const int select_id = is_select ? index : uint(-1);
 
@@ -2120,9 +2130,10 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
 
     Bone *bone = pchan->bone_get(arm);
 
-    if (ctx->skip_bone_for_layer(bone->flag)) {
+    if (ctx->skip_bone_for_layer(bone->in_front_mode)) {
       continue;
     }
+    ctx->select_in_front = ctx->bone_select_in_front(bone->in_front_mode);
 
     const bool draw_dofs = !is_pose_select && ctx->do_relations &&
                            (ctx->draw_mode == ARM_DRAW_MODE_POSE) &&
