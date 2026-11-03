@@ -458,6 +458,7 @@ struct RenderPass *RE_pass_find_by_name(struct RenderLayer *rl,
  * sharing with other users.
  */
 void RE_pass_set_buffer_data(struct RenderPass *pass, float *data);
+void RE_pass_set_subsample_buffer_data(struct RenderPass *pass, int subsample, float *data);
 
 void RE_GetCameraWindow(struct Render *re, const struct Object *camera, float r_winmat[4][4]);
 /**

@@ -468,7 +468,16 @@ void RE_pass_set_buffer_data(RenderPass *pass, float *data)
   }
   pass->ibuf->assign_float_data(data);
   IMB_partial_update_mark_full(pass->ibuf);
+}
 
+void RE_pass_set_subsample_buffer_data(struct RenderPass *pass, int subsample, float *data)
+{
+  if (pass->subsamples.size() <= subsample || !pass->subsamples[subsample]) {
+    BLI_assert_unreachable();
+    return;
+  }
+  pass->subsamples[subsample]->assign_float_data(data);
+  IMB_partial_update_mark_full(pass->subsamples[subsample]);
 }
 
 void RE_render_result_full_channel_name(char *fullname,
