@@ -223,7 +223,7 @@ static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
     return ibuf;
   };
 
-  if (!rp->ibuf || !rp->ibuf->float_data()) {
+  if (!rp->ibuf) {
     rp->ibuf = new_ibuf();
   }
 
