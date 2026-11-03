@@ -152,11 +152,9 @@ bool DRW_viewport_pass_texture_exists(const char *pass_name);
 
 void DRW_viewport_request_redraw();
 
-void DRW_render_to_image(
-    RenderEngine *engine,
-    Depsgraph *depsgraph,
-    ::std::function<void(RenderEngine *, RenderLayer *, const rcti)> render_view_cb,
-    ::std::function<void(RenderResult *)> store_metadata_cb);
+void DRW_render_to_image(RenderEngine *engine,
+                         Depsgraph *depsgraph,
+                         ::std::function<void(RenderEngine *, const rcti)> render_view_cb);
 
 void DRW_render_object_iter(RenderEngine *engine,
                             Depsgraph *depsgraph,

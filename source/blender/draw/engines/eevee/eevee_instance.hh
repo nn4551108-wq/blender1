@@ -276,7 +276,7 @@ class Instance : public DrawEngine {
   /* Render. */
 
   void render_sync();
-  void render_frame(RenderEngine *engine, RenderLayer *render_layer, const char *view_name);
+  void render_frame(RenderEngine *engine, const char *layer_name, const char *view_name);
   void store_metadata(RenderResult *render_result);
 
   /* Viewport. */

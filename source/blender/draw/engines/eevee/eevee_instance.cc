@@ -671,7 +671,7 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
 /** \name Interface
  * \{ */
 
-void Instance::render_frame(RenderEngine *engine, RenderLayer *render_layer, const char *view_name)
+void Instance::render_frame(RenderEngine *engine, const char *layer_name, const char *view_name)
 {
   skip_render_ = skip_render_ || !is_loaded(needed_shaders);
 
@@ -684,6 +684,10 @@ void Instance::render_frame(RenderEngine *engine, RenderLayer *render_layer, con
   }
 
   DebugScope debug_scope(debug_scope_render_frame, "EEVEE.render_frame");
+
+  RenderResult *render_result = RE_engine_begin_result(
+      engine, 0, 0, engine->resolution_x, engine->resolution_y, layer_name, view_name);
+  RenderLayer *render_layer = render_result->layers.first();
 
   /* TODO: Break on RE_engine_test_break(engine) */
   double start_time = BLI_time_now_seconds();
@@ -724,6 +728,8 @@ void Instance::render_frame(RenderEngine *engine, RenderLayer *render_layer, con
   this->film.cryptomatte_sort();
 
   this->render_read_result(render_layer, view_name);
+
+  RE_engine_end_result(engine, render_result, false, false, false);
 
   if (!is_viewport()) {
     double time_elapsed = BLI_time_now_seconds() - start_time;

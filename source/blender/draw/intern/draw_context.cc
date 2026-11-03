@@ -2099,15 +2099,12 @@ void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
   DRW_render_context_disable(render);
 }
 
-void DRW_render_to_image(
-    RenderEngine *engine,
-    Depsgraph *depsgraph,
-    std::function<void(RenderEngine *, RenderLayer *, const rcti)> render_view_cb,
-    std::function<void(RenderResult *)> store_metadata_cb)
+void DRW_render_to_image(RenderEngine *engine,
+                         Depsgraph *depsgraph,
+                         std::function<void(RenderEngine *, const rcti)> render_view_cb)
 {
   using namespace blender::draw;
   Scene *scene = DEG_get_evaluated_scene(depsgraph);
-  ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
   Render *render = engine->re;
 
   /* IMPORTANT: We don't support immediate mode in render mode!
@@ -2135,25 +2132,11 @@ void DRW_render_to_image(
   /* set default viewport */
   GPU_viewport(0, 0, draw_ctx.size[0], draw_ctx.size[1]);
 
-  /* Init render result. */
-  RenderResult *render_result = RE_engine_begin_result(engine,
-                                                       0,
-                                                       0,
-                                                       draw_ctx.size[0],
-                                                       draw_ctx.size[1],
-                                                       view_layer->name,
-                                                       /*RR_ALL_VIEWS*/ nullptr);
-  RenderLayer *render_layer = render_result->layers.first();
-  for (RenderView *render_view = render_result->views.first(); render_view != nullptr;
-       render_view = render_view->next)
-  {
-    RE_SetActiveRenderView(render, render_view->name);
-    render_view_cb(engine, render_layer, render_rect);
+  /* The engine is responsible for beginning and ending the render result of each view. */
+  for (RenderView &render_view : RE_engine_get_result(engine)->views) {
+    RE_SetActiveRenderView(render, render_view.name);
+    render_view_cb(engine, render_rect);
   }
-
-  RE_engine_end_result(engine, render_result, false, false, false);
-
-  store_metadata_cb(RE_engine_get_result(engine));
 
   GPU_framebuffer_restore();
 

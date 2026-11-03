@@ -738,7 +738,7 @@ static void write_render_z_output(RenderLayer *layer,
   }
 }
 
-static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, const rcti rect)
+static void workbench_render_to_image(RenderEngine *engine, const rcti rect)
 {
   using namespace blender::draw;
   const DRWContext *draw_ctx = DRW_context_get();
@@ -793,8 +793,13 @@ static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, 
 
   /* Write image */
   const char *viewname = RE_GetActiveRenderView(engine->re);
+  const char *layername = DEG_get_evaluated_view_layer(depsgraph)->name;
+  RenderResult *render_result = RE_engine_begin_result(
+      engine, 0, 0, engine->resolution_x, engine->resolution_y, layername, viewname);
+  RenderLayer *layer = render_result->layers.first();
   write_render_color_output(layer, viewname, dfbl->default_fb, &rect);
   write_render_z_output(layer, viewname, dfbl->default_fb, &rect, winmat);
+  RE_engine_end_result(engine, render_result, false, false, false);
 }
 
 static void workbench_render_update_passes(RenderEngine *engine,
@@ -811,7 +816,7 @@ static void workbench_render_update_passes(RenderEngine *engine,
 
 static void workbench_render(RenderEngine *engine, Depsgraph *depsgraph)
 {
-  DRW_render_to_image(engine, depsgraph, workbench_render_to_image, [](RenderResult *) {});
+  DRW_render_to_image(engine, depsgraph, workbench_render_to_image);
 }
 
 RenderEngineType DRW_engine_viewport_workbench_type = {

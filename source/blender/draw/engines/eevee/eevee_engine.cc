@@ -45,10 +45,13 @@ static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
 {
   Instance *instance = nullptr;
 
-  auto eevee_render_to_image = [&](RenderEngine *engine, RenderLayer *layer, const rcti /*rect*/) {
+  auto eevee_render_to_image = [&](RenderEngine *engine, const rcti /*rect*/) {
     Render *render = engine->re;
     Object *camera_original_ob = RE_GetCamera(engine->re);
     const char *viewname = RE_GetActiveRenderView(engine->re);
+    ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
+    const char *layername = view_layer->name;
+
     int size[2] = {engine->resolution_x, engine->resolution_y};
 
     /* Avoid leaking in the case of multiview. (see #145743) */
@@ -63,14 +66,11 @@ static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
     rcti visible_rect = rect;
 
     instance->init(size, &rect, &visible_rect, engine, depsgraph, camera_original_ob);
-    instance->render_frame(engine, layer, viewname);
+    instance->render_frame(engine, layername, viewname);
+    instance->store_metadata(RE_engine_get_result(engine));
   };
 
-  auto eevee_store_metadata = [&](RenderResult *render_result) {
-    instance->store_metadata(render_result);
-  };
-
-  DRW_render_to_image(engine, depsgraph, eevee_render_to_image, eevee_store_metadata);
+  DRW_render_to_image(engine, depsgraph, eevee_render_to_image);
 
   delete instance;
 }
