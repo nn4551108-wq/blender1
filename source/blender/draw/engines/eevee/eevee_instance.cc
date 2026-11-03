@@ -136,7 +136,7 @@ void Instance::init()
     }
   }
 
-  init(size, &rect, &visible_rect, nullptr, depsgraph, camera, nullptr, &default_view, v3d, rv3d);
+  init(size, &rect, &visible_rect, nullptr, depsgraph, camera, &default_view, v3d, rv3d);
 }
 
 void Instance::init(const int2 &output_res,
@@ -145,7 +145,6 @@ void Instance::init(const int2 &output_res,
                     RenderEngine *render_,
                     Depsgraph *depsgraph_,
                     Object *camera_object_,
-                    const RenderLayer *render_layer_,
                     View *drw_view_,
                     const View3D *v3d_,
                     const RegionView3D *rv3d_)
@@ -155,7 +154,6 @@ void Instance::init(const int2 &output_res,
   render = render_;
   depsgraph = depsgraph_;
   camera_orig_object = camera_object_;
-  render_layer = render_layer_;
   drw_view = drw_view_;
   v3d = v3d_;
   rv3d = rv3d_;
@@ -302,7 +300,6 @@ void Instance::init_light_bake(Depsgraph *depsgraph, draw::Manager *manager)
   this->manager = manager;
   camera_orig_object = nullptr;
   render = nullptr;
-  render_layer = nullptr;
   drw_view = nullptr;
   v3d = nullptr;
   rv3d = nullptr;

@@ -152,7 +152,6 @@ class Instance : public DrawEngine {
   Object *camera_eval_object;
   Object *camera_orig_object;
   /** Only available when rendering for final render. */
-  const RenderLayer *render_layer;
   RenderEngine *render;
   /** Only available when rendering for viewport. */
   const View *drw_view = nullptr;
@@ -246,7 +245,6 @@ class Instance : public DrawEngine {
             RenderEngine *render,
             Depsgraph *depsgraph,
             Object *camera_object = nullptr,
-            const RenderLayer *render_layer = nullptr,
             View *drw_view_ = nullptr,
             const View3D *v3d = nullptr,
             const RegionView3D *rv3d = nullptr);

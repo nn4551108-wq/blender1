@@ -62,7 +62,7 @@ static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
     RE_GetViewPlane(render, &view_rect, &rect);
     rcti visible_rect = rect;
 
-    instance->init(size, &rect, &visible_rect, engine, depsgraph, camera_original_ob, layer);
+    instance->init(size, &rect, &visible_rect, engine, depsgraph, camera_original_ob);
     instance->render_frame(engine, layer, viewname);
   };
 
