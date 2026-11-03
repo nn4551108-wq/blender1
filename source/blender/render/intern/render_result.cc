@@ -462,10 +462,13 @@ void RE_create_render_pass(RenderResult *rr,
 
 void RE_pass_set_buffer_data(RenderPass *pass, float *data)
 {
-  ImBuf *ibuf = RE_RenderPassEnsureImBuf(pass);
+  if (!pass->ibuf) {
+    BLI_assert_unreachable();
+    return;
+  }
+  pass->ibuf->assign_float_data(data);
+  IMB_partial_update_mark_full(pass->ibuf);
 
-  ibuf->assign_float_data(data);
-  IMB_partial_update_mark_full(ibuf);
 }
 
 void RE_render_result_full_channel_name(char *fullname,
@@ -1312,18 +1315,6 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
   copy_v2_v2_db(new_rr->ppm, rr->ppm);
 
   return new_rr;
-}
-
-ImBuf *RE_RenderPassEnsureImBuf(RenderPass *render_pass)
-{
-  if (!render_pass->ibuf) {
-    render_pass->ibuf = IMB_allocImBuf(render_pass->rectx, render_pass->recty, ImBufFlags::Zero);
-    render_pass->ibuf->color_mode = IMB_color_mode_from_channels(render_pass->channels);
-    render_pass->ibuf->channels = render_pass->channels;
-    assign_render_pass_ibuf_colorspace(*render_pass);
-  }
-
-  return render_pass->ibuf;
 }
 
 ImBuf *RE_RenderViewEnsureImBuf(const RenderResult *render_result, RenderView *render_view)

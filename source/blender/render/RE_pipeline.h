@@ -500,7 +500,6 @@ struct RenderView *RE_RenderViewGetByName(struct RenderResult *rr, const char *v
 
 RenderResult *RE_DuplicateRenderResult(RenderResult *rr);
 
-struct ImBuf *RE_RenderPassEnsureImBuf(RenderPass *render_pass);
 struct ImBuf *RE_RenderViewEnsureImBuf(const RenderResult *render_result, RenderView *render_view);
 
 /* Returns true if the pass is a color (as opposite of data) and needs to be color managed. */
