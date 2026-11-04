@@ -11,6 +11,7 @@
 #include "CLG_log.h"
 
 #include "BKE_camera.h"
+#include "BKE_compositor.hh"
 #include "BKE_global.hh"
 #include "BKE_object.hh"
 #include "BKE_scene.hh"
@@ -179,6 +180,7 @@ void Instance::init(const int2 &output_res,
     {
       sampling.reset();
     }
+    is_compositor_used = is_viewport_compositor_used;
     if (assign_if_different(debug_mode, eDebugMode(G.debug_value))) {
       sampling.reset();
     }
@@ -207,6 +209,8 @@ void Instance::init(const int2 &output_res,
   }
   else {
     is_image_render = true;
+    is_compositor_used = bke::compositor::is_enabled(*scene,
+                                                     bke::compositor::ExecutionMode::Render);
   }
 
   rcti lookdev_rect = *visible_rect;
