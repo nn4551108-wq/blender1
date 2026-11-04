@@ -837,7 +837,10 @@ void Film::update_sample_table()
     }
     data_.samples_weight_total = -1.0f; /* Computed on GPU. */
   }
-  else if (use_box_filter || data_.filter_radius < 0.01f) {
+  else if (use_box_filter || data_.filter_radius < 0.01f ||
+           inst_.sampling.compositor_sample_count() > 0)
+  {
+    // TODO: How to handle the previous cases when AA compositor is enabled?
     /* Disable gather filtering. */
     data_.samples[0].texel = int2(0, 0);
     data_.samples[0].weight = 1.0f;
