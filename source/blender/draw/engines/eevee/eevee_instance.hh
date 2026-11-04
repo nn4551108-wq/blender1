@@ -387,7 +387,9 @@ class Instance : public DrawEngine {
    * Everything based on random sampling should be done here (i.e: DRWViews jitter)
    */
   void render_sample();
-  void render_read_result(RenderLayer *render_layer, const char *view_name);
+  void render_read_result(RenderLayer *render_layer,
+                          const char *view_name,
+                          int compositor_sample = -1);
 
   void update_eval_members();
 

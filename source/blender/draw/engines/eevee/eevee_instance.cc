@@ -567,6 +567,12 @@ void Instance::render_sample()
     return;
   }
 
+  if (sampling.compositor_sample_count() > 0 &&
+      sampling.sample_index() % sampling.sample_count_per_compositor_sample() == 0)
+  {
+    film.reset_history();
+  }
+
   /* Motion blur may need to do re-sync after a certain number of sample. */
   if (!is_viewport() && sampling.do_render_sync()) {
     render_sync();
@@ -604,7 +610,9 @@ void Instance::render_sample()
   motion_blur.step();
 }
 
-void Instance::render_read_result(RenderLayer *render_layer, const char *view_name)
+void Instance::render_read_result(RenderLayer *render_layer,
+                                  const char *view_name,
+                                  int compositor_sample)
 {
   eViewLayerEEVEEPassType pass_bits = film.enabled_passes_get();
 
@@ -628,7 +636,13 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
          * However, on some implementation, we need a buffer with a few extra bytes for the read to
          * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
         /* Avoid `memcpy()`, replace the pointer directly. */
-        RE_pass_set_buffer_data(rp, result);
+        if (compositor_sample < 0) {
+          RE_pass_set_buffer_data(rp, result);
+        }
+        else {
+          // TODO: Async read_pass
+          RE_pass_set_subsample_buffer_data(rp, compositor_sample, result);
+        }
       }
     }
   }
@@ -649,7 +663,13 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
        * However, on some implementation, we need a buffer with a few extra bytes for the read to
        * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
       /* Avoid #memcpy(), replace the pointer directly. */
-      RE_pass_set_buffer_data(rp, result);
+      if (compositor_sample < 0) {
+        RE_pass_set_buffer_data(rp, result);
+      }
+      else {
+        // TODO: Async read_aov
+        RE_pass_set_subsample_buffer_data(rp, compositor_sample, result);
+      }
     }
   }
 
@@ -661,7 +681,9 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
       RenderPass *vector_rp = RE_pass_find_by_name(
           render_layer, vector_pass_name.c_str(), view_name);
       if (vector_rp) {
-        memset(vector_rp->ibuf->float_data_for_write(),
+        ImBuf *ibuf = (compositor_sample < 0) ? vector_rp->ibuf :
+                                                vector_rp->subsamples[compositor_sample];
+        memset(ibuf->float_data_for_write(),
                0,
                sizeof(float) * 4 * vector_rp->rectx * vector_rp->recty);
       }
@@ -689,8 +711,14 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
 
   DebugScope debug_scope(debug_scope_render_frame, "EEVEE.render_frame");
 
-  RenderResult *render_result = RE_engine_begin_result(
-      engine, 0, 0, engine->resolution_x, engine->resolution_y, layer_name, view_name);
+  RenderResult *render_result = RE_engine_begin_result(engine,
+                                                       0,
+                                                       0,
+                                                       engine->resolution_x,
+                                                       engine->resolution_y,
+                                                       layer_name,
+                                                       view_name,
+                                                       sampling.compositor_sample_count());
   RenderLayer *render_layer = render_result->layers.first();
 
   /* TODO: Break on RE_engine_test_break(engine) */
@@ -712,6 +740,15 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
     GPU_render_step();
     sampling.update_time();
 
+    if (sampling.compositor_sample_count() > 0 &&
+        sampling.sample_index() % sampling.sample_count_per_compositor_sample() == 0)
+    {
+      this->render_read_result(
+          render_layer,
+          view_name,
+          sampling.sample_index() / sampling.sample_count_per_compositor_sample() - 1);
+    }
+
 #if 0
     /* TODO(fclem) print progression. */
     RE_engine_update_progress(engine, float(sampling.sample_index()) / float(sampling.sample_count()));
@@ -729,9 +766,10 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
 #endif
   }
 
-  this->film.cryptomatte_sort();
-
-  this->render_read_result(render_layer, view_name);
+  if (sampling.compositor_sample_count() == 0) {
+    this->film.cryptomatte_sort();
+    this->render_read_result(render_layer, view_name);
+  }
 
   RE_engine_end_result(engine, render_result, false, false, false);
 

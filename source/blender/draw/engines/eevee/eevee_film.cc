@@ -932,6 +932,11 @@ void Film::update_sample_table()
   }
 }
 
+void Film::reset_history()
+{
+  data_.use_history = false;
+}
+
 void Film::accumulate(View &view, gpu::Texture *combined_final_tx)
 {
   if (inst_.is_viewport()) {

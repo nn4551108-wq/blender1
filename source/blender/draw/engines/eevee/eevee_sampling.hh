@@ -158,6 +158,11 @@ class Sampling {
     return compositor_sample_count_;
   }
 
+  uint64_t sample_count_per_compositor_sample() const
+  {
+    return compositor_sample_count_ > 0 ? sample_count_ / compositor_sample_count_ : sample_count_;
+  }
+
   /* 0 based current sample. Might not increase sequentially in viewport. */
   uint64_t sample_index() const
   {

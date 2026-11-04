@@ -47,7 +47,8 @@ void Sampling::init(const Scene *scene)
   if (inst_.is_compositor_used && inst_.view_layer->aa_compositor_samples > 0) {
     compositor_sample_count_ = 1 << inst_.view_layer->aa_compositor_samples;
 
-    // TODO: Integrate with motion blur and dof steps.
+    // TODO: Integrate with motion blur, dof steps and pixel size.
+    // TODO: How to handle infinite_sample_count ???
     sample_count_ = math::max(compositor_sample_count_, sample_count_);
     sample_count_ = divide_ceil_ul(sample_count_, compositor_sample_count_) *
                     compositor_sample_count_;
@@ -208,11 +209,21 @@ void Sampling::step()
        * http://advances.realtimerendering.com/s2014/epic/TemporalAA.pptx (slide 14) */
       uint2 primes = {2, 3};
       BLI_halton_2d(primes, offset, sample_filter + 1, r);
+      double2 r_filter = r;
+      if (compositor_sample_count_ > 0) {
+        /* All the engine samples inside the same compositor sample are meant to have the same
+         * jitter offset. The other dimensions still use `r`. */
+        // TODO: Use MSAA offsets?
+        // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels#remarks
+        // TODO: Test how this works with interactive mode.
+        const uint64_t compositor_sample = sample_ / sample_count_per_compositor_sample();
+        BLI_halton_2d(primes, offset, compositor_sample + 1, r_filter);
+      }
       /* WORKAROUND: We offset the distribution to make the first sample (0,0). This way, we are
        * assured that at least one of the samples inside the TAA rotation will match the one from
        * the draw manager. This makes sure overlays are correctly composited in static scene. */
-      data_.dimensions[SAMPLING_FILTER_U] = fractf(r[0] + (1.0f / 2.0f));
-      data_.dimensions[SAMPLING_FILTER_V] = fractf(r[1] + (2.0f / 3.0f));
+      data_.dimensions[SAMPLING_FILTER_U] = fractf(r_filter[0] + (1.0f / 2.0f));
+      data_.dimensions[SAMPLING_FILTER_V] = fractf(r_filter[1] + (2.0f / 3.0f));
     }
     /* TODO de-correlate. */
     data_.dimensions[SAMPLING_TIME] = r[0];

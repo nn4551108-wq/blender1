@@ -132,6 +132,9 @@ class Film {
     return data_;
   }
 
+  /** Reset the accumulation textures on the next accumulate call. */
+  void reset_history();
+
   /** Accumulate the newly rendered sample contained in #RenderBuffers and blit to display. */
   void accumulate(View &view, gpu::Texture *combined_final_tx);
 
