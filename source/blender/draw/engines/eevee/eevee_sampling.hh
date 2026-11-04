@@ -43,6 +43,7 @@ class Sampling {
   uint64_t sample_ = 0;
   /** Target sample count. */
   uint64_t sample_count_ = 64;
+  uint64_t compositor_sample_count_ = 0;
   /** Number of ring in the web pattern of the jittered Depth of Field. */
   uint64_t dof_ring_count_ = 0;
   /** Number of samples in the web pattern of the jittered Depth of Field. */
@@ -130,7 +131,7 @@ class Sampling {
   /* Returns true if rendering has finished. */
   bool finished() const
   {
-    return (sample_ >= sample_count_) || check_time_limit_reached();
+    return (sample_ >= sample_count_) || (!compositor_sample_count_ && check_time_limit_reached());
   }
 
   /* Returns true if viewport smoothing and sampling has finished. */
@@ -150,6 +151,11 @@ class Sampling {
   uint64_t sample_count() const
   {
     return sample_count_;
+  }
+
+  uint64_t compositor_sample_count() const
+  {
+    return compositor_sample_count_;
   }
 
   /* 0 based current sample. Might not increase sequentially in viewport. */

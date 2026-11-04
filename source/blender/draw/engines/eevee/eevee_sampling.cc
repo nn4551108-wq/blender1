@@ -43,6 +43,16 @@ void Sampling::init(const Scene *scene)
     sample_count_ = math::max(uint64_t(1), sample_count_);
   }
 
+  compositor_sample_count_ = 0;
+  if (inst_.is_compositor_used && inst_.view_layer->aa_compositor_samples > 0) {
+    compositor_sample_count_ = 1 << inst_.view_layer->aa_compositor_samples;
+
+    // TODO: Integrate with motion blur and dof steps.
+    sample_count_ = math::max(compositor_sample_count_, sample_count_);
+    sample_count_ = divide_ceil_ul(sample_count_, compositor_sample_count_) *
+                    compositor_sample_count_;
+  }
+
   if (sample_count_ == 0) {
     BLI_assert(inst_.is_viewport());
     sample_count_ = infinite_sample_count_;
