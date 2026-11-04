@@ -189,6 +189,15 @@ enum eViewLayer_Flag : short {
 };
 ENUM_OPERATORS(eViewLayer_Flag)
 
+/* #ViewLayer::aa_compositor_samples */
+enum AACompositorSamples : uint8_t {
+  AA_COMPOSITOR_SAMPLES_1 = 0,
+  AA_COMPOSITOR_SAMPLES_2 = 1,
+  AA_COMPOSITOR_SAMPLES_4 = 2,
+  AA_COMPOSITOR_SAMPLES_8 = 3,
+  AA_COMPOSITOR_SAMPLES_16 = 4,
+};
+
 struct Base {
   struct Base *next = nullptr, *prev = nullptr;
 
@@ -263,7 +272,8 @@ struct ViewLayer {
   struct ViewLayer *next = nullptr, *prev = nullptr;
   char name[/*MAX_NAME*/ 64] = "";
   eViewLayer_Flag flag = VIEW_LAYER_RENDER | VIEW_LAYER_FREESTYLE;
-  char _pad[6] = {};
+  AACompositorSamples aa_compositor_samples = AA_COMPOSITOR_SAMPLES_1;
+  char _pad[5] = {};
   ListBaseT<Base> object_bases = {nullptr, nullptr};
   /** Default allocated now. */
   struct SceneStats *stats = nullptr;

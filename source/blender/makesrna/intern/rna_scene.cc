@@ -5279,6 +5279,22 @@ void rna_def_view_layer_common(BlenderRNA *brna, StructRNA *srna, const bool sce
                              "0 will use the scene setting");
     RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 
+    static const EnumPropertyItem aa_compositor_samples_items[] = {
+        {AA_COMPOSITOR_SAMPLES_1, "1X", 0, "1x", ""},
+        {AA_COMPOSITOR_SAMPLES_2, "2X", 0, "2x", ""},
+        {AA_COMPOSITOR_SAMPLES_4, "4X", 0, "4x", ""},
+        {AA_COMPOSITOR_SAMPLES_8, "8X", 0, "8x", ""},
+        {AA_COMPOSITOR_SAMPLES_16, "16X", 0, "16x", ""},
+        {0, nullptr, 0, nullptr, nullptr},
+    };
+
+    prop = RNA_def_property(srna, "aa_compositor_samples", PROP_ENUM, PROP_NONE);
+    RNA_def_property_enum_items(prop, aa_compositor_samples_items);
+    RNA_def_property_ui_text(prop,
+                             "Compositor Anti-Aliasing Samples",
+                             "Number of compositing samples. 1x disables the AA Compositor");
+    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+
     prop = RNA_def_property(srna, "pass_alpha_threshold", PROP_FLOAT, PROP_FACTOR);
     RNA_def_property_ui_text(
         prop,
