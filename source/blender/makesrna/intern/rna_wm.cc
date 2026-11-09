@@ -219,10 +219,12 @@ static const EnumPropertyItem rna_enum_wm_job_type_items_data[] = {
 };
 const Span<EnumPropertyItem> rna_enum_wm_job_type_items = rna_enum_wm_job_type_items_data;
 
-static const EnumPropertyItem rna_enum_event_type_items_data[] = {
-    /* - Note we abuse 'tooltip' message here to store a 'compact' form of some (too) long names.
-     * - Intentionally excluded: #CAPSLOCKKEY, #UNKNOWNKEY.
-     */
+static const EnumPropertyItem rna_enum_event_type_with_runtime_items_data[] = {
+    /* Runtime-only events, skipped by #rna_enum_event_type_items. */
+    {EVT_UNKNOWNKEY, "UNKNOWN_KEY", 0, "Unknown Key", ""},
+    {EVT_CAPSLOCKKEY, "CAPS_LOCK", 0, "Caps Lock", ""},
+
+    /* Use the tooltip to store a compact form of long names. */
     {0, "NONE", 0, "", ""},
     {LEFTMOUSE, "LEFTMOUSE", 0, "Left Mouse", "LMB"},
     {MIDDLEMOUSE, "MIDDLEMOUSE", 0, "Middle Mouse", "MMB"},
@@ -473,7 +475,10 @@ static const EnumPropertyItem rna_enum_event_type_items_data[] = {
     {EVT_XR_ACTION, "XR_ACTION", 0, "XR Action", ""},
 };
 
-const Span<EnumPropertyItem> rna_enum_event_type_items = rna_enum_event_type_items_data;
+constexpr Span<EnumPropertyItem> rna_enum_event_type_with_runtime_items =
+    rna_enum_event_type_with_runtime_items_data;
+const Span<EnumPropertyItem> rna_enum_event_type_items =
+    rna_enum_event_type_with_runtime_items.drop_front(2);
 
 /**
  * \note This contains overlapping items from:
@@ -2497,14 +2502,14 @@ static void rna_def_event(BlenderRNA *brna)
 
   srna.add_enum("type")
       .sdna("type")
-      .items(rna_enum_event_type_items)
+      .items(rna_enum_event_type_with_runtime_items)
       .translation_context(BLT_I18NCONTEXT_UI_EVENTS)
       .editable(false)
       .label("Type");
 
   srna.add_enum("type_prev")
       .sdna("prev_type")
-      .items(rna_enum_event_type_items)
+      .items(rna_enum_event_type_with_runtime_items)
       .translation_context(BLT_I18NCONTEXT_UI_EVENTS)
       .editable(false)
       .label("Previous Type");

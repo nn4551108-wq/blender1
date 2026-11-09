@@ -106,6 +106,7 @@ DEF_ENUM(rna_enum_event_value_items)
 DEF_ENUM(rna_enum_event_direction_items)
 
 DEF_ENUM(rna_enum_event_type_items)
+DEF_ENUM(rna_enum_event_type_with_runtime_items)
 DEF_ENUM(rna_enum_event_type_mask_items)
 
 DEF_ENUM(rna_enum_operator_type_flag_items)
