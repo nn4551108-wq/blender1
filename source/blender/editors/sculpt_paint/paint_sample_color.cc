@@ -43,9 +43,11 @@
 #include "BKE_report.hh"
 
 #include "DEG_depsgraph_query.hh"
+#include "ED_gizmo_utils.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
+#include "RNA_prototypes.hh"
 
 #include "IMB_imbuf_types.hh"
 #include "IMB_interp.hh"
@@ -599,6 +601,63 @@ void PAINT_OT_sample_color(wmOperatorType *ot)
 
   RNA_def_boolean(ot->srna, "merged", false, "Sample Merged", "Sample the output display color");
   RNA_def_boolean(ot->srna, "palette", false, "Add to Palette", "");
+}
+
+static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+{
+  return OPERATOR_CANCELLED;
+}
+
+static bool sample_to_texture_poll(bContext *C)
+{
+  /* Requires a window with pixel-data. */
+  if (G.background) {
+    return false;
+  }
+  return image_paint_poll_ignore_tool(C);
+}
+
+void PAINT_OT_sample_to_texture(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Sample to Texture";
+  ot->idname = "PAINT_OT_sample_to_texture";
+  ot->description = "Use the mouse to sample a region of the viewport to a texture";
+
+  /* API callbacks. */
+  ot->invoke = sample_to_texture_invoke;
+  ot->poll = sample_to_texture_poll;
+
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
+
+  /* properties */
+  PropertyRNA *prop;
+
+  prop = RNA_def_int_vector(
+      ot->srna, "location", 2, nullptr, 0, INT_MAX, "Location", "", 0, 16384);
+  RNA_def_property_flag(prop, (PROP_SKIP_SAVE | PROP_HIDDEN));
+  prop = RNA_def_int(ot->srna, "width", 0, INT_MIN, INT_MAX, "width", "", INT_MIN, INT_MAX);
+  RNA_def_property_flag(prop, (PROP_SKIP_SAVE | PROP_HIDDEN));
+}
+
+
+
+void sample_to_texture_setup(const bContext *C, wmGizmoGroup *gzgroup)
+{
+
+}
+
+void PAINT_GGT_sample_to_texture(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "Sample to Texture Widget";
+  gzgt->idname = "PAINT_GGT_sample_to_texture";
+
+  gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
+  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+
+  gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
+  gzgt->setup = sample_to_texture_setup;
 }
 
 }  // namespace blender::ed::sculpt_paint

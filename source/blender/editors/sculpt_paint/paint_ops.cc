@@ -583,6 +583,7 @@ void ED_operatortypes_paint()
   WM_operatortype_append(PAINT_OT_texture_paint_toggle);
   WM_operatortype_append(PAINT_OT_image_paint);
   WM_operatortype_append(PAINT_OT_sample_color);
+  WM_operatortype_append(PAINT_OT_sample_to_texture);
   WM_operatortype_append(PAINT_OT_grab_clone);
   WM_operatortype_append(PAINT_OT_project_image);
   WM_operatortype_append(PAINT_OT_image_from_view);
@@ -720,6 +721,14 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
 
   /* sculpt expand. */
   expand::modal_keymap(keyconf);
+}
+
+void ED_gizmos_paint()
+{
+  wmGizmoMapType_Params params{SPACE_VIEW3D, RGN_TYPE_WINDOW};
+  wmGizmoMapType *gzmap_type = WM_gizmomaptype_ensure(&params);
+
+  WM_gizmogrouptype_append_and_link(gzmap_type, PAINT_GGT_sample_to_texture);
 }
 
 }  // namespace blender

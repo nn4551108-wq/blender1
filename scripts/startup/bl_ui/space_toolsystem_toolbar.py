@@ -2143,6 +2143,15 @@ class _defs_texture_paint:
             brush_type='MASK',
         )
 
+    @ToolDef.from_fn
+    def sample_to_texture():
+
+        return dict(
+            idname="builtin.sample_to_texture",
+            label="Sample to Texture",
+            icon="ops.paint.weight_sample",  # XXX, needs own icon.
+            widget=None,
+        )
 
 class _defs_weight_paint:
 
@@ -4180,6 +4189,8 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
             _defs_texture_paint.clone,
             _defs_texture_paint.fill,
             _defs_texture_paint.mask,
+            None,
+            _defs_texture_paint.sample_to_texture,
             None,
             lambda context: (
                 VIEW3D_PT_tools_active._tools_select

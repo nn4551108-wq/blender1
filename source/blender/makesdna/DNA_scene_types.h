@@ -1362,6 +1362,8 @@ struct ImagePaintSettings {
   /** Transparency for drawing of clone image in Image editor. */
   float clone_alpha = 0.5f;
   char _pad2[4] = {};
+
+  struct Image *target_sample_texture = nullptr;
 };
 
 /** \} */
