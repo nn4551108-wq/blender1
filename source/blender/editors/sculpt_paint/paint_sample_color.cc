@@ -668,12 +668,13 @@ static void sample_to_texture_cursor_draw(bContext *C,
                                           const float2 & /*tilt*/,
                                           void *customdata)
 {
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
   if (region != customdata) {
     return;
   }
+
+  const Scene *scene = CTX_data_scene(C);
+  const float radius = scene->toolsettings->imapaint.paint.unified_paint_settings.size / 2.0f;
 
   GPU_line_width(2.0f);
   GPU_blend(GPU_BLEND_ALPHA);
@@ -682,7 +683,8 @@ static void sample_to_texture_cursor_draw(bContext *C,
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  blender::gpu::imm_draw_rounded_box_wire_2d(pos, float(xy.x), float(xy.y), float2(10), float2(0.0f), 80);
+  blender::gpu::imm_draw_rounded_box_wire_2d(
+      pos, float(xy.x), float(xy.y), float2(radius), float2(0.0f), 80);
 
   immUnbindProgram();
   GPU_blend(GPU_BLEND_NONE);
