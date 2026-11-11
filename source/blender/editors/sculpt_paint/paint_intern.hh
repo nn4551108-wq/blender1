@@ -53,6 +53,7 @@ struct VertProjHandle;
 struct ViewContext;
 struct VPaint;
 struct wmEvent;
+struct wmGizmoGroupType;
 struct wmKeyConfig;
 struct wmKeyMap;
 struct wmOperator;
@@ -493,6 +494,7 @@ void PAINT_OT_grab_clone(wmOperatorType *ot);
 namespace ed::sculpt_paint {
 void PAINT_OT_sample_color(wmOperatorType *ot);
 void PAINT_OT_sample_to_texture(wmOperatorType *ot);
+void PAINT_GGT_sample_to_texture(wmGizmoGroupType *gzgt);
 }
 void PAINT_OT_brush_colors_flip(wmOperatorType *ot);
 void PAINT_OT_texture_paint_toggle(wmOperatorType *ot);

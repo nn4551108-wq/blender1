@@ -2150,7 +2150,7 @@ class _defs_texture_paint:
             idname="builtin.sample_to_texture",
             label="Sample to Texture",
             icon="ops.paint.weight_sample",  # XXX, needs own icon.
-            widget=None,
+            widget="PAINT_GGT_sample_to_texture",
         )
 
 class _defs_weight_paint:

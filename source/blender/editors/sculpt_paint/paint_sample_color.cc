@@ -34,6 +34,7 @@
 #include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_layer.hh"
+#include "BKE_main.hh"
 #include "BKE_material.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_sample.hh"
@@ -58,6 +59,10 @@
 #include "ED_view3d.hh"
 
 #include "ED_mesh.hh" /* for face mask functions */
+#include "GPU_immediate.hh"
+#include "GPU_immediate_util.hh"
+#include "GPU_state.hh"
+#include "GPU_vertex_format.hh"
 
 #include "UI_interface_types.hh"
 
@@ -641,11 +646,58 @@ void PAINT_OT_sample_to_texture(wmOperatorType *ot)
   RNA_def_property_flag(prop, (PROP_SKIP_SAVE | PROP_HIDDEN));
 }
 
-
-
-void sample_to_texture_setup(const bContext *C, wmGizmoGroup *gzgroup)
+static bool sample_to_texture_cursor_poll(bContext *C)
 {
+  ScrArea *area = CTX_wm_area(C);
+  const bToolRef *tref = area->runtime.tool;
+  if (tref == nullptr || !STREQ(tref->idname, "builtin.sample_to_texture")) {
+    return false;
+  }
+  return true;
+}
 
+static void sample_to_texture_cursor_free(void *customdata)
+{
+  if (G_MAIN->wm.first()) {
+    WM_paint_cursor_end(static_cast<wmPaintCursor *>(customdata));
+  }
+}
+
+static void sample_to_texture_cursor_draw(bContext *C,
+                                          const int2 &xy,
+                                          const float2 & /*tilt*/,
+                                          void *customdata)
+{
+  wmWindow *win = CTX_wm_window(C);
+  ScrArea *area = CTX_wm_area(C);
+  ARegion *region = CTX_wm_region(C);
+  if (region != customdata) {
+    return;
+  }
+
+  GPU_line_width(2.0f);
+  GPU_blend(GPU_BLEND_ALPHA);
+  GPU_line_smooth(true);
+  const uint pos = GPU_vertformat_attr_add(
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
+  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+
+  blender::gpu::imm_draw_rounded_box_wire_2d(pos, float(xy.x), float(xy.y), float2(10), float2(0.0f), 80);
+
+  immUnbindProgram();
+  GPU_blend(GPU_BLEND_NONE);
+  GPU_line_smooth(false);
+}
+
+static void sample_to_texture_setup(const bContext *C, wmGizmoGroup *gzgroup)
+{
+  ARegion *region = CTX_wm_region(C);
+  gzgroup->customdata = WM_paint_cursor_activate(SPACE_VIEW3D,
+                                                 RGN_TYPE_WINDOW,
+                                                 sample_to_texture_cursor_poll,
+                                                 sample_to_texture_cursor_draw,
+                                                 region);
+  gzgroup->customdata_free = sample_to_texture_cursor_free;
 }
 
 void PAINT_GGT_sample_to_texture(wmGizmoGroupType *gzgt)

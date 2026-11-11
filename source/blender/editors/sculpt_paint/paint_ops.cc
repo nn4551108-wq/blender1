@@ -723,12 +723,12 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
   expand::modal_keymap(keyconf);
 }
 
-void ED_gizmos_paint()
+void ED_gizmotypes_paint_3d()
 {
   wmGizmoMapType_Params params{SPACE_VIEW3D, RGN_TYPE_WINDOW};
   wmGizmoMapType *gzmap_type = WM_gizmomaptype_ensure(&params);
 
-  WM_gizmogrouptype_append_and_link(gzmap_type, PAINT_GGT_sample_to_texture);
+  WM_gizmogrouptype_append_and_link(gzmap_type, ed::sculpt_paint::PAINT_GGT_sample_to_texture);
 }
 
 }  // namespace blender

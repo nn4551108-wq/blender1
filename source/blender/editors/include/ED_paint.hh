@@ -39,6 +39,7 @@ void ED_paint_cursor_start(Paint *paint, bool (*poll)(bContext *C));
 
 void ED_operatortypes_paint();
 void ED_operatormacros_paint();
+void ED_gizmotypes_paint_3d();
 void ED_keymap_paint(wmKeyConfig *keyconf);
 
 /* `paint_image.cc` */

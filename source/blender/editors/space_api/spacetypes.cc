@@ -139,6 +139,7 @@ void ED_spacetypes_init()
   ED_gizmotypes_cage_2d();
   ED_gizmotypes_cage_3d();
   ED_gizmotypes_snap_3d();
+  ED_gizmotypes_paint_3d();
 
   /* Register types for operators and gizmos. */
   for (const std::unique_ptr<SpaceType> &type : BKE_spacetypes_list()) {
