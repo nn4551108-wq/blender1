@@ -195,6 +195,8 @@ class DepthOfField {
   }
 
  private:
+  float panoramic_max_size_tan_get() const;
+
   void bokeh_lut_pass_sync();
   void setup_pass_sync();
   void stabilize_pass_sync();

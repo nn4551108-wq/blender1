@@ -518,6 +518,16 @@ static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int e
                    (margin - panoramic_filter_margin) / panoramic_coc_reach_get(owned_extent));
 }
 
+float DepthOfField::panoramic_max_size_tan_get() const
+{
+  /* Max size is in pixels at center of camera frame, same as perspective camera. */
+  const Film &film = inst_.film;
+  const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian(
+                                     film.display_extent_get()) /
+                                 float(film.scaling_factor_get());
+  return fx_max_coc_ * math::safe_rcp(pixel_per_radian);
+}
+
 void DepthOfField::render(View &view,
                           gpu::Texture **input_tx,
                           gpu::Texture **output_tx,
@@ -564,7 +574,8 @@ void DepthOfField::render(View &view,
     float coc_max = fx_max_coc_;
     if (is_panoramic) {
       coc_max = math::min(
-          coc_max, panoramic_coc_max_get(winmat, cam_data.panoramic_view_overscan, extent_.x));
+          panoramic_max_size_tan_get() * pixel_per_tan,
+          panoramic_coc_max_get(winmat, cam_data.panoramic_view_overscan, extent_.x));
     }
     /* Clamp with user defined max. */
     data_.coc_abs_max = min_ff(max_ff(fabsf(min_fg_coc), fabsf(max_bg_coc)), coc_max);
