@@ -41,6 +41,28 @@ namespace blender::eevee {
 /** \name Depth of field
  * \{ */
 
+static float dof_aperture_get(const Camera &camera, const blender::Camera &camera_data)
+{
+  float fstop = max_ff(camera_data.dof.aperture_fstop, 1e-5f);
+
+  float aperture = 1.0f / (2.0f * fstop);
+  if (camera.is_perspective() || camera.is_panoramic()) {
+    aperture *= camera_data.lens * 1e-3f;
+  }
+
+  if (camera.is_orthographic()) {
+    /* FIXME: Why is this needed? Some kind of implicit unit conversion? */
+    aperture *= 0.04f;
+  }
+
+  if (camera_data.dof.aperture_ratio < 1.0) {
+    /* If ratio is scaling the bokeh outwards, we scale the aperture so that
+     * the gather kernel size will encompass the maximum axis. */
+    aperture /= max_ff(camera_data.dof.aperture_ratio, 1e-5f);
+  }
+  return aperture;
+}
+
 void DepthOfField::init()
 {
   const SceneEEVEE &sce_eevee = inst_.scene->eevee;
@@ -51,6 +73,7 @@ void DepthOfField::init()
                                       nullptr;
 
   enabled_ = camera && (camera->dof.flag & CAM_DOF_ENABLED) != 0;
+  panoramic_coc_max_tan_ = 0.0f;
 
   if (enabled_ == false) {
     /* Set to invalid value for update detection */
@@ -65,6 +88,14 @@ void DepthOfField::init()
   data_.scatter_color_threshold = sce_eevee.bokeh_threshold;
   data_.scatter_neighbor_max_color = sce_eevee.bokeh_neighbor_max;
   data_.bokeh_blades = float(camera->dof.aperture_blades);
+
+  if (inst_.camera.is_panoramic()) {
+    /* Largest CoC, either at near clip distance or at infinity. */
+    float focus_distance = math::max(BKE_camera_object_dof_distance(camera_object_eval), 1e-5f);
+    panoramic_coc_max_tan_ = dof_aperture_get(inst_.camera, *camera) *
+                             math::max(1.0f / camera->clip_start - 1.0f / focus_distance,
+                                       1.0f / focus_distance);
+  }
 }
 
 void DepthOfField::sync()
@@ -101,23 +132,7 @@ void DepthOfField::sync()
   focus_distance_ = BKE_camera_object_dof_distance(camera_object_eval);
   data_.bokeh_anisotropic_scale_inv = 1.0f / data_.bokeh_anisotropic_scale;
 
-  float fstop = max_ff(camera_data->dof.aperture_fstop, 1e-5f);
-
-  float aperture = 1.0f / (2.0f * fstop);
-  if (camera.is_perspective() || camera.is_panoramic()) {
-    aperture *= camera_data->lens * 1e-3f;
-  }
-
-  if (camera.is_orthographic()) {
-    /* FIXME: Why is this needed? Some kind of implicit unit conversion? */
-    aperture *= 0.04f;
-  }
-
-  if (camera_data->dof.aperture_ratio < 1.0) {
-    /* If ratio is scaling the bokeh outwards, we scale the aperture so that
-     * the gather kernel size will encompass the maximum axis. */
-    aperture /= max_ff(camera_data->dof.aperture_ratio, 1e-5f);
-  }
+  float aperture = dof_aperture_get(camera, *camera_data);
 
   float jitter_radius, fx_radius;
 
@@ -526,6 +541,29 @@ float DepthOfField::panoramic_max_size_tan_get() const
                                      film.display_extent_get()) /
                                  float(film.scaling_factor_get());
   return fx_max_coc_ * math::safe_rcp(pixel_per_radian);
+}
+
+float DepthOfField::panoramic_overscan_get(float face_extent) const
+{
+  if (panoramic_coc_max_tan_ <= 0.0f || fx_max_coc_ <= 0.5f) {
+    return 0.0f;
+  }
+  const float pixel_per_tan = 0.5f * face_extent / panoramic_view_overscan_min;
+  /* Narrow fisheye only render the front subview which is denser. */
+  const float owned_extent = inst_.camera.panoramic_front_face_extent();
+  const float coc_max = math::min(panoramic_coc_max_tan_, panoramic_max_size_tan_get()) *
+                        pixel_per_tan / owned_extent;
+  /* Inverse of panoramic_coc_max_get(). */
+  const float margin = coc_max * panoramic_coc_reach_get(owned_extent) + panoramic_filter_margin;
+  float overscan = margin / pixel_per_tan - (panoramic_view_overscan_min - 1.0f);
+  if (inst_.is_viewport()) {
+    /* Avoid reallocating render buffers for small changes when tweaking settings. */
+    constexpr float overscan_step = 1.0f / 32.0f;
+    overscan = math::ceil(overscan / overscan_step) * overscan_step;
+  }
+  const float overscan_limit = float(GPU_max_texture_size() - 1) / (2.0f * pixel_per_tan) -
+                               panoramic_view_overscan_min;
+  return math::clamp(overscan, 0.0f, math::max(0.0f, overscan_limit));
 }
 
 void DepthOfField::render(View &view,
