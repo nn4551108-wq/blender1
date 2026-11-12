@@ -8526,6 +8526,14 @@ def km_3d_view_tool_sculpt_face_set_edit(params):
     )
 
 
+def km_3d_view_tool_paint_sample_to_texture(params):
+    return (
+        "3D View Tool: Texture Paint, Sample to Texture",
+        {"space_type": 'VIEW_3D', "region_type": 'WINDOW'},
+        {"items": [
+            ("paint.sample_to_texture", {"type": params.tool_mouse, "value": 'PRESS'}, None),
+        ]},
+    )
 # ------------------------------------------------------------------------------
 # Tool System (3D View, Weight Paint)
 
@@ -9357,6 +9365,7 @@ def generate_keymaps(params=None):
         km_3d_view_tool_sculpt_color_filter(params),
         km_3d_view_tool_sculpt_mask_by_color(params),
         km_3d_view_tool_sculpt_face_set_edit(params),
+        km_3d_view_tool_paint_sample_to_texture(params),
         km_3d_view_tool_paint_weight_sample_weight(params),
         km_3d_view_tool_paint_weight_sample_vertex_group(params),
         km_3d_view_tool_paint_weight_gradient(params),

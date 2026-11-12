@@ -2150,6 +2150,7 @@ class _defs_texture_paint:
             idname="builtin.sample_to_texture",
             label="Sample to Texture",
             icon="ops.paint.weight_sample",  # XXX, needs own icon.
+            keymap="3D View Tool: Texture Paint, Sample to Texture",
             widget="PAINT_GGT_sample_to_texture",
         )
 

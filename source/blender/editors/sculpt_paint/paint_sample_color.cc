@@ -70,6 +70,7 @@
 #include "WM_types.hh"
 
 #include "IMB_colormanagement.hh"
+#include "IMB_imbuf.hh"
 
 #include "paint_intern.hh"
 
@@ -610,6 +611,50 @@ void PAINT_OT_sample_color(wmOperatorType *ot)
 
 static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  ViewContext vc = ED_view3d_viewcontext_init(C, &depsgraph);
+
+  ViewLayer *view_layer = CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
+  Object &object = *BKE_view_layer_active_object_get(view_layer);
+  const ImagePaintSettings &image_paint_settings = scene.toolsettings->imapaint;
+
+  const float2 center = float2(event->mval);
+  const int sample_width = image_paint_settings.paint.unified_paint_settings.size;
+
+  Bounds<float2> sample_region(center - sample_width / 2.0f, center + sample_width / 2.0f);
+
+  Image &dest = *image_paint_settings.target_sample_texture;
+
+  /* Assumes square texture */
+  ImageUser default_user;
+  ImBuf *imbuf = BKE_image_acquire_ibuf(&dest, &default_user, nullptr);
+
+  const int width = imbuf->x;
+  const int height = imbuf->y;
+
+  BLI_assert(width == height);
+
+  const float dx = width / float(sample_width);
+  const float dy = height / float(sample_width);
+
+  MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()), IMB_get_pixel_count(imbuf));
+  for (const int y : IndexRange(height)) {
+    for (const int x : IndexRange(width)) {
+      const float2 sample_position = float2(x * dx, y * dy) + sample_region.min;
+      const std::optional<float3> sampled_color = sample_texture_paint_color(depsgraph, scene, vc, &object, int2(sample_position));
+      if (sampled_color) {
+        float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
+      }
+      else {
+        float_buffer[y * width + x] = float4(0.0f);
+      }
+    }
+  }
+
+  BKE_image_release_ibuf(&dest, imbuf, nullptr);
   return OPERATOR_CANCELLED;
 }
 
@@ -619,6 +664,9 @@ static bool sample_to_texture_poll(bContext *C)
   if (G.background) {
     return false;
   }
+
+  /* Check for image existing and writable */
+
   return image_paint_poll_ignore_tool(C);
 }
 
