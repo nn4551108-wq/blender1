@@ -409,6 +409,7 @@ struct Accumulator {
   void dof_gather_init(float2 frag_coord,
                        float base_radius,
                        float2 noise,
+                       float2x2 bokeh_to_pixel,
                        float2 &center_co,
                        float &lod,
                        float &intersection_multiplier)
@@ -418,12 +419,13 @@ struct Accumulator {
     if (consts.use_lut) {
       jitter_ofs *= dof_buf.bokeh_anisotropic_scale;
     }
-    center_co = frag_coord + jitter_ofs * base_radius * unit_sample_radius;
+    center_co = frag_coord + bokeh_to_pixel * (jitter_ofs * base_radius * unit_sample_radius);
 
+    float pixel_scale = sqrt(abs(determinant(bokeh_to_pixel)));
     /* TODO(fclem) Seems like the default lod selection is too big. Bias to avoid blocky moving out
      * of focus shapes. */
     constexpr float lod_bias = -2.0f;
-    lod = max(floor(log2(base_radius * unit_sample_radius) + 0.5f) + lod_bias, 0.0f);
+    lod = max(floor(log2(base_radius * unit_sample_radius * pixel_scale) + 0.5f) + lod_bias, 0.0f);
 
     if (no_gather_mipmaps) {
       lod = 0.0f;
@@ -462,9 +464,13 @@ struct Accumulator {
     /* TODO(@fclem): another seed? For now Cranley-Patterson rotation with golden ratio. */
     noise.x = fract(noise.x * 6.1803398875f);
 
+    /* Gather at half resolution. */
+    float2x2 bokeh_to_pixel = dof_bokeh_to_pixel_matrix(dof_buf, (frag_coord + 0.5f) * 2.0f);
+
     float lod, isect_mul;
     float2 center_co;
-    dof_gather_init(frag_coord + 0.5f, base_radius, noise, center_co, lod, isect_mul);
+    dof_gather_init(
+        frag_coord + 0.5f, base_radius, noise, bokeh_to_pixel, center_co, lod, isect_mul);
 
     bool first_ring = true;
 
@@ -498,7 +504,7 @@ struct Accumulator {
             offset_co *= (consts.is_foreground) ? -dof_buf.bokeh_anisotropic_scale :
                                                   dof_buf.bokeh_anisotropic_scale;
           }
-          float2 sample_co = center_co + offset_co * ring_radius;
+          float2 sample_co = center_co + bokeh_to_pixel * (offset_co * ring_radius);
           float2 sample_uv = sample_co * dof_buf.gather_uv_fac;
           if (do_fast_gather) {
             pair_data[i].color = textureLod(color_bilinear_tx, sample_uv, lod);
@@ -553,7 +559,8 @@ struct Accumulator {
             dof_gather_amend_weight(accum_data, outer_rings_weight);
           }
           /* Re-init kernel position & sampling parameters. */
-          dof_gather_init(frag_coord + 0.5f, base_radius, noise, center_co, lod, isect_mul);
+          dof_gather_init(
+              frag_coord + 0.5f, base_radius, noise, bokeh_to_pixel, center_co, lod, isect_mul);
           density_change++;
         }
       }
@@ -638,6 +645,8 @@ struct Accumulator {
 
     bool first_ring = true;
 
+    float2x2 bokeh_to_pixel = dof_bokeh_to_pixel_matrix(dof_buf, frag_coord);
+
     for (float s = 0.0f; s < sample_count; s++) {
       float2 rand2 = fract(random::hammersley_2d(s, sample_count) + noise);
       float2 offset = sample_disk(rand2) * radius;
@@ -647,7 +656,8 @@ struct Accumulator {
       for (int i = 0; i < 2; i++) {
         float2 sample_offset = ((i == 0) ? offset : -offset);
         /* OPTI: could precompute the factor. */
-        float2 sample_uv = (frag_coord + sample_offset) / float2(textureSize(depth_tx, 0));
+        float2 sample_uv = (frag_coord + bokeh_to_pixel * sample_offset) /
+                           float2(textureSize(depth_tx, 0));
         float depth = reverse_z::read(textureLod(depth_tx, sample_uv, 0.0f).r);
         pair_data[i].coc = dof_coc_from_depth(views, dof_buf, sample_uv, depth);
         pair_data[i].color = colorspace::safe_color(textureLod(color_tx, sample_uv, 0.0f));

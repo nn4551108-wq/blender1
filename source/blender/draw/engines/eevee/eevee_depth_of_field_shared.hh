@@ -55,9 +55,20 @@ struct DepthOfFieldData {
   float filter_center_weight;
   /** Max number of sprite in the scatter pass for each ground. */
   uint scatter_max_rect;
+  /**
+   * Transform from full-resolution pixel to `xy` of the panoramic subview view direction
+   * `float3(xy, -1)`.
+   */
+  float2 panoramic_tan_scale;
+  float2 panoramic_tan_bias;
 
   int _pad0;
   int _pad1;
+
+  /** Bokeh shape X axis in view space of the panoramic subview. */
+  packed_float3 panoramic_bokeh_axis;
+
+  int _pad2;
 };
 
 struct ScatterRect {

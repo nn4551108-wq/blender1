@@ -50,8 +50,7 @@ void DepthOfField::init()
                                           camera_object_eval->data) :
                                       nullptr;
 
-  /* TODO: Support depth of field for panoramic camera. */
-  enabled_ = camera && (camera->dof.flag & CAM_DOF_ENABLED) != 0 && camera->type != CAM_PANO;
+  enabled_ = camera && (camera->dof.flag & CAM_DOF_ENABLED) != 0;
 
   if (enabled_ == false) {
     /* Set to invalid value for update detection */
@@ -105,7 +104,7 @@ void DepthOfField::sync()
   float fstop = max_ff(camera_data->dof.aperture_fstop, 1e-5f);
 
   float aperture = 1.0f / (2.0f * fstop);
-  if (camera.is_perspective()) {
+  if (camera.is_perspective() || camera.is_panoramic()) {
     aperture *= camera_data->lens * 1e-3f;
   }
 
@@ -334,6 +333,7 @@ void DepthOfField::tiles_dilate_pass_sync()
     eShaderType sh_type = (pass == 0) ? DOF_TILES_DILATE_MINMAX : DOF_TILES_DILATE_MINABS;
     drw_pass.init();
     drw_pass.shader_set(inst_.shaders.static_shader_get(sh_type));
+    drw_pass.bind_ubo("dof_buf", data_);
     drw_pass.bind_image("in_tiles_fg_img", &tiles_fg_tx_.previous());
     drw_pass.bind_image("in_tiles_bg_img", &tiles_bg_tx_.previous());
     drw_pass.bind_image("out_tiles_fg_img", &tiles_fg_tx_.current());
@@ -493,6 +493,31 @@ void DepthOfField::update_sample_table()
   data_.filter_center_weight = film_filter_weight(radius, math::length_squared(subpixel_offset));
 }
 
+/* Pixels added for bilinear filtering and smooth bokeh edges. */
+static constexpr float panoramic_filter_margin = 2.0f;
+/* Error introduced by gather center jittering. */
+static constexpr float gather_error_multiplier = 1.0f + 1.0f / (DOF_GATHER_RING_COUNT + 0.5f);
+
+/** Max distance the stretched CoC reach outside the film region, per pixel of CoC. */
+static float panoramic_coc_reach_get(float owned_extent)
+{
+  const float s = math::sqrt(1.0f + 2.0f * math::square(owned_extent));
+  const float c = math::square(owned_extent) / (s + 1.0f);
+  return s * math::length(float2(1.0f + c, c)) * gather_error_multiplier;
+}
+
+/** Max CoC that fits inside subview overscan. Each subview is blurred independently. */
+static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int extent)
+{
+  const float render_extent = 1.0f / winmat[0][0];
+  const float owned_extent = render_extent / overscan;
+
+  const float pixel_per_tan = 0.5f * float(extent) * winmat[0][0];
+  const float margin = (render_extent - owned_extent) * pixel_per_tan;
+  return math::max(0.0f,
+                   (margin - panoramic_filter_margin) / panoramic_coc_reach_get(owned_extent));
+}
+
 void DepthOfField::render(View &view,
                           gpu::Texture **input_tx,
                           gpu::Texture **output_tx,
@@ -506,14 +531,18 @@ void DepthOfField::render(View &view,
   output_color_tx_ = *output_tx;
   extent_ = {GPU_texture_width(input_color_tx_), GPU_texture_height(input_color_tx_)};
 
+  float max_coc_pixel = fx_max_coc_;
   {
     const CameraData &cam_data = inst_.camera.data_get();
+    const bool is_panoramic = inst_.camera.is_panoramic();
+    /* Panoramic CoC is in pixels at subview center. */
+    const float4x4 &winmat = is_panoramic ? view.winmat() : cam_data.winmat;
     data_.camera_type = cam_data.type;
     /* OPTI(fclem) Could be optimized. */
     float3 jitter = float3(fx_radius_, 0.0f, -focus_distance_);
     float3 center = float3(0.0f, 0.0f, -focus_distance_);
-    mul_project_m4_v3(cam_data.winmat.ptr(), jitter);
-    mul_project_m4_v3(cam_data.winmat.ptr(), center);
+    mul_project_m4_v3(winmat.ptr(), jitter);
+    mul_project_m4_v3(winmat.ptr(), center);
     /* Simplify CoC calculation to a simple MADD. */
     if (inst_.camera.is_orthographic()) {
       data_.coc_mul = (center[0] - jitter[0]) * 0.5f * extent_[0];
@@ -531,10 +560,30 @@ void DepthOfField::render(View &view,
        * at -inf. We only do this for perspective camera since orthographic coc limit is inf. */
       max_bg_coc = data_.coc_bias;
     }
+    const float pixel_per_tan = 0.5f * float(extent_.x) * winmat[0][0];
+    float coc_max = fx_max_coc_;
+    if (is_panoramic) {
+      coc_max = math::min(
+          coc_max, panoramic_coc_max_get(winmat, cam_data.panoramic_view_overscan, extent_.x));
+    }
     /* Clamp with user defined max. */
-    data_.coc_abs_max = min_ff(max_ff(fabsf(min_fg_coc), fabsf(max_bg_coc)), fx_max_coc_);
+    data_.coc_abs_max = min_ff(max_ff(fabsf(min_fg_coc), fabsf(max_bg_coc)), coc_max);
     /* TODO(fclem): Make this dependent of the quality of the gather pass. */
     data_.scatter_coc_threshold = 4.0f;
+
+    if (is_panoramic) {
+      /* See dof_panoramic_tan_from_pixel(). */
+      const float2 tan_scale = float2(winmat[0][0], winmat[1][1]);
+      data_.panoramic_tan_scale = 2.0f / (float2(extent_) * tan_scale);
+      data_.panoramic_tan_bias = (float2(winmat[2][0], winmat[2][1]) - 1.0f) / tan_scale;
+      data_.panoramic_bokeh_axis = math::normalize(
+          math::transform_direction(view.viewmat(), cam_data.shading_viewinv.x_axis()));
+
+      /* Largest CoC in pixels at the subview corners (without overscan) plus the filter margin. */
+      const float owned_extent = 1.0f / (winmat[0][0] * cam_data.panoramic_view_overscan) +
+                                 panoramic_filter_margin / pixel_per_tan;
+      max_coc_pixel = data_.coc_abs_max * (1.0f + 2.0f * math::square(owned_extent));
+    }
 
     update_sample_table();
 
@@ -653,9 +702,8 @@ void DepthOfField::render(View &view,
       /* Used by tile_flatten and stabilize_ps pass. */
       setup_coc_tx_.release();
 
-      /* Error introduced by gather center jittering. */
-      const float error_multiplier = 1.0f + 1.0f / (DOF_GATHER_RING_COUNT + 0.5f);
-      int dilation_end_radius = ceilf((fx_max_coc_ * error_multiplier) / (DOF_TILES_SIZE * 2));
+      int dilation_end_radius = ceilf((max_coc_pixel * gather_error_multiplier) /
+                                      (DOF_TILES_SIZE * 2));
 
       /* Run dilation twice. One for minmax and one for minabs. */
       for (int pass = 0; pass < 2; pass++) {

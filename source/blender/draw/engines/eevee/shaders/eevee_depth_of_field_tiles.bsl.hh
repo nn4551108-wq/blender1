@@ -115,6 +115,21 @@ void comp_main([[resource_table]] Resources &srt,
  */
 namespace tile_dilate {
 
+/** Largest bokeh stretch inside \a tile. */
+float dof_tile_bokeh_to_pixel_max_scale(DepthOfFieldData dof_buf, int2 tile)
+{
+  if (!is_panoramic(dof_buf.camera_type)) {
+    return 1.0f;
+  }
+  constexpr float tile_to_fullres_factor = float(DOF_TILES_SIZE * 2);
+  float2 tile_center = (float2(tile) + 0.5f) * tile_to_fullres_factor;
+  /* Stretch increases away from the subview center. */
+  float2 tan_co = dof_panoramic_tan_from_pixel(dof_buf, tile_center);
+  float2 farthest_co = tile_center + sign(tan_co) * (0.5f * tile_to_fullres_factor);
+  /* Radial derivative of the projection. */
+  return 1.0f + length_squared(dof_panoramic_tan_from_pixel(dof_buf, farthest_co));
+}
+
 struct Resources {
   [[compilation_constant]] const bool dilate_mode_min_max;
 
@@ -122,8 +137,13 @@ struct Resources {
   [[push_constant]] const int ring_width_multiplier;
 };
 
+struct Uniforms {
+  [[uniform(0)]] const DepthOfFieldData &dof_buf;
+};
+
 [[compute, local_size(DOF_TILES_DILATE_GROUP_SIZE, DOF_TILES_DILATE_GROUP_SIZE)]]
 void comp_main([[resource_table]] Resources &srt,
+               [[resource_table]] const Uniforms &uniforms,
                [[resource_table]] Tiles &in_tiles,
                [[resource_table]] TilesWrite &out_tiles,
                [[global_invocation_id]] const uint3 global_id)
@@ -133,6 +153,8 @@ void comp_main([[resource_table]] Resources &srt,
   /* Error introduced by the random offset of the gathering kernel's center. */
   constexpr float bluring_radius_error = 1.0f + 1.0f / (float(DOF_GATHER_RING_COUNT) + 0.5f);
   constexpr float tile_to_fullres_factor = float(DOF_TILES_SIZE * 2);
+
+  const float coc_scale = dof_tile_bokeh_to_pixel_max_scale(uniforms.dof_buf, center_tile_pos);
 
   CocTile ring_buckets[DOF_DILATE_RING_COUNT];
 
@@ -162,7 +184,7 @@ void comp_main([[resource_table]] Resources &srt,
 
           /* Should be tight as possible to reduce gather overhead (see slide 61). */
           float closest_neighbor_distance = length(max(abs(float2(offset)) - 1.0f, 0.0f)) *
-                                            tile_to_fullres_factor;
+                                            tile_to_fullres_factor / coc_scale;
 
           ring_buckets[ring].fg_max_intersectable_coc = max(
               ring_buckets[ring].fg_max_intersectable_coc,
@@ -183,6 +205,7 @@ void comp_main([[resource_table]] Resources &srt,
     float ring_distance = float(ring + 1);
 
     ring_distance = (ring_distance * srt.ring_width_multiplier - 1) * tile_to_fullres_factor;
+    ring_distance /= coc_scale;
 
     if (srt.dilate_mode_min_max) [[static_branch]] {
       /* NOTE(fclem): Unsure if both sides of the inequalities have the same unit. */

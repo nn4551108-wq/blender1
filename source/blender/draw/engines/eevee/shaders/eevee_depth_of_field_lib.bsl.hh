@@ -11,6 +11,7 @@
 #include "draw_view.bsl.hh"
 #include "eevee_depth_of_field_shared.hh"
 #include "gpu_shader_math_base.bsl.hh"
+#include "gpu_shader_math_vector.bsl.hh"
 
 /* -------------------------------------------------------------------- */
 /** \name Constants.
@@ -119,6 +120,43 @@ float dof_coc_from_depth(const draw::View &views,
     depth = view.depth_screen_to_view(depth);
   }
   return coc_radius_from_camera_depth(dof_data, depth);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Panoramic subviews
+ *
+ * Same as Cycles, aperture is perpendicular to each ray. CoC is in pixels at the subview center
+ * and gets stretched toward the subview border.
+ * \{ */
+
+float2 dof_panoramic_tan_from_pixel(DepthOfFieldData dof_data, float2 fullres_co)
+{
+  return fullres_co * dof_data.panoramic_tan_scale + dof_data.panoramic_tan_bias;
+}
+
+/** Stretch of the bokeh shape at \a fullres_co. Identity for non-panoramic cameras. */
+float2x2 dof_bokeh_to_pixel_matrix(DepthOfFieldData dof_data, float2 fullres_co)
+{
+  if (!is_panoramic(dof_data.camera_type)) {
+    return float2x2(1.0f);
+  }
+  float2 tan_co = dof_panoramic_tan_from_pixel(dof_data, fullres_co);
+  float3 dir = normalize(float3(tan_co, -1.0f));
+
+  float3 axis_x = dof_data.panoramic_bokeh_axis - dot(dof_data.panoramic_bokeh_axis, dir) * dir;
+  if (length_squared(axis_x) < 1e-12f) {
+    /* Ray is aligned with axis. Any orientation is valid. */
+    axis_x = orthogonal(dir);
+  }
+  axis_x = normalize(axis_x);
+  float3 axis_y = cross(dir, axis_x);
+
+  /* Derivative of the projection per radian. */
+  float inv_depth = 1.0f / -dir.z;
+  return float2x2((axis_x.xy + tan_co * axis_x.z) * inv_depth,
+                  (axis_y.xy + tan_co * axis_y.z) * inv_depth);
 }
 
 /** \} */

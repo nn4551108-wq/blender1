@@ -612,6 +612,10 @@ struct Resources {
    * drawing Bokeh sprites larger than the screen. */
   float scatter_screen_border_rejection(float coc, int2 texel) const
   {
+    if (is_panoramic(dof_buf.camera_type)) {
+      /* Subview border is never visible. Rejecting creates discontinuities between subviews. */
+      return 1.0f;
+    }
     float2 screen_size = float2(imageSize(inout_color_lod0_img));
     float2 uv = (float2(texel) + 0.5f) / screen_size;
     float2 screen_pos = uv * screen_size;

@@ -62,35 +62,50 @@ void vert_main([[resource_table]] Resources &srt,
 
   ScatterRect rect = srt.scatter_list_buf[inst_id];
 
+  /* Scatter at half resolution. */
+  float2x2 bokeh_to_pixel = dof_bokeh_to_pixel_matrix(srt.dof_buf, rect.offset * 2.0f);
+  float2x2 pixel_to_bokeh = inverse(bokeh_to_pixel);
+  /* Conserve energy when sprites cover more pixels. */
+  float energy_scale = 1.0f / abs(determinant(bokeh_to_pixel));
+
   v_out.color_and_coc1 = rect.color_and_coc[0];
   v_out.color_and_coc2 = rect.color_and_coc[1];
   v_out.color_and_coc3 = rect.color_and_coc[2];
   v_out.color_and_coc4 = rect.color_and_coc[3];
+  v_out.color_and_coc1.rgb *= energy_scale;
+  v_out.color_and_coc2.rgb *= energy_scale;
+  v_out.color_and_coc3.rgb *= energy_scale;
+  v_out.color_and_coc4.rgb *= energy_scale;
 
   float2 uv = float2(vert_id & 1, vert_id >> 1) * 2.0f - 1.0f;
   uv = uv * rect.half_extent;
 
-  out_position = float4(uv + rect.offset, 0.0f, 1.0f);
+  out_position = float4(bokeh_to_pixel * uv + rect.offset, 0.0f, 1.0f);
   /* NDC range [-1..1]. */
   out_position.xy = (out_position.xy / float2(textureSize(srt.occlusion_tx, 0).xy)) * 2.0f - 1.0f;
+
+  float2 quad_offset1 = pixel_to_bokeh * quad_offsets[0];
+  float2 quad_offset2 = pixel_to_bokeh * quad_offsets[1];
+  float2 quad_offset3 = pixel_to_bokeh * quad_offsets[2];
+  float2 quad_offset4 = pixel_to_bokeh * quad_offsets[3];
 
   if (srt.use_bokeh_lut) {
     /* Bias scale to avoid sampling at the texture's border. */
     v_out.distance_scale = (float(DOF_BOKEH_LUT_SIZE) / float(DOF_BOKEH_LUT_SIZE - 1));
     float2 uv_div = 1.0f / (v_out.distance_scale * abs(rect.half_extent));
-    v_out.rect_uv1 = ((uv + quad_offsets[0]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv2 = ((uv + quad_offsets[1]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv3 = ((uv + quad_offsets[2]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv4 = ((uv + quad_offsets[3]) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv1 = ((uv + quad_offset1) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv2 = ((uv + quad_offset2) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv3 = ((uv + quad_offset3) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv4 = ((uv + quad_offset4) * uv_div) * 0.5f + 0.5f;
     /* Only for sampling. */
     v_out.distance_scale *= reduce_max(abs(rect.half_extent));
   }
   else {
     v_out.distance_scale = 1.0f;
-    v_out.rect_uv1 = uv + quad_offsets[0];
-    v_out.rect_uv2 = uv + quad_offsets[1];
-    v_out.rect_uv3 = uv + quad_offsets[2];
-    v_out.rect_uv4 = uv + quad_offsets[3];
+    v_out.rect_uv1 = uv + quad_offset1;
+    v_out.rect_uv2 = uv + quad_offset2;
+    v_out.rect_uv3 = uv + quad_offset3;
+    v_out.rect_uv4 = uv + quad_offset4;
   }
 }
 
