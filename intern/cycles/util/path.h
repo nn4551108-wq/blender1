@@ -38,6 +38,7 @@ bool path_is_directory(const string &path);
 bool path_is_file(const string &path);
 string path_files_md5_hash(const string &dir);
 uint64_t path_modified_time(const string &path);
+bool path_files_in_directory(const string &dir, vector<string> &filenames);
 
 /* directory utility */
 bool path_create_directories(const string &path);

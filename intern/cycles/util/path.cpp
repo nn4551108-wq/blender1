@@ -813,6 +813,28 @@ uint64_t path_modified_time(const string &path)
   return st.st_mtime;
 }
 
+bool path_files_in_directory(const string &dir, vector<string> &filenames)
+{
+  filenames.clear();
+
+  if (!path_is_directory(dir)) {
+    return false;
+  }
+
+  directory_iterator it(dir);
+  const directory_iterator it_end;
+
+  for (; it != it_end; ++it) {
+    const string filepath = it->path();
+
+    if (path_is_file(filepath)) {
+      filenames.push_back(path_filename(filepath));
+    }
+  }
+
+  return true;
+}
+
 bool path_remove(const string &path)
 {
   return remove(path.c_str()) == 0;

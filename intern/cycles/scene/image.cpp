@@ -16,6 +16,7 @@
 #include "util/colorspace.h"
 #include "util/debug.h"
 #include "util/log.h"
+#include "util/path.h"
 #include "util/progress.h"
 #include "util/task.h"
 #include "util/types_image.h"
@@ -290,8 +291,53 @@ void ImageManager::load_image_metadata(ImageSingle *img, Progress &progress)
   });
 }
 
+/* Find UDIM tile numbers on disk matching a <UDIM> filename. */
+static array<int> image_udim_tiles(const string &filename)
+{
+  array<int> tiles;
+
+  const size_t token_pos = filename.find("<UDIM>");
+  if (token_pos == string::npos) {
+    return tiles;
+  }
+
+  const string prefix = path_filename(filename.substr(0, token_pos));
+  const string suffix = filename.substr(token_pos + strlen("<UDIM>"));
+
+  vector<string> files;
+  if (!path_files_in_directory(path_dirname(filename), files)) {
+    return tiles;
+  }
+
+  for (const string &file : files) {
+    if (file.size() != prefix.size() + 4 + suffix.size() || !string_startswith(file, prefix) ||
+        !string_endswith(file, suffix))
+    {
+      continue;
+    }
+
+    const string number = file.substr(prefix.size(), 4);
+    if (!std::all_of(number.begin(), number.end(), ::isdigit)) {
+      continue;
+    }
+
+    const int tile = atoi(number.c_str());
+    if (tile >= 1001 && tile <= 2000) {
+      tiles.push_back_slow(tile);
+    }
+  }
+
+  std::sort(tiles.begin(), tiles.end());
+  return tiles;
+}
+
 ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
 {
+  const array<int> tiles = image_udim_tiles(filename);
+  if (!tiles.empty()) {
+    return add_image(filename, params, tiles);
+  }
+
   ImageSingle *image = add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
   return ImageHandle(image, this);
 }

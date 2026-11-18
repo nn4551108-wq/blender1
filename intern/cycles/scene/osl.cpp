@@ -1129,6 +1129,22 @@ bool OSLCompiler::node_skip_input(ShaderNode *node, ShaderInput *input)
   return false;
 }
 
+static bool osl_param_is_filename(const OSLShaderInfo *info, const ustring name)
+{
+  const OSL::OSLQuery::Parameter *param = (info) ? info->query.getparam(name) : nullptr;
+  if (param == nullptr) {
+    return false;
+  }
+  for (const OSL::OSLQuery::Parameter &metadata : param->metadata) {
+    if (metadata.type == TypeDesc::STRING && metadata.name == "widget" &&
+        !metadata.sdefault.empty() && metadata.sdefault[0] == "filename")
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
 {
   /* load filepath */
@@ -1172,9 +1188,20 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
         case SocketType::INT:
           parameter(param_name.c_str(), node->get_int(socket));
           break;
-        case SocketType::STRING:
-          parameter(param_name.c_str(), node->get_string(socket));
+        case SocketType::STRING: {
+          const ustring value = node->get_string(socket);
+          if (node->special_type == SHADER_SPECIAL_TYPE_OSL && !value.empty() &&
+              osl_param_is_filename(scene->osl_manager->shader_loaded_info(name), input->name()))
+          {
+            /* Load through the image manager for UDIM support. */
+            parameter_texture(param_name.c_str(),
+                              scene->image_manager->add_image(value.string(), ImageParams()));
+          }
+          else {
+            parameter(param_name.c_str(), value);
+          }
           break;
+        }
         case SocketType::CLOSURE:
         case SocketType::UNDEFINED:
         default:
