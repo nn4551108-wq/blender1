@@ -613,7 +613,7 @@ float rna_NodeSocketStandard_float_default(PointerRNA *ptr, PropertyRNA * /*prop
 
   const bNode &node = sock->owner_node();
   if (STREQ(node.idname, "ShaderNodeMath")) {
-    if (STREQ(sock->identifier, "Value_001")) {
+    if (STREQ(sock->identifier, "Value") || STREQ(sock->identifier, "Value_001")) {
       switch (node.custom1) {
         case NODE_MATH_MULTIPLY:
         case NODE_MATH_DIVIDE:
