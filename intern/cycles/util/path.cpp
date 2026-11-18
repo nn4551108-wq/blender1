@@ -813,10 +813,9 @@ uint64_t path_modified_time(const string &path)
   return st.st_mtime;
 }
 
-bool path_files_in_directory(const string &dir, vector<string> &filenames)
+bool path_files_in_directory_foreach(const string &dir,
+                                     const std::function<void(const string &)> &callback)
 {
-  filenames.clear();
-
   if (!path_is_directory(dir)) {
     return false;
   }
@@ -828,7 +827,7 @@ bool path_files_in_directory(const string &dir, vector<string> &filenames)
     const string filepath = it->path();
 
     if (path_is_file(filepath)) {
-      filenames.push_back(path_filename(filepath));
+      callback(path_filename(filepath));
     }
   }
 
