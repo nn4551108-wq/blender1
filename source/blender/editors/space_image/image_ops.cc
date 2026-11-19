@@ -3939,27 +3939,32 @@ void IMAGE_OT_curves_point_set(wmOperatorType *ot)
 /** \name Cycle Render Slot Operator
  * \{ */
 
-static bool image_cycle_render_slot_poll(bContext *C)
+/* Scene with the render slots of the render result in the context. */
+static Scene *render_slot_scene_from_context(bContext *C)
 {
   Image *ima = image_from_context(C);
+  return (ima && ima->type == IMA_TYPE_R_RESULT) ? BKE_image_owner_scene(ima) : nullptr;
+}
 
-  return (ima && ima->type == IMA_TYPE_R_RESULT);
+static bool image_cycle_render_slot_poll(bContext *C)
+{
+  return render_slot_scene_from_context(C) != nullptr;
 }
 
 static wmOperatorStatus image_cycle_render_slot_exec(bContext *C, wmOperator *op)
 {
-  Image *ima = image_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
   const int direction = RNA_boolean_get(op->ptr, "reverse") ? -1 : 1;
 
-  if (!ED_image_slot_cycle(ima, direction)) {
+  if (!ED_image_slot_cycle(scene, direction)) {
     return OPERATOR_CANCELLED;
   }
 
   WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
 
   /* no undo push for browsing existing */
-  RenderSlot *slot = BKE_image_get_renderslot(ima, ima->render_slot);
-  if ((slot && slot->render) || ima->render_slot == ima->last_render_slot) {
+  RenderSlot *slot = BKE_image_get_renderslot(scene, scene->render_slot);
+  if ((slot && slot->render) || scene->render_slot == scene->last_render_slot) {
     return OPERATOR_CANCELLED;
   }
 
@@ -3991,10 +3996,9 @@ void IMAGE_OT_cycle_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_clear_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
 
-  if (!BKE_image_clear_renderslot(ima, iuser, ima->render_slot)) {
+  if (!BKE_image_clear_renderslot(scene, scene->render_slot)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -4026,10 +4030,10 @@ void IMAGE_OT_clear_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_add_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
 
-  RenderSlot *slot = BKE_image_add_renderslot(ima, nullptr);
-  ima->render_slot = BLI_findindex(&ima->renderslots, slot);
+  RenderSlot *slot = BKE_image_add_renderslot(scene, nullptr);
+  scene->render_slot = BLI_findindex(&scene->render_slots, slot);
 
   WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
 
@@ -4059,10 +4063,9 @@ void IMAGE_OT_add_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_remove_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
 
-  if (!BKE_image_remove_renderslot(ima, iuser, ima->render_slot)) {
+  if (!BKE_image_remove_renderslot(scene, scene->render_slot)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -4220,7 +4223,7 @@ static wmOperatorStatus image_read_viewlayers_exec(bContext *C, wmOperator * /*o
   SpaceImage *sima = CTX_wm_space_image(C);
   Image *ima;
 
-  ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
+  ima = BKE_image_scene_render_ensure(scene);
   if (ED_space_image(sima) == nullptr) {
     ED_space_image_set(bmain, sima, ima, false);
   }

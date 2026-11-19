@@ -238,9 +238,9 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
   RE_draw_lock_cb(re, nullptr, nullptr);
   RE_test_break_cb(re, nullptr, render_break);
 
-  ima = BKE_image_ensure_viewer(mainp, IMA_TYPE_R_RESULT, "Render Result");
+  ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(mainp, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(scene, ima, true);
+  BKE_image_backup_render(scene, true);
 
   RE_SetReports(re, op->reports);
 
@@ -523,7 +523,7 @@ static void image_rect_update(void *rjv, RenderResult *rr)
   Image *ima = rj->image;
 
   /* only update if we are displaying the slot being rendered */
-  if (ima->render_slot != ima->last_render_slot) {
+  if (rj->scene->render_slot != rj->scene->last_render_slot) {
     rj->image_outdated = true;
     return;
   }
@@ -973,9 +973,9 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   }
 
   /* get a render result image, and make sure it is empty */
-  ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
+  ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(rj->scene, ima, true);
+  BKE_image_backup_render(rj->scene, true);
   rj->image = ima;
 
   /* setup new render */
