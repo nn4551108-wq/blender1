@@ -2078,15 +2078,15 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
       wp_image_description_creator_params_v1_set_primaries_named(
           image_creator_params, WP_COLOR_MANAGER_V1_PRIMARIES_SRGB);
 
-      /* An ext_linear + sRGB description carries no default luminance range, so the
-       * compositor treats it as 80 cd/m^2 (SDR white) and clamps HDR content to SDR.
-       * Set an explicit range so HDR content rolls off to the display's peak instead. */
-      if (system->supports_color_manager_feature_set_luminances()) {
-        wp_image_description_creator_params_v1_set_luminances(image_creator_params,
-                                                              /*min_lum*/ 2000,
-                                                              /*max_lum*/ 10000,
-                                                              /*reference_lum*/ 80);
-      }
+      /* min_lum = 0.2 cd/m2 (scaled with 10000).
+       * max_lum = 10000 cd/m2.
+       * reference lum = 203, but scaled inside the luminance range.*/
+      constexpr int min_lum = 2000;
+      constexpr int max_lum = 10000;
+      constexpr int reference_lum = int((double(max_lum) - double(min_lum) / 10000.0) / 400.0 *
+                                        203.0);
+      wp_image_description_creator_params_v1_set_luminances(
+          image_creator_params, min_lum, max_lum, reference_lum);
 
       image_description = wp_image_description_creator_params_v1_create(image_creator_params);
       hdr_info_.hdr_enabled = true;

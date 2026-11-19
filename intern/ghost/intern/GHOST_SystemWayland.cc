@@ -1750,7 +1750,6 @@ struct GWL_Display {
   GHOST_TimerManager *key_repeat_timer_manager = nullptr;
 
   bool supports_color_manager_feature_windows_scrgb = false;
-  bool supports_color_manager_feature_set_luminances = false;
   bool supports_color_manager_extended_srgb_linear = false;
 };
 
@@ -7993,6 +7992,7 @@ static void color_manager_v1_done(void *data, wp_color_manager_v1 * /*wp_color_m
   if (cm_data->supported_intents.contains(WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL) &&
       cm_data->supported_features.contains(WP_COLOR_MANAGER_V1_FEATURE_PARAMETRIC) &&
       cm_data->supported_features.contains(WP_COLOR_MANAGER_V1_FEATURE_SET_PRIMARIES) &&
+      cm_data->supported_features.contains(WP_COLOR_MANAGER_V1_FEATURE_SET_LUMINANCES) &&
       cm_data->supported_primaries.contains(WP_COLOR_MANAGER_V1_PRIMARIES_SRGB) &&
       cm_data->supported_transfers.contains(WP_COLOR_MANAGER_V1_TRANSFER_FUNCTION_EXT_LINEAR))
   {
@@ -8003,10 +8003,6 @@ static void color_manager_v1_done(void *data, wp_color_manager_v1 * /*wp_color_m
       cm_data->supported_features.contains(WP_COLOR_MANAGER_V1_FEATURE_WINDOWS_SCRGB))
   {
     cm_data->display->supports_color_manager_feature_windows_scrgb = true;
-  }
-
-  if (cm_data->supported_features.contains(WP_COLOR_MANAGER_V1_FEATURE_SET_LUMINANCES)) {
-    cm_data->display->supports_color_manager_feature_set_luminances = true;
   }
 
   delete cm_data;
@@ -10863,10 +10859,6 @@ wl_event_queue *GHOST_SystemWayland::wp_color_manager_queue_get()
 bool GHOST_SystemWayland::supports_color_manager_feature_windows_scrgb() const
 {
   return display_->supports_color_manager_feature_windows_scrgb;
-}
-bool GHOST_SystemWayland::supports_color_manager_feature_set_luminances() const
-{
-  return display_->supports_color_manager_feature_set_luminances;
 }
 bool GHOST_SystemWayland::supports_color_manager_extended_srgb_linear() const
 {

@@ -315,7 +315,6 @@ class GHOST_SystemWayland : public GHOST_System {
   struct wl_event_queue *wp_color_manager_queue_get();
 
   bool supports_color_manager_feature_windows_scrgb() const;
-  bool supports_color_manager_feature_set_luminances() const;
   bool supports_color_manager_extended_srgb_linear() const;
 
   struct xdg_wm_base *xdg_decor_shell_get();
