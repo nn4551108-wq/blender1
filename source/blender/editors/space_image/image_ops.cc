@@ -1375,6 +1375,7 @@ static void image_open_cancel(bContext * /*C*/, wmOperator *op)
 
 static Image *image_open_single(Main *bmain,
                                 Library *owner_library,
+                                const Scene *scene,
                                 wmOperator *op,
                                 const ImageFrameRange *range,
                                 const bool use_multiview)
@@ -1409,6 +1410,7 @@ static Image *image_open_single(Main *bmain,
     ima->flag |= IMA_USE_VIEWS;
     ima->views_format = imf->views_format;
     *ima->stereo3d_format = imf->stereo3d_format;
+    BKE_image_views_init_from_scene(ima, scene);
   }
   else {
     ima->flag &= ~IMA_USE_VIEWS;
@@ -1458,7 +1460,7 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
   ListBaseT<ImageFrameRange> ranges = ED_image_filesel_detect_sequences(
       blendfile_path, root_path, op, use_udim);
   for (ImageFrameRange &range : ranges) {
-    Image *ima_range = image_open_single(bmain, owner_library, op, &range, use_multiview);
+    Image *ima_range = image_open_single(bmain, owner_library, scene, op, &range, use_multiview);
 
     /* take the first image */
     if ((ima == nullptr) && ima_range) {
@@ -1892,6 +1894,9 @@ static wmOperatorStatus image_replace_exec(bContext *C, wmOperator *op)
   else {
     ima->source = IMA_SRC_FILE;
   }
+
+  /* The new file may use different view suffixes, find its views with those of the scene. */
+  BKE_image_views_init_from_scene(ima, CTX_data_scene(C));
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
   ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
