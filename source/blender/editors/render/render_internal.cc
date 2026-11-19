@@ -81,7 +81,6 @@ struct RenderJob : public RenderJobBase {
   Object *camera_override;
   bool v3d_override;
   bool anim, write_still;
-  Image *image;
   ImageUser iuser;
   bool image_outdated;
   bool *stop;
@@ -239,9 +238,9 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
   RE_draw_lock_cb(re, nullptr, nullptr);
   RE_test_break_cb(re, nullptr, render_break);
 
-  ima = BKE_image_ensure_viewer(mainp, IMA_TYPE_R_RESULT, "Render Result");
+  ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(mainp, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(scene, ima, true);
+  BKE_image_backup_render(scene, true);
 
   RE_SetReports(re, op->reports);
 
@@ -521,10 +520,13 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
 static void image_rect_update(void *rjv, RenderResult *rr)
 {
   RenderJob *rj = static_cast<RenderJob *>(rjv);
-  Image *ima = rj->image;
+  Image *ima = BKE_image_scene_render_find(rj->scene);
+  if (ima == nullptr) {
+    return;
+  }
 
   /* only update if we are displaying the slot being rendered */
-  if (ima->render_slot != ima->last_render_slot) {
+  if (rj->scene->render_slot != rj->scene->last_render_slot) {
     rj->image_outdated = true;
     return;
   }
@@ -974,10 +976,9 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   }
 
   /* get a render result image, and make sure it is empty */
-  ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
+  ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(rj->scene, ima, true);
-  rj->image = ima;
+  BKE_image_backup_render(rj->scene, true);
 
   /* setup new render */
   re = RE_NewSceneRender(scene);
