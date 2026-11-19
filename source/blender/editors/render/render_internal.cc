@@ -552,7 +552,6 @@ static void current_scene_update(void *rjv, Scene *scene)
 {
   RenderJob *rj = static_cast<RenderJob *>(rjv);
   rj->current_scene = scene;
-  rj->iuser.scene = scene;
 }
 
 static void render_startjob(void *rjv, wmJobWorkerStatus *worker_status)
@@ -908,7 +907,6 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   rj->camera_override = camera_override;
   rj->anim = is_animation;
   rj->write_still = is_write_still && !is_animation;
-  rj->iuser.scene = scene;
   rj->reports = op->reports;
   rj->orig_layer = 0;
   rj->last_layer = 0;

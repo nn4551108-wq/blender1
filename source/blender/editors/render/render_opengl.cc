@@ -845,8 +845,6 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   BKE_image_signal(oglrender->bmain, oglrender->ima, nullptr, IMA_SIGNAL_FREE);
   BKE_image_backup_render(oglrender->scene, true);
 
-  oglrender->iuser.scene = scene;
-
   /* create render result */
   RE_InitState(
       oglrender->re, nullptr, &scene->r, &scene->view_layers, nullptr, sizex, sizey, nullptr);

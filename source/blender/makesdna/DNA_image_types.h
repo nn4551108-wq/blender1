@@ -117,9 +117,6 @@ enum eImageAlphaMode : char {
  * should be used in conjunction with an ID * to Image.
  */
 struct ImageUser {
-  /** To retrieve render result. */
-  struct Scene *scene = nullptr;
-
   /** Movies, sequences: current to display. */
   int framenr = 0;
   /** Total amount of frames to use. */

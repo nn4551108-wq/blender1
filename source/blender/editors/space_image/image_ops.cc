@@ -1537,7 +1537,6 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
     else {
       iuser->offset = frame_ofs - 1;
     }
-    iuser->scene = scene;
     BKE_image_init_imageuser(ima, iuser);
   }
 
