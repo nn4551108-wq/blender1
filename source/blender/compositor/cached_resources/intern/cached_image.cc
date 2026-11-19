@@ -300,14 +300,14 @@ CachedImage::CachedImage(Context &context,
     return;
   }
 
-  RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, &image);
+  RenderResult *render_result = BKE_image_acquire_renderresult(&image);
 
   ImageUser image_user_for_pass = compute_image_user_for_pass(
       context, image, render_result, image_user, pass_name);
 
   /* Pass or layer were not found. */
   if (BKE_image_is_multilayer(&image) && image_user_for_pass.pass == -1) {
-    BKE_image_release_renderresult(nullptr, &image, render_result);
+    BKE_image_release_renderresult(&image, render_result);
     return;
   }
 
@@ -318,7 +318,7 @@ CachedImage::CachedImage(Context &context,
 
   this->populate_cryptomatte_meta_data(render_result, image_user_for_pass);
 
-  BKE_image_release_renderresult(nullptr, &image, render_result);
+  BKE_image_release_renderresult(&image, render_result);
 
   ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &image_user_for_pass, nullptr);
   ImBuf *linear_image_buffer = compute_linear_buffer(image_buffer);
