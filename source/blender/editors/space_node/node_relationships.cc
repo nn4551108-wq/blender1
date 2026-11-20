@@ -27,6 +27,7 @@
 #include "BKE_node_tree_update.hh"
 #include "BKE_screen.hh"
 
+#include "ED_image.hh"
 #include "ED_node.hh" /* own include */
 #include "ED_render.hh"
 #include "ED_screen.hh"
@@ -718,6 +719,10 @@ static void finalize_viewer_link(const bContext &C,
       if (node->is_type("CompositorNodeViewer"_ustr) && node != &viewer_node) {
         node->flag &= ~NODE_DO_OUTPUT;
       }
+    }
+    /* Viewers in sequencer node groups are shown in the sequencer output instead. */
+    if (snode.node_tree_sub_type == SNODE_COMPOSITOR_SCENE) {
+      ED_space_image_viewer_activate(bmain);
     }
   }
   BKE_ntree_update_tag_active_output_changed(snode.edittree);

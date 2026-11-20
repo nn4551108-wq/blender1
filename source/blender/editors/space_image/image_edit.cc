@@ -129,6 +129,47 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
   }
 }
 
+void ED_space_image_viewer_activate(Main *bmain)
+{
+  wmWindowManager *wm = bmain->wm.first();
+  if (wm == nullptr) {
+    return;
+  }
+
+  for (wmWindow &win : wm->windows) {
+    /* Show viewer in one Render Viewer, if none shows it yet. */
+    const bScreen *screen = WM_window_get_active_screen(&win);
+    SpaceImage *sima_without_viewer = nullptr;
+    bool found_sima_with_viewer = false;
+    for (ScrArea &area : screen->areabase) {
+      SpaceLink *sl = area.spacedata.first();
+      if (sl == nullptr || sl->spacetype != SPACE_IMAGE) {
+        continue;
+      }
+      SpaceImage *sima = reinterpret_cast<SpaceImage *>(sl);
+      if ((sima->flag & SI_RENDER_VIEWER) == 0) {
+        continue;
+      }
+      if (sima->flag & SI_SHOW_VIEWER) {
+        found_sima_with_viewer = true;
+      }
+      else {
+        sima_without_viewer = sima;
+      }
+    }
+
+    if (found_sima_with_viewer || sima_without_viewer == nullptr) {
+      continue;
+    }
+
+    sima_without_viewer->flag |= SI_SHOW_VIEWER;
+    if (sima_without_viewer->iuser_scene == nullptr) {
+      sima_without_viewer->iuser_scene = WM_window_get_active_scene(&win);
+    }
+    WM_main_add_notifier(NC_SPACE | ND_SPACE_IMAGE, nullptr);
+  }
+}
+
 void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer)
 {
   wmWindowManager *wm = bmain->wm.first();
