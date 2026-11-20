@@ -826,7 +826,8 @@ enum eSpaceImage_Flag : int {
   SI_PREVSPACE = (1 << 15),
   SI_FULLWINDOW = (1 << 16),
 
-  SI_FLAG_UNUSED_17 = (1 << 17),
+  /** Show compositor viewer instead of render result, in the Render Viewer. */
+  SI_SHOW_VIEWER = (1 << 17),
   SI_FLAG_UNUSED_18 = (1 << 18),
 
   /**

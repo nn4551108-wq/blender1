@@ -658,7 +658,7 @@ struct SpaceImage {
   /* Image shown in the image editor. */
   struct Image *image = nullptr;
   struct ImageUser iuser;
-  /* Scene for which the render result image is shown. */
+  /* Scene for which the render result or viewer image is shown. */
   struct Scene *iuser_scene = nullptr;
 
   /** Histogram waveform and vector-scope. */

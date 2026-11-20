@@ -2877,34 +2877,14 @@ MovieReader *openanim(const char *filepath,
  *   -> comes from packedfile or filename or generated
  */
 
-Image *BKE_image_ensure_viewer(Main *bmain, int type, const char *name)
-{
-  Image *ima;
-
-  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (ima->source == IMA_SRC_VIEWER) {
-      if (ima->type == type) {
-        break;
-      }
-    }
-  }
-
-  if (ima == nullptr) {
-    ima = image_alloc(bmain, std::nullopt, name, IMA_SRC_VIEWER, eImageType(type));
-  }
-
-  /* Happens on reload, image-window cannot be image user when hidden. */
-  if (ima->id.us == 0) {
-    id_us_ensure_real(&ima->id);
-  }
-
-  return ima;
-}
-
 Image *BKE_image_space_image_get(const SpaceImage *sima)
 {
   if (sima->flag & SI_RENDER_VIEWER) {
-    return (sima->iuser_scene) ? BKE_image_scene_render_find(sima->iuser_scene) : nullptr;
+    if (sima->iuser_scene == nullptr) {
+      return nullptr;
+    }
+    return (sima->flag & SI_SHOW_VIEWER) ? BKE_image_scene_viewer_find(sima->iuser_scene) :
+                                           BKE_image_scene_render_find(sima->iuser_scene);
   }
   return sima->image;
 }
@@ -2935,7 +2915,21 @@ Image *BKE_image_scene_render_find(const Scene *scene)
   return scene->runtime->render_image;
 }
 
-Image *BKE_image_render_result_find(Main *bmain)
+Image *BKE_image_scene_viewer_ensure(Scene *scene)
+{
+  if (scene->runtime->viewer_image == nullptr) {
+    scene->runtime->viewer_image = image_scene_runtime_create(
+        scene, DATA_("Viewer Node"), IMA_TYPE_COMPOSITE);
+  }
+  return scene->runtime->viewer_image;
+}
+
+Image *BKE_image_scene_viewer_find(const Scene *scene)
+{
+  return scene->runtime->viewer_image;
+}
+
+Image *BKE_image_scene_image_find_by_name(Main *bmain, const StringRef name)
 {
   /* Scene of the active window, which matches the context scene in most cases.
    * This function only exist for Python API approximate backwards compatibility. */
@@ -2950,7 +2944,17 @@ Image *BKE_image_render_result_find(Main *bmain)
   if (scene == nullptr) {
     scene = bmain->scenes.first();
   }
-  return (scene) ? BKE_image_scene_render_find(scene) : nullptr;
+  if (scene == nullptr) {
+    return nullptr;
+  }
+
+  if (name == "Render Result") {
+    return BKE_image_scene_render_find(scene);
+  }
+  if (name == "Viewer Node") {
+    return BKE_image_scene_viewer_find(scene);
+  }
+  return nullptr;
 }
 
 Scene *BKE_image_owner_scene(const Image *ima)
@@ -2974,6 +2978,9 @@ void BKE_image_foreach(Main &bmain, const FunctionRef<void(Image &ima)> fn)
 
   for (Scene &scene : bmain.scenes) {
     if (Image *ima = BKE_image_scene_render_find(&scene)) {
+      fn(*ima);
+    }
+    if (Image *ima = BKE_image_scene_viewer_find(&scene)) {
       fn(*ima);
     }
   }

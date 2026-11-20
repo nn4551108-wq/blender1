@@ -336,7 +336,7 @@ const EnumPropertyItem rna_enum_space_image_subtype_items[] = {
      "RENDER_VIEWER",
      ICON_RENDER_RESULT,
      "Render Viewer",
-     "View the render result of the scene"},
+     "View the render result or compositor viewer of the scene"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -2036,12 +2036,21 @@ static PointerRNA rna_SpaceImageEditor_uvedit_get(PointerRNA *ptr)
   return RNA_pointer_create_with_parent(*ptr, RNA_SpaceUVEditor, ptr->data);
 }
 
+static void rna_SpaceImageEditor_viewer_tag_update(SpaceImage *sima)
+{
+  /* Run the compositor when the viewer becomes visible, to create and fill the viewer image. */
+  if ((sima->flag & SI_RENDER_VIEWER) && (sima->flag & SI_SHOW_VIEWER) && sima->iuser_scene) {
+    DEG_id_tag_update(&sima->iuser_scene->id, ID_RECALC_COMPOSITOR);
+  }
+}
+
 static void rna_SpaceImageEditor_mode_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   SpaceImage *sima = ptr->data_as<SpaceImage>();
   if (sima->iuser_scene == nullptr) {
     sima->iuser_scene = scene;
   }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
 
   if (scene != nullptr) {
     ED_space_image_paint_update(bmain, bmain->wm.first(), scene);
@@ -2069,6 +2078,17 @@ static const EnumPropertyItem *rna_SpaceImageEditor_ui_mode_itemf(bContext * /*C
   RNA_enum_item_end(&items, &totitem);
   *r_free = true;
   return items;
+}
+
+static void rna_SpaceImageEditor_show_viewer_update(Main * /*bmain*/,
+                                                    Scene *scene,
+                                                    PointerRNA *ptr)
+{
+  SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (sima->iuser_scene == nullptr) {
+    sima->iuser_scene = scene;
+  }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
 }
 
 static void rna_SpaceImageEditor_show_stereo_set(PointerRNA *ptr, bool value)
@@ -2190,8 +2210,8 @@ static void rna_SpaceImageEditor_image_set(PointerRNA *ptr,
   ED_space_image_set(
       ptr->owner_id->owner_bmain_for_write(), sima, static_cast<Image *>(value.data), false);
 
-  /* Assigning a render result or regular image switches between Render Viewer and Image Editor,
-   * which can change the mode and thereby the tool. */
+  /* Assigning a render result, viewer or regular image switches between Render Viewer and Image
+   * Editor, which can change the mode and thereby the tool. */
   if (sima->mode != mode_prev) {
     rna_space_active_tool_reset(ptr);
   }
@@ -2320,7 +2340,7 @@ static void rna_SpaceImageEditor_cursor_location_set(PointerRNA *ptr, const floa
   }
 }
 
-static void rna_SpaceImageEditor_image_update(Main * /*bmain*/, Scene *scene, PointerRNA *ptr)
+static void rna_SpaceImageEditor_image_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
   Image *ima = ED_space_image(sima);
@@ -2337,11 +2357,7 @@ static void rna_SpaceImageEditor_image_update(Main * /*bmain*/, Scene *scene, Po
     }
   }
 
-  /* If the new image is the viewer image, we tag the compositor to execute to update the viewer
-   * image. */
-  if (ima && ima->source == IMA_SRC_VIEWER && ima->type == IMA_TYPE_COMPOSITE) {
-    DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
 }
 
 static void rna_SpaceImageEditor_scopes_update(bContext *C, PointerRNA *ptr)
@@ -6692,10 +6708,19 @@ static void rna_def_space_image(BlenderRNA *brna)
   prop = RNA_def_property(srna, "is_render_viewer", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", SI_RENDER_VIEWER);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop,
+                           "Is Render Viewer",
+                           "The editor is a Render Viewer, showing the render result or "
+                           "compositor viewer of the scene");
+
+  prop = RNA_def_property(srna, "show_viewer", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", SI_SHOW_VIEWER);
   RNA_def_property_ui_text(
       prop,
-      "Is Render Viewer",
-      "The editor is a Render Viewer, showing the render result of the scene");
+      "Show Viewer",
+      "Display the output of the active compositor viewer node instead of the render result");
+  RNA_def_property_update(
+      prop, NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_show_viewer_update");
 
   /* transform */
   prop = RNA_def_property(srna, "cursor_location", PROP_FLOAT, PROP_XYZ);

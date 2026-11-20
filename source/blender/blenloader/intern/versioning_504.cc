@@ -54,12 +54,13 @@ static void version_image_editor_render_viewer(Main &bmain)
         }
         /* Switch from showing Render Result to Render Viewer. */
         SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
-        if (sima.image && sima.image->type == IMA_TYPE_R_RESULT) {
+        if (sima.image && ELEM(sima.image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
           if (sima.mode != SI_MODE_UV) {
             sima.mode_prev = sima.mode;
           }
           sima.mode = SI_MODE_VIEW;
           sima.flag |= SI_RENDER_VIEWER;
+          SET_FLAG_FROM_TEST(sima.flag, sima.image->type == IMA_TYPE_COMPOSITE, SI_SHOW_VIEWER);
           sima.image = nullptr;
         }
       }
@@ -67,7 +68,7 @@ static void version_image_editor_render_viewer(Main &bmain)
   }
 }
 
-static void version_remove_render_result_image(Main &bmain)
+static void version_remove_viewer_images(Main &bmain)
 {
   /* Library mains are still split here, only local data can reference local images. */
   if (bmain.curlib) {
@@ -76,7 +77,7 @@ static void version_remove_render_result_image(Main &bmain)
 
   Vector<ID *> images;
   for (Image &ima : bmain.images) {
-    if (ima.type == IMA_TYPE_R_RESULT) {
+    if (ima.source == IMA_SRC_VIEWER && ELEM(ima.type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
       images.append(&ima.id);
     }
   }
@@ -84,6 +85,9 @@ static void version_remove_render_result_image(Main &bmain)
   /* Render slots moved from the render result image shared by all scenes, to each scene. */
   for (ID *id : images) {
     const Image &ima = *id_cast<Image *>(id);
+    if (ima.type != IMA_TYPE_R_RESULT) {
+      continue;
+    }
     for (Scene &scene : bmain.scenes) {
       if (!BLI_listbase_is_empty(&scene.render_slots)) {
         continue;
@@ -118,7 +122,7 @@ void do_versions_after_linking_504(FileData * /*fd*/, Main *bmain)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
     version_image_editor_render_viewer(*bmain);
-    version_remove_render_result_image(*bmain);
+    version_remove_viewer_images(*bmain);
 
     /* Default render slots for scenes that did not get them from the render result image. */
     for (Scene &scene : bmain->scenes) {

@@ -85,13 +85,14 @@ static void image_scopes_tag_refresh(ScrArea *area)
 
 static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
 {
-  /* Update the scene of the editor, for render mode. */
+  /* Update the scene of the editor, for the Render Viewer. The compositor viewer is only computed
+   * for the window scene, not the sequencer scene. */
   Scene *sequencer_scene = CTX_data_sequencer_scene(C);
-  sima->iuser_scene = (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) && sequencer_scene ?
-                          sequencer_scene :
-                          CTX_data_scene(C);
+  const bool use_sequencer_scene = (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) &&
+                                   (sima->flag & SI_SHOW_VIEWER) == 0 && sequencer_scene;
+  sima->iuser_scene = use_sequencer_scene ? sequencer_scene : CTX_data_scene(C);
 
-  if (sima->flag & SI_RENDER_VIEWER) {
+  if ((sima->flag & SI_RENDER_VIEWER) && (sima->flag & SI_SHOW_VIEWER) == 0) {
     /* While rendering, prefer scene that is being rendered. */
     Scene *render_scene = ED_render_job_get_current_scene(C);
     if (render_scene) {

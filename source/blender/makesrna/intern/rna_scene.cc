@@ -1270,6 +1270,12 @@ static PointerRNA rna_Scene_render_image_get(PointerRNA *ptr)
   return RNA_id_pointer_create(reinterpret_cast<ID *>(ima));
 }
 
+static PointerRNA rna_Scene_viewer_image_get(PointerRNA *ptr)
+{
+  Image *ima = BKE_image_scene_viewer_find(id_cast<Scene *>(ptr->owner_id));
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(ima));
+}
+
 static PointerRNA rna_Scene_compositing_node_group_get(PointerRNA *scene_ptr)
 {
   Scene *scene = scene_ptr->data_as<Scene>();
@@ -9949,6 +9955,13 @@ void RNA_def_scene(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
       prop, "Render Image", "Image with the render result and render slots of the scene");
+
+  prop = RNA_def_property(srna, "viewer_image", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "Image");
+  RNA_def_property_pointer_funcs(prop, "rna_Scene_viewer_image_get", nullptr, nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Viewer Image", "Image with the output of the active compositor viewer node");
 
   /* Scene Display */
   prop = RNA_def_property(srna, "display", PROP_POINTER, PROP_NONE);
