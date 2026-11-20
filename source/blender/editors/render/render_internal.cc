@@ -480,7 +480,9 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
         if (area.spacetype == SPACE_IMAGE) {
           SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
           /* area->spacedata might be empty when toggling full-screen mode. */
-          if (sima != nullptr && ED_space_image(sima) == rj->image) {
+          if (sima != nullptr && (sima->flag & SI_RENDER_VIEWER) &&
+              ELEM(sima->iuser_scene, rj->scene, rj->current_scene))
+          {
             if (first_area == nullptr) {
               first_area = &area;
             }
@@ -606,21 +608,16 @@ static void render_image_restore_scene_and_layer(RenderJob *rj)
             SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
 
             /* Automatically show scene we just rendered. */
-            SET_FLAG_FROM_TEST(
-                sima->iuser.flag, rj->use_sequencer_scene, IMA_SHOW_SEQUENCER_SCENE);
-
-            if (RE_HasSingleLayer(rj->re)) {
-              /* For single layer renders keep the active layer
-               * visible, or show the compositing result. */
-              RenderResult *rr = RE_AcquireResultRead(rj->re);
-              if (RE_HasCombinedLayer(rr)) {
-                sima->iuser.layer = 0;
-              }
-              RE_ReleaseResult(rj->re);
+            if (rj->use_sequencer_scene) {
+              sima->iuser.render_stage = IMA_RENDER_STAGE_SEQUENCER;
             }
-            else {
-              /* For multiple layer render, set back the layer
-               * that was set at the start of rendering. */
+            else if (sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER) {
+              sima->iuser.render_stage = IMA_RENDER_STAGE_COMPOSITOR;
+            }
+
+            /* For single layer renders keep the rendered layer visible. For multiple layer
+             * renders, set back the layer that was set at the start of rendering. */
+            if (!RE_HasSingleLayer(rj->re)) {
               sima->iuser.layer = rj->orig_layer;
             }
           }
