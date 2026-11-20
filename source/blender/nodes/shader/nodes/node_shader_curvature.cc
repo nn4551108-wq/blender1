@@ -19,7 +19,14 @@ namespace nodes::node_shader_curvature_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Float>("Distance"_ustr).default_value(1.0f).min(0.0f).max(1000.0f);
+  b.add_input<decl::Float>("Distance"_ustr)
+      .default_value(0.01f)
+      .min(0.0f)
+      .max(1000.0f)
+      .subtype(PROP_DISTANCE)
+      .step(0.0001f)
+      .precision(4)
+      .description("Distance rays will travel to sample nearby surfaces");
   b.add_output<decl::Float>("Curvature"_ustr);
 }
 

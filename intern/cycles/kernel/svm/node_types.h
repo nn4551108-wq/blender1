@@ -1319,7 +1319,7 @@ static_assert(sizeof(SVMNodeAmbientOcclusion) % sizeof(uint) == 0);
 
 /* NODE_CURVATURE */
 struct SVMNodeCurvature {
-  SVMInputFloat dist;
+  SVMInputFloat distance;
   uint8_t flags;
   uint8_t samples;
   SVMStackOffset out_curvature_offset;

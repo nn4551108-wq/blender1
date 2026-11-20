@@ -27,7 +27,7 @@ ccl_device float svm_curvature(
     KernelGlobals kg,
     ConstIntegratorState state,
     ccl_private ShaderData *sd,
-    float max_dist,
+    const float max_dist,
     const int num_samples,
     const int flags)
 {
@@ -102,12 +102,12 @@ ccl_device_noinline
   float result = 1.0f;
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
-    float dist = stack_load(stack, node.dist);
+    const float distance = stack_load(stack, node.distance);
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float>(0, kg, state, sd, dist, node.samples, node.flags);
+    result = optixDirectCall<float>(0, kg, state, sd, distance, node.samples, node.flags);
 #  else
-    result = svm_curvature(kg, state, sd, dist, node.samples, node.flags);
+    result = svm_curvature(kg, state, sd, distance, node.samples, node.flags);
 #  endif
   }
 

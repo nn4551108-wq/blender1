@@ -886,12 +886,12 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       ConstIntegratorState state = sg->path_state;
       if (state != nullptr) {
         const int num_samples = int(s);
-        const float radius = t;
+        const float distance = t;
         int flags = 0;
         if (int(dsdx)) {
           flags |= NODE_CURVATURE_ONLY_LOCAL;
         }
-        result[0] = svm_curvature(kg, state, sd, radius, num_samples, flags);
+        result[0] = svm_curvature(kg, state, sd, distance, num_samples, flags);
         status = true;
       }
 #else

@@ -8,7 +8,7 @@
 #include "gpu_shader_math_vector_safe.bsl.hh"
 
 [[node]]
-void node_curvature(float dist,
+void node_curvature(const float distance,
                     const float sample_count,
                     const KernelGlobals &kg,
                     const ShadingData &sd,

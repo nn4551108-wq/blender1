@@ -5,7 +5,7 @@
 #include "stdcycles.h"
 
 shader node_curvature(int samples = 16,
-                      float Distance = 1.0,
+                      float Distance = 0.01,
                       int only_local = 0,
                       output float Curvature = 1.0)
 {
