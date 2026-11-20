@@ -3806,13 +3806,7 @@ CurvatureNode::CurvatureNode() : ShaderNode(get_node_type()) {}
 
 void CurvatureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *distance_in = input("Distance");
-
   int flags = (inside ? NODE_CURVATURE_INSIDE : 0) | (only_local ? NODE_CURVATURE_ONLY_LOCAL : 0);
-
-  if (!distance_in->link && distance == 0.0f) {
-    flags |= NODE_CURVATURE_GLOBAL_RADIUS;
-  }
 
   compiler.add_node(this,
                     NODE_CURVATURE,

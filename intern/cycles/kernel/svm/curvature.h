@@ -31,10 +31,6 @@ ccl_device float svm_curvature(
     const int num_samples,
     const int flags)
 {
-  if (flags & NODE_CURVATURE_GLOBAL_RADIUS) {
-    max_dist = kernel_data.integrator.ao_bounces_distance;
-  }
-
   /* Early out if no sampling needed. */
   if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
     return 1.0f;
