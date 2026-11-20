@@ -2071,6 +2071,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     wp_image_description_v1 *image_description = nullptr;
 
     if (system->supports_color_manager_extended_srgb_linear()) {
+      printf("%s: srgb linear\n", __func__);
       wp_image_description_creator_params_v1 *image_creator_params =
           wp_color_manager_v1_create_parametric_creator(color_manager);
       wp_image_description_creator_params_v1_set_tf_named(
@@ -2078,15 +2079,17 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
       wp_image_description_creator_params_v1_set_primaries_named(
           image_creator_params, WP_COLOR_MANAGER_V1_PRIMARIES_SRGB);
 
-      /* min_lum = 0.2 cd/m2 (scaled with 10000).
-       * max_lum = 10000 cd/m2.
-       * reference lum = 203, but scaled inside the luminance range.*/
-      constexpr int min_lum = 2000;
-      constexpr int max_lum = 10000;
-      constexpr int reference_lum = int((double(max_lum) - double(min_lum) / 10000.0) / 400.0 *
-                                        203.0);
-      wp_image_description_creator_params_v1_set_luminances(
-          image_creator_params, min_lum, max_lum, reference_lum);
+      /* Content light level (CTA-861-H), following mpv's approach for scRGB content:
+       * max_cll = 203 cd/m^2, the scRGB peak (2.5375 * 80 cd/m^2 SDR white); max_fall = 0.
+       *
+       * set_luminances (primary color volume) and set_mastering_luminance (target color
+       * volume) are deliberately not used: declaring a luminance range above the display
+       * peak (like the 10'000 cd/m^2 scRGB maximum) makes compositors tone-map the
+       * content aggressively, dimming SDR white. Keeping the content peak at or below
+       * the display peak leaves SDR content identical to sRGB, while HDR values roll off
+       * to the panel. */
+      wp_image_description_creator_params_v1_set_max_cll(image_creator_params, /*max_cll*/ 203);
+      wp_image_description_creator_params_v1_set_max_fall(image_creator_params, /*max_fall*/ 0);
 
       image_description = wp_image_description_creator_params_v1_create(image_creator_params);
       hdr_info_.hdr_enabled = true;
@@ -2094,6 +2097,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
       hdr_info_.sdr_white_level = 1.0f;
     }
     else if (system->supports_color_manager_feature_windows_scrgb()) {
+      printf("%s: scrgb\n", __func__);
       /* Create an image description compatible with MS-Windows specific definition of scRGB.
        *
        * NOTE: This code-path is being used by NVIDIA 595 and higher.
