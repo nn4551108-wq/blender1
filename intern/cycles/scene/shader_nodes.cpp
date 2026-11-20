@@ -3790,11 +3790,11 @@ NODE_DEFINE(CurvatureNode)
 {
   NodeType *type = NodeType::add("curvature", create, NodeType::SHADER);
 
+  SOCKET_BOOLEAN(only_local, "Only Local", false);
+
   SOCKET_INT(num_samples, "Samples", 8);
 
   SOCKET_IN_FLOAT(distance, "Distance", 0.01f);
-
-  SOCKET_BOOLEAN(only_local, "Only Local", false);
 
   SOCKET_OUT_FLOAT(curvature, "Curvature");
 
@@ -3810,17 +3810,17 @@ void CurvatureNode::compile(SVMCompiler &compiler)
   compiler.add_node(this,
                     NODE_CURVATURE,
                     SVMNodeCurvature{
-                        .distance = compiler.input_float("Distance"),
                         .flags = uint8_t(flags),
                         .num_samples = uint8_t(num_samples),
+                        .distance = compiler.input_float("Distance"),
                         .out_curvature_offset = compiler.output("Curvature"),
                     });
 }
 
 void CurvatureNode::compile(OSLCompiler &compiler)
 {
-  compiler.parameter(this, "num_samples");
   compiler.parameter(this, "only_local");
+  compiler.parameter(this, "num_samples");
   compiler.add(this, "node_curvature");
 }
 

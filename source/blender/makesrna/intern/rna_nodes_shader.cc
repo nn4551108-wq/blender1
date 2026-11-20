@@ -1935,19 +1935,19 @@ static void def_sh_ambient_occlusion(BlenderRNA * /*brna*/, rna::StructBuilder s
 
 static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
 {
+  srna.add_bool("only_local")
+      .sdna("custom1", SHD_CURVATURE_ONLY_LOCAL)
+      .label("Only Local")
+      .description("Only consider the object itself when computing curvature")
+      .update(NC_NODE | NA_EDITED, "rna_Node_update");
+
   srna.add_int("num_samples", PROP_UNSIGNED)
-      .sdna("custom1")
+      .sdna("custom2")
       .range(1, 128)
       .default_value(8)
       .label("Samples")
       .description("Number of rays to trace per shader evaluation")
       .update("rna_Node_update");
-
-  srna.add_bool("only_local")
-      .sdna("custom2", SHD_CURVATURE_ONLY_LOCAL)
-      .label("Only Local")
-      .description("Only consider the object itself when computing curvature")
-      .update(NC_NODE | NA_EDITED, "rna_Node_update");
 }
 
 static void def_sh_subsurface(BlenderRNA * /*brna*/, rna::StructBuilder srna)

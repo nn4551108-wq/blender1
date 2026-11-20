@@ -963,10 +963,9 @@ class CurvatureNode : public ShaderNode {
     return KERNEL_FEATURE_NODE_RAYTRACE;
   }
 
-  NODE_SOCKET_API(float, distance)
-  NODE_SOCKET_API(int, num_samples)
-
   NODE_SOCKET_API(bool, only_local)
+  NODE_SOCKET_API(int, num_samples)
+  NODE_SOCKET_API(float, distance)
 };
 
 class VolumeNode : public ShaderNode {

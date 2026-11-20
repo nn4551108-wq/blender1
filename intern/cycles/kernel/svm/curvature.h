@@ -27,9 +27,9 @@ ccl_device float svm_curvature(
     KernelGlobals kg,
     ConstIntegratorState state,
     ccl_private ShaderData *sd,
-    const float max_dist,
+    const int flags,
     const int num_samples,
-    const int flags)
+    const float max_dist)
 {
   /* Early out if no sampling needed. */
   if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
@@ -105,9 +105,9 @@ ccl_device_noinline
     const float distance = stack_load(stack, node.distance);
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float>(0, kg, state, sd, distance, node.num_samples, node.flags);
+    result = optixDirectCall<float>(0, kg, state, sd, node.flags, node.num_samples, distance);
 #  else
-    result = svm_curvature(kg, state, sd, distance, node.num_samples, node.flags);
+    result = svm_curvature(kg, state, sd, node.flags, node.num_samples, distance);
 #  endif
   }
 

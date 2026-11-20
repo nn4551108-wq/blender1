@@ -885,13 +885,13 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       /* Curvature shader hack. */
       ConstIntegratorState state = sg->path_state;
       if (state != nullptr) {
-        const int num_samples = int(s);
-        const float distance = t;
         int flags = 0;
-        if (int(dsdx)) {
+        if (int(s)) {
           flags |= NODE_CURVATURE_ONLY_LOCAL;
         }
-        result[0] = svm_curvature(kg, state, sd, distance, num_samples, flags);
+        const int num_samples = int(t);
+        const float distance = dsdx;
+        result[0] = svm_curvature(kg, state, sd, flags, num_samples, distance);
         status = true;
       }
 #else

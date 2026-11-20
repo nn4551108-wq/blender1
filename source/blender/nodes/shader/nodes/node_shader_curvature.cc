@@ -19,6 +19,8 @@ namespace nodes::node_shader_curvature_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
+  b.add_output<decl::Float>("Curvature"_ustr);
+
   b.add_input<decl::Float>("Distance"_ustr)
       .default_value(0.01f)
       .min(0.0f)
@@ -27,13 +29,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .step(0.0001f)
       .precision(4)
       .description("Distance rays will travel to sample nearby surfaces");
-  b.add_output<decl::Float>("Curvature"_ustr);
 }
 
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  layout.prop(ptr, "num_samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "num_samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
 static int node_shader_gpu_curvature(GPUMaterial *mat,
@@ -48,7 +49,7 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
   /* 4 is a rough mapping between a stochastic method and the horizon based method (need around 4x
    * less samples). 2 is because EEVEE does 2 horizon scan which multiplies the amount of samples
    * by 2. */
-  float f_samples = divide_ceil_u(node->custom1, 4 * 2);
+  float f_samples = divide_ceil_u(node->custom2, 4 * 2);
 
   return GPU_stack_link(mat,
                         node,
@@ -62,8 +63,8 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
 
 static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->custom1 = 8; /* samples */
-  node->custom2 = 0;
+  node->custom1 = 0;
+  node->custom2 = 8; /* samples */
 }
 
 NODE_SHADER_MATERIALX_BEGIN
