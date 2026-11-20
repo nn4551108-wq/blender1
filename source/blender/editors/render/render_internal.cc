@@ -80,7 +80,6 @@ struct RenderJob : public RenderJobBase {
   Object *camera_override;
   bool v3d_override;
   bool anim, write_still;
-  Image *image;
   ImageUser iuser;
   bool image_outdated;
   bool *stop;
@@ -480,7 +479,7 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
         if (area.spacetype == SPACE_IMAGE) {
           SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
           /* area->spacedata might be empty when toggling full-screen mode. */
-          if (sima != nullptr && ED_space_image(sima) == rj->image) {
+          if (sima != nullptr && ED_space_image(sima) == BKE_image_scene_render_find(rj->scene)) {
             if (first_area == nullptr) {
               first_area = &area;
             }
@@ -520,7 +519,10 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
 static void image_rect_update(void *rjv, RenderResult *rr)
 {
   RenderJob *rj = static_cast<RenderJob *>(rjv);
-  Image *ima = rj->image;
+  Image *ima = BKE_image_scene_render_find(rj->scene);
+  if (ima == nullptr) {
+    return;
+  }
 
   /* only update if we are displaying the slot being rendered */
   if (rj->scene->render_slot != rj->scene->last_render_slot) {
@@ -974,7 +976,6 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
   BKE_image_backup_render(rj->scene, true);
-  rj->image = ima;
 
   /* setup new render */
   re = RE_NewSceneRender(scene);
