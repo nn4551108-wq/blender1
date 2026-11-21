@@ -889,9 +889,15 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         if (int(s)) {
           flags |= NODE_CURVATURE_ONLY_LOCAL;
         }
-        const int num_samples = int(t);
-        const float distance = dsdx;
-        const float3 curvature = svm_curvature(kg, state, sd, flags, num_samples, distance);
+        if (int(t)) {
+          flags |= NODE_CURVATURE_INDEPENDENT;
+        }
+        const int num_samples = int(dsdx);
+        const float distance = dtdx;
+        const bool use_convexity = bool(opt->swidth);
+        const bool use_concavity = bool(opt->twidth);
+        const float3 curvature = svm_curvature(
+            kg, state, sd, flags, num_samples, distance, use_convexity, use_concavity);
         result[0] = curvature.x;
         result[1] = curvature.y;
         result[2] = curvature.z;

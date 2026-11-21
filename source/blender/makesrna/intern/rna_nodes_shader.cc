@@ -1942,6 +1942,16 @@ static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .default_value(false)
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 
+  srna.add_bool("independent")
+      .sdna("custom1", SHD_CURVATURE_INDEPENDENT)
+      .label("Independent")
+      .description(
+          "Keep the weighted average of convexity and concavity mutually exclusive. "
+          "This prevents the convexity and concavity from canceling each other out at saddle "
+          "points.")
+      .default_value(true)
+      .update(NC_NODE | NA_EDITED, "rna_Node_update");
+
   srna.add_int("num_samples", PROP_UNSIGNED)
       .sdna("custom2")
       .range(1, 128)

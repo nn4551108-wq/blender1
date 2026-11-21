@@ -101,7 +101,9 @@ ccl_device float3 svm_curvature(
     ccl_private ShaderData *sd,
     const int flags,
     const int num_samples,
-    const float max_dist)
+    const float max_dist,
+    const bool use_convexity,
+    const bool use_concavity)
 {
   /* Early out if no sampling needed. */
   if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
@@ -119,8 +121,15 @@ ccl_device float3 svm_curvature(
   CurvaturePass convexity_pass = CurvaturePass{-sd->N, PRNG_SURFACE_CONVEXITY};
   CurvaturePass concavity_pass = CurvaturePass{sd->N, PRNG_SURFACE_CONCAVITY};
 
-  int num_passes = 2;
-  ccl_private CurvaturePass *passes[2] = {&convexity_pass, &concavity_pass};
+  int num_passes = 0;
+  ccl_private CurvaturePass *passes[2];
+
+  if (use_convexity) {
+    passes[num_passes++] = &convexity_pass;
+  }
+  if (use_concavity) {
+    passes[num_passes++] = &concavity_pass;
+  }
 
   /* Sample opposite hemispheres for convexity and concavity. */
   for (int i = 0; i < num_passes; i++) {
@@ -154,12 +163,22 @@ ccl_device float3 svm_curvature(
     }
   }
 
-  const float sum_angles = convexity_pass.sum_angles - concavity_pass.sum_angles;
-  const float sum_weights = convexity_pass.sum_weights + concavity_pass.sum_weights;
-  float curvature = safe_divide(sum_angles, sum_weights);
+  float curvature;
+  float convexity;
+  float concavity;
 
-  const float convexity = max(0.0f, curvature);
-  const float concavity = max(0.0f, -curvature);
+  if (flags & NODE_CURVATURE_INDEPENDENT) {
+    convexity = safe_divide(convexity_pass.sum_angles, convexity_pass.sum_weights);
+    concavity = safe_divide(concavity_pass.sum_angles, concavity_pass.sum_weights);
+    curvature = convexity - concavity;
+  }
+  else {
+    const float sum_angles = convexity_pass.sum_angles - concavity_pass.sum_angles;
+    const float sum_weights = convexity_pass.sum_weights + concavity_pass.sum_weights;
+    curvature = safe_divide(sum_angles, sum_weights);
+    convexity = max(0.0f, curvature);
+    concavity = max(0.0f, -curvature);
+  }
 
   /* Offset into monochrome output range. */
   curvature = (curvature + 1.0f) * 0.5f;
@@ -184,10 +203,35 @@ ccl_device_noinline
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     const float distance = stack_load(stack, node.distance);
 
+    bool use_convexity = false;
+    bool use_concavity = false;
+
+    if (node.flags & NODE_CURVATURE_INDEPENDENT) {
+      /* If we're using `Independent` then we only need to perform the passes
+      that correspond to the connected output sockets. */
+      if (stack_valid(node.out_curvature_offset) || stack_valid(node.out_both_offset)) {
+        use_convexity = true;
+        use_concavity = true;
+      }
+      if (stack_valid(node.out_convexity_offset)) {
+        use_convexity = true;
+      }
+      if (stack_valid(node.out_concavity_offset)) {
+        use_concavity = true;
+      }
+    }
+    else {
+      /* If we're not using `Independent` then both passes are always required. */
+      use_convexity = true;
+      use_concavity = true;
+    }
+
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float3>(2, kg, state, sd, node.flags, node.num_samples, distance);
+    result = optixDirectCall<float3>(
+        2, kg, state, sd, node.flags, node.num_samples, distance, use_convexity, use_concavity);
 #  else
-    result = svm_curvature(kg, state, sd, node.flags, node.num_samples, distance);
+    result = svm_curvature(
+        kg, state, sd, node.flags, node.num_samples, distance, use_convexity, use_concavity);
 #  endif
   }
 
