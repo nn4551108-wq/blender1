@@ -1952,6 +1952,13 @@ static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .default_value(true)
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 
+  srna.add_bool("use_clamp")
+      .sdna("custom1", SHD_CURVATURE_CLAMP)
+      .label("Clamp")
+      .description("Clamp result of the node to 0.0 to 1.0 range")
+      .default_value(true)
+      .update(NC_NODE | NA_EDITED, "rna_Node_update");
+
   srna.add_int("num_samples", PROP_UNSIGNED)
       .sdna("custom2")
       .range(1, 128)

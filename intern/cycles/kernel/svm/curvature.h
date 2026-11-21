@@ -183,6 +183,13 @@ ccl_device float3 svm_curvature(
   /* Offset into monochrome output range. */
   curvature = (curvature + 1.0f) * 0.5f;
 
+  /* Clamp. */
+  if (flags & NODE_CURVATURE_CLAMP) {
+    curvature = saturatef(curvature);
+    convexity = saturatef(convexity);
+    concavity = saturatef(concavity);
+  }
+
   return make_float3(curvature, convexity, concavity);
 }
 

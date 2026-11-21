@@ -965,6 +965,7 @@ class CurvatureNode : public ShaderNode {
 
   NODE_SOCKET_API(bool, only_local)
   NODE_SOCKET_API(bool, independent)
+  NODE_SOCKET_API(bool, use_clamp)
   NODE_SOCKET_API(int, num_samples)
   NODE_SOCKET_API(float, distance)
 };

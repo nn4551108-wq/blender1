@@ -52,6 +52,7 @@ static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, Poi
 {
   layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "independent", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "use_clamp", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "num_samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
@@ -81,7 +82,7 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
 
 static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->custom1 = 0;
+  node->custom1 = SHD_CURVATURE_CLAMP | SHD_CURVATURE_INDEPENDENT;
   node->custom2 = 8; /* samples */
 }
 
