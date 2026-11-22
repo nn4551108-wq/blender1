@@ -3796,7 +3796,7 @@ NODE_DEFINE(CurvatureNode)
 
   SOCKET_BOOLEAN(use_clamp, "Use Clamp", true);
 
-  SOCKET_INT(num_samples, "Samples", 8);
+  SOCKET_IN_INT(num_samples, "Samples", 8);
 
   SOCKET_IN_FLOAT(distance, "Distance", 0.01f);
 
@@ -3829,7 +3829,7 @@ void CurvatureNode::compile(SVMCompiler &compiler)
                     NODE_CURVATURE,
                     SVMNodeCurvature{
                         .flags = uint8_t(flags),
-                        .num_samples = uint8_t(num_samples),
+                        .num_samples = compiler.input_int("Samples"),
                         .distance = compiler.input_float("Distance"),
                         .bias = compiler.input_float("Bias"),
                         .spread = compiler.input_float("Spread"),
@@ -3846,7 +3846,6 @@ void CurvatureNode::compile(OSLCompiler &compiler)
   compiler.parameter(this, "only_local");
   compiler.parameter(this, "independent");
   compiler.parameter(this, "use_clamp");
-  compiler.parameter(this, "num_samples");
   compiler.add(this, "node_curvature");
 }
 

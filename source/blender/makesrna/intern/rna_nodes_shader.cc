@@ -1958,14 +1958,6 @@ static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .description("Clamp result of the node to 0.0 to 1.0 range")
       .default_value(true)
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
-
-  srna.add_int("num_samples", PROP_UNSIGNED)
-      .sdna("custom2")
-      .range(1, 128)
-      .default_value(8)
-      .label("Samples")
-      .description("Number of rays to trace per shader evaluation")
-      .update("rna_Node_update");
 }
 
 static void def_sh_subsurface(BlenderRNA * /*brna*/, rna::StructBuilder srna)

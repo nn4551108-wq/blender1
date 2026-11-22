@@ -228,6 +228,7 @@ ccl_device_noinline
   float3 result = make_float3(0.5f, 0.0f, 0.0f);
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
+    const int num_samples = stack_load(stack, node.num_samples);
     const float distance = stack_load(stack, node.distance);
     const float bias = stack_load(stack, node.bias);
     const float spread = stack_load(stack, node.spread);
@@ -262,7 +263,7 @@ ccl_device_noinline
                                      state,
                                      sd,
                                      node.flags,
-                                     node.num_samples,
+                                     num_samples,
                                      distance,
                                      bias,
                                      spread,
@@ -274,7 +275,7 @@ ccl_device_noinline
                            state,
                            sd,
                            node.flags,
-                           node.num_samples,
+                           num_samples,
                            distance,
                            bias,
                            spread,
