@@ -4,11 +4,11 @@
 
 #include "stdcycles.h"
 
-shader node_curvature(int samples = 16,
+shader node_curvature(int num_samples = 8,
                       float Distance = 0.01,
                       int only_local = 0,
                       output float Curvature = 1.0)
 {
   /* Abuse texture call with special @curvature token. */
-  Curvature = texture("@curvature", samples, Distance, only_local, 0, 0, 0);
+  Curvature = texture("@curvature", num_samples, Distance, only_local, 0, 0, 0);
 }

@@ -32,7 +32,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  layout.prop(ptr, "samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "num_samples", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
   layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
@@ -62,7 +62,7 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
 
 static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->custom1 = 16; /* samples */
+  node->custom1 = 8; /* samples */
   node->custom2 = 0;
 }
 

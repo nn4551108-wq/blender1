@@ -1935,10 +1935,10 @@ static void def_sh_ambient_occlusion(BlenderRNA * /*brna*/, rna::StructBuilder s
 
 static void def_sh_curvature(BlenderRNA * /*brna*/, rna::StructBuilder srna)
 {
-  srna.add_int("samples", PROP_UNSIGNED)
+  srna.add_int("num_samples", PROP_UNSIGNED)
       .sdna("custom1")
       .range(1, 128)
-      .default_value(16)
+      .default_value(8)
       .label("Samples")
       .description("Number of rays to trace per shader evaluation")
       .update("rna_Node_update");

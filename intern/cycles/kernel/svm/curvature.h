@@ -105,9 +105,9 @@ ccl_device_noinline
     const float distance = stack_load(stack, node.distance);
 
 #  ifdef __KERNEL_OPTIX__
-    result = optixDirectCall<float>(0, kg, state, sd, distance, node.samples, node.flags);
+    result = optixDirectCall<float>(0, kg, state, sd, distance, node.num_samples, node.flags);
 #  else
-    result = svm_curvature(kg, state, sd, distance, node.samples, node.flags);
+    result = svm_curvature(kg, state, sd, distance, node.num_samples, node.flags);
 #  endif
   }
 
