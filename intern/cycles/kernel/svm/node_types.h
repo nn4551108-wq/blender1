@@ -1319,7 +1319,9 @@ static_assert(sizeof(SVMNodeAmbientOcclusion) % sizeof(uint) == 0);
 
 /* NODE_CURVATURE */
 struct SVMNodeCurvature {
-  uint8_t flags;
+  SVMInputInt only_local;
+  SVMInputInt independent;
+  SVMInputInt use_clamp;
   SVMInputInt num_samples;
   SVMInputFloat distance;
   SVMInputFloat bias;

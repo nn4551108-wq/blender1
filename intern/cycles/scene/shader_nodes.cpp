@@ -3790,11 +3790,11 @@ NODE_DEFINE(CurvatureNode)
 {
   NodeType *type = NodeType::add("curvature", create, NodeType::SHADER);
 
-  SOCKET_BOOLEAN(only_local, "Only Local", false);
+  SOCKET_IN_INT(only_local, "Only Local", false);
 
-  SOCKET_BOOLEAN(independent, "Independent", true);
+  SOCKET_IN_INT(independent, "Independent", true);
 
-  SOCKET_BOOLEAN(use_clamp, "Use Clamp", true);
+  SOCKET_IN_INT(use_clamp, "Use Clamp", true);
 
   SOCKET_IN_INT(num_samples, "Samples", 8);
 
@@ -3821,14 +3821,12 @@ CurvatureNode::CurvatureNode() : ShaderNode(get_node_type()) {}
 
 void CurvatureNode::compile(SVMCompiler &compiler)
 {
-  int flags = (only_local ? NODE_CURVATURE_ONLY_LOCAL : 0) |
-              (independent ? NODE_CURVATURE_INDEPENDENT : 0) |
-              (use_clamp ? NODE_CURVATURE_CLAMP : 0);
-
   compiler.add_node(this,
                     NODE_CURVATURE,
                     SVMNodeCurvature{
-                        .flags = uint8_t(flags),
+                        .only_local = compiler.input_int("Only Local"),
+                        .independent = compiler.input_int("Independent"),
+                        .use_clamp = compiler.input_int("Use Clamp"),
                         .num_samples = compiler.input_int("Samples"),
                         .distance = compiler.input_float("Distance"),
                         .bias = compiler.input_float("Bias"),
@@ -3843,9 +3841,6 @@ void CurvatureNode::compile(SVMCompiler &compiler)
 
 void CurvatureNode::compile(OSLCompiler &compiler)
 {
-  compiler.parameter(this, "only_local");
-  compiler.parameter(this, "independent");
-  compiler.parameter(this, "use_clamp");
   compiler.add(this, "node_curvature");
 }
 

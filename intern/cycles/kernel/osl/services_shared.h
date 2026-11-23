@@ -885,16 +885,9 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       /* Curvature shader hack. */
       ConstIntegratorState state = sg->path_state;
       if (nchannels >= 3 && state != nullptr) {
-        int flags = 0;
-        if (int(s)) {
-          flags |= NODE_CURVATURE_ONLY_LOCAL;
-        }
-        if (int(t)) {
-          flags |= NODE_CURVATURE_INDEPENDENT;
-        }
-        if (int(dsdx)) {
-          flags |= NODE_CURVATURE_CLAMP;
-        }
+        const bool only_local = bool(s);
+        const bool independent = bool(t);
+        const bool use_clamp = bool(dsdx);
         const int num_samples = int(dtdx);
         const float distance = dsdy;
         const float bias = dtdy;
@@ -905,7 +898,9 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         const float3 curvature = svm_curvature(kg,
                                                state,
                                                sd,
-                                               flags,
+                                               only_local,
+                                               independent,
+                                               use_clamp,
                                                num_samples,
                                                distance,
                                                bias,

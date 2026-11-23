@@ -38,6 +38,18 @@ static void node_declare(NodeDeclarationBuilder &b)
           "convex values in the red channel, "
           "and concave values in the green channel");
 
+  b.add_input<decl::Bool>("Only Local"_ustr)
+      .default_value(false)
+      .description("Only consider the object itself when computing curvature");
+  b.add_input<decl::Bool>("Independent"_ustr)
+      .default_value(true)
+      .description(
+          "Keep the weighted average of convexity and concavity mutually exclusive. "
+          "This prevents the convexity and concavity from canceling each other out at saddle "
+          "points.");
+  b.add_input<decl::Bool>("Clamp"_ustr, "Use Clamp"_ustr)
+      .default_value(true)
+      .description("Clamp result of the node to 0.0 to 1.0 range");
   b.add_input<decl::Int>("Samples"_ustr)
       .default_value(8)
       .min(1)
@@ -73,13 +85,6 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Float>("Multiply"_ustr).default_value(1.0f).min(0.0f).max(1000.0f);
 }
 
-static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
-{
-  layout.prop(ptr, "only_local", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "independent", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_clamp", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
-}
-
 static int node_shader_gpu_curvature(GPUMaterial *mat,
                                      bNode *node,
                                      bNodeExecData * /*execdata*/,
@@ -91,11 +96,6 @@ static int node_shader_gpu_curvature(GPUMaterial *mat,
 
   return GPU_stack_link(
       mat, node, "node_curvature", in, out, GPU_kernel_globals(), GPU_shading_data());
-}
-
-static void node_shader_init_curvature(bNodeTree * /*ntree*/, bNode *node)
-{
-  node->custom1 = SHD_CURVATURE_CLAMP | SHD_CURVATURE_INDEPENDENT;
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -125,9 +125,7 @@ void register_node_type_sh_curvature()
   ntype.enum_name_legacy = "CURVATURE";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;
-  ntype.draw_buttons = file_ns::node_shader_buts_curvature;
   ntype.default_width = bke::NodeWidth::_160;
-  ntype.initfunc = file_ns::node_shader_init_curvature;
   ntype.gpu_fn = file_ns::node_shader_gpu_curvature;
   ntype.materialx_fn = file_ns::node_shader_materialx;
   ntype.deduplicate_equal = bke::node_equal_common;

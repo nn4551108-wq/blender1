@@ -4,9 +4,9 @@
 
 #include "stdcycles.h"
 
-shader node_curvature(int only_local = 0,
-                      int independent = 1,
-                      int use_clamp = 1,
+shader node_curvature(int OnlyLocal = 0,
+                      int Independent = 1,
+                      int UseClamp = 1,
                       int Samples = 8,
                       float Distance = 0.01,
                       float Bias = 0.5,
@@ -20,7 +20,7 @@ shader node_curvature(int only_local = 0,
   int use_convexity = 0;
   int use_concavity = 0;
 
-  if (independent == 1) {
+  if (Independent == 1) {
     /* If we're using `Independent` then we only need to perform the passes
     that correspond to the connected output sockets. */
     if (int((isconnected(Curvature)) != 0) || int((isconnected(Both)) != 0)) {
@@ -42,9 +42,9 @@ shader node_curvature(int only_local = 0,
 
   /* Abuse texture call with special @curvature token. */
   vector result = (color)texture("@curvature",
-                                 only_local,
-                                 independent,
-                                 use_clamp,
+                                 OnlyLocal,
+                                 Independent,
+                                 UseClamp,
                                  Samples,
                                  Distance,
                                  Bias,

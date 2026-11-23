@@ -99,7 +99,9 @@ ccl_device float3 svm_curvature(
     KernelGlobals kg,
     ConstIntegratorState state,
     ccl_private ShaderData *sd,
-    const int flags,
+    const bool only_local,
+    const bool independent,
+    const bool use_clamp,
     const int num_samples,
     const float max_dist,
     const float bias,
@@ -160,7 +162,6 @@ ccl_device float3 svm_curvature(
 
       float angle;
       float arc_length;
-      const bool only_local = flags & NODE_CURVATURE_ONLY_LOCAL;
 
       if (svm_curvature_raycast(kg, sd, pass, only_local, max_dist, D, &angle, &arc_length)) {
 
@@ -182,7 +183,7 @@ ccl_device float3 svm_curvature(
   float convexity;
   float concavity;
 
-  if (flags & NODE_CURVATURE_INDEPENDENT) {
+  if (independent) {
     convexity = safe_divide(convexity_pass.sum_angles, convexity_pass.sum_weights);
     concavity = safe_divide(concavity_pass.sum_angles, concavity_pass.sum_weights);
     curvature = convexity - concavity;
@@ -204,7 +205,7 @@ ccl_device float3 svm_curvature(
   curvature = (curvature + 1.0f) * 0.5f;
 
   /* Clamp. */
-  if (flags & NODE_CURVATURE_CLAMP) {
+  if (use_clamp) {
     curvature = saturatef(curvature);
     convexity = saturatef(convexity);
     concavity = saturatef(concavity);
@@ -228,6 +229,9 @@ ccl_device_noinline
   float3 result = make_float3(0.5f, 0.0f, 0.0f);
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
+    const bool only_local = bool(stack_load(stack, node.only_local));
+    const bool independent = bool(stack_load(stack, node.independent));
+    const bool use_clamp = bool(stack_load(stack, node.use_clamp));
     const int num_samples = stack_load(stack, node.num_samples);
     const float distance = stack_load(stack, node.distance);
     const float bias = stack_load(stack, node.bias);
@@ -237,7 +241,7 @@ ccl_device_noinline
     bool use_convexity = false;
     bool use_concavity = false;
 
-    if (node.flags & NODE_CURVATURE_INDEPENDENT) {
+    if (independent) {
       /* If we're using `Independent` then we only need to perform the passes
       that correspond to the connected output sockets. */
       if (stack_valid(node.out_curvature_offset) || stack_valid(node.out_both_offset)) {
@@ -262,7 +266,9 @@ ccl_device_noinline
                                      kg,
                                      state,
                                      sd,
-                                     node.flags,
+                                     only_local,
+                                     independent,
+                                     use_clamp,
                                      num_samples,
                                      distance,
                                      bias,
@@ -274,7 +280,9 @@ ccl_device_noinline
     result = svm_curvature(kg,
                            state,
                            sd,
-                           node.flags,
+                           only_local,
+                           independent,
+                           use_clamp,
                            num_samples,
                            distance,
                            bias,

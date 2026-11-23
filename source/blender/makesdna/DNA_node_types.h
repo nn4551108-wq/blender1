@@ -710,13 +710,6 @@ enum eNodeAO_Flag : short {
 };
 ENUM_OPERATORS(eNodeAO_Flag)
 
-enum eNodeCurvature_Flag : uint8_t {
-  SHD_CURVATURE_ONLY_LOCAL = (1 << 0),
-  SHD_CURVATURE_INDEPENDENT = (1 << 1),
-  SHD_CURVATURE_CLAMP = (1 << 2),
-};
-ENUM_OPERATORS(eNodeCurvature_Flag)
-
 /** Mapping node vector types. */
 enum eNodeMapping_VectorType : short {
   NODE_MAPPING_TYPE_POINT = 0,
