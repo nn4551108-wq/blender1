@@ -1613,6 +1613,118 @@ static const wp_image_description_v1_listener image_description_listener = {
 #endif
 };
 
+struct GWL_ImageDescriptionInfoWait {
+  bool done;
+  uint32_t max_cll;
+  uint32_t max_lum;
+};
+
+static void image_description_info_handle_target_max_cll(void *data,
+                                                         wp_image_description_info_v1 * /*info*/,
+                                                         uint32_t max_cll)
+{
+  CLOG_INFO(LOG, "target_max_cll (max_cll=%u)", max_cll);
+  static_cast<GWL_ImageDescriptionInfoWait *>(data)->max_cll = max_cll;
+}
+
+static void image_description_info_handle_target_luminance(void *data,
+                                                           wp_image_description_info_v1 * /*info*/,
+                                                           uint32_t min_lum,
+                                                           uint32_t max_lum)
+{
+  CLOG_INFO(LOG, "target_luminance (min_lum=%u, max_lum=%u)", min_lum, max_lum);
+  static_cast<GWL_ImageDescriptionInfoWait *>(data)->max_lum = max_lum;
+}
+
+static void image_description_info_handle_done(void *data, wp_image_description_info_v1 * /*info*/)
+{
+  static_cast<GWL_ImageDescriptionInfoWait *>(data)->done = true;
+}
+
+/* The compositor sends a fixed event sequence; we only use #target_max_cll, #target_luminance
+ * and #done. libwayland requires a handler for every event, so the rest are no-ops. */
+static void image_description_info_handle_unused(void *, wp_image_description_info_v1 *, uint32_t)
+{
+}
+static void image_description_info_handle_unused(void *,
+                                                 wp_image_description_info_v1 *,
+                                                 int32_t,
+                                                 uint32_t)
+{
+}
+static void image_description_info_handle_unused(
+    void *, wp_image_description_info_v1 *, uint32_t, uint32_t, uint32_t)
+{
+}
+static void image_description_info_handle_unused(void *,
+                                                 wp_image_description_info_v1 *,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t,
+                                                 int32_t)
+{
+}
+
+static const wp_image_description_info_v1_listener image_description_info_listener = {
+    /*done*/ image_description_info_handle_done,
+    /*icc_file*/ image_description_info_handle_unused,
+    /*primaries*/ image_description_info_handle_unused,
+    /*primaries_named*/ image_description_info_handle_unused,
+    /*tf_power*/ image_description_info_handle_unused,
+    /*tf_named*/ image_description_info_handle_unused,
+    /*luminances*/ image_description_info_handle_unused,
+    /*target_primaries*/ image_description_info_handle_unused,
+    /*target_luminance*/ image_description_info_handle_target_luminance,
+    /*target_max_cll*/ image_description_info_handle_target_max_cll,
+    /*target_max_fall*/ image_description_info_handle_unused,
+};
+
+/* Query the display's peak luminance from the surface's preferred description, or 0 if
+ * unavailable. */
+static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system, wl_surface *surface)
+{
+  wl_display *display = system->wl_display_get();
+  wl_event_queue *queue = system->wp_color_manager_queue_get();
+
+  wp_color_management_surface_feedback_v1 *feedback = wp_color_manager_v1_get_surface_feedback(
+      system->wp_color_manager_get(), surface);
+  wp_image_description_v1 *preferred =
+      wp_color_management_surface_feedback_v1_get_preferred_parametric(feedback);
+  wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(preferred), queue);
+
+  GWL_ImageDescriptionWait wait = {false, false};
+  wp_image_description_v1_add_listener(preferred, &image_description_listener, &wait);
+  while (!wait.done) {
+    if (wl_display_dispatch_queue(display, queue) == -1) {
+      break;
+    }
+  }
+  uint32_t max_cll = 0;
+  if (wait.ready) {
+    wp_image_description_info_v1 *info = wp_image_description_v1_get_information(preferred);
+    wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(info), queue);
+    GWL_ImageDescriptionInfoWait info_wait = {false, 0, 0};
+    wp_image_description_info_v1_add_listener(info, &image_description_info_listener, &info_wait);
+    while (!info_wait.done) {
+      if (wl_display_dispatch_queue(display, queue) == -1) {
+        break;
+      }
+    }
+    /* Prefer #target_max_cll; fall back to the target luminance maximum. */
+    max_cll = info_wait.max_cll ? info_wait.max_cll : info_wait.max_lum;
+    /* The `done` event destroys the object and the interface has no destroy request, so
+     * release the client-side proxy explicitly to detach it from the queue. */
+    wl_proxy_destroy(reinterpret_cast<wl_proxy *>(info));
+  }
+  wp_image_description_v1_destroy(preferred);
+  wp_color_management_surface_feedback_v1_destroy(feedback);
+  return max_cll;
+}
+
 #undef LOG
 
 /** \} */
@@ -2080,15 +2192,19 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
           image_creator_params, WP_COLOR_MANAGER_V1_PRIMARIES_SRGB);
 
       /* Content light level (CTA-861-H), following mpv's approach for scRGB content:
-       * max_cll = 203 cd/m^2, the scRGB peak (2.5375 * 80 cd/m^2 SDR white); max_fall = 0.
+       * max_fall = 0, and max_cll at the display's peak (from the preferred description,
+       * defaulting to the scRGB peak of 203 cd/m^2 = 2.5375 * 80 cd/m^2 SDR white).
        *
        * set_luminances (primary color volume) and set_mastering_luminance (target color
        * volume) are deliberately not used: declaring a luminance range above the display
        * peak (like the 10'000 cd/m^2 scRGB maximum) makes compositors tone-map the
-       * content aggressively, dimming SDR white. Keeping the content peak at or below
-       * the display peak leaves SDR content identical to sRGB, while HDR values roll off
-       * to the panel. */
-      wp_image_description_creator_params_v1_set_max_cll(image_creator_params, /*max_cll*/ 203);
+       * content aggressively, dimming SDR white. Matching the display's peak leaves SDR
+       * content identical to sRGB, while HDR values roll off to the panel. */
+      uint32_t max_cll = gwl_display_target_max_cll(system, window_->wl.surface);
+      if (max_cll == 0) {
+        max_cll = 203;
+      }
+      wp_image_description_creator_params_v1_set_max_cll(image_creator_params, max_cll);
       wp_image_description_creator_params_v1_set_max_fall(image_creator_params, /*max_fall*/ 0);
 
       image_description = wp_image_description_creator_params_v1_create(image_creator_params);
