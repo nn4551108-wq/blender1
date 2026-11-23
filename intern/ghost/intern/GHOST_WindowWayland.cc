@@ -2183,7 +2183,6 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     wp_image_description_v1 *image_description = nullptr;
 
     if (system->supports_color_manager_extended_srgb_linear()) {
-      printf("%s: srgb linear\n", __func__);
       wp_image_description_creator_params_v1 *image_creator_params =
           wp_color_manager_v1_create_parametric_creator(color_manager);
       wp_image_description_creator_params_v1_set_tf_named(
@@ -2213,7 +2212,6 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
       hdr_info_.sdr_white_level = 1.0f;
     }
     else if (system->supports_color_manager_feature_windows_scrgb()) {
-      printf("%s: scrgb\n", __func__);
       /* Create an image description compatible with MS-Windows specific definition of scRGB.
        *
        * NOTE: This code-path is being used by NVIDIA 595 and higher.
