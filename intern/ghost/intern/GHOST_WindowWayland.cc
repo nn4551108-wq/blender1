@@ -365,7 +365,11 @@ struct GWL_Window {
      */
     wp_fractional_scale_v1 *fractional_scale_handle = nullptr;
     wp_color_management_surface_v1 *color_management_surface = nullptr;
+    wp_color_management_surface_feedback_v1 *color_management_feedback = nullptr;
   } wp;
+
+  /** Maximum content light level applied with the current image description, 0 if none. */
+  uint32_t color_management_max_cll = 0;
 
   /** XDG native types. */
   struct {
@@ -1685,13 +1689,12 @@ static const wp_image_description_info_v1_listener image_description_info_listen
 
 /* Query the display's peak luminance from the surface's preferred description, or 0 if
  * unavailable. */
-static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system, wl_surface *surface)
+static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system,
+                                           wp_color_management_surface_feedback_v1 *feedback)
 {
   wl_display *display = system->wl_display_get();
   wl_event_queue *queue = system->wp_color_manager_queue_get();
 
-  wp_color_management_surface_feedback_v1 *feedback = wp_color_manager_v1_get_surface_feedback(
-      system->wp_color_manager_get(), surface);
   wp_image_description_v1 *preferred =
       wp_color_management_surface_feedback_v1_get_preferred_parametric(feedback);
   wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(preferred), queue);
@@ -1721,9 +1724,100 @@ static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system, wl_surfa
     wl_proxy_destroy(reinterpret_cast<wl_proxy *>(info));
   }
   wp_image_description_v1_destroy(preferred);
-  wp_color_management_surface_feedback_v1_destroy(feedback);
   return max_cll;
 }
+
+/* Create an extended-sRGB-linear image description with #max_cll as the content peak.
+ *
+ * Content light level (CTA-861-H), following mpv's approach for scRGB content:
+ * max_fall = 0, and max_cll at the display's peak (from the preferred description,
+ * defaulting to the scRGB peak of 203 cd/m^2 = 2.5375 * 80 cd/m^2 SDR white).
+ *
+ * set_luminances (primary color volume) and set_mastering_luminance (target color
+ * volume) are deliberately not used: declaring a luminance range above the display
+ * peak (like the 10'000 cd/m^2 scRGB maximum) makes compositors tone-map the
+ * content aggressively, dimming SDR white. Matching the display's peak leaves SDR
+ * content identical to sRGB, while HDR values roll off to the panel. */
+static wp_image_description_v1 *gwl_window_image_description_ext_create(GWL_Window *win,
+                                                                        uint32_t max_cll)
+{
+  GHOST_SystemWayland *system = win->ghost_system;
+  wp_image_description_creator_params_v1 *image_creator_params =
+      wp_color_manager_v1_create_parametric_creator(system->wp_color_manager_get());
+  wp_image_description_creator_params_v1_set_tf_named(
+      image_creator_params, WP_COLOR_MANAGER_V1_TRANSFER_FUNCTION_EXT_LINEAR);
+  wp_image_description_creator_params_v1_set_primaries_named(image_creator_params,
+                                                             WP_COLOR_MANAGER_V1_PRIMARIES_SRGB);
+  wp_image_description_creator_params_v1_set_max_cll(image_creator_params, max_cll);
+  wp_image_description_creator_params_v1_set_max_fall(image_creator_params, /*max_fall*/ 0);
+
+  return wp_image_description_creator_params_v1_create(image_creator_params);
+}
+
+/* Apply #image_description to the window surface, returning true when it was applied.
+ * Waits for ready/failed on a dedicated queue to avoid re-entering other listeners;
+ * using a not-yet-ready description could cause a fatal protocol error. */
+static bool gwl_window_image_description_apply(GWL_Window *win,
+                                               wp_image_description_v1 *image_description)
+{
+  GHOST_SystemWayland *system = win->ghost_system;
+  wl_display *display = system->wl_display_get();
+  wl_event_queue *event_queue = system->wp_color_manager_queue_get();
+  wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(image_description), event_queue);
+
+  GWL_ImageDescriptionWait wait = {false, false};
+  wp_image_description_v1_add_listener(image_description, &image_description_listener, &wait);
+  while (!wait.done) {
+    if (wl_display_dispatch_queue(display, event_queue) == -1) {
+      break;
+    }
+  }
+
+  if (wait.ready) {
+    if (win->wp.color_management_surface == nullptr) {
+      win->wp.color_management_surface = wp_color_manager_v1_get_surface(
+          system->wp_color_manager_get(), win->wl.surface);
+    }
+    wp_color_management_surface_v1_set_image_description(
+        win->wp.color_management_surface,
+        image_description,
+        WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
+  }
+  wp_image_description_v1_destroy(image_description);
+  return wait.ready;
+}
+
+/* The compositor changed the surface's preferred image description.
+ * Re-query the display peak and, when it changed, apply an updated image description.
+ * A failed update keeps the previously applied description. */
+static void gwl_window_color_management_preferred_changed(GWL_Window *win)
+{
+  if (win->wp.color_management_feedback == nullptr) {
+    return;
+  }
+  const uint32_t max_cll = gwl_display_target_max_cll(win->ghost_system,
+                                                      win->wp.color_management_feedback);
+  if (max_cll == 0 || max_cll == win->color_management_max_cll) {
+    return;
+  }
+  CLOG_INFO(LOG, "preferred_changed (max_cll=%u, was=%u)", max_cll, win->color_management_max_cll);
+  wp_image_description_v1 *image_description = gwl_window_image_description_ext_create(win,
+                                                                                       max_cll);
+  if (gwl_window_image_description_apply(win, image_description)) {
+    win->color_management_max_cll = max_cll;
+  }
+}
+
+static void color_management_feedback_handle_preferred_changed(
+    void *data, wp_color_management_surface_feedback_v1 * /*feedback*/, uint32_t /*identity*/)
+{
+  gwl_window_color_management_preferred_changed(static_cast<GWL_Window *>(data));
+}
+
+static const wp_color_management_surface_feedback_v1_listener color_management_feedback_listener =
+    {
+        /*preferred_changed*/ color_management_feedback_handle_preferred_changed,
+};
 
 #undef LOG
 
@@ -2181,32 +2275,21 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
 #endif
   if (color_manager) {
     wp_image_description_v1 *image_description = nullptr;
+    uint32_t max_cll = 0;
 
     if (system->supports_color_manager_extended_srgb_linear()) {
-      wp_image_description_creator_params_v1 *image_creator_params =
-          wp_color_manager_v1_create_parametric_creator(color_manager);
-      wp_image_description_creator_params_v1_set_tf_named(
-          image_creator_params, WP_COLOR_MANAGER_V1_TRANSFER_FUNCTION_EXT_LINEAR);
-      wp_image_description_creator_params_v1_set_primaries_named(
-          image_creator_params, WP_COLOR_MANAGER_V1_PRIMARIES_SRGB);
+      /* Keep the surface feedback object for the lifetime of the window: it is used to
+       * query the preferred image description and to be notified when it changes. */
+      window_->wp.color_management_feedback = wp_color_manager_v1_get_surface_feedback(
+          color_manager, window_->wl.surface);
+      wp_color_management_surface_feedback_v1_add_listener(
+          window_->wp.color_management_feedback, &color_management_feedback_listener, window_);
 
-      /* Content light level (CTA-861-H), following mpv's approach for scRGB content:
-       * max_fall = 0, and max_cll at the display's peak (from the preferred description,
-       * defaulting to the scRGB peak of 203 cd/m^2 = 2.5375 * 80 cd/m^2 SDR white).
-       *
-       * set_luminances (primary color volume) and set_mastering_luminance (target color
-       * volume) are deliberately not used: declaring a luminance range above the display
-       * peak (like the 10'000 cd/m^2 scRGB maximum) makes compositors tone-map the
-       * content aggressively, dimming SDR white. Matching the display's peak leaves SDR
-       * content identical to sRGB, while HDR values roll off to the panel. */
-      uint32_t max_cll = gwl_display_target_max_cll(system, window_->wl.surface);
+      max_cll = gwl_display_target_max_cll(system, window_->wp.color_management_feedback);
       if (max_cll == 0) {
         max_cll = 203;
       }
-      wp_image_description_creator_params_v1_set_max_cll(image_creator_params, max_cll);
-      wp_image_description_creator_params_v1_set_max_fall(image_creator_params, /*max_fall*/ 0);
-
-      image_description = wp_image_description_creator_params_v1_create(image_creator_params);
+      image_description = gwl_window_image_description_ext_create(window_, max_cll);
       hdr_info_.hdr_enabled = true;
       hdr_info_.wide_gamut_enabled = true;
       hdr_info_.sdr_white_level = 1.0f;
@@ -2237,34 +2320,14 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     }
 
     if (image_description) {
-      /* Wait for ready/failed on a dedicated queue to avoid re-entering other listeners.
-       * Using a not-yet-ready description could cause a fatal protocol error. */
-      wl_display *display = system->wl_display_get();
-      wl_event_queue *event_queue = system->wp_color_manager_queue_get();
-      wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(image_description), event_queue);
-
-      GWL_ImageDescriptionWait wait = {false, false};
-      wp_image_description_v1_add_listener(image_description, &image_description_listener, &wait);
-      while (!wait.done) {
-        if (wl_display_dispatch_queue(display, event_queue) == -1) {
-          break;
-        }
-      }
-
-      if (wait.ready) {
-        window_->wp.color_management_surface = wp_color_manager_v1_get_surface(
-            color_manager, window_->wl.surface);
-        wp_color_management_surface_v1_set_image_description(
-            window_->wp.color_management_surface,
-            image_description,
-            WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
+      if (gwl_window_image_description_apply(window_, image_description)) {
+        window_->color_management_max_cll = max_cll;
       }
       else {
         hdr_info_.hdr_enabled = false;
         hdr_info_.wide_gamut_enabled = false;
         hdr_info_.sdr_white_level = 1.0f;
       }
-      wp_image_description_v1_destroy(image_description);
     }
   }
 
@@ -2337,6 +2400,10 @@ GHOST_WindowWayland::~GHOST_WindowWayland()
   if (window_->wp.color_management_surface) {
     wp_color_management_surface_v1_destroy(window_->wp.color_management_surface);
     window_->wp.color_management_surface = nullptr;
+  }
+  if (window_->wp.color_management_feedback) {
+    wp_color_management_surface_feedback_v1_destroy(window_->wp.color_management_feedback);
+    window_->wp.color_management_feedback = nullptr;
   }
 
   {
