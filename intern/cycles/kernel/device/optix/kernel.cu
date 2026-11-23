@@ -43,10 +43,48 @@ extern "C" __global__ void __raygen__kernel_optix_integrator_intersect_shadow()
 extern "C" __global__ void __raygen__kernel_optix_integrator_intersect_subsurface()
 {
   const int global_index = optixGetLaunchIndex().x;
+#if 0
   const int path_index = (kernel_params.path_index_array) ?
                              kernel_params.path_index_array[global_index] :
                              global_index;
   integrator_intersect_subsurface(nullptr, path_index);
+#else
+  /* Approximate the number of concurrent threads that can be used as persistent threads. */
+  unsigned int num_multiprocessors;
+  asm("mov.u32 %0, %%nsmid;" : "=r"(num_multiprocessors));
+  unsigned int num_warps;
+  asm("mov.u32 %0, %%nwarpid;" : "=r"(num_warps));
+
+  const int work_size = optixGetLaunchDimensions().x;
+  const int num_persistent_threads = min(work_size,
+                                         /* Number of threads is limited by available registers. */
+                                         min(32 * num_warps, 65536 / 128) * num_multiprocessors);
+
+  if (global_index >= num_persistent_threads) {
+    return;
+  }
+
+  /* Persistent threads fetch work indices until the work size is reached.
+   * This is done to avoid idle threads due to varying random walk path lengths. */
+  int work_index;
+  static int work_counter = 0;
+
+  for (;;) {
+    work_index = atomic_fetch_and_add_uint32(&work_counter, 1);
+    if (work_index >= work_size) {
+      if (work_index == work_size + num_persistent_threads - 1) {
+        /* This is the last thread to exit, reset the counter for next launch. */
+        work_counter = 0;
+      }
+      break;
+    }
+
+    const int path_index = (kernel_params.path_index_array) ?
+                               kernel_params.path_index_array[work_index] :
+                               work_index;
+    integrator_intersect_subsurface(nullptr, path_index);
+  }
+#endif
 }
 
 extern "C" __global__ void __raygen__kernel_optix_integrator_intersect_volume_stack()
