@@ -10,6 +10,10 @@
 
 #pragma once
 
+#include "BLI_array.hh"
+#include "BLI_bit_span.hh"
+#include "BLI_index_mask.hh"
+#include "BLI_math_bits.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_task.hh"
@@ -246,6 +250,81 @@ inline uint2 edge_from_corners(const IndexRange face, const int corner)
   const int corner_next = bke::mesh::face_corner_next(face, corner);
   return uint2(corner, corner_next);
 }
+
+/**
+ * Finds the position of each index of a subset of `[0, universe_size)` within that subset, i.e.
+ * its index after compacting the subset into a contiguous array. For example, the position of
+ * each visible edge in an index buffer that only contains visible edges. This is like a reverse
+ * map array (see #index_mask::build_reverse_map) but about 20 times smaller: it stores the subset
+ * as bits, plus the number of indices in the subset before each #bits::BitInt. It is read-only
+ * after construction, so many threads can use it at once.
+ */
+class CompactIndexLookup {
+  Array<bits::BitInt, 16> ints_;
+  Array<int, 16> int_offsets_;
+
+ public:
+  /** The subset is the indices in the mask. */
+  static CompactIndexLookup from_mask(const IndexMask &mask, int64_t universe_size);
+
+  /** The subset is the indices in `[0, universe_size)` where the predicate is true. */
+  template<typename Fn>
+  static CompactIndexLookup from_predicate(const int64_t universe_size, const Fn &predicate)
+  {
+    CompactIndexLookup lookup;
+    lookup.build(universe_size, [&](const IndexRange ints_range) {
+      for (const int64_t int_i : ints_range) {
+        const IndexRange range = IndexRange::from_begin_end(
+            int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
+        /* Accumulate in a register to avoid read-modify-write for every bit. */
+        bits::BitInt value = 0;
+        for (const int64_t i : range.index_range()) {
+          value |= bits::BitInt(predicate(range[i])) << i;
+        }
+        lookup.ints_[int_i] = value;
+      }
+    });
+    return lookup;
+  }
+
+  /** The number of indices in the subset. */
+  int size() const
+  {
+    return int_offsets_.last();
+  }
+
+  /** The position of the index in the subset, or -1 if the subset doesn't contain it. */
+  int index_of_try(const int index) const
+  {
+    const int int_i = index >> bits::BitToIntIndexShift;
+    const bits::BitInt value = ints_[int_i];
+    const int bit_i = index & bits::BitIndexMask;
+    if (!(value & bits::mask_single_bit(bit_i))) {
+      return -1;
+    }
+    return int_offsets_[int_i] + count_bits_uint64(value & bits::mask_first_n_bits(bit_i));
+  }
+
+  /** The position of an index that is known to be in the subset. */
+  int index_of(const int index) const
+  {
+    const int int_i = index >> bits::BitToIntIndexShift;
+    const bits::BitInt value = ints_[int_i];
+    const int bit_i = index & bits::BitIndexMask;
+    BLI_assert(value & bits::mask_single_bit(bit_i));
+    return int_offsets_[int_i] + count_bits_uint64(value & bits::mask_first_n_bits(bit_i));
+  }
+
+ private:
+  CompactIndexLookup() = default;
+
+  /**
+   * Allocate the bits, call #fill_ints to set chunks of them in parallel, and count the bits of
+   * each chunk in the same task while they are in the CPU cache. Chunks contain whole integers,
+   * so tasks never write to the same integer.
+   */
+  void build(int64_t universe_size, FunctionRef<void(IndexRange ints_range)> fill_ints);
+};
 
 template<typename T>
 void extract_mesh_loose_edge_data(const Span<T> vert_data,
