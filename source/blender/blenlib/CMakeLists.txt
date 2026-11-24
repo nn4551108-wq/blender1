@@ -29,7 +29,6 @@ set(SRC
   intern/BLI_linklist.cc
   intern/BLI_linklist_lockfree.cc
   intern/BLI_memarena.cc
-  intern/BLI_memblock.cc
   intern/BLI_mempool.cc
   intern/BLI_mmap.cc
   intern/BLI_subprocess.cc
@@ -329,7 +328,6 @@ set(SRC
   BLI_math_vector_types.hh
   BLI_math_vector_unroll.hh
   BLI_memarena.hh
-  BLI_memblock.hh
   BLI_memory_cache.hh
   BLI_memory_cache_file_load.hh
   BLI_memory_counter.hh

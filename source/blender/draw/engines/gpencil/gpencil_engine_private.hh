@@ -8,8 +8,10 @@
 
 #pragma once
 
+#include <optional>
+
 #include "BLI_bitmap.hh"
-#include "BLI_memblock.hh"
+#include "BLI_linear_allocator.hh"
 
 #include "DNA_shader_fx_types.h"
 #include "DRW_render.hh"
@@ -61,27 +63,37 @@ struct View3D;
 
 namespace draw::gpencil {
 
-struct MaterialPool {
+struct MaterialPool : NonCopyable {
   /* Single linked-list. */
-  MaterialPool *next;
+  MaterialPool *next = nullptr;
   /* GPU representation of materials. */
-  gpMaterial mat_data[GPENCIL_MATERIAL_BUFFER_LEN];
+  gpMaterial mat_data[GPENCIL_MATERIAL_BUFFER_LEN] = {};
   /* Matching ubo. */
-  gpu::UniformBuf *ubo;
+  gpu::UniformBuf *ubo = nullptr;
   /* Texture per material. NULL means none. */
-  gpu::Texture *tex_fill[GPENCIL_MATERIAL_BUFFER_LEN];
-  gpu::Texture *tex_stroke[GPENCIL_MATERIAL_BUFFER_LEN];
+  gpu::Texture *tex_fill[GPENCIL_MATERIAL_BUFFER_LEN] = {};
+  gpu::Texture *tex_stroke[GPENCIL_MATERIAL_BUFFER_LEN] = {};
   /* Number of material used in this pool. */
-  int used_count;
+  int used_count = 0;
+
+  ~MaterialPool()
+  {
+    GPU_UBO_FREE_SAFE(ubo);
+  }
 };
 
-struct LightPool {
+struct LightPool : NonCopyable {
   /* GPU representation of materials. */
-  gpLight light_data[GPENCIL_LIGHT_BUFFER_LEN];
+  gpLight light_data[GPENCIL_LIGHT_BUFFER_LEN] = {};
   /* Matching ubo. */
-  gpu::UniformBuf *ubo;
+  gpu::UniformBuf *ubo = nullptr;
   /* Number of light in the pool. */
-  int light_used;
+  int light_used = 0;
+
+  ~LightPool()
+  {
+    GPU_UBO_FREE_SAFE(ubo);
+  }
 };
 
 /* Temporary gpencil FX reflection used by the gpencil::Instance. */
@@ -202,18 +214,18 @@ struct Instance final : public DrawEngine {
   using tVfx_Pool = draw::detail::SubPassVector<tVfx>;
   using tLayer_Pool = draw::detail::SubPassVector<tLayer>;
 
-  /* tObject */
-  struct BLI_memblock *gp_object_pool = BLI_memblock_create(sizeof(tObject));
+  /* Per-frame allocator for temporary objects (`tObject`) and mask bitmaps (`BLI_bitmap`). */
+  std::optional<LinearAllocator<>> alloc;
   /* tLayer */
   tLayer_Pool *gp_layer_pool = new tLayer_Pool();
   /* tVfx */
   tVfx_Pool *gp_vfx_pool = new tVfx_Pool();
-  /* MaterialPool */
-  struct BLI_memblock *gp_material_pool = BLI_memblock_create(sizeof(MaterialPool));
-  /* LightPool */
-  struct BLI_memblock *gp_light_pool = BLI_memblock_create(sizeof(LightPool));
-  /* BLI_bitmap */
-  struct BLI_memblock *gp_maskbit_pool = BLI_memblock_create(BLI_BITMAP_SIZE(GP_MAX_MASKBITS));
+  /* MaterialPool (reused across frames to preserve GPU uniform buffers). */
+  Vector<std::unique_ptr<MaterialPool>> gp_material_pool;
+  int64_t gp_material_pool_used = 0;
+  /* LightPool (reused across frames to preserve GPU uniform buffers). */
+  Vector<std::unique_ptr<LightPool>> gp_light_pool;
+  int64_t gp_light_pool_used = 0;
 
   const DRWContext *draw_ctx = nullptr;
 
@@ -329,10 +341,6 @@ struct Instance final : public DrawEngine {
 
   ~Instance() final
   {
-    BLI_memblock_destroy(gp_light_pool, light_pool_free);
-    BLI_memblock_destroy(gp_material_pool, material_pool_free);
-    BLI_memblock_destroy(gp_maskbit_pool, nullptr);
-    BLI_memblock_destroy(gp_object_pool, nullptr);
     delete gp_layer_pool;
     delete gp_vfx_pool;
   }
@@ -403,18 +411,6 @@ struct Instance final : public DrawEngine {
   void vfx_swirl_sync(SwirlShaderFxData *fx, Object *ob, tObject *tgp_ob);
 
   void vfx_sync(Object *ob, tObject *tgp_ob);
-
-  static void material_pool_free(void *storage)
-  {
-    MaterialPool *matpool = static_cast<MaterialPool *>(storage);
-    GPU_UBO_FREE_SAFE(matpool->ubo);
-  }
-
-  static void light_pool_free(void *storage)
-  {
-    LightPool *lightpool = static_cast<LightPool *>(storage);
-    GPU_UBO_FREE_SAFE(lightpool->ubo);
-  }
 };
 
 struct GPENCIL_Data {

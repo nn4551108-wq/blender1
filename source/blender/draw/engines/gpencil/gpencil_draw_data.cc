@@ -20,7 +20,6 @@
 #include "BLI_math_color_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector_c.hh"
-#include "BLI_memblock.hh"
 
 #include "GPU_uniform_buffer.hh"
 
@@ -36,7 +35,10 @@ namespace blender::draw::gpencil {
 
 static MaterialPool *gpencil_material_pool_add(Instance *inst)
 {
-  MaterialPool *matpool = static_cast<MaterialPool *>(BLI_memblock_alloc(inst->gp_material_pool));
+  if (inst->gp_material_pool_used == inst->gp_material_pool.size()) {
+    inst->gp_material_pool.append(std::make_unique<MaterialPool>());
+  }
+  MaterialPool *matpool = inst->gp_material_pool[inst->gp_material_pool_used++].get();
   matpool->next = nullptr;
   matpool->used_count = 0;
   if (matpool->ubo == nullptr) {
@@ -425,7 +427,10 @@ void gpencil_material_resources_get(MaterialPool *first_pool,
 
 LightPool *gpencil_light_pool_add(Instance *inst)
 {
-  LightPool *lightpool = static_cast<LightPool *>(BLI_memblock_alloc(inst->gp_light_pool));
+  if (inst->gp_light_pool_used == inst->gp_light_pool.size()) {
+    inst->gp_light_pool.append(std::make_unique<LightPool>());
+  }
+  LightPool *lightpool = inst->gp_light_pool[inst->gp_light_pool_used++].get();
   lightpool->light_used = 0;
   /* Tag light list end. */
   lightpool->light_data[0].light_color[0] = -1.0;

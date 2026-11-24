@@ -24,7 +24,6 @@
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
-#include "BLI_memblock.hh"
 
 #include "IMB_colormanagement.hh"
 
@@ -45,7 +44,7 @@ tObject *gpencil_object_cache_add(Instance *inst,
                                   const bool is_stroke_order_3d,
                                   const Bounds<float3> bounds)
 {
-  tObject *tgp_ob = static_cast<tObject *>(BLI_memblock_alloc(inst->gp_object_pool));
+  tObject *tgp_ob = inst->alloc->allocate<tObject>();
 
   tgp_ob->layers.first = tgp_ob->layers.last = nullptr;
   tgp_ob->vfx.first = tgp_ob->vfx.last = nullptr;
@@ -346,9 +345,10 @@ tLayer *grease_pencil_layer_cache_add(Instance *inst,
     bool valid_mask = false;
     /* WARNING: only #GP_MAX_MASKBITS amount of bits.
      * TODO(fclem): Find a better system without any limitation. */
-    tgp_layer->mask_bits = static_cast<BLI_bitmap *>(BLI_memblock_alloc(inst->gp_maskbit_pool));
+    tgp_layer->mask_bits = static_cast<BLI_bitmap *>(
+        inst->alloc->allocate(BLI_BITMAP_SIZE(GP_MAX_MASKBITS), alignof(BLI_bitmap)));
     tgp_layer->mask_invert_bits = static_cast<BLI_bitmap *>(
-        BLI_memblock_alloc(inst->gp_maskbit_pool));
+        inst->alloc->allocate(BLI_BITMAP_SIZE(GP_MAX_MASKBITS), alignof(BLI_bitmap)));
     BLI_bitmap_set_all(tgp_layer->mask_bits, false, GP_MAX_MASKBITS);
 
     for (GreasePencilLayerMask &mask : layer.masks) {

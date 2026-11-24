@@ -21,7 +21,6 @@
 #include "BKE_camera.h"
 
 #include "BLI_listbase.hh"
-#include "BLI_memblock.hh"
 #include "BLI_virtual_array.hh"
 
 #include "BLT_translation.hh"
@@ -69,13 +68,14 @@ void Instance::init()
         gpu::TextureFormat::SFLOAT_32_DEPTH, int2(1), GPU_TEXTURE_USAGE_SHADER_READ, &pixels[0]);
   }
 
-  /* Resize and reset memory-blocks. */
-  BLI_memblock_clear(this->gp_light_pool, light_pool_free);
-  BLI_memblock_clear(this->gp_material_pool, material_pool_free);
-  BLI_memblock_clear(this->gp_object_pool, nullptr);
+  /* Resize and reset pools. */
+  this->gp_light_pool.resize(this->gp_light_pool_used);
+  this->gp_light_pool_used = 0;
+  this->gp_material_pool.resize(this->gp_material_pool_used);
+  this->gp_material_pool_used = 0;
+  this->alloc.emplace();
   this->gp_layer_pool->clear();
   this->gp_vfx_pool->clear();
-  BLI_memblock_clear(this->gp_maskbit_pool, nullptr);
 
   this->view_layer = draw_ctx->view_layer;
   this->scene = draw_ctx->scene;
@@ -673,16 +673,15 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
 void Instance::end_sync()
 {
   /* Upload UBO data. */
-  BLI_memblock_iter iter;
-  BLI_memblock_iternew(this->gp_material_pool, &iter);
-  MaterialPool *pool;
-  while ((pool = static_cast<MaterialPool *>(BLI_memblock_iterstep(&iter)))) {
+  for (const std::unique_ptr<MaterialPool> &pool :
+       this->gp_material_pool.as_span().take_front(this->gp_material_pool_used))
+  {
     GPU_uniformbuf_update(pool->ubo, pool->mat_data);
   }
 
-  BLI_memblock_iternew(this->gp_light_pool, &iter);
-  LightPool *lpool;
-  while ((lpool = static_cast<LightPool *>(BLI_memblock_iterstep(&iter)))) {
+  for (const std::unique_ptr<LightPool> &lpool :
+       this->gp_light_pool.as_span().take_front(this->gp_light_pool_used))
+  {
     GPU_uniformbuf_update(lpool->ubo, lpool->light_data);
   }
 }
