@@ -353,9 +353,9 @@ class GHOST_WindowIOS : public GHOST_Window {
   int deferred_swap_buffers_count;
 
   /* Keyboard handling */
-  GHOST_TSuccess popupOnscreenKeyboard(const GHOST_KeyboardProperties &keyboard_properties);
-  GHOST_TSuccess hideOnscreenKeyboard();
-  GHOST_TSuccess setOnscreenKeyInput(bool active, int32_t x, int32_t y);
+  GHOST_TSuccess popupOnScreenKeyboard(const GHOST_KeyboardProperties &keyboard_properties);
+  GHOST_TSuccess hideOnScreenKeyboard();
+  GHOST_TSuccess setOnScreenKeyInput(bool active, int32_t x, int32_t y);
   const GHOST_TabletData getTabletData();
 
   /* This is the size of the window pre-scaled */

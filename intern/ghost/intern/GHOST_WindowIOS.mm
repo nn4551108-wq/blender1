@@ -240,9 +240,9 @@ struct UserInputEvent {
 enum class KeyInputRequest {
   None,
   /** An editor taking key events directly (e.g. the text editor or console), requested by the WM
-   * on a tap, see #setOnscreenKeyInput. */
+   * on a tap, see #setOnScreenKeyInput. */
   Editor,
-  /** A text button being edited, see #popupOnscreenKeyboard. */
+  /** A text button being edited, see #popupOnScreenKeyboard. */
   TextButton,
 };
 
@@ -319,9 +319,9 @@ struct KeyInputTarget {
 - (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event;
 
 /* On-screen keyboard handling. */
-- (GHOST_TSuccess)popupOnscreenKeyboard:(const GHOST_KeyboardProperties &)keyboard_properties;
-- (GHOST_TSuccess)hideOnscreenKeyboard;
-- (GHOST_TSuccess)setOnscreenKeyInput:(bool)active x:(int32_t)x y:(int32_t)y;
+- (GHOST_TSuccess)popupOnScreenKeyboard:(const GHOST_KeyboardProperties &)keyboard_properties;
+- (GHOST_TSuccess)hideOnScreenKeyboard;
+- (GHOST_TSuccess)setOnScreenKeyInput:(bool)active x:(int32_t)x y:(int32_t)y;
 - (void)setKeyInputCaretBottom:(CGFloat)bottom height:(CGFloat)height;
 - (void)detachWindowIOS;
 
@@ -1555,7 +1555,7 @@ static NSString *const key_input_placeholder = @"_";
 
 /* Called when editing a text button begins, and again whenever it's drawn so the view follows it
  * (e.g. after scrolling it into view or resizing the window). */
-- (GHOST_TSuccess)popupOnscreenKeyboard:(const GHOST_KeyboardProperties &)keyboard_properties
+- (GHOST_TSuccess)popupOnScreenKeyboard:(const GHOST_KeyboardProperties &)keyboard_properties
 {
   const CGFloat scale = window->getWindowScaleFactor();
   const CGFloat height = window->getLogicalWindowSize().height;
@@ -1584,8 +1584,8 @@ static NSString *const key_input_placeholder = @"_";
                                                                           GHOST_kFailure;
 }
 
-/* Only a text button's keyboard, an editor's is hidden by the WM with #setOnscreenKeyInput. */
-- (GHOST_TSuccess)hideOnscreenKeyboard
+/* Only a text button's keyboard, an editor's is hidden by the WM with #setOnScreenKeyInput. */
+- (GHOST_TSuccess)hideOnScreenKeyboard
 {
   if (key_input_request == KeyInputRequest::TextButton) {
     [self endKeyInput];
@@ -1593,7 +1593,7 @@ static NSString *const key_input_placeholder = @"_";
   return GHOST_kSuccess;
 }
 
-- (GHOST_TSuccess)setOnscreenKeyInput:(bool)active x:(int32_t)x y:(int32_t)y
+- (GHOST_TSuccess)setOnScreenKeyInput:(bool)active x:(int32_t)x y:(int32_t)y
 {
   /* A text button keeps the keyboard until its editing ends. */
   if (key_input_request == KeyInputRequest::TextButton) {
@@ -1809,7 +1809,7 @@ static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key
 - (void)setKeyInputCaretBottom:(CGFloat)bottom height:(CGFloat)height
 {
   /* Text buttons also report a position for an IME window, theirs comes from
-   * #popupOnscreenKeyboard instead. */
+   * #popupOnScreenKeyboard instead. */
   if (key_input_request != KeyInputRequest::Editor) {
     return;
   }
@@ -2465,23 +2465,23 @@ GHOST_TSuccess GHOST_WindowIOS::applyWindowDecorationStyle()
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_WindowIOS::popupOnscreenKeyboard(
+GHOST_TSuccess GHOST_WindowIOS::popupOnScreenKeyboard(
     const GHOST_KeyboardProperties &keyboard_properties)
 {
   GHOSTUIWindow *ghost_rootWindow = (GHOSTUIWindow *)rootWindow;
-  return [ghost_rootWindow popupOnscreenKeyboard:keyboard_properties];
+  return [ghost_rootWindow popupOnScreenKeyboard:keyboard_properties];
 }
 
-GHOST_TSuccess GHOST_WindowIOS::hideOnscreenKeyboard()
+GHOST_TSuccess GHOST_WindowIOS::hideOnScreenKeyboard()
 {
   GHOSTUIWindow *ghost_rootWindow = (GHOSTUIWindow *)rootWindow;
-  return [ghost_rootWindow hideOnscreenKeyboard];
+  return [ghost_rootWindow hideOnScreenKeyboard];
 }
 
-GHOST_TSuccess GHOST_WindowIOS::setOnscreenKeyInput(bool active, int32_t x, int32_t y)
+GHOST_TSuccess GHOST_WindowIOS::setOnScreenKeyInput(bool active, int32_t x, int32_t y)
 {
   GHOSTUIWindow *ghost_rootWindow = (GHOSTUIWindow *)rootWindow;
-  return [ghost_rootWindow setOnscreenKeyInput:active x:x y:y];
+  return [ghost_rootWindow setOnScreenKeyInput:active x:x y:y];
 }
 
 void GHOST_WindowIOS::presentFolderPicker()

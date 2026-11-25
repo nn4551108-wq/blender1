@@ -949,7 +949,7 @@ GHOST_TSuccess GHOST_SystemIOS::popupOnScreenKeyboard(
     return GHOST_kFailure;
   }
   GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
-  return windowIOS->popupOnscreenKeyboard(keyboard_properties);
+  return windowIOS->popupOnScreenKeyboard(keyboard_properties);
 }
 
 GHOST_TSuccess GHOST_SystemIOS::hideOnScreenKeyboard(GHOST_IWindow *window)
@@ -960,7 +960,7 @@ GHOST_TSuccess GHOST_SystemIOS::hideOnScreenKeyboard(GHOST_IWindow *window)
 
   GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
 
-  return windowIOS->hideOnscreenKeyboard();
+  return windowIOS->hideOnScreenKeyboard();
 }
 
 GHOST_TSuccess GHOST_SystemIOS::setOnScreenKeyInput(GHOST_IWindow *window,
@@ -974,7 +974,7 @@ GHOST_TSuccess GHOST_SystemIOS::setOnScreenKeyInput(GHOST_IWindow *window,
 
   GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
 
-  return windowIOS->setOnscreenKeyInput(active, x, y);
+  return windowIOS->setOnScreenKeyInput(active, x, y);
 }
 
 GHOST_TSuccess GHOST_SystemIOS::startSecurityScopedFileAccess(const char *filepath)
