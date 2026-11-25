@@ -436,6 +436,7 @@ static void wm_keymap_copy_data(wmKeyMap *keymapn, wmKeyMap *keymap)
   keymapn->modal_items = keymap->modal_items;
   keymapn->poll = keymap->poll;
   keymapn->poll_modal_item = keymap->poll_modal_item;
+  keymapn->modal_item_name = keymap->modal_item_name;
   keymapn->diff_items.clear_no_delete();
   keymapn->items.clear_no_delete();
   keymapn->flag &= ~(KEYMAP_UPDATE | KEYMAP_EXPANDED);
@@ -986,6 +987,7 @@ wmKeyMap *WM_modalkeymap_ensure(wmKeyConfig *keyconf,
       km->modal_items = defaultkm->modal_items;
       km->poll = defaultkm->poll;
       km->poll_modal_item = defaultkm->poll_modal_item;
+      km->modal_item_name = defaultkm->modal_item_name;
     }
   }
 
@@ -1098,6 +1100,7 @@ static void wm_user_modal_keymap_set_items(wmWindowManager *wm, wmKeyMap *km)
     km->modal_items = defaultkm->modal_items;
     km->poll = defaultkm->poll;
     km->poll_modal_item = defaultkm->poll_modal_item;
+    km->modal_item_name = defaultkm->modal_item_name;
 
     if (km->modal_items) {
       for (wmKeyMapItem &kmi : km->items) {
@@ -2016,6 +2019,7 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
         kmn->modal_items = km.modal_items;
         kmn->poll = km.poll;
         kmn->poll_modal_item = km.poll_modal_item;
+        kmn->modal_item_name = km.modal_item_name;
       }
 
       /* In case of old non-diff keymaps, force extra update to create diffs. */

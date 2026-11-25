@@ -7076,7 +7076,14 @@ bool WM_window_modal_keymap_status_draw(bContext *C, wmWindow *win, ui::Layout &
       continue;
     }
 
-    const int num_items_used = template_status_bar_modal_item(&row, op, keymap, items + i);
+    // const int num_items_used = template_status_bar_modal_item(&row, op, keymap, items + i);
+    const char *name = keymap->modal_item_name ? keymap->modal_item_name(op, items[i].value) : nullptr;
+
+    if (name == nullptr) {
+      name = items[i].name;
+    }
+    const int num_items_used = template_status_bar_modal_item(&row, op, keymap, items + i, name);
+
     if (num_items_used > 0) {
       /* Skip items in case consecutive items were merged. */
       i += num_items_used - 1;
@@ -7085,7 +7092,8 @@ bool WM_window_modal_keymap_status_draw(bContext *C, wmWindow *win, ui::Layout &
                  op->type, items[i].value, true))
     {
       /* Show text instead. */
-      row.label(fmt::format("{}: {}", *str, items[i].name), ICON_NONE);
+      // row.label(fmt::format("{}: {}", *str, items[i].name), ICON_NONE);
+      row.label(fmt::format("{}: {}", *str, name), ICON_NONE);
     }
   }
   return true;

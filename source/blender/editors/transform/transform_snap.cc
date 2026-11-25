@@ -12,7 +12,7 @@
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_time.hh"
-
+#include "BLT_translation.hh"
 #include "DNA_userdef_types.h"
 
 #include "GPU_immediate.hh"
@@ -212,6 +212,11 @@ static bool doForceIncrementSnap(const TransInfo *t)
   }
 
   return !transformModeUseSnap(t);
+}
+
+const char *transform_snap_invert_label(const TransInfo *t)
+{
+  return doForceIncrementSnap(t) ? N_("Snap to Increment") : N_("Snap Invert");
 }
 
 void drawSnapping(TransInfo *t)
