@@ -1778,10 +1778,13 @@ static bool gwl_window_image_description_apply(GWL_Window *win,
       win->wp.color_management_surface = wp_color_manager_v1_get_surface(
           system->wp_color_manager_get(), win->wl.surface);
     }
+    /* Prefer the relative intent. Compositors like KWin can insert a tonemapper for the perceptual
+     * intent, dimming the SDR white. */
+    const uint32_t intent = system->supports_color_manager_intent_relative() ?
+                                WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE :
+                                WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL;
     wp_color_management_surface_v1_set_image_description(
-        win->wp.color_management_surface,
-        image_description,
-        WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
+        win->wp.color_management_surface, image_description, intent);
   }
   wp_image_description_v1_destroy(image_description);
   return wait.ready;
