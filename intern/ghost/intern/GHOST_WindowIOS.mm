@@ -1697,6 +1697,7 @@ static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key
     symbol_item(@"arrow.down", key_action, GHOST_kKeyDownArrow),
     symbol_item(@"arrow.right", key_action, GHOST_kKeyRightArrow),
     [UIBarButtonItem flexibleSpaceItem],
+    symbol_item(@"scissors", control_key_action, GHOST_kKeyX),
     symbol_item(@"doc.on.doc", control_key_action, GHOST_kKeyC),
     symbol_item(@"doc.on.clipboard", control_key_action, GHOST_kKeyV),
   ]];
@@ -1729,8 +1730,8 @@ static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key
   [self keyInputPushKey:GHOST_TKey(item.tag) utf8:nullptr];
 }
 
-/* Copy and paste as Ctrl+C and Ctrl+V, which text buttons and every editor taking key input
- * map. */
+/* Cut, copy and paste as Ctrl+X, Ctrl+C and Ctrl+V, which text buttons and every editor taking
+ * key input map. */
 - (void)handleKeyInputBarControlKey:(UIBarButtonItem *)item
 {
   [key_input_view commitComposition];
