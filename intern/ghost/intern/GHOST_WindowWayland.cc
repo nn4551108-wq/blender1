@@ -1573,8 +1573,8 @@ static CLG_LogRef LOG_WL_IMAGE_DESCRIPTION = {"ghost.wl.handle.image_description
 #define LOG (&LOG_WL_IMAGE_DESCRIPTION)
 
 struct GWL_ImageDescriptionWait {
-  bool done;
-  bool ready;
+  bool done = false;
+  bool ready = false;
 };
 
 static void image_description_handle_failed(void *data,
@@ -1618,9 +1618,9 @@ static const wp_image_description_v1_listener image_description_listener = {
 };
 
 struct GWL_ImageDescriptionInfoWait {
-  bool done;
-  uint32_t max_cll;
-  uint32_t max_lum;
+  bool done = false;
+  uint32_t max_cll = 0;
+  uint32_t max_lum = 0;
 };
 
 static void image_description_info_handle_target_max_cll(void *data,
@@ -1687,8 +1687,10 @@ static const wp_image_description_info_v1_listener image_description_info_listen
     /*target_max_fall*/ image_description_info_handle_unused,
 };
 
-/* Query the display's peak luminance from the surface's preferred description, or 0 if
- * unavailable. */
+/**
+ * Query the display's peak luminance from the surface's preferred description, or 0 if
+ * unavailable.
+ */
 static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system,
                                            wp_color_management_surface_feedback_v1 *feedback)
 {
@@ -1699,7 +1701,7 @@ static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system,
       wp_color_management_surface_feedback_v1_get_preferred_parametric(feedback);
   wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(preferred), queue);
 
-  GWL_ImageDescriptionWait wait = {false, false};
+  GWL_ImageDescriptionWait wait;
   wp_image_description_v1_add_listener(preferred, &image_description_listener, &wait);
   while (!wait.done) {
     if (wl_display_dispatch_queue(display, queue) == -1) {
@@ -1710,7 +1712,7 @@ static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system,
   if (wait.ready) {
     wp_image_description_info_v1 *info = wp_image_description_v1_get_information(preferred);
     wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(info), queue);
-    GWL_ImageDescriptionInfoWait info_wait = {false, 0, 0};
+    GWL_ImageDescriptionInfoWait info_wait;
     wp_image_description_info_v1_add_listener(info, &image_description_info_listener, &info_wait);
     while (!info_wait.done) {
       if (wl_display_dispatch_queue(display, queue) == -1) {
@@ -1727,17 +1729,23 @@ static uint32_t gwl_display_target_max_cll(GHOST_SystemWayland *system,
   return max_cll;
 }
 
-/* Create an extended-sRGB-linear image description with #max_cll as the content peak.
+/**
+ * scRGB nominal peak luminance (cd/m^2), 2.5375 times the 80 cd/m^2 SDR white.
+ */
+static constexpr uint32_t GWL_SCRGB_PEAK_LUMINANCE = 203;
+/**
+ * Create an extended-sRGB-linear image description with #max_cll as the content peak.
  *
  * Content light level (CTA-861-H), following mpv's approach for scRGB content:
  * max_fall = 0, and max_cll at the display's peak (from the preferred description,
- * defaulting to the scRGB peak of 203 cd/m^2 = 2.5375 * 80 cd/m^2 SDR white).
+ * defaulting to the scRGB peak (#GWL_SCRGB_PEAK_LUMINANCE)).
  *
  * set_luminances (primary color volume) and set_mastering_luminance (target color
  * volume) are deliberately not used: declaring a luminance range above the display
  * peak (like the 10'000 cd/m^2 scRGB maximum) makes compositors tone-map the
  * content aggressively, dimming SDR white. Matching the display's peak leaves SDR
- * content identical to sRGB, while HDR values roll off to the panel. */
+ * content identical to sRGB, while HDR values roll off to the panel.
+ */
 static wp_image_description_v1 *gwl_window_image_description_ext_create(GWL_Window *win,
                                                                         uint32_t max_cll)
 {
@@ -1754,9 +1762,11 @@ static wp_image_description_v1 *gwl_window_image_description_ext_create(GWL_Wind
   return wp_image_description_creator_params_v1_create(image_creator_params);
 }
 
-/* Apply #image_description to the window surface, returning true when it was applied.
+/**
+ * Apply #image_description to the window surface, returning true when it was applied.
  * Waits for ready/failed on a dedicated queue to avoid re-entering other listeners;
- * using a not-yet-ready description could cause a fatal protocol error. */
+ * using a not-yet-ready description could cause a fatal protocol error.
+ */
 static bool gwl_window_image_description_apply(GWL_Window *win,
                                                wp_image_description_v1 *image_description)
 {
@@ -1765,7 +1775,7 @@ static bool gwl_window_image_description_apply(GWL_Window *win,
   wl_event_queue *event_queue = system->wp_color_manager_queue_get();
   wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(image_description), event_queue);
 
-  GWL_ImageDescriptionWait wait = {false, false};
+  GWL_ImageDescriptionWait wait;
   wp_image_description_v1_add_listener(image_description, &image_description_listener, &wait);
   while (!wait.done) {
     if (wl_display_dispatch_queue(display, event_queue) == -1) {
@@ -1790,9 +1800,11 @@ static bool gwl_window_image_description_apply(GWL_Window *win,
   return wait.ready;
 }
 
-/* The compositor changed the surface's preferred image description.
+/**
+ * The compositor changed the surface's preferred image description.
  * Re-query the display peak and, when it changed, apply an updated image description.
- * A failed update keeps the previously applied description. */
+ * A failed update keeps the previously applied description.
+ */
 static void gwl_window_color_management_preferred_changed(GWL_Window *win)
 {
   if (win->wp.color_management_feedback == nullptr) {
@@ -2290,7 +2302,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
 
       max_cll = gwl_display_target_max_cll(system, window_->wp.color_management_feedback);
       if (max_cll == 0) {
-        max_cll = 203;
+        max_cll = GWL_SCRGB_PEAK_LUMINANCE;
       }
       image_description = gwl_window_image_description_ext_create(window_, max_cll);
       hdr_info_.hdr_enabled = true;
