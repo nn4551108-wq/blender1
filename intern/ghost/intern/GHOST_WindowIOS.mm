@@ -801,8 +801,11 @@ static NSString *const key_input_placeholder = @"_";
 
   /* The toolbar sits at the top of a taller view, leaving a gap above the keyboard. */
   const CGFloat toolbar_height = 44.0f;
-  const CGFloat gap = 8.0f;
   const CGFloat width = self.bounds.size.width;
+  CGFloat gap = 0.0f;
+  if (@available(iOS 26.0, *)) {
+    gap = 8.0f;
+  }
   key_input_bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, toolbar_height + gap)];
   key_input_bar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   key_input_toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, width, toolbar_height)];
