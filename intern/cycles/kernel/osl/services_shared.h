@@ -899,6 +899,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         const float distance = dsdy;
         const float bias = dtdy;
         const float spread = opt->sblur;
+        const float multiply = opt->tblur;
         const bool use_convexity = bool(opt->swidth);
         const bool use_concavity = bool(opt->twidth);
         const float3 curvature = svm_curvature(kg,
@@ -909,6 +910,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
                                                distance,
                                                bias,
                                                spread,
+                                               multiply,
                                                use_convexity,
                                                use_concavity);
         result[0] = curvature.x;

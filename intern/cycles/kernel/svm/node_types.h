@@ -1324,6 +1324,7 @@ struct SVMNodeCurvature {
   SVMInputFloat distance;
   SVMInputFloat bias;
   SVMInputFloat spread;
+  SVMInputFloat multiply;
   SVMStackOffset out_curvature_offset;
   SVMStackOffset out_convexity_offset;
   SVMStackOffset out_concavity_offset;

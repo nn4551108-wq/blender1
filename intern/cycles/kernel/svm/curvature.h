@@ -104,6 +104,7 @@ ccl_device float3 svm_curvature(
     const float max_dist,
     const float bias,
     const float spread,
+    const float multiply,
     const bool use_convexity,
     const bool use_concavity)
 {
@@ -194,6 +195,11 @@ ccl_device float3 svm_curvature(
     concavity = max(0.0f, -curvature);
   }
 
+  /* Multiply. */
+  curvature *= multiply;
+  convexity *= multiply;
+  concavity *= multiply;
+
   /* Offset into monochrome output range. */
   curvature = (curvature + 1.0f) * 0.5f;
 
@@ -225,6 +231,7 @@ ccl_device_noinline
     const float distance = stack_load(stack, node.distance);
     const float bias = stack_load(stack, node.bias);
     const float spread = stack_load(stack, node.spread);
+    const float multiply = stack_load(stack, node.multiply);
 
     bool use_convexity = false;
     bool use_concavity = false;
@@ -259,6 +266,7 @@ ccl_device_noinline
                                      distance,
                                      bias,
                                      spread,
+                                     multiply,
                                      use_convexity,
                                      use_concavity);
 #  else
@@ -270,6 +278,7 @@ ccl_device_noinline
                            distance,
                            bias,
                            spread,
+                           multiply,
                            use_convexity,
                            use_concavity);
 #  endif

@@ -970,6 +970,7 @@ class CurvatureNode : public ShaderNode {
   NODE_SOCKET_API(float, distance)
   NODE_SOCKET_API(float, bias)
   NODE_SOCKET_API(float, spread)
+  NODE_SOCKET_API(float, multiply)
 };
 
 class VolumeNode : public ShaderNode {

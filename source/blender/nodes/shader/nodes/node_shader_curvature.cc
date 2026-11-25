@@ -65,6 +65,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Spread the sampling direction across the hemisphere. "
           "Approaching 0.0 means samples will be pushed away from the normal toward the equator. "
           "1.0 means the full hemisphere will be sampled from the equator to the normal");
+  b.add_input<decl::Float>("Multiply"_ustr).default_value(1.0f).min(0.0f).max(1000.0f);
 }
 
 static void node_shader_buts_curvature(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
