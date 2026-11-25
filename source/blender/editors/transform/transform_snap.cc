@@ -46,6 +46,8 @@
 
 namespace blender::ed::transform {
 
+extern const char *ctrl_snap_label_text;
+
 /* Use half of flt-max so we can scale up without an exception. */
 
 /* -------------------------------------------------------------------- */
@@ -146,6 +148,13 @@ void transform_snap_flag_from_modifiers_set(TransInfo *t)
                      (((t->modifiers & (MOD_SNAP | MOD_SNAP_INVERT)) == MOD_SNAP) ||
                       ((t->modifiers & (MOD_SNAP | MOD_SNAP_INVERT)) == MOD_SNAP_INVERT)),
                      SCE_SNAP);
+
+  if (t->modifiers == MOD_SNAP_INVERT) {
+    ctrl_snap_label_text = "Incremental Snap";
+  }
+  else {
+    ctrl_snap_label_text = "Snap Invert";
+  }
 }
 
 bool transform_snap_is_active(const TransInfo *t)
