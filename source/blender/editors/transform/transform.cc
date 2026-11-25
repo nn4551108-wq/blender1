@@ -834,6 +834,14 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
   return true;
 }
 
+static const char *transform_modal_item_name(const wmOperator *op, int value)
+{
+  if(value == TFM_MODAL_SNAP_INV_ON) {
+    return transform_snap_invert_label(static_cast<const TransInfo *>(op->customdata));
+  }
+  return nullptr;
+}
+
 wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
@@ -896,6 +904,7 @@ wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
 
   wmKeyMap *keymap = WM_modalkeymap_ensure(keyconf, "Transform Modal Map", modal_items);
   keymap->poll_modal_item = transform_modal_item_poll;
+  keymap->modal_item_name = transform_modal_item_name;
 
   /* Default modal map values:
    *

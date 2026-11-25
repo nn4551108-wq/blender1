@@ -2735,7 +2735,8 @@ bool template_event_from_keymap_item(Layout *layout,
 int template_status_bar_modal_item(Layout *layout,
                                    wmOperator *op,
                                    const wmKeyMap *keymap,
-                                   const EnumPropertyItem *item);
+                                   const EnumPropertyItem *item,
+                                   const char *name);
 
 void template_component_menu(Layout *layout,
                              PointerRNA *ptr,

@@ -42,7 +42,8 @@ static bool keymap_item_can_collapse(const wmKeyMapItem *kmi_a, const wmKeyMapIt
 int template_status_bar_modal_item(Layout *layout,
                                    wmOperator *op,
                                    const wmKeyMap *keymap,
-                                   const EnumPropertyItem *item)
+                                   const EnumPropertyItem *item,
+                                   const char *name)
 {
   const wmKeyMapItem *kmi = keymap_item_from_enum_item(keymap, item);
   if (kmi == nullptr) {
@@ -164,7 +165,8 @@ int template_status_bar_modal_item(Layout *layout,
   }
 
   /* Single item without merging. */
-  return template_event_from_keymap_item(layout, item->name, kmi, false) ? 1 : 0;
+  // return template_event_from_keymap_item(layout, item->name, kmi, false) ? 1 : 0;
+  return template_event_from_keymap_item(layout, name, kmi, false) ? 1 : 0;
 }
 
 bool template_event_from_keymap_item(Layout *layout,
