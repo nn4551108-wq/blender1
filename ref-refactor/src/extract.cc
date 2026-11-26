@@ -240,6 +240,33 @@ static bool is_lambda_function(const FunctionDecl *fd)
   return false;
 }
 
+/**
+ * Callee of a call. Also resolves calls in templates that are only dependent
+ * because of explicit template arguments, "f<T>(a, b)" naming a single
+ * function template with non-dependent arguments. Instantiations are checked
+ * to call the same function.
+ */
+static const FunctionDecl *callee_of(const CallExpr *ce)
+{
+  if (const FunctionDecl *fd = ce->getDirectCallee()) {
+    return fd;
+  }
+  const auto *ule = dyn_cast<UnresolvedLookupExpr>(ce->getCallee()->IgnoreParenImpCasts());
+  if (ule == nullptr || ule->getNumDecls() != 1) {
+    return nullptr;
+  }
+  for (const Expr *arg : ce->arguments()) {
+    if (arg->isTypeDependent()) {
+      return nullptr;
+    }
+  }
+  const NamedDecl *decl = (*ule->decls_begin())->getUnderlyingDecl();
+  if (const auto *ftd = dyn_cast<FunctionTemplateDecl>(decl)) {
+    return ftd->getTemplatedDecl();
+  }
+  return dyn_cast<FunctionDecl>(decl);
+}
+
 /** The function whose source declares the slots: the template pattern for instantiations. */
 static const FunctionDecl *slot_function(const FunctionDecl *fd)
 {
@@ -430,7 +457,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::unordered_map<const VarDecl *, VarInfo> var_infos_;
   std::set<const FunctionDecl *> declared_functions_;
   /** Calls seen in non-instantiated code, as callee and location. */
-  std::set<std::pair<const FunctionDecl *, unsigned>> pattern_calls_;
+  std::map<unsigned, const FunctionDecl *> pattern_calls_;
 };
 
 /* -------------------------------------------------------------------- */
@@ -1042,7 +1069,7 @@ void Extractor::analyze_body(const FunctionDecl *fd)
         unsigned offset = 0;
         llvm::ArrayRef<const Expr *> args;
         if (const auto *ce = dyn_cast<CallExpr>(s)) {
-          callee = ce->getDirectCallee();
+          callee = callee_of(ce);
           args = llvm::ArrayRef<const Expr *>(ce->getArgs(), ce->getNumArgs());
           const auto *md = dyn_cast_or_null<CXXMethodDecl>(callee);
           if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
@@ -1230,6 +1257,18 @@ void Extractor::macro_uses(const DeclRefExpr *dre, const VarInfo &vi)
 
 bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
 {
+  /* Calls resolved by callee_of() are handled like other calls. */
+  const Stmt *cur = e;
+  const Stmt *p = parent_stmt(cur);
+  while (p && (isa<ImplicitCastExpr>(p) || isa<ParenExpr>(p))) {
+    cur = p;
+    p = parent_stmt(cur);
+  }
+  if (const auto *ce = dyn_cast_or_null<CallExpr>(p)) {
+    if (ce->getCallee() == cur && callee_of(ce)) {
+      return true;
+    }
+  }
   fact({"DN", e->getName().getAsString()});
   return true;
 }
@@ -1248,11 +1287,11 @@ bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 
 bool Extractor::VisitCallExpr(CallExpr *ce)
 {
-  const FunctionDecl *callee = ce->getDirectCallee();
+  const FunctionDecl *callee = callee_of(ce);
   if (callee == nullptr || !is_slot_function(callee)) {
     return true;
   }
-  pattern_calls_.insert({slot_function(callee), ce->getBeginLoc().getRawEncoding()});
+  pattern_calls_[ce->getBeginLoc().getRawEncoding()] = slot_function(callee);
   unsigned offset = 0;
   const auto *md = dyn_cast<CXXMethodDecl>(callee);
   if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
@@ -1273,7 +1312,7 @@ bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
   if (ctor == nullptr || !is_slot_function(ctor)) {
     return true;
   }
-  pattern_calls_.insert({slot_function(ctor), ce->getBeginLoc().getRawEncoding()});
+  pattern_calls_[ce->getBeginLoc().getRawEncoding()] = slot_function(ctor);
   call_args(ctor, 0, ce->getNumArgs(), ce->getArgs());
   return true;
 }
@@ -1309,9 +1348,19 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
         return;
       }
       const FunctionDecl *sf = slot_function(callee);
-      if (ex.pattern_calls_.count({sf, e->getBeginLoc().getRawEncoding()})) {
-        return;
+      auto it = ex.pattern_calls_.find(e->getBeginLoc().getRawEncoding());
+      if (it != ex.pattern_calls_.end()) {
+        if (it->second == sf) {
+          return;
+        }
+        /* Resolved differently in the template, e.g. through ADL. */
+        block(it->second, e);
       }
+      block(sf, e);
+    }
+
+    void block(const FunctionDecl *sf, const Expr *e)
+    {
       for (unsigned i = 0; i < sf->getNumParams(); i++) {
         const std::string slot = ex.param_slot(sf, i, true);
         if (!slot.empty()) {
@@ -1503,6 +1552,11 @@ Extractor::ConstResult Extractor::const_param_use(const FunctionDecl *callee,
   }
 
   const QualType type = callee->getParamDecl(param)->getType();
+  if (type->isDependentType()) {
+    /* Template called with explicit template arguments, see callee_of(). */
+    block.text = "passed to " + name + " with dependent parameter type";
+    return block;
+  }
   if (level == Level::Ptr) {
     if (type->isPointerType()) {
       if (type->getPointeeType().isConstQualified()) {
@@ -2061,7 +2115,7 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
         return block("called", cur_loc);
       }
       unsigned offset = 0;
-      const auto *callee_md = dyn_cast_or_null<CXXMethodDecl>(ce->getDirectCallee());
+      const auto *callee_md = dyn_cast_or_null<CXXMethodDecl>(callee_of(ce));
       if (isa<CXXOperatorCallExpr>(ce) && callee_md && !callee_md->isStatic()) {
         if (ce->getArg(0) == cur) {
           const Expr *next = nullptr;
@@ -2083,7 +2137,7 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       if (index == ~0u || index < offset) {
         return block("used in call", cur_loc);
       }
-      if (const FunctionDecl *callee = ce->getDirectCallee()) {
+      if (const FunctionDecl *callee = callee_of(ce)) {
         return const_param_use(callee, index - offset, level, cur_loc);
       }
       /* Call through function pointer. */
@@ -2293,7 +2347,7 @@ void Extractor::classify_source(const Expr *e, std::vector<Source> &r_sources)
     return;
   }
   if (const auto *ce = dyn_cast<CallExpr>(e)) {
-    const std::string ret = return_slot(ce->getDirectCallee());
+    const std::string ret = return_slot(callee_of(ce));
     if (!ret.empty()) {
       r_sources.push_back({"slot", ret});
       return;
@@ -2375,7 +2429,7 @@ void Extractor::sink(const Expr *arg, const std::string &slot)
     return;
   }
   if (const auto *ce = dyn_cast<CallExpr>(inner)) {
-    const std::string ret = return_slot(ce->getDirectCallee());
+    const std::string ret = return_slot(callee_of(ce));
     if (!ret.empty()) {
       const std::string r = "R:" + ret;
       insert_before(expr, "&", {r, "!" + s});
@@ -2411,7 +2465,7 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
       return false;
     }
     if (const auto *ce = dyn_cast<CallExpr>(p)) {
-      const FunctionDecl *callee = ce->getDirectCallee();
+      const FunctionDecl *callee = callee_of(ce);
       if (callee == nullptr) {
         return false;
       }
@@ -2538,7 +2592,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
       }
     }
     if (const auto *ce = dyn_cast_or_null<CallExpr>(p)) {
-      if (const FunctionDecl *callee = ce->getDirectCallee()) {
+      if (const FunctionDecl *callee = callee_of(ce)) {
         for (unsigned i = 0; i < ce->getNumArgs() && i < callee->getNumParams(); i++) {
           if (ce->getArg(i) == cur && callee->getParamDecl(i)->getType()->isReferenceType()) {
             fact({"F", vi.key, "unknown", loc_str(dre->getLocation())});
@@ -2673,7 +2727,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
       block_ref(vi.key, "called", loc);
       return;
     }
-    if (const FunctionDecl *callee = ce->getDirectCallee()) {
+    if (const FunctionDecl *callee = callee_of(ce)) {
       unsigned offset = 0;
       const auto *md = dyn_cast<CXXMethodDecl>(callee);
       if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
