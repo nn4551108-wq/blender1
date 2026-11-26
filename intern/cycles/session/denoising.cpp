@@ -276,7 +276,7 @@ bool DenoiseTask::exec()
     /* Copy denoised pixels from device. */
     buffers.buffer.copy_from_device();
 
-    const float *result = buffers.buffer.data();
+    float *result = buffers.buffer.data();
     float *out = image.pixels.data();
 
     const DenoiseImageLayer &layer = image.layers[current_layer];
@@ -638,8 +638,7 @@ bool DenoiseImage::save_output(const string &out_filepath, string &error)
 
 /* File pattern handling and outer loop over frames */
 
-DenoiserPipeline::DenoiserPipeline(const DeviceInfo &denoiser_device_info,
-                                   const DenoiseParams &params)
+DenoiserPipeline::DenoiserPipeline(DeviceInfo &denoiser_device_info, const DenoiseParams &params)
 {
   /* Initialize task scheduler. */
   TaskScheduler::init();

@@ -117,7 +117,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
 
   if (type == LIGHT_SUN) {
-    if (!sun_light_sample(klight, rand, *ls)) {
+    if (!sun_light_sample(klight, rand, ls)) {
       return false;
     }
   }
@@ -137,7 +137,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
     }
   }
   else if (type == LIGHT_POINT) {
-    if (!point_light_sample(klight, rand, P, N, runtime_flags, *ls)) {
+    if (!point_light_sample(klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
@@ -231,8 +231,8 @@ ccl_device bool light_sample(KernelGlobals kg,
  */
 template<bool is_main_path>
 ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
-                                                 const ccl_private Ray &ccl_restrict ray,
-                                                 ccl_private Intersection &ccl_restrict isect,
+                                                 const ccl_private Ray *ccl_restrict ray,
+                                                 ccl_private Intersection *ccl_restrict isect,
                                                  const int last_prim,
                                                  const int last_object,
                                                  const int last_type,
@@ -308,12 +308,12 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
     float t = 0.0f;
 
     if (type == LIGHT_SPOT) {
-      if (!spot_light_intersect(*klight, ray, t)) {
+      if (!spot_light_intersect(klight, ray, &t)) {
         continue;
       }
     }
     else if (type == LIGHT_POINT) {
-      if (!point_light_intersect(klight, ray, t)) {
+      if (!point_light_intersect(klight, ray, &t)) {
         continue;
       }
     }
@@ -323,10 +323,10 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
       }
     }
     else if (type == LIGHT_SUN) {
-      if (is_main_path || ray.tmax != FLT_MAX) {
+      if (is_main_path || ray->tmax != FLT_MAX) {
         continue;
       }
-      if (!sun_light_intersect(klight, ray, t)) {
+      if (!sun_light_intersect(klight, ray, &t)) {
         continue;
       }
     }
@@ -347,23 +347,23 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
        * feature check. */
       kernel_assert(kernel_data.kernel_features & KERNEL_FEATURE_SHADOW_LINKING);
 
-      if ((isect.prim != PRIM_NONE) && (lcg_step_float(lcg_state) > 1.0f / num_hits)) {
+      if ((isect->prim != PRIM_NONE) && (lcg_step_float(lcg_state) > 1.0f / num_hits)) {
         continue;
       }
     }
     else
 #endif
-        if (t >= isect.t)
+        if (t >= isect->t)
     {
       continue;
     }
 
-    isect.t = t;
-    isect.u = 0.0f;
-    isect.v = 0.0f;
-    isect.type = PRIMITIVE_LAMP;
-    isect.prim = lamp;
-    isect.object = object;
+    isect->t = t;
+    isect->u = 0.0f;
+    isect->v = 0.0f;
+    isect->type = PRIMITIVE_LAMP;
+    isect->prim = lamp;
+    isect->object = object;
   }
 
   return num_hits;
@@ -373,8 +373,8 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
  * Intersects spot, point, and area lights. */
 ccl_device bool lights_intersect(KernelGlobals kg,
                                  IntegratorState state,
-                                 const ccl_private Ray &ccl_restrict ray,
-                                 ccl_private Intersection &ccl_restrict isect,
+                                 const ccl_private Ray *ccl_restrict ray,
+                                 ccl_private Intersection *ccl_restrict isect,
                                  const int last_prim,
                                  const int last_object,
                                  const int last_type,
@@ -397,7 +397,7 @@ ccl_device bool lights_intersect(KernelGlobals kg,
                               nullptr,
                               0);
 
-  return isect.prim != PRIM_NONE;
+  return isect->prim != PRIM_NONE;
 }
 
 /* Lights intersection for the shadow linking.
@@ -406,8 +406,8 @@ ccl_device bool lights_intersect(KernelGlobals kg,
  * Returns the total number of hits (the input num_hits plus the number of the new intersections).
  */
 ccl_device int lights_intersect_shadow_linked(KernelGlobals kg,
-                                              const ccl_private Ray &ccl_restrict ray,
-                                              ccl_private Intersection &ccl_restrict isect,
+                                              const ccl_private Ray *ccl_restrict ray,
+                                              ccl_private Intersection *ccl_restrict isect,
                                               const int last_prim,
                                               const int last_object,
                                               const int last_type,
@@ -475,7 +475,7 @@ ccl_device void light_normal_uv_from_position(KernelGlobals kg,
   }
   else if (type == LIGHT_POINT) {
     Ng = (klight->spot.is_sphere) ? normalize(P - klight->co) : -D;
-    uv = point_light_uv(kg, *klight, Ng);
+    uv = point_light_uv(kg, klight, Ng);
   }
   else if (type == LIGHT_AREA) {
     Ng = klight->area.dir;

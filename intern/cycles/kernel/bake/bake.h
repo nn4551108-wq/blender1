@@ -31,17 +31,17 @@ ccl_device void kernel_displace_evaluate(KernelGlobals kg,
   const KernelShaderEvalInput in = input[offset];
 
   ShaderData sd;
-  shader_setup_from_displace(kg, sd, in.object, in.prim, in.u, in.v);
+  shader_setup_from_displace(kg, &sd, in.object, in.prim, in.u, in.v);
 
   /* Evaluate displacement shader. */
   ConstIntegratorBakeState state;
   const float3 P = sd.P;
-  displacement_shader_eval(kg, state, sd);
+  displacement_shader_eval(kg, state, &sd);
   float3 D = sd.P - P;
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;
   }
-  object_inverse_dir_transform(kg, sd, D);
+  object_inverse_dir_transform(kg, &sd, &D);
 
 #ifdef __KERNEL_DEBUG_NAN__
   if (!isfinite_safe(D)) {
@@ -94,7 +94,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
     *cache_miss = true;
   }
 
-  Spectrum color = surface_shader_background(sd);
+  Spectrum color = surface_shader_background(&sd);
 
 #ifdef __KERNEL_DEBUG_NAN__
   if (!isfinite_safe(color)) {
@@ -138,7 +138,7 @@ ccl_device void kernel_curve_shadow_transparency_evaluate(
   }
 
   /* Write output. */
-  output[offset] = rgb_to_rgbe(saturate(spectrum_to_rgb(surface_shader_transparency(sd)))).f;
+  output[offset] = rgb_to_rgbe(saturate(spectrum_to_rgb(surface_shader_transparency(&sd)))).f;
 #endif
 }
 
@@ -166,7 +166,7 @@ ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
 
   /* Setup shader data. */
   ShaderData sd;
-  shader_setup_from_volume(sd, ray, in.object);
+  shader_setup_from_volume(&sd, &ray, in.object);
   sd.runtime_flag = SR_IS_VOLUME_SHADER_EVAL;
   sd.shader_flag = 0;
   /* For stochastic texture sampling. */

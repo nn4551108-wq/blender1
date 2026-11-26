@@ -716,9 +716,9 @@ void GPUDevice::move_textures_to_host(size_t size, const size_t headroom, const 
     bool max_is_image = false;
 
     thread_scoped_lock lock(device_mem_map_mutex);
-    for (const MemMap::value_type &pair : device_mem_map) {
+    for (MemMap::value_type &pair : device_mem_map) {
       device_memory &mem = *pair.first;
-      const Mem *cmem = &pair.second;
+      Mem *cmem = &pair.second;
 
       /* Can only move textures allocated on this device (and not those from peer devices).
        * And need to ignore memory that is already on the host. */
@@ -953,7 +953,7 @@ void GPUDevice::generic_copy_to(device_memory &mem)
 
 bool GPUDevice::is_shared(const void *shared_pointer,
                           const device_ptr device_pointer,
-                          const Device * /*sub_device*/)
+                          Device * /*sub_device*/)
 {
   return (shared_pointer && device_pointer &&
           (device_ptr)shared_to_device_pointer(shared_pointer) == device_pointer);

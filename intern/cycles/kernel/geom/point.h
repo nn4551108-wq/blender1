@@ -68,7 +68,7 @@ ccl_device float point_radius(KernelGlobals kg, const ccl_private ShaderData *sd
 
     const float normalized_r = r * (1.0f / M_SQRT3_F);
     float3 dir = make_float3(normalized_r, normalized_r, normalized_r);
-    object_dir_transform(kg, *sd, dir);
+    object_dir_transform(kg, sd, &dir);
     return len(dir);
   }
 
@@ -77,11 +77,11 @@ ccl_device float point_radius(KernelGlobals kg, const ccl_private ShaderData *sd
 
 /* Point random */
 
-ccl_device float point_random(KernelGlobals kg, const ccl_private ShaderData &sd)
+ccl_device float point_random(KernelGlobals kg, const ccl_private ShaderData *sd)
 {
-  if (sd.type & PRIMITIVE_ANY_POINT) {
-    const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_POINT_RANDOM);
-    return is_attribute_found(desc) ? point_attribute<float>(kg, &sd, desc) : 0.0f;
+  if (sd->type & PRIMITIVE_ANY_POINT) {
+    const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POINT_RANDOM);
+    return is_attribute_found(desc) ? point_attribute<float>(kg, sd, desc) : 0.0f;
   }
   return 0.0f;
 }

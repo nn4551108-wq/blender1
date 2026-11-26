@@ -198,7 +198,7 @@ Integrator::Integrator() : Node(get_node_type()) {}
 
 Integrator::~Integrator() = default;
 
-void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene)
+void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -214,9 +214,9 @@ void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene
     use_pixel_jitter = true;
   }
 
-  KernelIntegrator *kintegrator = &dscene.data.integrator;
+  KernelIntegrator *kintegrator = &dscene->data.integrator;
 
-  device_free(device, &dscene);
+  device_free(device, dscene);
 
   /* integrator parameters */
 
@@ -247,7 +247,7 @@ void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene
    * transparent shaders in the scene. Otherwise we can disable it
    * to improve performance a bit. */
   kintegrator->transparent_shadows = false;
-  for (const Shader *shader : scene->shaders) {
+  for (Shader *shader : scene->shaders) {
     if (shader->reference_count() == 0) {
       continue;
     }
@@ -368,14 +368,14 @@ void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene
       next_power_of_two(clamped_aa_samples - 1), MIN_TAB_SOBOL_SAMPLES, MAX_TAB_SOBOL_SAMPLES);
   const int table_size = sequence_size * NUM_TAB_SOBOL_PATTERNS * NUM_TAB_SOBOL_DIMENSIONS;
   if (kintegrator->sampling_pattern == SAMPLING_PATTERN_TABULATED_SOBOL &&
-      dscene.sample_pattern_lut.size() != table_size)
+      dscene->sample_pattern_lut.size() != table_size)
   {
     kintegrator->tabulated_sobol_sequence_size = sequence_size;
 
-    if (dscene.sample_pattern_lut.size() != 0) {
-      dscene.sample_pattern_lut.free();
+    if (dscene->sample_pattern_lut.size() != 0) {
+      dscene->sample_pattern_lut.free();
     }
-    float4 *directions = (float4 *)dscene.sample_pattern_lut.alloc(table_size);
+    float4 *directions = (float4 *)dscene->sample_pattern_lut.alloc(table_size);
     TaskPool pool;
     for (int j = 0; j < NUM_TAB_SOBOL_PATTERNS; ++j) {
       float4 *sequence = directions + j * sequence_size;
@@ -385,7 +385,7 @@ void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene
     }
     pool.wait_work();
 
-    dscene.sample_pattern_lut.copy_to_device();
+    dscene->sample_pattern_lut.copy_to_device();
   }
 
   scene_has_shadow_catcher_ = scene->has_shadow_catcher();
@@ -406,7 +406,7 @@ void Integrator::device_update(Device *device, DeviceScene &dscene, Scene *scene
     pixel_jitter_state.reset();
   }
 
-  dscene.sample_pattern_lut.clear_modified();
+  dscene->sample_pattern_lut.clear_modified();
   clear_modified();
 }
 

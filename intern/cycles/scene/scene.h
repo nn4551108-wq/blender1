@@ -214,7 +214,7 @@ class Scene : public NodeOwner {
   void reset();
   void device_free();
 
-  void collect_statistics(RenderStats &stats);
+  void collect_statistics(RenderStats *stats);
 
   void enable_update_stats();
 

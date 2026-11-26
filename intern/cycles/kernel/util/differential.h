@@ -10,7 +10,7 @@ CCL_NAMESPACE_BEGIN
 
 /* See "Tracing Ray Differentials", Homan Igehy, 1999. */
 
-ccl_device void differential_transfer(ccl_private differential3 &surface_dP,
+ccl_device void differential_transfer(ccl_private differential3 *surface_dP,
                                       const differential3 ray_dP,
                                       const float3 ray_D,
                                       const differential3 ray_dD,
@@ -24,21 +24,21 @@ ccl_device void differential_transfer(ccl_private differential3 &surface_dP,
   const float3 tmpx = ray_dP.dx + ray_t * ray_dD.dx;
   const float3 tmpy = ray_dP.dy + ray_t * ray_dD.dy;
 
-  surface_dP.dx = tmpx - dot(tmpx, surface_Ng) * tmp;
-  surface_dP.dy = tmpy - dot(tmpy, surface_Ng) * tmp;
+  surface_dP->dx = tmpx - dot(tmpx, surface_Ng) * tmp;
+  surface_dP->dy = tmpy - dot(tmpy, surface_Ng) * tmp;
 }
 
-ccl_device void differential_incoming(ccl_private differential3 &dI, const differential3 dD)
+ccl_device void differential_incoming(ccl_private differential3 *dI, const differential3 dD)
 {
   /* compute dIdx/dy at a shading point, we just need to negate the
    * differential of the ray direction */
 
-  dI.dx = -dD.dx;
-  dI.dy = -dD.dy;
+  dI->dx = -dD.dx;
+  dI->dy = -dD.dy;
 }
 
-ccl_device void differential_dudv(ccl_private differential &du,
-                                  ccl_private differential &dv,
+ccl_device void differential_dudv(ccl_private differential *du,
+                                  ccl_private differential *dv,
                                   float3 dPdu,
                                   float3 dPdv,
                                   differential3 dP,
@@ -80,11 +80,11 @@ ccl_device void differential_dudv(ccl_private differential &du,
     det = 1.0f / det;
   }
 
-  du.dx = (dP.dx.x * dPdv.y - dP.dx.y * dPdv.x) * det;
-  dv.dx = (dP.dx.y * dPdu.x - dP.dx.x * dPdu.y) * det;
+  du->dx = (dP.dx.x * dPdv.y - dP.dx.y * dPdv.x) * det;
+  dv->dx = (dP.dx.y * dPdu.x - dP.dx.x * dPdu.y) * det;
 
-  du.dy = (dP.dy.x * dPdv.y - dP.dy.y * dPdv.x) * det;
-  dv.dy = (dP.dy.y * dPdu.x - dP.dy.x * dPdu.y) * det;
+  du->dy = (dP.dy.x * dPdv.y - dP.dy.y * dPdv.x) * det;
+  dv->dy = (dP.dy.y * dPdu.x - dP.dy.x * dPdu.y) * det;
 }
 
 ccl_device differential differential_zero()
@@ -155,8 +155,8 @@ ccl_device_forceinline differential3 differential_from_compact(const float3 D, c
   return d;
 }
 
-ccl_device void differential_dudv_compact(ccl_private differential &du,
-                                          ccl_private differential &dv,
+ccl_device void differential_dudv_compact(ccl_private differential *du,
+                                          ccl_private differential *dv,
                                           const float3 dPdu,
                                           const float3 dPdv,
                                           const float dP,

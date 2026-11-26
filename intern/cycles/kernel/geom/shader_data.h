@@ -25,13 +25,13 @@ CCL_NAMESPACE_BEGIN
 /* ShaderData setup from incoming ray */
 
 ccl_device void shader_setup_object_transforms(KernelGlobals kg,
-                                               ccl_private ShaderData &ccl_restrict sd,
+                                               ccl_private ShaderData *ccl_restrict sd,
                                                const float time)
 {
 #ifdef __OBJECT_MOTION__
-  if (sd.object_flag & SD_OBJECT_MOTION) {
-    sd.ob_tfm_motion = object_fetch_transform_motion(kg, sd.object, time);
-    sd.ob_itfm_motion = transform_inverse(sd.ob_tfm_motion);
+  if (sd->object_flag & SD_OBJECT_MOTION) {
+    sd->ob_tfm_motion = object_fetch_transform_motion(kg, sd->object, time);
+    sd->ob_itfm_motion = transform_inverse(sd->ob_tfm_motion);
   }
 #endif
 }
@@ -69,7 +69,7 @@ ccl_device_inline
   sd->time = ray->time;
 
 #ifdef __OBJECT_MOTION__
-  shader_setup_object_transforms(kg, *sd, ray->time);
+  shader_setup_object_transforms(kg, sd, ray->time);
 #endif
 
   /* Read ray data into shader globals. */
@@ -86,7 +86,7 @@ ccl_device_inline
       if (sd->type & PRIMITIVE_ANY_POINT)
   {
     /* point */
-    point_shader_setup(kg, sd, isect, *ray);
+    point_shader_setup(kg, sd, isect, ray);
   }
   else
 #endif
@@ -106,8 +106,8 @@ ccl_device_inline
       object_normal_transform(kg, sd, &sd->N);
       object_normal_transform(kg, sd, &sd->Ng);
 #ifdef __DPDU__
-      object_dir_transform(kg, *sd, sd->dPdu);
-      object_dir_transform(kg, *sd, sd->dPdv);
+      object_dir_transform(kg, sd, &sd->dPdu);
+      object_dir_transform(kg, sd, &sd->dPdv);
 #endif
     }
   }
@@ -131,7 +131,7 @@ ccl_device_inline
   /* differentials */
   sd->dP = differential_transfer_compact(ray->dP, ray->D, ray->dD, sd->ray_length);
   sd->dI = differential_incoming_compact(ray->dD);
-  differential_dudv_compact(sd->du, sd->dv, sd->dPdu, sd->dPdv, sd->dP, sd->Ng);
+  differential_dudv_compact(&sd->du, &sd->dv, sd->dPdu, sd->dPdv, sd->dP, sd->Ng);
 #endif
 }
 
@@ -183,7 +183,7 @@ ccl_device_inline void shader_setup_from_sample(KernelGlobals kg,
     sd->object_flag |= kernel_data_fetch(object_flag, sd->object);
 
 #ifdef __OBJECT_MOTION__
-    shader_setup_object_transforms(kg, *sd, time);
+    shader_setup_object_transforms(kg, sd, time);
 #endif
 
     /* transform into world space */
@@ -191,7 +191,7 @@ ccl_device_inline void shader_setup_from_sample(KernelGlobals kg,
       object_position_transform(kg, sd, &sd->P);
       object_normal_transform(kg, sd, &sd->Ng);
       sd->N = sd->Ng;
-      object_dir_transform(kg, *sd, sd->wi);
+      object_dir_transform(kg, sd, &sd->wi);
     }
 
     if (sd->type == PRIMITIVE_TRIANGLE) {
@@ -207,11 +207,11 @@ ccl_device_inline void shader_setup_from_sample(KernelGlobals kg,
 
       /* dPdu/dPdv */
 #ifdef __DPDU__
-      triangle_dPdudv(kg, sd->object, sd->prim, sd->dPdu, sd->dPdv);
+      triangle_dPdudv(kg, sd->object, sd->prim, &sd->dPdu, &sd->dPdv);
 
       if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-        object_dir_transform(kg, *sd, sd->dPdu);
-        object_dir_transform(kg, *sd, sd->dPdv);
+        object_dir_transform(kg, sd, &sd->dPdu);
+        object_dir_transform(kg, sd, &sd->dPdv);
       }
 #endif
     }
@@ -256,7 +256,7 @@ ccl_device_inline void shader_setup_from_sample(KernelGlobals kg,
 /* ShaderData setup for displacement */
 
 ccl_device void shader_setup_from_displace(KernelGlobals kg,
-                                           ccl_private ShaderData &ccl_restrict sd,
+                                           ccl_private ShaderData *ccl_restrict sd,
                                            const int object,
                                            const int prim,
                                            const float u,
@@ -267,13 +267,13 @@ ccl_device void shader_setup_from_displace(KernelGlobals kg,
   const float3 I = zero_float3();
   int shader;
 
-  triangle_point_normal(kg, object, prim, u, v, P, Ng, shader);
+  triangle_point_normal(kg, object, prim, u, v, &P, &Ng, &shader);
 
   /* force smooth shading for displacement */
   shader |= SHADER_SMOOTH_NORMAL;
 
   shader_setup_from_sample(kg,
-                           &sd,
+                           sd,
                            P,
                            Ng,
                            I,
@@ -288,18 +288,18 @@ ccl_device void shader_setup_from_displace(KernelGlobals kg,
                            false);
 
   /* Assign some incoming direction to avoid division by zero. */
-  sd.wi = sd.N;
+  sd->wi = sd->N;
 
 #ifdef __RAY_DIFFERENTIALS__
   /* Set ray differentials based on triangle size for texture filtering.
    * The parametric step across the triangle is 1.0, giving dPdx = dPdu
    * and dPdy = dPdv.
    * TODO: consider computing this based on all triangles adjacent to the vertex. */
-  sd.du.dx = 1.0f;
-  sd.du.dy = 0.0f;
-  sd.dv.dx = 0.0f;
-  sd.dv.dy = 1.0f;
-  sd.dP = 0.5f * (len(sd.dPdu) + len(sd.dPdv));
+  sd->du.dx = 1.0f;
+  sd->du.dy = 0.0f;
+  sd->dv.dx = 0.0f;
+  sd->dv.dy = 1.0f;
+  sd->dP = 0.5f * (len(sd->dPdu) + len(sd->dPdv));
 #endif
 }
 
@@ -330,7 +330,7 @@ ccl_device void shader_setup_from_curve(KernelGlobals kg,
   sd->object = object;
   sd->object_flag = kernel_data_fetch(object_flag, sd->object);
 #  ifdef __OBJECT_MOTION__
-  shader_setup_object_transforms(kg, *sd, sd->time);
+  shader_setup_object_transforms(kg, sd, sd->time);
 #  endif
 
   /* Get control points. */
@@ -363,7 +363,7 @@ ccl_device void shader_setup_from_curve(KernelGlobals kg,
   if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
     object_position_transform(kg, sd, &sd->P);
 #  ifdef __DPDU__
-    object_dir_transform(kg, *sd, sd->dPdu);
+    object_dir_transform(kg, sd, &sd->dPdu);
 #  endif
   }
 
@@ -434,61 +434,61 @@ ccl_device_inline void shader_setup_from_background(KernelGlobals kg,
 /* ShaderData setup from point inside volume */
 
 #ifdef __VOLUME__
-ccl_device_inline void shader_setup_from_volume(ccl_private ShaderData &ccl_restrict sd,
-                                                const ccl_private Ray &ccl_restrict ray,
+ccl_device_inline void shader_setup_from_volume(ccl_private ShaderData *ccl_restrict sd,
+                                                const ccl_private Ray *ccl_restrict ray,
                                                 const int object)
 {
 
   /* vectors */
-  sd.P = ray.P + ray.D * ray.tmin;
-  sd.N = -ray.D;
-  sd.Ng = -ray.D;
-  sd.wi = -ray.D;
-  sd.shader = SHADER_NONE;
-  sd.runtime_flag = 0;
-  sd.shader_flag = 0;
-  sd.object_flag = 0;
-  sd.time = ray.time;
-  sd.ray_length = 0.0f; /* todo: can we set this to some useful value? */
+  sd->P = ray->P + ray->D * ray->tmin;
+  sd->N = -ray->D;
+  sd->Ng = -ray->D;
+  sd->wi = -ray->D;
+  sd->shader = SHADER_NONE;
+  sd->runtime_flag = 0;
+  sd->shader_flag = 0;
+  sd->object_flag = 0;
+  sd->time = ray->time;
+  sd->ray_length = 0.0f; /* todo: can we set this to some useful value? */
 
   /* TODO: fill relevant fields for texture coordinates. */
-  sd.object = object;
-  sd.prim = PRIM_NONE;
-  sd.type = PRIMITIVE_VOLUME;
+  sd->object = object;
+  sd->prim = PRIM_NONE;
+  sd->type = PRIMITIVE_VOLUME;
 
-  sd.u = 0.0f;
-  sd.v = 0.0f;
+  sd->u = 0.0f;
+  sd->v = 0.0f;
 
 #  ifdef __DPDU__
   /* dPdu/dPdv */
-  sd.dPdu = zero_float3();
-  sd.dPdv = zero_float3();
+  sd->dPdu = zero_float3();
+  sd->dPdv = zero_float3();
 #  endif
 
 #  ifdef __RAY_DIFFERENTIALS__
   /* differentials */
-  sd.dP = differential_zero_compact(); /* TODO ray->dD */
-  sd.dI = differential_zero_compact();
-  sd.du = differential_zero();
-  sd.dv = differential_zero();
+  sd->dP = differential_zero_compact(); /* TODO ray->dD */
+  sd->dI = differential_zero_compact();
+  sd->du = differential_zero();
+  sd->dv = differential_zero();
 #  endif
 
   /* for NDC coordinates */
-  sd.ray_P = ray.P;
+  sd->ray_P = ray->P;
 }
 #endif /* __VOLUME__ */
 
 #ifdef __SPECTRAL__
 /* If shader requires, draw a random number for sampling a wavelength. */
 ccl_device_inline void shader_setup_wavelength(KernelGlobals kg,
-                                               ccl_private ShaderData &ccl_restrict sd,
+                                               ccl_private ShaderData *ccl_restrict sd,
                                                ConstIntegratorState state)
 {
-  if (sd.shader_flag & SD_REQUIRES_WAVELENGTH) {
+  if (sd->shader_flag & SD_REQUIRES_WAVELENGTH) {
     const uint pixel = INTEGRATOR_STATE(state, path, rng_pixel);
     const uint sample = INTEGRATOR_STATE(state, path, sample);
     /* Same random number per path, irrelevant of the bounce. */
-    sd.rand_wavelength = path_rng_1D(kg, pixel, sample, PRNG_BOUNCE_NUM + PRNG_WAVELENGTH);
+    sd->rand_wavelength = path_rng_1D(kg, pixel, sample, PRNG_BOUNCE_NUM + PRNG_WAVELENGTH);
   }
 }
 #endif

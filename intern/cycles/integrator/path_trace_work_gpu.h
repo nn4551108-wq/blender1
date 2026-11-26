@@ -91,11 +91,11 @@ class PathTraceWorkGPU : public PathTraceWork {
 
   /* Naive implementation of the `copy_to_display()` which performs film conversion on the
    * device, then copies pixels to the host and pushes them to the `display`. */
-  void copy_to_display_naive(PathTraceDisplay &display, PassMode pass_mode, const int num_samples);
+  void copy_to_display_naive(PathTraceDisplay *display, PassMode pass_mode, const int num_samples);
 
   /* Implementation of `copy_to_display()` which uses driver's OpenGL/GPU interoperability
    * functionality, avoiding copy of pixels to the host. */
-  bool copy_to_display_interop(PathTraceDisplay &display,
+  bool copy_to_display_interop(PathTraceDisplay *display,
                                PassMode pass_mode,
                                const int num_samples);
 

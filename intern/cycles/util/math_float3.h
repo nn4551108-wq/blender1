@@ -517,10 +517,10 @@ ccl_device_inline float3 project(const float3 v, const float3 v_proj)
   return (len_squared != 0.0f) ? (dot(v, v_proj) / len_squared) * v_proj : zero_float3();
 }
 
-ccl_device_inline float3 normalize_len(const float3 a, ccl_private float &t)
+ccl_device_inline float3 normalize_len(const float3 a, ccl_private float *t)
 {
-  t = len(a);
-  const float x = 1.0f / t;
+  *t = len(a);
+  const float x = 1.0f / *t;
   return a * x;
 }
 
@@ -536,10 +536,10 @@ ccl_device_inline float3 safe_normalize_fallback(const float3 a, const float3 fa
   return (t != 0.0f) ? a * (1.0f / t) : fallback;
 }
 
-ccl_device_inline float3 safe_normalize_len(const float3 a, ccl_private float &t)
+ccl_device_inline float3 safe_normalize_len(const float3 a, ccl_private float *t)
 {
-  t = len(a);
-  return (t != 0.0f) ? a / (t) : a;
+  *t = len(a);
+  return (*t != 0.0f) ? a / (*t) : a;
 }
 
 ccl_device_inline float3 safe_divide(const float3 a, const float3 b)

@@ -133,7 +133,7 @@ class BlenderSession {
   static bool print_render_stats;
 
  protected:
-  void stamp_view_layer_metadata(const Scene &scene, const string &view_layer_name);
+  void stamp_view_layer_metadata(Scene *scene, const string &view_layer_name);
 
   /* Check whether session error happened.
    * If so, it is reported to the render engine and true is returned.

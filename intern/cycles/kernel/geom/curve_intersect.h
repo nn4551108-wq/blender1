@@ -79,11 +79,11 @@ ccl_device_inline bool cylinder_intersect(const float3 cylinder_start,
                                           const float3 cylinder_end,
                                           const float cylinder_radius,
                                           const float3 ray_D,
-                                          ccl_private float2 &t_o,
-                                          ccl_private float &u0_o,
-                                          ccl_private float3 &Ng0_o,
-                                          ccl_private float &u1_o,
-                                          ccl_private float3 &Ng1_o)
+                                          ccl_private float2 *t_o,
+                                          ccl_private float *u0_o,
+                                          ccl_private float3 *Ng0_o,
+                                          ccl_private float *u1_o,
+                                          ccl_private float3 *Ng1_o)
 {
   /* Calculate quadratic equation to solve. */
   const float rl = 1.0f / len(cylinder_end - cylinder_start);
@@ -105,7 +105,7 @@ ccl_device_inline bool cylinder_intersect(const float3 cylinder_start,
   /* We miss the cylinder if determinant is smaller than zero. */
   const float D = B * B - 4.0f * A * C;
   if (!(D >= 0.0f)) {
-    t_o = make_float2(FLT_MAX, -FLT_MAX);
+    *t_o = make_float2(FLT_MAX, -FLT_MAX);
     return false;
   }
 
@@ -113,10 +113,10 @@ ccl_device_inline bool cylinder_intersect(const float3 cylinder_start,
   const float eps = 16.0f * FLT_EPSILON * max(fabsf(dOdO), fabsf(sqr(dOz)));
   if (fabsf(A) < eps) {
     if (C <= 0.0f) {
-      t_o = make_float2(-FLT_MAX, FLT_MAX);
+      *t_o = make_float2(-FLT_MAX, FLT_MAX);
       return true;
     }
-    t_o = make_float2(-FLT_MAX, FLT_MAX);
+    *t_o = make_float2(-FLT_MAX, FLT_MAX);
     return false;
   }
 
@@ -128,21 +128,21 @@ ccl_device_inline bool cylinder_intersect(const float3 cylinder_start,
 
   /* Calculates u and Ng for near hit. */
   {
-    u0_o = (t0 * dOz + Oz) * rl;
+    *u0_o = (t0 * dOz + Oz) * rl;
     const float3 Pr = t0 * ray_D;
-    const float3 Pl = (u0_o) * (cylinder_end - cylinder_start) + cylinder_start;
-    Ng0_o = Pr - Pl;
+    const float3 Pl = (*u0_o) * (cylinder_end - cylinder_start) + cylinder_start;
+    *Ng0_o = Pr - Pl;
   }
 
   /* Calculates u and Ng for far hit. */
   {
-    u1_o = (t1 * dOz + Oz) * rl;
+    *u1_o = (t1 * dOz + Oz) * rl;
     const float3 Pr = t1 * ray_D;
-    const float3 Pl = (u1_o) * (cylinder_end - cylinder_start) + cylinder_start;
-    Ng1_o = Pr - Pl;
+    const float3 Pl = (*u1_o) * (cylinder_end - cylinder_start) + cylinder_start;
+    *Ng1_o = Pr - Pl;
   }
 
-  t_o = make_float2(t0, t1);
+  *t_o = make_float2(t0, t1);
 
   return true;
 }
@@ -163,13 +163,13 @@ ccl_device_inline float2 half_plane_intersect(const float3 P, const float3 N, co
 
 ccl_device bool curve_intersect_iterative(const float3 ray_D,
                                           const float ray_tmin,
-                                          ccl_private float &ray_tmax,
+                                          ccl_private float *ray_tmax,
                                           const float dt,
                                           const float4 curve[4],
                                           float u,
                                           float t,
                                           const bool use_backfacing,
-                                          ccl_private Intersection &isect)
+                                          ccl_private Intersection *isect)
 {
   const float length_ray_D = len(ray_D);
 
@@ -227,7 +227,7 @@ ccl_device bool curve_intersect_iterative(const float3 ray_D,
 
     if (fabsf(f) < f_err && fabsf(g) < g_err) {
       t += dt;
-      if (!(t >= ray_tmin && t <= ray_tmax)) {
+      if (!(t >= ray_tmin && t <= *ray_tmax)) {
         return false; /* Rejects NaNs */
       }
       if (!(u >= 0.0f && u <= 1.0f)) {
@@ -244,10 +244,10 @@ ccl_device bool curve_intersect_iterative(const float3 ray_D,
       }
 
       /* Record intersection. */
-      ray_tmax = t;
-      isect.t = t;
-      isect.u = u;
-      isect.v = 0.0f;
+      *ray_tmax = t;
+      isect->t = t;
+      isect->u = u;
+      isect->v = 0.0f;
 
       return true;
     }
@@ -260,7 +260,7 @@ ccl_device bool curve_intersect_recursive(const float3 ray_P,
                                           const float ray_tmin,
                                           float ray_tmax,
                                           float4 curve[4],
-                                          ccl_private Intersection &isect)
+                                          ccl_private Intersection *isect)
 {
   /* Move ray closer to make intersection stable. */
   const float3 center = make_float3(0.25f * (curve[0] + curve[1] + curve[2] + curve[3]));
@@ -329,11 +329,11 @@ ccl_device bool curve_intersect_recursive(const float3 ray_P,
                                  make_float3(P3),
                                  r_outer,
                                  ray_D,
-                                 tc_outer,
-                                 u_outer0,
-                                 Ng_outer0,
-                                 u_outer1,
-                                 Ng_outer1);
+                                 &tc_outer,
+                                 &u_outer0,
+                                 &Ng_outer0,
+                                 &u_outer1,
+                                 &Ng_outer1);
       if (!valid) {
         continue;
       }
@@ -366,11 +366,11 @@ ccl_device bool curve_intersect_recursive(const float3 ray_P,
                                                   make_float3(P3),
                                                   r_inner,
                                                   ray_D,
-                                                  tc_inner,
-                                                  u_inner0,
-                                                  Ng_inner0,
-                                                  u_inner1,
-                                                  Ng_inner1);
+                                                  &tc_inner,
+                                                  &u_inner0,
+                                                  &Ng_inner0,
+                                                  &u_inner1,
+                                                  &Ng_inner1);
 
       /* At the unstable area we subdivide deeper. */
 #  if 0
@@ -406,7 +406,7 @@ ccl_device bool curve_intersect_recursive(const float3 ray_P,
                                           CURVE_NUM_BEZIER_SUBDIVISIONS;
         if (depth >= termDepth) {
           found |= curve_intersect_iterative(
-              ray_D, ray_tmin, ray_tmax, dt, curve, u_outer0, tp0.x, use_backfacing, isect);
+              ray_D, ray_tmin, &ray_tmax, dt, curve, u_outer0, tp0.x, use_backfacing, isect);
         }
         else {
           recurse = true;
@@ -419,7 +419,7 @@ ccl_device bool curve_intersect_recursive(const float3 ray_P,
                                           CURVE_NUM_BEZIER_SUBDIVISIONS;
         if (depth >= termDepth) {
           found |= curve_intersect_iterative(
-              ray_D, ray_tmin, ray_tmax, dt, curve, u_outer1, tp1.y, use_backfacing, isect);
+              ray_D, ray_tmin, &ray_tmax, dt, curve, u_outer1, tp1.y, use_backfacing, isect);
         }
         else {
           recurse = true;
@@ -475,9 +475,9 @@ ccl_device_inline bool ribbon_intersect_quad(const float ray_tmin,
                                              const float3 quad_v1,
                                              const float3 quad_v2,
                                              const float3 quad_v3,
-                                             ccl_private float &u_o,
-                                             ccl_private float &v_o,
-                                             ccl_private float &t_o)
+                                             ccl_private float *u_o,
+                                             ccl_private float *v_o,
+                                             ccl_private float *t_o)
 {
   /* Calculate vertices relative to ray origin? */
   const float3 O = make_float3(0.0f, 0.0f, 0.0f);
@@ -521,11 +521,11 @@ ccl_device_inline bool ribbon_intersect_quad(const float ray_tmin,
   }
 
   /* Update hit information? */
-  t_o = t;
-  u_o = U * rcpDen;
-  v_o = V * rcpDen;
-  u_o = (WW <= 0.0f) ? u_o : 1.0f - u_o;
-  v_o = (WW <= 0.0f) ? v_o : 1.0f - v_o;
+  *t_o = t;
+  *u_o = U * rcpDen;
+  *v_o = V * rcpDen;
+  *u_o = (WW <= 0.0f) ? *u_o : 1.0f - *u_o;
+  *v_o = (WW <= 0.0f) ? *v_o : 1.0f - *v_o;
   return true;
 }
 
@@ -555,7 +555,7 @@ ccl_device_inline bool ribbon_intersect(const float3 ray_org,
                                         float ray_tmax,
                                         const int N,
                                         float4 curve[4],
-                                        ccl_private Intersection &isect)
+                                        ccl_private Intersection *isect)
 {
   /* Transform control points into ray space. */
   const float ray_D_invlen = 1.0f / len(ray_D);
@@ -603,7 +603,7 @@ ccl_device_inline bool ribbon_intersect(const float3 ray_org,
       float vu;
       float vv;
       float vt;
-      bool valid0 = ribbon_intersect_quad(ray_tmin, ray_tmax, lp0, lp1, up1, up0, vu, vv, vt);
+      bool valid0 = ribbon_intersect_quad(ray_tmin, ray_tmax, lp0, lp1, up1, up0, &vu, &vv, &vt);
 
       if (valid0) {
         /* ignore self intersections */
@@ -618,9 +618,9 @@ ccl_device_inline bool ribbon_intersect(const float3 ray_org,
 
           /* Record intersection. */
           ray_tmax = vt;
-          isect.t = vt;
-          isect.u = u + vu * step_size;
-          isect.v = vv;
+          isect->t = vt;
+          isect->u = u + vu * step_size;
+          isect->v = vv;
           return true;
         }
       }
@@ -649,9 +649,9 @@ ccl_device_inline float4 linear_basis_derivative(const float4 curve[4], float)
 
 ccl_device_inline bool cone_sphere_intersect(const float4 curve[4],
                                              const float3 ray_D,
-                                             ccl_private float &t_o,
-                                             ccl_private float &u_o,
-                                             ccl_private float3 &Ng_o)
+                                             ccl_private float *t_o,
+                                             ccl_private float *u_o,
+                                             ccl_private float3 *Ng_o)
 {
   /* Calculate quadratic equation to solve. */
   const float r0 = curve[1].w;
@@ -682,14 +682,14 @@ ccl_device_inline bool cone_sphere_intersect(const float4 curve[4],
   /* We miss the cone if determinant is smaller than zero. */
   const float D = B * B - 4.0f * A * C;
   if (!(D >= 0.0f)) {
-    t_o = FLT_MAX;
+    *t_o = FLT_MAX;
     return false;
   }
 
   /* Special case for rays that are parallel to the cone. */
   const float eps = 1e-18f;
   if (fabsf(A) < eps) {
-    t_o = -FLT_MAX;
+    *t_o = -FLT_MAX;
     return false;
   }
 
@@ -704,10 +704,10 @@ ccl_device_inline bool cone_sphere_intersect(const float4 curve[4],
   /* Calculates u and Ng for near hit. */
   if ((y0 > -FLT_EPSILON) && (y0 <= g) && (g > 0.0f)) {
     t = t0;
-    u_o = clamp(y0 / g, 0.0f, 1.0f);
+    *u_o = clamp(y0 / g, 0.0f, 1.0f);
     const float3 Pr = O + t0 * dO;
-    const float3 Pl = (u_o)*dP;
-    Ng_o = Pr - Pl;
+    const float3 Pl = (*u_o) * dP;
+    *Ng_o = Pr - Pl;
   }
 
   /* Intersect ending sphere. */
@@ -728,8 +728,8 @@ ccl_device_inline bool cone_sphere_intersect(const float4 curve[4],
 
       if ((t_sph1 <= t) && (yp + t_sph1 * dOz) > g && !(y2 > cap2)) {
         t = t_sph1;
-        u_o = 1.0f;
-        Ng_o = t * dO - P1;
+        *u_o = 1.0f;
+        *Ng_o = t * dO - P1;
       }
     }
   }
@@ -745,13 +745,13 @@ ccl_device_inline bool cone_sphere_intersect(const float4 curve[4],
 
       if ((t_sph0 <= t) && (yp + t_sph0 * dOz) < 0) {
         t = t_sph0;
-        u_o = 0.0f;
-        Ng_o = t * dO - P0;
+        *u_o = 0.0f;
+        *Ng_o = t * dO - P0;
       }
     }
   }
 
-  t_o = t;
+  *t_o = t;
 
   return t != FLT_MAX;
 }
@@ -761,7 +761,7 @@ ccl_device bool linear_curve_intersect(const float3 ray_P,
                                        const float ray_tmin,
                                        float ray_tmax,
                                        float4 curve[4],
-                                       ccl_private Intersection &isect)
+                                       ccl_private Intersection *isect)
 {
   /* Move ray closer to make intersection stable. */
   const float3 center = make_float3(0.5f * (curve[1] + curve[2]));
@@ -777,7 +777,7 @@ ccl_device bool linear_curve_intersect(const float3 ray_P,
   float t;
   float u;
   float3 Ng;
-  if (!cone_sphere_intersect(curve, ray_D, t, u, Ng)) {
+  if (!cone_sphere_intersect(curve, ray_D, &t, &u, &Ng)) {
     return false;
   }
 
@@ -788,9 +788,9 @@ ccl_device bool linear_curve_intersect(const float3 ray_P,
   }
 
   /* Record intersection. */
-  isect.t = t;
-  isect.u = u;
-  isect.v = 0.0f;
+  isect->t = t;
+  isect->u = u;
+  isect->v = 0.0f;
 
   return true;
 }
@@ -831,7 +831,7 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
     case PRIMITIVE_CURVE_RIBBON: {
       /* todo: adaptive number of subdivisions could help performance here. */
       const int subdivisions = kernel_data.bvh.curve_subdivisions;
-      if (ribbon_intersect(ray_P, ray_D, tmin, tmax, subdivisions, curve, *isect)) {
+      if (ribbon_intersect(ray_P, ray_D, tmin, tmax, subdivisions, curve, isect)) {
         isect->prim = prim;
         isect->object = object;
         isect->type = type;
@@ -840,7 +840,7 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
       break;
     }
     case PRIMITIVE_CURVE_THICK: {
-      if (curve_intersect_recursive(ray_P, ray_D, tmin, tmax, curve, *isect)) {
+      if (curve_intersect_recursive(ray_P, ray_D, tmin, tmax, curve, isect)) {
         isect->prim = prim;
         isect->object = object;
         isect->type = type;
@@ -849,7 +849,7 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
       break;
     }
     case PRIMITIVE_CURVE_THICK_LINEAR: {
-      if (linear_curve_intersect(ray_P, ray_D, tmin, tmax, curve, *isect)) {
+      if (linear_curve_intersect(ray_P, ray_D, tmin, tmax, curve, isect)) {
         isect->prim = prim;
         isect->object = object;
         isect->type = type;
@@ -874,7 +874,7 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
 
     P = transform_point(&tfm, P);
     D = transform_direction(&tfm, D * t);
-    D = safe_normalize_len(D, t);
+    D = safe_normalize_len(D, &t);
   }
 
   const KernelCurve kcurve = kernel_data_fetch(curves, isect_prim);
@@ -944,7 +944,7 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
   if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
     object_position_transform(kg, sd, &P);
     object_normal_transform(kg, sd, &sd->N);
-    object_dir_transform(kg, *sd, sd->dPdu);
+    object_dir_transform(kg, sd, &sd->dPdu);
   }
 
   sd->P = P;

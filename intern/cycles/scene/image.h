@@ -164,7 +164,7 @@ class ImageManager {
   void device_free(Scene *scene);
 
   void device_load_builtin(Device *device, Scene *scene, Progress &progress);
-  void device_free_builtin(Scene &scene);
+  void device_free_builtin(Scene *scene);
 
   void device_load_images(Device *device,
                           Scene *scene,
@@ -175,7 +175,7 @@ class ImageManager {
 
   void evict_unused(Device *device, Scene *scene);
 
-  void collect_statistics(RenderStats &stats, Scene &scene);
+  void collect_statistics(RenderStats *stats, Scene *scene);
 
   void tag_update();
 
@@ -209,11 +209,11 @@ class ImageManager {
                                  const bool builtin);
   ImageUDIM *add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles);
 
-  void load_image_metadata(ImageSingle &img, Progress &progress);
+  void load_image_metadata(ImageSingle *img, Progress &progress);
 
-  void device_gpu_load_requested(Device &device, DeviceQueue &queue, Scene &scene);
-  void device_cpu_load_requested(Device &device,
-                                 Scene &scene,
+  void device_gpu_load_requested(Device *device, DeviceQueue &queue, Scene *scene);
+  void device_cpu_load_requested(Device *device,
+                                 Scene *scene,
                                  size_t image_texture_id,
                                  int miplevel,
                                  int x,
@@ -224,12 +224,12 @@ class ImageManager {
                          Scene *scene,
                          const size_t image_texture_id,
                          Progress &progress);
-  void device_load_tiled_descriptors(Scene &scene);
-  void device_free_image(Scene &scene, const size_t image_texture_id);
+  void device_load_tiled_descriptors(Scene *scene);
+  void device_free_image(Scene *scene, const size_t image_texture_id);
 
-  void device_update_udims(const Device *device, Scene &scene);
+  void device_update_udims(Device *device, Scene *scene);
 
-  void device_resize_image_textures(Scene &scene);
+  void device_resize_image_textures(Scene *scene);
   void device_copy_image_textures(Device *device, Scene *scene);
 
   void report_failures();

@@ -29,7 +29,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-static float shutter_curve_eval(float x, const array<float> &shutter_curve)
+static float shutter_curve_eval(float x, array<float> &shutter_curve)
 {
   if (shutter_curve.size() == 0) {
     return 1.0f;
@@ -301,10 +301,10 @@ void Camera::update(Scene *scene)
 
   /* differentials */
   if (camera_type == CAMERA_ORTHOGRAPHIC) {
-    dx = transform_perspective_direction(rastertocamera, make_float3(1, 0, 0));
-    dy = transform_perspective_direction(rastertocamera, make_float3(0, 1, 0));
-    full_dx = transform_perspective_direction(full_rastertocamera, make_float3(1, 0, 0));
-    full_dy = transform_perspective_direction(full_rastertocamera, make_float3(0, 1, 0));
+    dx = transform_perspective_direction(&rastertocamera, make_float3(1, 0, 0));
+    dy = transform_perspective_direction(&rastertocamera, make_float3(0, 1, 0));
+    full_dx = transform_perspective_direction(&full_rastertocamera, make_float3(1, 0, 0));
+    full_dy = transform_perspective_direction(&full_rastertocamera, make_float3(0, 1, 0));
   }
   else if (camera_type == CAMERA_PERSPECTIVE) {
     dx = transform_perspective(&rastertocamera, make_float3(1, 0, 0)) -
@@ -556,7 +556,7 @@ void Camera::update_interactive_motion()
   set_viewplane_pre_top(viewplane.top);
 }
 
-void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene *scene)
+void Camera::device_update(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
   update(scene);
 
@@ -570,7 +570,7 @@ void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene
     }
   });
 
-  scene->lookup_tables->remove_table(shutter_table_offset);
+  scene->lookup_tables->remove_table(&shutter_table_offset);
   if (kernel_camera.shuttertime != -1.0f) {
     vector<float> shutter_table;
     util_cdf_inverted(
@@ -584,22 +584,20 @@ void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene
     kernel_camera.shutter_table_offset = (int)shutter_table_offset;
   }
 
-  dscene.data.cam = kernel_camera;
+  dscene->data.cam = kernel_camera;
 
   const size_t num_motion_steps = kernel_camera_motion.size();
   if (num_motion_steps) {
-    DecomposedTransform *camera_motion = dscene.camera_motion.alloc(num_motion_steps);
+    DecomposedTransform *camera_motion = dscene->camera_motion.alloc(num_motion_steps);
     std::copy_n(kernel_camera_motion.data(), num_motion_steps, camera_motion);
-    dscene.camera_motion.copy_to_device();
+    dscene->camera_motion.copy_to_device();
   }
   else {
-    dscene.camera_motion.free();
+    dscene->camera_motion.free();
   }
 }
 
-void Camera::device_update_volume(const Device * /*device*/,
-                                  DeviceScene &dscene,
-                                  const Scene &scene)
+void Camera::device_update_volume(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
   if (!need_device_update && !need_flags_update) {
     return;
@@ -607,7 +605,7 @@ void Camera::device_update_volume(const Device * /*device*/,
 
   kernel_camera.is_inside_volume = 0;
 
-  const KernelIntegrator *kintegrator = &dscene.data.integrator;
+  KernelIntegrator *kintegrator = &dscene->data.integrator;
   if (kintegrator->use_volumes) {
     if (camera_type == CAMERA_CUSTOM) {
       kernel_camera.is_inside_volume = 1;
@@ -619,10 +617,10 @@ void Camera::device_update_volume(const Device * /*device*/,
       /* Parallel object update, with grain size to avoid too much threading overhead
        * for individual objects. */
       static const int OBJECTS_PER_TASK = 32;
-      parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
+      parallel_for(blocked_range<size_t>(0, scene->objects.size(), OBJECTS_PER_TASK),
                    [&](const blocked_range<size_t> &r) {
                      for (size_t i = r.begin(); i != r.end(); i++) {
-                       const Object *object = scene.objects[i];
+                       Object *object = scene->objects[i];
                        if (object->get_geometry()->has_volume &&
                            viewplane_boundbox.intersects(object->bounds))
                        {
@@ -641,7 +639,7 @@ void Camera::device_update_volume(const Device * /*device*/,
     }
   }
 
-  dscene.data.cam.is_inside_volume = kernel_camera.is_inside_volume;
+  dscene->data.cam.is_inside_volume = kernel_camera.is_inside_volume;
 
   need_device_update = false;
   need_flags_update = false;
@@ -649,7 +647,7 @@ void Camera::device_update_volume(const Device * /*device*/,
 
 void Camera::device_free(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
-  scene->lookup_tables->remove_table(shutter_table_offset);
+  scene->lookup_tables->remove_table(&shutter_table_offset);
   dscene->camera_motion.free();
 }
 
@@ -842,8 +840,8 @@ float Camera::world_to_raster_size(const float3 P)
 
         bool test_o = false;
 
-        const float *d = dist;
-        const float3 *a = along;
+        float *d = dist;
+        float3 *a = along;
         for (int i = 0; i < 4; i++, d++, a++) {
           /* Test if we should check this side at all */
           if (*d > 0.0f) {
@@ -989,7 +987,7 @@ void Camera::set_osl_camera(Scene *scene,
     changed = (script_name != hash);
     script_name = hash;
 
-    const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
+    OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
 
     /* Fetch parameter values. */
     std::set<ustring> used_params;

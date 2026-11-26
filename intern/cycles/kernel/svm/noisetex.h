@@ -87,33 +87,33 @@ ccl_device void noise_texture_1d(const float co,
                                  const int type,
                                  bool normalize,
                                  bool color_is_needed,
-                                 ccl_private float &value,
-                                 ccl_private float3 &color)
+                                 ccl_private float *value,
+                                 ccl_private float3 *color)
 {
   float p = co;
   if (distortion != 0.0f) {
     p += snoise_1d(p + random_float_offset(0.0f)) * distortion;
   }
 
-  value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
+  *value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
   if (color_is_needed) {
-    color = make_float3(value,
-                        noise_select(p + random_float_offset(1.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize),
-                        noise_select(p + random_float_offset(2.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize));
+    *color = make_float3(*value,
+                         noise_select(p + random_float_offset(1.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize),
+                         noise_select(p + random_float_offset(2.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize));
   }
 }
 
@@ -127,8 +127,8 @@ ccl_device void noise_texture_2d(const float2 co,
                                  const int type,
                                  const bool normalize,
                                  const bool color_is_needed,
-                                 ccl_private float &value,
-                                 ccl_private float3 &color)
+                                 ccl_private float *value,
+                                 ccl_private float3 *color)
 {
   float2 p = co;
   if (distortion != 0.0f) {
@@ -136,25 +136,25 @@ ccl_device void noise_texture_2d(const float2 co,
                      snoise_2d(p + random_float2_offset(1.0f)) * distortion);
   }
 
-  value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
+  *value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
   if (color_is_needed) {
-    color = make_float3(value,
-                        noise_select(p + random_float2_offset(2.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize),
-                        noise_select(p + random_float2_offset(3.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize));
+    *color = make_float3(*value,
+                         noise_select(p + random_float2_offset(2.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize),
+                         noise_select(p + random_float2_offset(3.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize));
   }
 }
 
@@ -168,8 +168,8 @@ ccl_device void noise_texture_3d(const float3 co,
                                  const int type,
                                  const bool normalize,
                                  const bool color_is_needed,
-                                 ccl_private float &value,
-                                 ccl_private float3 &color)
+                                 ccl_private float *value,
+                                 ccl_private float3 *color)
 {
   float3 p = co;
   if (distortion != 0.0f) {
@@ -178,25 +178,25 @@ ccl_device void noise_texture_3d(const float3 co,
                      snoise_3d(p + random_float3_offset(2.0f)) * distortion);
   }
 
-  value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
+  *value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
   if (color_is_needed) {
-    color = make_float3(value,
-                        noise_select(p + random_float3_offset(3.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize),
-                        noise_select(p + random_float3_offset(4.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize));
+    *color = make_float3(*value,
+                         noise_select(p + random_float3_offset(3.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize),
+                         noise_select(p + random_float3_offset(4.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize));
   }
 }
 
@@ -210,8 +210,8 @@ ccl_device void noise_texture_4d(const float4 co,
                                  const int type,
                                  const bool normalize,
                                  const bool color_is_needed,
-                                 ccl_private float &value,
-                                 ccl_private float3 &color)
+                                 ccl_private float *value,
+                                 ccl_private float3 *color)
 {
   float4 p = co;
   if (distortion != 0.0f) {
@@ -221,25 +221,25 @@ ccl_device void noise_texture_4d(const float4 co,
                      snoise_4d(p + random_float4_offset(3.0f)) * distortion);
   }
 
-  value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
+  *value = noise_select(p, detail, roughness, lacunarity, offset, gain, type, normalize);
   if (color_is_needed) {
-    color = make_float3(value,
-                        noise_select(p + random_float4_offset(4.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize),
-                        noise_select(p + random_float4_offset(5.0f),
-                                     detail,
-                                     roughness,
-                                     lacunarity,
-                                     offset,
-                                     gain,
-                                     type,
-                                     normalize));
+    *color = make_float3(*value,
+                         noise_select(p + random_float4_offset(4.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize),
+                         noise_select(p + random_float4_offset(5.0f),
+                                      detail,
+                                      roughness,
+                                      lacunarity,
+                                      offset,
+                                      gain,
+                                      type,
+                                      normalize));
   }
 }
 
@@ -276,8 +276,8 @@ ccl_device_noinline void svm_node_tex_noise(ccl_private float *ccl_restrict stac
                        node.noise_type,
                        node.normalize,
                        stack_valid(node.color_offset),
-                       value,
-                       color);
+                       &value,
+                       &color);
       break;
     case 2:
       noise_texture_2d(make_float2(vector.x, vector.y),
@@ -290,8 +290,8 @@ ccl_device_noinline void svm_node_tex_noise(ccl_private float *ccl_restrict stac
                        node.noise_type,
                        node.normalize,
                        stack_valid(node.color_offset),
-                       value,
-                       color);
+                       &value,
+                       &color);
       break;
     case 3:
       noise_texture_3d(vector,
@@ -304,8 +304,8 @@ ccl_device_noinline void svm_node_tex_noise(ccl_private float *ccl_restrict stac
                        node.noise_type,
                        node.normalize,
                        stack_valid(node.color_offset),
-                       value,
-                       color);
+                       &value,
+                       &color);
       break;
     case 4:
       noise_texture_4d(make_float4(vector, w),
@@ -318,8 +318,8 @@ ccl_device_noinline void svm_node_tex_noise(ccl_private float *ccl_restrict stac
                        node.noise_type,
                        node.normalize,
                        stack_valid(node.color_offset),
-                       value,
-                       color);
+                       &value,
+                       &color);
       break;
     default:
       kernel_assert(0);

@@ -93,7 +93,7 @@ void CPUDevice::mem_alloc(device_memory &mem)
 
     if (mem.type == MEM_DEVICE_ONLY) {
       size_t alignment = MIN_ALIGNMENT_DEVICE_MEMORY;
-      const void *data = util_aligned_malloc(mem.memory_size(), alignment);
+      void *data = util_aligned_malloc(mem.memory_size(), alignment);
       mem.device_pointer = (device_ptr)data;
     }
     else {
@@ -191,9 +191,9 @@ void CPUDevice::const_copy_to(const char *name, void *host, const size_t size)
 
   /* Update both the main one, and the per-thread globals in case of updates during
    * render from e.g. the texture cache. */
-  kernel_const_copy(kernel_globals, name, host, size);
+  kernel_const_copy(&kernel_globals, name, host, size);
   for (ThreadKernelGlobalsCPU &kg : kernel_thread_globals_) {
-    kernel_const_copy(kg, name, host, size);
+    kernel_const_copy(&kg, name, host, size);
   }
 }
 

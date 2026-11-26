@@ -41,7 +41,7 @@ ccl_device_inline bool triangle_intersect(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, &t)) {
+  if (ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, &u, &v, &t)) {
 #if defined(__VISIBILITY_FLAG__) && !defined(__KERNEL_HIPRT__)
     /* Visibility flag test. we do it here under the assumption that most triangles are culled by
      * node flags.
@@ -88,7 +88,7 @@ ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (!ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, &t)) {
+  if (!ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, &u, &v, &t)) {
     return false;
   }
 
@@ -149,7 +149,7 @@ ccl_device_inline float3 triangle_point_from_uv(KernelGlobals kg,
  * but with vertex coordinates specified.
  */
 ccl_device_inline float3 triangle_point_from_uv_and_verts(KernelGlobals kg,
-                                                          ccl_private const ShaderData &sd,
+                                                          ccl_private ShaderData *sd,
                                                           const float u,
                                                           const float v,
                                                           const float3 verts[3])
@@ -157,8 +157,8 @@ ccl_device_inline float3 triangle_point_from_uv_and_verts(KernelGlobals kg,
   /* This appears to give slightly better precision than interpolating with w = (1 - u - v). */
   float3 P = verts[0] + u * (verts[1] - verts[0]) + v * (verts[2] - verts[0]);
 
-  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    const Transform tfm = object_get_transform(kg, &sd);
+  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    const Transform tfm = object_get_transform(kg, sd);
     P = transform_point(&tfm, P);
   }
 
@@ -183,7 +183,7 @@ ccl_device_inline void triangle_shader_setup(KernelGlobals kg, ccl_private Shade
 
 #ifdef __DPDU__
   /* dPdu/dPdv */
-  triangle_dPdudv(kg, sd->object, sd->prim, sd->dPdu, sd->dPdv);
+  triangle_dPdudv(kg, sd->object, sd->prim, &sd->dPdu, &sd->dPdv);
 #endif
 }
 

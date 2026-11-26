@@ -24,7 +24,7 @@ ccl_device_inline float wireframe(KernelGlobals kg,
                                   const differential3 dP,
                                   const float size,
                                   const int pixel_size,
-                                  ccl_private const float3 &P)
+                                  ccl_private float3 *P)
 {
 #if defined(__HAIR__) || defined(__POINTCLOUD__)
   if (sd->prim != PRIM_NONE && sd->type & PRIMITIVE_TRIANGLE)
@@ -66,7 +66,7 @@ ccl_device_inline float wireframe(KernelGlobals kg,
     pixelwidth *= pixelwidth;
     for (int i = 0; i < np; i++) {
       const int i2 = i ? i - 1 : np - 1;
-      const float3 dir = P - Co[i];
+      const float3 dir = *P - Co[i];
       const float3 edge = Co[i] - Co[i2];
       const float3 crs = cross(edge, dir);
       // At this point dot(crs, crs) / dot(edge, edge) is
@@ -81,7 +81,7 @@ ccl_device_inline float wireframe(KernelGlobals kg,
 }
 
 ccl_device_noinline void svm_node_wireframe(KernelGlobals kg,
-                                            ccl_private ShaderData &sd,
+                                            ccl_private ShaderData *sd,
                                             ccl_private float *stack,
                                             const ccl_global SVMNodeWireframe &ccl_restrict node)
 {
@@ -90,9 +90,9 @@ ccl_device_noinline void svm_node_wireframe(KernelGlobals kg,
   const int pixel_size = (int)node.use_pixel_size;
 
   /* Calculate wireframe */
-  const differential3 dP = differential_from_compact(sd.Ng, sd.dP);
+  const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
 
-  float3 P = sd.P;
+  float3 P = sd->P;
   if (node.bump_offset == NODE_BUMP_OFFSET_DX) {
     P += dP.dx * node.bump_filter_width;
   }
@@ -100,7 +100,7 @@ ccl_device_noinline void svm_node_wireframe(KernelGlobals kg,
     P += dP.dy * node.bump_filter_width;
   }
 
-  const float f = wireframe(kg, &sd, dP, size, pixel_size, P);
+  const float f = wireframe(kg, sd, dP, size, pixel_size, &P);
 
   if (stack_valid(node.out_fac_offset)) {
     stack_store_float(stack, node.out_fac_offset, f);

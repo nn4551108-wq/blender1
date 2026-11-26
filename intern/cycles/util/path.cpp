@@ -356,7 +356,7 @@ void path_init(const string &path, const string &user_path)
 
 string path_get(const string &sub)
 {
-  const char *special = path_specials(sub);
+  char *special = path_specials(sub);
   if (special != nullptr) {
     return special;
   }
@@ -830,7 +830,7 @@ struct SourceReplaceState {
 
 static string path_source_replace_includes_recursive(const string &source,
                                                      const string &source_filepath,
-                                                     SourceReplaceState &state);
+                                                     SourceReplaceState *state);
 
 static string line_directive(const SourceReplaceState &state,
                              const string &path,
@@ -860,7 +860,7 @@ static string line_directive(const SourceReplaceState &state,
 static string path_source_handle_preprocessor(const string &preprocessor_line,
                                               const string &source_filepath,
                                               const size_t line_number,
-                                              SourceReplaceState &state)
+                                              SourceReplaceState *state)
 {
   string result = preprocessor_line;
 
@@ -873,7 +873,7 @@ static string path_source_handle_preprocessor(const string &preprocessor_line,
       const size_t n_end = rest_of_line.find("\"", n_start);
       const string filename = rest_of_line.substr(n_start, n_end - n_start);
 
-      string filepath = path_join(state.base, filename);
+      string filepath = path_join(state->base, filename);
       if (!path_exists(filepath)) {
         filepath = path_join(path_dirname(source_filepath), filename);
       }
@@ -881,8 +881,8 @@ static string path_source_handle_preprocessor(const string &preprocessor_line,
       if (path_read_text(filepath, text)) {
         text = path_source_replace_includes_recursive(text, filepath, state);
         /* Use line directives for better error messages. */
-        result = line_directive(state, filepath, 1) + "\n" + text + "\n" +
-                 line_directive(state, source_filepath, line_number + 1);
+        result = line_directive(*state, filepath, 1) + "\n" + text + "\n" +
+                 line_directive(*state, source_filepath, line_number + 1);
       }
     }
   }
@@ -896,17 +896,17 @@ static string path_source_handle_preprocessor(const string &preprocessor_line,
  */
 static string path_source_replace_includes_recursive(const string &_source,
                                                      const string &source_filepath,
-                                                     SourceReplaceState &state)
+                                                     SourceReplaceState *state)
 {
   const string *psource = &_source;
   string source_new;
 
   auto pragma_once = _source.find("#pragma once");
   if (pragma_once != string::npos) {
-    if (state.pragma_onced.contains(source_filepath)) {
+    if (state->pragma_onced.contains(source_filepath)) {
       return "";
     }
-    state.pragma_onced.insert(source_filepath);
+    state->pragma_onced.insert(source_filepath);
 
     //                                 "#pragma once"
     //                                 "//prgma once"
@@ -918,9 +918,9 @@ static string path_source_replace_includes_recursive(const string &_source,
   /* Try to re-use processed file without spending time on replacing all
    * include directives again.
    */
-  const SourceReplaceState::ProcessedMapping::iterator replaced_file = state.processed_files.find(
+  const SourceReplaceState::ProcessedMapping::iterator replaced_file = state->processed_files.find(
       source_filepath);
-  if (replaced_file != state.processed_files.end()) {
+  if (replaced_file != state->processed_files.end()) {
     return replaced_file->second;
   }
 
@@ -999,7 +999,7 @@ static string path_source_replace_includes_recursive(const string &_source,
         preprocessor_line, source_filepath, line_number, state);
   }
   /* Store result for further reuse. */
-  state.processed_files[source_filepath] = result;
+  state->processed_files[source_filepath] = result;
   return result;
 }
 
@@ -1007,7 +1007,7 @@ string path_source_replace_includes(const string &source, const string &path)
 {
   SourceReplaceState state;
   state.base = path;
-  return path_source_replace_includes_recursive(source, path, state);
+  return path_source_replace_includes_recursive(source, path, &state);
 }
 
 FILE *path_fopen(const string &path, const string &mode)

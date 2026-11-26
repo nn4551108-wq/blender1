@@ -36,7 +36,7 @@ class DiagSplit {
   /* Allocate vertices, edges and subpatches. */
   int alloc_verts(const int num);
   SubEdge *alloc_edge(const int v0, const int v1, const int depth, bool &was_missing);
-  void alloc_edge(SubPatch::Edge &sub_edge,
+  void alloc_edge(SubPatch::Edge *sub_edge,
                   const int v0,
                   const int v1,
                   const int depth,
@@ -45,17 +45,17 @@ class DiagSplit {
   void alloc_subpatch(SubPatch &&sub);
 
   /* Compute edge factors. */
-  float3 to_world(const Patch &patch, const float2 uv);
+  float3 to_world(const Patch *patch, const float2 uv);
   std::pair<int, float> T(const Patch *patch,
                           const float2 uv_start,
                           const float2 uv_end,
                           const int depth,
                           const bool recursive_resolve = false);
-  int limit_edge_factor(const Patch &patch,
+  int limit_edge_factor(const Patch *patch,
                         const float2 uv_start,
                         const float2 uv_end,
                         const int T);
-  void assign_edge_factor(SubEdge &edge,
+  void assign_edge_factor(SubEdge *edge,
                           const Patch *patch,
                           const float2 uv_start,
                           const float2 uv_end,
@@ -64,9 +64,9 @@ class DiagSplit {
 
   /* Split edge, subpatch, quad and n-gon. */
   float2 split_edge(const Patch *patch,
-                    const SubPatch::Edge &subedge,
-                    SubPatch::Edge &subedge_a,
-                    SubPatch::Edge &subedge_b,
+                    SubPatch::Edge *subedge,
+                    SubPatch::Edge *subedge_a,
+                    SubPatch::Edge *subedge_b,
                     float2 uv_start,
                     float2 uv_end);
   void split_quad(SubPatch &&sub);

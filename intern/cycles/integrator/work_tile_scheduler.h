@@ -42,7 +42,7 @@ class WorkTileScheduler {
    * work tile is kept unchanged.
    *
    * Optionally pass max_work_size to do nothing if there is no tile small enough. */
-  bool get_work(KernelWorkTile &work_tile, const int max_work_size = 0);
+  bool get_work(KernelWorkTile *work_tile, const int max_work_size = 0);
 
  protected:
   void reset_scheduler_state();

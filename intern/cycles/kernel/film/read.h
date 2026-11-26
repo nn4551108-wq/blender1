@@ -26,72 +26,72 @@ ccl_device_forceinline float film_transparency_to_alpha(const float transparency
   return saturatef(1.0f - transparency);
 }
 
-ccl_device_inline float film_get_scale(const ccl_global KernelFilmConvert &ccl_restrict
+ccl_device_inline float film_get_scale(const ccl_global KernelFilmConvert *ccl_restrict
                                            kfilm_convert,
                                        const ccl_global float *ccl_restrict buffer)
 {
-  if (kfilm_convert.pass_sample_count == PASS_UNUSED) {
-    return kfilm_convert.scale;
+  if (kfilm_convert->pass_sample_count == PASS_UNUSED) {
+    return kfilm_convert->scale;
   }
 
-  if (kfilm_convert.pass_use_filter) {
+  if (kfilm_convert->pass_use_filter) {
     const uint sample_count = *(
-        (const ccl_global uint *)(buffer + kfilm_convert.pass_sample_count));
-    return kfilm_convert.scale / sample_count;
+        (const ccl_global uint *)(buffer + kfilm_convert->pass_sample_count));
+    return kfilm_convert->scale / sample_count;
   }
 
-  return kfilm_convert.scale;
+  return kfilm_convert->scale;
 }
 
-ccl_device_inline float film_get_scale_exposure(const ccl_global KernelFilmConvert &ccl_restrict
+ccl_device_inline float film_get_scale_exposure(const ccl_global KernelFilmConvert *ccl_restrict
                                                     kfilm_convert,
                                                 const ccl_global float *ccl_restrict buffer)
 {
-  if (kfilm_convert.pass_sample_count == PASS_UNUSED) {
-    return kfilm_convert.scale_exposure;
+  if (kfilm_convert->pass_sample_count == PASS_UNUSED) {
+    return kfilm_convert->scale_exposure;
   }
 
   const float scale = film_get_scale(kfilm_convert, buffer);
 
-  if (kfilm_convert.pass_use_exposure) {
-    return scale * kfilm_convert.exposure;
+  if (kfilm_convert->pass_use_exposure) {
+    return scale * kfilm_convert->exposure;
   }
 
   return scale;
 }
 
 ccl_device_inline bool film_get_scale_and_scale_exposure(
-    const ccl_global KernelFilmConvert &ccl_restrict kfilm_convert,
+    const ccl_global KernelFilmConvert *ccl_restrict kfilm_convert,
     const ccl_global float *ccl_restrict buffer,
-    ccl_private float &ccl_restrict scale,
-    ccl_private float &ccl_restrict scale_exposure)
+    ccl_private float *ccl_restrict scale,
+    ccl_private float *ccl_restrict scale_exposure)
 {
-  if (kfilm_convert.pass_sample_count == PASS_UNUSED) {
-    scale = kfilm_convert.scale;
-    scale_exposure = kfilm_convert.scale_exposure;
+  if (kfilm_convert->pass_sample_count == PASS_UNUSED) {
+    *scale = kfilm_convert->scale;
+    *scale_exposure = kfilm_convert->scale_exposure;
     return true;
   }
 
-  if (kfilm_convert.pass_use_filter) {
+  if (kfilm_convert->pass_use_filter) {
     const uint sample_count = *(
-        (const ccl_global uint *)(buffer + kfilm_convert.pass_sample_count));
+        (const ccl_global uint *)(buffer + kfilm_convert->pass_sample_count));
     if (!sample_count) {
-      scale = 0.0f;
-      scale_exposure = 0.0f;
+      *scale = 0.0f;
+      *scale_exposure = 0.0f;
       return false;
     }
 
-    scale = kfilm_convert.scale / sample_count;
+    *scale = kfilm_convert->scale / sample_count;
   }
   else {
-    scale = kfilm_convert.scale;
+    *scale = kfilm_convert->scale;
   }
 
-  if (kfilm_convert.pass_use_exposure) {
-    scale_exposure = scale * kfilm_convert.exposure;
+  if (kfilm_convert->pass_use_exposure) {
+    *scale_exposure = *scale * kfilm_convert->exposure;
   }
   else {
-    scale_exposure = scale;
+    *scale_exposure = *scale;
   }
 
   return true;
@@ -109,7 +109,7 @@ ccl_device_inline void film_get_pass_pixel_depth(const ccl_global KernelFilmConv
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
+  const float scale_exposure = film_get_scale_exposure(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
   const float f = *in;
@@ -125,7 +125,7 @@ ccl_device_inline void film_get_pass_pixel_mist(const ccl_global KernelFilmConve
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
+  const float scale_exposure = film_get_scale_exposure(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
   const float f = *in;
@@ -162,7 +162,7 @@ ccl_device_inline void film_get_pass_pixel_volume_majorant(
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
+  const float scale_exposure = film_get_scale_exposure(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
   const ccl_global float *count = buffer + kfilm_convert->pass_divide;
@@ -195,7 +195,7 @@ ccl_device_inline void film_get_pass_pixel_float(const ccl_global KernelFilmConv
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
+  const float scale_exposure = film_get_scale_exposure(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
   const float f = *in;
@@ -237,7 +237,7 @@ ccl_device_inline void film_get_pass_pixel_light_path(
   }
   else {
     /* Sample scale and exposure. */
-    f *= film_get_scale_exposure(*kfilm_convert, buffer);
+    f *= film_get_scale_exposure(kfilm_convert, buffer);
   }
 
   pixel[0] = f.x;
@@ -249,7 +249,7 @@ ccl_device_inline void film_get_pass_pixel_light_path(
     if (kfilm_convert->pass_combined != PASS_UNUSED) {
       float scale;
       float scale_exposure;
-      film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure);
+      film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure);
 
       const ccl_global float *in_combined = buffer + kfilm_convert->pass_combined;
       const float alpha = in_combined[3] * scale;
@@ -269,7 +269,7 @@ ccl_device_inline void film_get_pass_pixel_float3(const ccl_global KernelFilmCon
   kernel_assert(kfilm_convert->num_components >= 3);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
+  const float scale_exposure = film_get_scale_exposure(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
 
@@ -284,7 +284,7 @@ ccl_device_inline void film_get_pass_pixel_float3(const ccl_global KernelFilmCon
     if (kfilm_convert->pass_combined != PASS_UNUSED) {
       float scale;
       float scale_exposure;
-      film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure);
+      film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure);
 
       const ccl_global float *in_combined = buffer + kfilm_convert->pass_combined;
       const float alpha = in_combined[3] * scale;
@@ -331,7 +331,7 @@ ccl_device_inline void film_get_pass_pixel_cryptomatte(
   kernel_assert(kfilm_convert->num_components == 4);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const float scale = film_get_scale(*kfilm_convert, buffer);
+  const float scale = film_get_scale(kfilm_convert, buffer);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
 
@@ -355,7 +355,7 @@ ccl_device_inline void film_get_pass_pixel_float4(const ccl_global KernelFilmCon
 
   float scale;
   float scale_exposure;
-  film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure);
+  film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure);
 
   const ccl_global float *in = buffer + kfilm_convert->pass_offset;
 
@@ -382,7 +382,7 @@ ccl_device_inline void film_get_pass_pixel_combined(
 
   float scale;
   float scale_exposure;
-  if (!film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure)) {
+  if (!film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure)) {
     pixel[0] = 0.0f;
     pixel[1] = 0.0f;
     pixel[2] = 0.0f;
@@ -413,7 +413,7 @@ ccl_device_inline float3 film_calculate_shadow_catcher_denoised(
 
   float scale;
   float scale_exposure;
-  film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure);
+  film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure);
 
   const ccl_global float *in_catcher = buffer + kfilm_convert->pass_shadow_catcher;
 
@@ -486,7 +486,7 @@ film_calculate_shadow_catcher(const ccl_global KernelFilmConvert *ccl_restrict k
 
   const float3 shadow_catcher = safe_divide_shadow_catcher(combined_no_matte, color_catcher);
 
-  const float scale = film_get_scale(*kfilm_convert, buffer);
+  const float scale = film_get_scale(kfilm_convert, buffer);
   const float transparency = in_combined[3] * scale;
   const float alpha = film_transparency_to_alpha(transparency);
 
@@ -515,7 +515,7 @@ ccl_device_inline float4 film_calculate_shadow_catcher_matte_with_shadow(
 
   float scale;
   float scale_exposure;
-  if (!film_get_scale_and_scale_exposure(*kfilm_convert, buffer, scale, scale_exposure)) {
+  if (!film_get_scale_and_scale_exposure(kfilm_convert, buffer, &scale, &scale_exposure)) {
     return zero_float4();
   }
 

@@ -795,11 +795,11 @@ void Session::device_free()
   path_trace_->device_free();
 }
 
-void Session::collect_statistics(RenderStats &render_stats)
+void Session::collect_statistics(RenderStats *render_stats)
 {
   scene->collect_statistics(render_stats);
   if (params.use_profiling && (params.device.type == DEVICE_CPU)) {
-    render_stats.collect_profiling(*scene.get(), profiler);
+    render_stats->collect_profiling(scene.get(), profiler);
   }
 }
 

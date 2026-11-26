@@ -316,8 +316,8 @@ RenderWork RenderScheduler::get_render_work()
       render_work.resolution_divider *= denoiser_params_.upscale_factor;
     }
 
-    if (!set_postprocess_render_work(render_work)) {
-      set_full_frame_render_work(render_work);
+    if (!set_postprocess_render_work(&render_work)) {
+      set_full_frame_render_work(&render_work);
     }
 
     if (!render_work) {
@@ -392,7 +392,7 @@ RenderWork RenderScheduler::get_render_work()
   render_work.display.use_denoised_result = denoiser_ready_to_display;
 
   if (done()) {
-    set_postprocess_render_work(render_work);
+    set_postprocess_render_work(&render_work);
   }
 
   update_state_for_render_work(render_work);
@@ -421,7 +421,7 @@ void RenderScheduler::update_state_for_render_work(const RenderWork &render_work
   state_.full_frame_was_written |= render_work.full.write;
 }
 
-bool RenderScheduler::set_postprocess_render_work(RenderWork &render_work)
+bool RenderScheduler::set_postprocess_render_work(RenderWork *render_work)
 {
   if (state_.postprocess_work_scheduled) {
     return false;
@@ -431,28 +431,28 @@ bool RenderScheduler::set_postprocess_render_work(RenderWork &render_work)
   bool any_scheduled = false;
 
   if (need_schedule_cryptomatte_) {
-    render_work.cryptomatte.postprocess = true;
+    render_work->cryptomatte.postprocess = true;
     any_scheduled = true;
   }
 
   if (denoiser_params_.use && !state_.last_work_tile_was_denoised) {
-    render_work.tile.denoise = !tile_manager_.has_multiple_tiles();
+    render_work->tile.denoise = !tile_manager_.has_multiple_tiles();
     any_scheduled = true;
   }
 
   if (!state_.tile_result_was_written) {
-    render_work.tile.write = true;
+    render_work->tile.write = true;
     any_scheduled = true;
   }
 
   if (any_scheduled) {
-    render_work.display.update = true;
+    render_work->display.update = true;
   }
 
   return any_scheduled;
 }
 
-void RenderScheduler::set_full_frame_render_work(RenderWork &render_work)
+void RenderScheduler::set_full_frame_render_work(RenderWork *render_work)
 {
   if (state_.full_frame_work_scheduled) {
     return;
@@ -474,7 +474,7 @@ void RenderScheduler::set_full_frame_render_work(RenderWork &render_work)
 
   state_.full_frame_work_scheduled = true;
 
-  render_work.full.write = true;
+  render_work->full.write = true;
 }
 
 /* Knowing time which it took to complete a task at the current resolution divider approximate how

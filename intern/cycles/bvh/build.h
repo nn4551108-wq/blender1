@@ -59,28 +59,22 @@ class BVHBuild {
   /* Adding references. */
   void add_reference_triangles(BoundBox &root,
                                BoundBox &center,
-                               const Mesh &mesh,
+                               Mesh *mesh,
                                const int object_index);
-  void add_reference_curves(BoundBox &root,
-                            BoundBox &center,
-                            const Hair &hair,
-                            const int object_index);
-  void add_reference_points(BoundBox &root,
-                            BoundBox &center,
-                            const PointCloud &pointcloud,
-                            const int i);
+  void add_reference_curves(BoundBox &root, BoundBox &center, Hair *hair, const int object_index);
+  void add_reference_points(BoundBox &root, BoundBox &center, PointCloud *pointcloud, const int i);
   void add_reference_geometry(BoundBox &root,
                               BoundBox &center,
-                              Geometry &geom,
+                              Geometry *geom,
                               const int object_index);
-  void add_reference_object(BoundBox &root, BoundBox &center, const Object &ob, const int i);
+  void add_reference_object(BoundBox &root, BoundBox &center, Object *ob, const int i);
   void add_references(BVHRange &root);
 
   /* Building. */
   unique_ptr<BVHNode> build_node(const BVHRange &range,
                                  vector<BVHReference> &references,
                                  const int level,
-                                 BVHSpatialStorage &storage);
+                                 BVHSpatialStorage *storage);
   unique_ptr<BVHNode> build_node(const BVHObjectBinning &range, const int level);
   unique_ptr<BVHNode> create_leaf_node(const BVHRange &range,
                                        const vector<BVHReference> &references);

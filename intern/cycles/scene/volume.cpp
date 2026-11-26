@@ -511,10 +511,9 @@ static int estimate_required_velocity_padding(const nanovdb::GridHandle<> &grid,
 #endif
 
 #ifdef WITH_OPENVDB
-static openvdb::FloatGrid::ConstPtr get_vdb_for_attribute(const Volume &volume,
-                                                          AttributeStandard std)
+static openvdb::FloatGrid::ConstPtr get_vdb_for_attribute(Volume *volume, AttributeStandard std)
 {
-  const Attribute *attr = volume.attributes.find(std);
+  Attribute *attr = volume->attributes.find(std);
   if (!attr) {
     return nullptr;
   }
@@ -543,8 +542,8 @@ class MergeScalarGrids {
   openvdb::tree::ValueAccessor<const ScalarTree> m_acc_x, m_acc_y, m_acc_z;
 
  public:
-  MergeScalarGrids(const ScalarTree &x_tree, const ScalarTree &y_tree, const ScalarTree &z_tree)
-      : m_acc_x(x_tree), m_acc_y(y_tree), m_acc_z(z_tree)
+  MergeScalarGrids(const ScalarTree *x_tree, const ScalarTree *y_tree, const ScalarTree *z_tree)
+      : m_acc_x(*x_tree), m_acc_y(*y_tree), m_acc_z(*z_tree)
   {
   }
 
@@ -565,9 +564,9 @@ class MergeScalarGrids {
   }
 };
 
-static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
+static void merge_scalar_grids_for_velocity(const Scene *scene, Volume *volume)
 {
-  if (volume.attributes.find(ATTR_STD_VOLUME_VELOCITY)) {
+  if (volume->attributes.find(ATTR_STD_VOLUME_VELOCITY)) {
     /* A vector grid for velocity is already available. */
     return;
   }
@@ -591,7 +590,7 @@ static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
   vecgrid->tree().topologyUnion(vel_y_grid->tree());
   vecgrid->tree().topologyUnion(vel_z_grid->tree());
 
-  MergeScalarGrids op(vel_x_grid->tree(), vel_y_grid->tree(), vel_z_grid->tree());
+  MergeScalarGrids op(&vel_x_grid->tree(), &vel_y_grid->tree(), &vel_z_grid->tree());
   openvdb::tools::foreach(vecgrid->beginValueOn(), op, true, false);
 
   /* Assume all grids have the same transformation. */
@@ -600,7 +599,7 @@ static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
   vecgrid->setTransform(transform);
 
   /* Make an attribute for it. */
-  Attribute *attr = volume.attributes.add(ATTR_STD_VOLUME_VELOCITY);
+  Attribute *attr = volume->attributes.add(ATTR_STD_VOLUME_VELOCITY);
   unique_ptr<ImageLoader> loader = make_unique<VDBImageLoader>(vecgrid, "merged_velocity");
   const ImageParams params;
   attr->data_voxel_for_write() = scene->image_manager->add_image(std::move(loader), params);
@@ -609,16 +608,16 @@ static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
 
 /* ************************************************************************** */
 
-void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress)
+void GeometryManager::create_volume_mesh(const Scene *scene, Volume *volume, Progress &progress)
 {
-  const string msg = string_printf("Computing Volume Mesh %s", volume.name.c_str());
+  const string msg = string_printf("Computing Volume Mesh %s", volume->name.c_str());
   progress.set_status("Updating Mesh", msg);
 
   /* Find shader and compute padding based on volume shader interpolation settings. */
   Shader *volume_shader = nullptr;
   int pad_size = 0;
 
-  for (Node *node : volume.get_used_shaders()) {
+  for (Node *node : volume->get_used_shaders()) {
     Shader *shader = static_cast<Shader *>(node);
 
     if (!shader->has_volume) {
@@ -641,8 +640,8 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
    * empty grid or missing volume shader.
    * Also keep the shaders to avoid infinite loops when synchronizing, as this will tag the shaders
    * as having changed. */
-  volume.clear(true);
-  volume.need_update_rebuild = true;
+  volume->clear(true);
+  volume->need_update_rebuild = true;
 
   if (!volume_shader) {
     return;
@@ -652,12 +651,12 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
   /* Create volume mesh builder. */
   VolumeMeshBuilder builder;
 
-  for (Attribute &attr : volume.attributes.attributes) {
+  for (Attribute &attr : volume->attributes.attributes) {
     if (attr.element != ATTR_ELEMENT_VOXEL) {
       continue;
     }
 
-    const ImageHandle &handle = attr.data_voxel_for_write();
+    ImageHandle &handle = attr.data_voxel_for_write();
 
     if (handle.empty()) {
       continue;
@@ -678,7 +677,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
     /* Add padding based on the maximum velocity vector. */
     if (attr.std == ATTR_STD_VOLUME_VELOCITY && scene->need_motion() != Scene::MOTION_NONE) {
       pad_size = max(pad_size,
-                     estimate_required_velocity_padding(grid, volume.get_velocity_scale()));
+                     estimate_required_velocity_padding(grid, volume->get_velocity_scale()));
     }
 
     builder.add_grid(grid);
@@ -698,14 +697,14 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
   const bool ray_marching = scene->integrator->get_volume_ray_marching();
   builder.create_mesh(vertices, indices, ray_marching);
 
-  volume.resize_mesh(vertices.size(), indices.size() / 3);
-  volume.used_shaders.clear();
-  volume.used_shaders.push_back_slow(volume_shader);
+  volume->resize_mesh(vertices.size(), indices.size() / 3);
+  volume->used_shaders.clear();
+  volume->used_shaders.push_back_slow(volume_shader);
 
-  std::ranges::copy(vertices, volume.get_position_for_write());
-  std::ranges::copy(indices, volume.triangles.data());
-  std::ranges::fill(volume.get_shader(), 0);
-  std::ranges::fill(volume.get_smooth(), false);
+  std::ranges::copy(vertices, volume->get_position_for_write());
+  std::ranges::copy(indices, volume->triangles.data());
+  std::ranges::fill(volume->get_shader(), 0);
+  std::ranges::fill(volume->get_smooth(), false);
 
   /* Print stats. */
   LOG_DEBUG << "Memory usage volume mesh: "
@@ -720,7 +719,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
 void Volume::merge_grids(const Scene *scene)
 {
 #ifdef WITH_OPENVDB
-  merge_scalar_grids_for_velocity(scene, *this);
+  merge_scalar_grids_for_velocity(scene, this);
 #else
   (void)scene;
 #endif
@@ -792,7 +791,7 @@ void VolumeManager::tag_update(const Shader *shader)
 void VolumeManager::tag_update(const set<Geometry *> &geometry)
 {
   bool volume_geometry_updated = false;
-  for (const Geometry *geometry : geometry) {
+  for (Geometry *geometry : geometry) {
     if (geometry->has_volume) {
       volume_geometry_updated = true;
     }
@@ -838,14 +837,14 @@ void VolumeManager::tag_update_algorithm()
   algorithm_modified_ = true;
 }
 
-bool VolumeManager::is_homogeneous_volume(const Object *object, const Shader &shader)
+bool VolumeManager::is_homogeneous_volume(const Object *object, const Shader *shader)
 {
-  if (!shader.has_volume || shader.has_volume_spatial_varying) {
+  if (!shader->has_volume || shader->has_volume_spatial_varying) {
     return false;
   }
 
-  if (shader.has_volume_attribute_dependency) {
-    for (const Attribute &attr : object->get_geometry()->attributes.attributes) {
+  if (shader->has_volume_attribute_dependency) {
+    for (Attribute &attr : object->get_geometry()->attributes.attributes) {
       /* If both the shader and the object needs volume attributes, the volume is heterogeneous. */
       if (attr.element == ATTR_ELEMENT_VOXEL) {
         return false;
@@ -901,27 +900,27 @@ static bool mesh_is_closed(const std::vector<openvdb::Vec3I> &triangles)
   return num_triangles * 3 == num_edges * 2;
 }
 
-openvdb::BoolGrid::ConstPtr VolumeManager::mesh_to_sdf_grid(const Mesh &mesh,
+openvdb::BoolGrid::ConstPtr VolumeManager::mesh_to_sdf_grid(const Mesh *mesh,
                                                             const Shader *shader,
                                                             const float half_width)
 {
-  const int num_verts = mesh.num_verts();
+  const int num_verts = mesh->num_verts();
   std::vector<openvdb::Vec3f> points(num_verts);
   parallel_for(0, num_verts, [&](int i) {
-    const float3 &vert = mesh.get_position()[i];
+    const float3 &vert = mesh->get_position()[i];
     points[i] = openvdb::Vec3f(vert.x, vert.y, vert.z);
   });
 
-  const int max_num_triangles = mesh.num_triangles();
+  const int max_num_triangles = mesh->num_triangles();
   std::vector<openvdb::Vec3I> triangles;
   triangles.reserve(max_num_triangles);
   for (int i = 0; i < max_num_triangles; i++) {
     /* Only push triangles with matching shader. */
-    const int shader_index = mesh.get_shader()[i];
-    if (static_cast<const Shader *>(mesh.get_used_shaders()[shader_index]) == shader) {
-      triangles.emplace_back(mesh.get_triangles()[i * 3],
-                             mesh.get_triangles()[i * 3 + 1],
-                             mesh.get_triangles()[i * 3 + 2]);
+    const int shader_index = mesh->get_shader()[i];
+    if (static_cast<const Shader *>(mesh->get_used_shaders()[shader_index]) == shader) {
+      triangles.emplace_back(mesh->get_triangles()[i * 3],
+                             mesh->get_triangles()[i * 3 + 1],
+                             mesh->get_triangles()[i * 3 + 2]);
     }
   }
 
@@ -932,7 +931,7 @@ openvdb::BoolGrid::ConstPtr VolumeManager::mesh_to_sdf_grid(const Mesh &mesh,
   }
 
   /* TODO(weizhen): Should consider object instead of mesh size. */
-  const float3 mesh_size = mesh.bounds.size();
+  const float3 mesh_size = mesh->bounds.size();
   const auto vdb_voxel_size = openvdb::Vec3d(mesh_size.x, mesh_size.y, mesh_size.z) /
                               double(1 << VOLUME_OCTREE_MAX_DEPTH);
 
@@ -945,11 +944,11 @@ openvdb::BoolGrid::ConstPtr VolumeManager::mesh_to_sdf_grid(const Mesh &mesh,
   return openvdb::tools::sdfInteriorMask(*sdf_grid, 0.5 * vdb_voxel_size.length());
 }
 
-openvdb::BoolGrid::ConstPtr VolumeManager::get_vdb(const Geometry &geom,
+openvdb::BoolGrid::ConstPtr VolumeManager::get_vdb(const Geometry *geom,
                                                    const Shader *shader) const
 {
-  if (geom.is_mesh()) {
-    if (auto it = vdb_map_.find({&geom, shader}); it != vdb_map_.end()) {
+  if (geom->is_mesh()) {
+    if (auto it = vdb_map_.find({geom, shader}); it != vdb_map_.end()) {
       return it->second;
     }
   }
@@ -958,7 +957,7 @@ openvdb::BoolGrid::ConstPtr VolumeManager::get_vdb(const Geometry &geom,
 }
 #endif
 
-void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
+void VolumeManager::initialize_octree(const Scene *scene, Progress &progress)
 {
   /* Instanced objects without spatial variation can share one octree. */
   std::map<std::pair<const Geometry *, const Shader *>, std::shared_ptr<Octree>> geometry_octrees;
@@ -972,7 +971,7 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
   }
 
   /* Loop through the volume objects to initialize their root nodes. */
-  for (const Object *object : scene.objects) {
+  for (const Object *object : scene->objects) {
     const Geometry *geom = object->get_geometry();
     if (!geom->has_volume) {
       continue;
@@ -1019,7 +1018,7 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
       }
 
 #ifdef WITH_OPENVDB
-      if (geom->is_mesh() && !VolumeManager::is_homogeneous_volume(object, *shader) &&
+      if (geom->is_mesh() && !VolumeManager::is_homogeneous_volume(object, shader) &&
           !vdb_map_.contains({geom, shader}))
       {
         const Mesh *mesh = static_cast<const Mesh *>(geom);
@@ -1027,7 +1026,7 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
         if (dim.x > 0.0f && dim.y > 0.0f && dim.z > 0.0f) {
           const char *name = object->get_asset_name().c_str();
           progress.set_substatus(string_printf("Creating SDF grid for %s", name));
-          vdb_map_[{geom, shader}] = mesh_to_sdf_grid(*mesh, shader, 1.0f);
+          vdb_map_[{geom, shader}] = mesh_to_sdf_grid(mesh, shader, 1.0f);
         }
       }
 #else
@@ -1078,7 +1077,7 @@ void VolumeManager::build_octree(Device *device, Progress &progress)
     const Object *object = it.first.first;
     const Shader *shader = it.first.second;
 #ifdef WITH_OPENVDB
-    openvdb::BoolGrid::ConstPtr interior_mask = get_vdb(*object->get_geometry(), shader);
+    openvdb::BoolGrid::ConstPtr interior_mask = get_vdb(object->get_geometry(), shader);
     it.second->build(device, progress, interior_mask, object, shader);
 #else
     it.second->build(device, progress, object, shader);
@@ -1093,7 +1092,7 @@ void VolumeManager::build_octree(Device *device, Progress &progress)
             << " nodes are built in " << build_time << " seconds.";
 }
 
-void VolumeManager::update_root_indices(DeviceScene &dscene, const Scene &scene) const
+void VolumeManager::update_root_indices(DeviceScene *dscene, const Scene *scene) const
 {
   if (object_octrees_.empty()) {
     return;
@@ -1102,7 +1101,7 @@ void VolumeManager::update_root_indices(DeviceScene &dscene, const Scene &scene)
   /* Keep track of the root index of the unique octrees. */
   std::map<const Octree *, int> octree_root_indices;
 
-  int *roots = dscene.volume_tree_root_ids.alloc(scene.objects.size());
+  int *roots = dscene->volume_tree_root_ids.alloc(scene->objects.size());
 
   int root_index = 0;
   for (const auto &it : object_octrees_) {
@@ -1122,10 +1121,10 @@ void VolumeManager::update_root_indices(DeviceScene &dscene, const Scene &scene)
     }
   }
 
-  dscene.volume_tree_root_ids.copy_to_device();
+  dscene->volume_tree_root_ids.copy_to_device();
 }
 
-void VolumeManager::flatten_octree(DeviceScene &dscene, const Scene &scene) const
+void VolumeManager::flatten_octree(DeviceScene *dscene, const Scene *scene) const
 {
   if (object_octrees_.empty()) {
     return;
@@ -1138,8 +1137,8 @@ void VolumeManager::flatten_octree(DeviceScene &dscene, const Scene &scene) cons
     it.second->set_flattened(false);
   }
 
-  KernelOctreeRoot *kroots = dscene.volume_tree_roots.alloc(num_octree_roots());
-  KernelOctreeNode *knodes = dscene.volume_tree_nodes.alloc(num_octree_nodes());
+  KernelOctreeRoot *kroots = dscene->volume_tree_roots.alloc(num_octree_roots());
+  KernelOctreeNode *knodes = dscene->volume_tree_nodes.alloc(num_octree_nodes());
 
   int node_index = 0;
   int root_index = 0;
@@ -1169,13 +1168,13 @@ void VolumeManager::flatten_octree(DeviceScene &dscene, const Scene &scene) cons
     octree->set_flattened();
   }
 
-  dscene.volume_tree_nodes.copy_to_device();
-  dscene.volume_tree_roots.copy_to_device();
+  dscene->volume_tree_nodes.copy_to_device();
+  dscene->volume_tree_roots.copy_to_device();
 
   LOG_DEBUG << "Memory usage of volume octrees: "
-            << (dscene.volume_tree_nodes.size() * sizeof(KernelOctreeNode) +
-                dscene.volume_tree_roots.size() * sizeof(KernelOctreeRoot) +
-                dscene.volume_tree_root_ids.size() * sizeof(int)) /
+            << (dscene->volume_tree_nodes.size() * sizeof(KernelOctreeNode) +
+                dscene->volume_tree_roots.size() * sizeof(KernelOctreeRoot) +
+                dscene->volume_tree_root_ids.size() * sizeof(int)) /
                    (1024.0 * 1024.0)
             << "Mb.";
 }
@@ -1217,48 +1216,48 @@ std::string VolumeManager::visualize_octree(const char *filename) const
   return filename_full;
 }
 
-void VolumeManager::update_step_size(const Scene &scene, DeviceScene &dscene, Progress &progress)
+void VolumeManager::update_step_size(const Scene *scene, DeviceScene *dscene, Progress &progress)
 {
-  assert(scene.integrator->get_volume_ray_marching());
+  assert(scene->integrator->get_volume_ray_marching());
 
-  if (!need_update_step_size && !dscene.volume_step_size.is_modified() &&
-      !scene.integrator->volume_step_rate_is_modified() && !algorithm_modified_)
+  if (!need_update_step_size && !dscene->volume_step_size.is_modified() &&
+      !scene->integrator->volume_step_rate_is_modified() && !algorithm_modified_)
   {
     return;
   }
 
-  if (dscene.volume_step_size.need_realloc()) {
-    dscene.volume_step_size.alloc(scene.objects.size());
+  if (dscene->volume_step_size.need_realloc()) {
+    dscene->volume_step_size.alloc(scene->objects.size());
   }
 
-  float *volume_step_size = dscene.volume_step_size.data();
+  float *volume_step_size = dscene->volume_step_size.data();
 
-  for (const Object *object : scene.objects) {
+  for (const Object *object : scene->objects) {
     const Geometry *geom = object->get_geometry();
     if (!geom->has_volume) {
       continue;
     }
 
-    volume_step_size[object->index] = scene.integrator->get_volume_step_rate() *
+    volume_step_size[object->index] = scene->integrator->get_volume_step_rate() *
                                       object->compute_volume_step_size(progress);
   }
 
-  dscene.volume_step_size.copy_to_device();
-  dscene.volume_step_size.clear_modified();
+  dscene->volume_step_size.copy_to_device();
+  dscene->volume_step_size.clear_modified();
   need_update_step_size = false;
 }
 
 void VolumeManager::device_update(Device *device,
-                                  DeviceScene &dscene,
-                                  const Scene &scene,
+                                  DeviceScene *dscene,
+                                  const Scene *scene,
                                   Progress &progress)
 {
-  if (scene.integrator->get_volume_ray_marching()) {
+  if (scene->integrator->get_volume_ray_marching()) {
     /* No need to update octree for ray marching. */
     if (algorithm_modified_) {
-      dscene.volume_tree_nodes.free();
-      dscene.volume_tree_roots.free();
-      dscene.volume_tree_root_ids.free();
+      dscene->volume_tree_nodes.free();
+      dscene->volume_tree_roots.free();
+      dscene->volume_tree_root_ids.free();
     }
     update_step_size(scene, dscene, progress);
     algorithm_modified_ = false;
@@ -1267,7 +1266,7 @@ void VolumeManager::device_update(Device *device,
 
   if (need_rebuild_) {
     /* Data needed for volume shader evaluation. */
-    device->const_copy_to("data", &dscene.data, sizeof(dscene.data));
+    device->const_copy_to("data", &dscene->data, sizeof(dscene->data));
 
     initialize_octree(scene, progress);
     build_octree(device, progress);
@@ -1292,7 +1291,7 @@ void VolumeManager::device_update(Device *device,
   }
 
   if (algorithm_modified_) {
-    dscene.volume_step_size.free();
+    dscene->volume_step_size.free();
     algorithm_modified_ = false;
   }
 }

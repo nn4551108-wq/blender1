@@ -38,7 +38,7 @@ class VolumeManager {
   VolumeManager();
   ~VolumeManager();
 
-  void device_update(Device *, DeviceScene &, const Scene &, Progress &);
+  void device_update(Device *, DeviceScene *, const Scene *, Progress &);
   void device_free(DeviceScene *);
 
   /* Tag volume octree for update when scene changes. */
@@ -50,22 +50,22 @@ class VolumeManager {
   void tag_update_algorithm();
 
   /* Check whether the shader is a homogeneous volume. */
-  static bool is_homogeneous_volume(const Object *, const Shader &);
+  static bool is_homogeneous_volume(const Object *, const Shader *);
 
   bool need_update_step_size;
 
  private:
   /* Initialize octrees from the volumes in the scene. */
-  void initialize_octree(const Scene &, Progress &);
+  void initialize_octree(const Scene *, Progress &);
 
   /* Build octrees based on the volume density. */
   void build_octree(Device *, Progress &);
 
   /* Update the object and shader index of octree root nodes. */
-  void update_root_indices(DeviceScene &, const Scene &) const;
+  void update_root_indices(DeviceScene *, const Scene *) const;
 
   /* Converting the octrees into an array for uploading to the kernel. */
-  void flatten_octree(DeviceScene &, const Scene &) const;
+  void flatten_octree(DeviceScene *, const Scene *) const;
 
   /* Count all the nodes of the octrees. */
   void update_num_octree_nodes();
@@ -78,7 +78,7 @@ class VolumeManager {
   std::string visualize_octree(const char *filename) const;
 
   /* Step size for ray marching. */
-  void update_step_size(const Scene &, DeviceScene &, Progress &progress);
+  void update_step_size(const Scene *, DeviceScene *, Progress &progress);
 
   /* One octree per object per shader. */
   std::map<std::pair<const Object *, const Shader *>, std::shared_ptr<Octree>> object_octrees_;
@@ -95,10 +95,10 @@ class VolumeManager {
 #ifdef WITH_OPENVDB
   /* Create SDF grid for mesh volumes, to determine whether a certain point is in the
    * interior of the mesh. This reduces evaluation time needed for heterogeneous volume. */
-  openvdb::BoolGrid::ConstPtr mesh_to_sdf_grid(const Mesh &mesh,
+  openvdb::BoolGrid::ConstPtr mesh_to_sdf_grid(const Mesh *mesh,
                                                const Shader *shader,
                                                const float half_width);
-  openvdb::BoolGrid::ConstPtr get_vdb(const Geometry &, const Shader *) const;
+  openvdb::BoolGrid::ConstPtr get_vdb(const Geometry *, const Shader *) const;
   std::map<std::pair<const Geometry *, const Shader *>, openvdb::BoolGrid::ConstPtr> vdb_map_;
 #endif
 };

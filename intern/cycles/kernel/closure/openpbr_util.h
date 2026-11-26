@@ -109,12 +109,12 @@ ccl_device_forceinline Base openpbr_base(const ccl_global SVMNodeOpenPBRBsdfData
 }
 
 ccl_device_forceinline float3
-openpbr_geometry_normal(const ccl_private ShaderData &sd,
+openpbr_geometry_normal(const ccl_private ShaderData *sd,
                         const ccl_global SVMNodeOpenPBRBsdfData &data,
                         const ccl_private float *ccl_restrict stack)
 {
-  const float3 N = stack_load_float3_default(stack, data.geometry_normal_offset, sd.N);
-  return safe_normalize_fallback(N, sd.N);
+  const float3 N = stack_load_float3_default(stack, data.geometry_normal_offset, sd->N);
+  return safe_normalize_fallback(N, sd->N);
 }
 
 ccl_device_forceinline Coat openpbr_coat(const ccl_global SVMNodeOpenPBRBsdfData &data,
@@ -169,7 +169,7 @@ ccl_device_forceinline float openpbr_modulate_ior(const float ior, const float w
 }
 
 ccl_device_inline Specular openpbr_specular(const ccl_global SVMNodeOpenPBRBsdfData &data,
-                                            ccl_private const float *ccl_restrict stack,
+                                            ccl_private float *ccl_restrict stack,
                                             const ccl_private Coat &coat,
                                             const bool backfacing)
 {
@@ -200,7 +200,7 @@ ccl_device_inline Specular openpbr_specular(const ccl_global SVMNodeOpenPBRBsdfD
 
 ccl_device_inline float2 openpbr_specular_roughness(const ccl_global SVMNodeOpenPBRBsdfData &data,
                                                     const ccl_private float *ccl_restrict stack,
-                                                    ccl_private float3 &tangent,
+                                                    ccl_private float3 *tangent,
                                                     float specular_roughness,
                                                     const ccl_private Coat &coat)
 {
@@ -212,14 +212,14 @@ ccl_device_inline float2 openpbr_specular_roughness(const ccl_global SVMNodeOpen
   }
 
   const float anisotropy = saturatef(stack_load(stack, data.specular_roughness_anisotropy));
-  tangent = zero_float3();
+  *tangent = zero_float3();
   if (anisotropy > 0.0f) {
     const SVMStackOffset offset = data.geometry_tangent_offset;
     if (stack_valid(offset)) {
-      tangent = stack_load_float3(stack, offset);
+      *tangent = stack_load_float3(stack, offset);
     }
   }
-  return openpbr_anisotropic_roughness(specular_roughness, anisotropy, tangent);
+  return openpbr_anisotropic_roughness(specular_roughness, anisotropy, *tangent);
 }
 
 /* Due to internal reflections in the coat, the base is darkened; this is approximated by applying

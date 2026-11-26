@@ -40,7 +40,7 @@ class PointCloud : public Geometry {
                       const float time,
                       size_t p) const;
     float4 point_for_step(const float *radius,
-                          const Attribute &attr_P,
+                          const Attribute *attr_P,
                           const Attribute *attr_R,
                           const size_t step,
                           size_t p) const;
@@ -87,7 +87,7 @@ class PointCloud : public Geometry {
   PrimitiveType primitive_type() const override;
 
   /* BVH */
-  void pack(const Scene *scene, uint *packed_shader);
+  void pack(Scene *scene, uint *packed_shader);
 
   /* Recalculate point radius to bound Gaussian splats. */
   void update_gsplat_radii();

@@ -156,8 +156,7 @@ ccl_device_inline float longitudinal_scattering(float sin_theta_i,
 
 #ifdef __HAIR__
 /* Set up the hair closure. */
-ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
-                                      ccl_private ChiangHairBSDF *bsdf)
+ccl_device int bsdf_hair_chiang_setup(ccl_private ShaderData *sd, ccl_private ChiangHairBSDF *bsdf)
 {
   bsdf->type = CLOSURE_BSDF_HAIR_CHIANG_ID;
   bsdf->v = clamp(bsdf->v, 0.001f, 1.0f);
@@ -172,8 +171,8 @@ ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
                            3.700f * pow20(bsdf->m0_roughness));
 
   /* Compute local frame, aligned to curve tangent and ray direction. */
-  const float3 X = safe_normalize(sd.dPdu);
-  const float3 Y = safe_normalize(cross(X, sd.wi));
+  const float3 X = safe_normalize(sd->dPdu);
+  const float3 Y = safe_normalize(cross(X, sd->wi));
   const float3 Z = safe_normalize(cross(X, Y));
 
   /* h -1..0..1 means the rays goes from grazing the hair, to hitting it at
@@ -182,8 +181,8 @@ ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
 
   /* TODO: we convert this value to a cosine later and discard the sign, so
    * we could probably save some operations. */
-  bsdf->h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v :
-                                                                      dot(cross(sd.Ng, X), Z);
+  bsdf->h = ((sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd->v :
+                                                                       dot(cross(sd->Ng, X), Z);
 
   kernel_assert(fabsf(bsdf->h) < 1.0f + 1e-4f);
   kernel_assert(isfinite_safe(Y));
@@ -258,7 +257,7 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
                                           const ccl_private ShaderData *sd,
                                           const ccl_private ShaderClosure *sc,
                                           const float3 wo,
-                                          ccl_private float &pdf)
+                                          ccl_private float *pdf)
 {
   kernel_assert(isfinite_safe(sd->P) && isfinite_safe(sd->ray_length));
 
@@ -331,32 +330,32 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
     kernel_assert(isfinite_safe(F) && isfinite_safe(F_energy));
   }
 
-  pdf = F_energy;
+  *pdf = F_energy;
   return F;
 }
 
 /* Sampling function for the hair shader. */
 ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
                                        const ccl_private ShaderClosure *sc,
-                                       ccl_private const ShaderData &sd,
+                                       ccl_private ShaderData *sd,
                                        float3 rand,
-                                       ccl_private Spectrum &eval,
-                                       ccl_private float3 &wo,
-                                       ccl_private float &pdf,
-                                       ccl_private float2 &sampled_roughness)
+                                       ccl_private Spectrum *eval,
+                                       ccl_private float3 *wo,
+                                       ccl_private float *pdf,
+                                       ccl_private float2 *sampled_roughness)
 {
-  ccl_private const ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
+  ccl_private ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
 
-  sampled_roughness = make_float2(bsdf->m0_roughness, bsdf->m0_roughness);
+  *sampled_roughness = make_float2(bsdf->m0_roughness, bsdf->m0_roughness);
 
   const float3 Y = bsdf->N;
 
-  const float3 X = safe_normalize(sd.dPdu);
+  const float3 X = safe_normalize(sd->dPdu);
   kernel_assert(fabsf(dot(X, Y)) < 1e-3f);
   const float3 Z = safe_normalize(cross(X, Y));
 
   /* `wo` in PBRT. */
-  const float3 local_O = to_local(sd.wi, X, Y, Z);
+  const float3 local_O = to_local(sd->wi, X, Y, Z);
 
   const float sin_theta_o = local_O.x;
   const float cos_theta_o = cos_from_sin(sin_theta_o);
@@ -447,9 +446,9 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
     kernel_assert(isfinite_safe(F) && isfinite_safe(F_energy));
   }
 
-  eval = F;
-  pdf = F_energy;
-  wo = to_global(spherical_cos_to_direction(sin_theta_i, phi_i), Y, Z, X);
+  *eval = F;
+  *pdf = F_energy;
+  *wo = to_global(spherical_cos_to_direction(sin_theta_i, phi_i), Y, Z, X);
 
   return LABEL_GLOSSY | ((p == 0) ? LABEL_REFLECT : LABEL_TRANSMIT);
 }
@@ -465,12 +464,12 @@ ccl_device void bsdf_hair_chiang_blur(ccl_private ShaderClosure *sc, const float
 }
 
 /* Hair Albedo. */
-ccl_device Spectrum bsdf_hair_chiang_albedo(const ccl_private ShaderData &sd,
+ccl_device Spectrum bsdf_hair_chiang_albedo(const ccl_private ShaderData *sd,
                                             const ccl_private ShaderClosure *sc)
 {
-  ccl_private const ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
+  ccl_private ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
 
-  const float cos_theta_o = cos_from_sin(dot(sd.wi, safe_normalize(sd.dPdu)));
+  const float cos_theta_o = cos_from_sin(dot(sd->wi, safe_normalize(sd->dPdu)));
   const float cos_gamma_o = cos_from_sin(bsdf->h);
   const float f = fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf->eta);
 

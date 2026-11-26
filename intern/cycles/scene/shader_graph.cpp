@@ -19,9 +19,9 @@ CCL_NAMESPACE_BEGIN
 
 namespace {
 
-bool check_node_inputs_has_links(const ShaderNode &node)
+bool check_node_inputs_has_links(const ShaderNode *node)
 {
-  for (const ShaderInput *in : node.inputs) {
+  for (const ShaderInput *in : node->inputs) {
     if (in->link) {
       return true;
     }
@@ -29,9 +29,9 @@ bool check_node_inputs_has_links(const ShaderNode &node)
   return false;
 }
 
-bool check_node_inputs_traversed(const ShaderNode &node, const ShaderNodeSet &done)
+bool check_node_inputs_traversed(const ShaderNode *node, const ShaderNodeSet &done)
 {
-  for (const ShaderInput *in : node.inputs) {
+  for (const ShaderInput *in : node->inputs) {
     if (in->link) {
       if (!done.contains(in->link->parent)) {
         return false;
@@ -66,7 +66,7 @@ void ShaderOutput::disconnect()
 
 ShaderNode::ShaderNode(const NodeType *type) : Node(type)
 {
-  create_inputs_outputs(*type);
+  create_inputs_outputs(type);
 }
 
 ShaderNode::ShaderNode(const ShaderNode &other)
@@ -74,18 +74,18 @@ ShaderNode::ShaderNode(const ShaderNode &other)
 {
   /* Inputs and outputs are recreated, no links to other nodes will remain. */
   name = other.name;
-  create_inputs_outputs(*type);
+  create_inputs_outputs(type);
 }
 
-void ShaderNode::create_inputs_outputs(const NodeType &type)
+void ShaderNode::create_inputs_outputs(const NodeType *type)
 {
-  for (const SocketType &socket : type.inputs) {
+  for (const SocketType &socket : type->inputs) {
     if (socket.flags & SocketType::LINKABLE) {
       inputs.push_back(make_unique<ShaderInput>(socket, this));
     }
   }
 
-  for (const SocketType &socket : type.outputs) {
+  for (const SocketType &socket : type->outputs) {
     outputs.push_back(make_unique<ShaderOutput>(socket, this));
   }
 }
@@ -142,15 +142,15 @@ void ShaderNode::disconnect_unused_input(const char *name)
   }
 }
 
-void ShaderNode::remove_input(const ShaderInput &input)
+void ShaderNode::remove_input(ShaderInput *input)
 {
-  assert(input.link == nullptr);
-  inputs.erase(&input);
+  assert(input->link == nullptr);
+  inputs.erase(input);
 }
 
 void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
-  for (const ShaderInput *input : inputs) {
+  for (ShaderInput *input : inputs) {
     if (!input->link) {
       if (input->flags() & SocketType::LINK_TEXTURE_GENERATED) {
         if (shader->has_surface_link()) {
@@ -169,9 +169,7 @@ void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   }
 }
 
-void ShaderNode::global_attributes(const Shader & /*shader*/, AttributeRequestSet & /*attributes*/)
-{
-}
+void ShaderNode::global_attributes(Shader * /*shader*/, AttributeRequestSet * /*attributes*/) {}
 
 bool ShaderNode::equals(const ShaderNode &other)
 {
@@ -192,8 +190,8 @@ bool ShaderNode::equals(const ShaderNode &other)
 
   /* Compare linkable input sockets */
   for (int i = 0; i < inputs.size(); ++i) {
-    const ShaderInput *input_a = inputs[i];
-    const ShaderInput *input_b = other.inputs[i];
+    ShaderInput *input_a = inputs[i];
+    ShaderInput *input_b = other.inputs[i];
     if (input_a->link == nullptr && input_b->link == nullptr) {
       /* Unconnected inputs are expected to have the same value. */
       if (!Node::equals_value(other, input_a->socket_type)) {
@@ -317,20 +315,20 @@ void ShaderGraph::disconnect(ShaderInput *to)
   to->disconnect();
 }
 
-void ShaderGraph::relink(ShaderInput &from, ShaderInput &to)
+void ShaderGraph::relink(ShaderInput *from, ShaderInput *to)
 {
-  ShaderOutput *out = from.link;
+  ShaderOutput *out = from->link;
   if (out) {
-    disconnect(&from);
-    connect(out, &to);
+    disconnect(from);
+    connect(out, to);
   }
-  to.parent->copy_value(to.socket_type, *(from.parent), from.socket_type);
+  to->parent->copy_value(to->socket_type, *(from->parent), from->socket_type);
 }
 
-void ShaderGraph::relink(const ShaderOutput &from, ShaderOutput *to)
+void ShaderGraph::relink(ShaderOutput *from, ShaderOutput *to)
 {
   /* Copy because disconnect modifies this list. */
-  const vector<ShaderInput *> outputs = from.links;
+  const vector<ShaderInput *> outputs = from->links;
 
   for (ShaderInput *sock : outputs) {
     disconnect(sock);
@@ -340,15 +338,15 @@ void ShaderGraph::relink(const ShaderOutput &from, ShaderOutput *to)
   }
 }
 
-void ShaderGraph::relink(ShaderNode &node, const ShaderOutput &from, ShaderOutput *to)
+void ShaderGraph::relink(ShaderNode *node, ShaderOutput *from, ShaderOutput *to)
 {
   simplified = false;
 
   /* Copy because disconnect modifies this list */
-  const vector<ShaderInput *> outputs = from.links;
+  const vector<ShaderInput *> outputs = from->links;
 
   /* Bypass node by moving all links from "from" to "to" */
-  for (ShaderInput *sock : node.inputs) {
+  for (ShaderInput *sock : node->inputs) {
     if (sock->link) {
       disconnect(sock);
     }
@@ -388,30 +386,30 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
       bump_from_displacement(bump_in_object_space);
     }
 
-    const ShaderInput *surface_in = output()->input("Surface");
-    const ShaderInput *volume_in = output()->input("Volume");
+    ShaderInput *surface_in = output()->input("Surface");
+    ShaderInput *volume_in = output()->input("Volume");
 
     /* todo: make this work when surface and volume closures are tangled up */
 
     if (surface_in->link) {
-      transform_multi_closure(*surface_in->link->parent, nullptr, false);
+      transform_multi_closure(surface_in->link->parent, nullptr, false);
     }
     if (volume_in->link) {
-      transform_multi_closure(*volume_in->link->parent, nullptr, true);
+      transform_multi_closure(volume_in->link->parent, nullptr, true);
     }
 
     finalized = true;
   }
 }
 
-void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input)
+void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, ShaderInput *input)
 {
   /* find all nodes that this input depends on directly and indirectly */
-  ShaderNode *node = (input.link) ? input.link->parent : nullptr;
+  ShaderNode *node = (input->link) ? input->link->parent : nullptr;
 
   if (node != nullptr && !dependencies.contains(node)) {
-    for (const ShaderInput *in : node->inputs) {
-      find_dependencies(dependencies, *in);
+    for (ShaderInput *in : node->inputs) {
+      find_dependencies(dependencies, in);
     }
 
     dependencies.insert(node);
@@ -423,7 +421,7 @@ void ShaderGraph::clear_nodes()
   nodes.clear();
 }
 
-void ShaderGraph::copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap)
+void ShaderGraph::copy_nodes(ShaderNodeSet &nodes, ShaderNodeMap &nnodemap)
 {
   /* copy a set of nodes, and the links between them. the assumption is
    * made that all nodes that inputs are linked to are in the set too. */
@@ -435,8 +433,8 @@ void ShaderGraph::copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap
   }
 
   /* recreate links */
-  for (const ShaderNode *node : nodes) {
-    for (const ShaderInput *input : node->inputs) {
+  for (ShaderNode *node : nodes) {
+    for (ShaderInput *input : node->inputs) {
       if (input->link) {
         /* find new input and output */
         ShaderNode *nfrom = nnodemap[input->link->parent];
@@ -467,12 +465,12 @@ void ShaderGraph::remove_proxy_nodes()
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_PROXY) {
       ConvertNode *proxy = static_cast<ConvertNode *>(node);
-      const ShaderInput *input = proxy->inputs[0];
-      const ShaderOutput *output = proxy->outputs[0];
+      ShaderInput *input = proxy->inputs[0];
+      ShaderOutput *output = proxy->outputs[0];
 
       /* bypass the proxy node */
       if (input->link) {
-        relink(*proxy, *output, input->link);
+        relink(proxy, output, input->link);
       }
       else {
         /* Copy because disconnect modifies this list */
@@ -543,7 +541,7 @@ void ShaderGraph::constant_fold(Scene *scene)
 
   /* Schedule nodes which doesn't have any dependencies. */
   for (ShaderNode *node : nodes) {
-    if (!check_node_inputs_has_links(*node)) {
+    if (!check_node_inputs_has_links(node)) {
       traverse_queue.push(node);
       scheduled.insert(node);
     }
@@ -560,7 +558,7 @@ void ShaderGraph::constant_fold(Scene *scene)
       /* Schedule node which was depending on the value,
        * when possible. Do it before disconnect.
        */
-      for (const ShaderInput *input : output->links) {
+      for (ShaderInput *input : output->links) {
         if (scheduled.contains(input->parent)) {
           /* Node might not be optimized yet but scheduled already
            * by other dependencies. No need to re-schedule it.
@@ -568,7 +566,7 @@ void ShaderGraph::constant_fold(Scene *scene)
           continue;
         }
         /* Schedule node if its inputs are fully done. */
-        if (check_node_inputs_traversed(*input->parent, done)) {
+        if (check_node_inputs_traversed(input->parent, done)) {
           traverse_queue.push(input->parent);
           scheduled.insert(input->parent);
         }
@@ -592,7 +590,7 @@ void ShaderGraph::constant_fold(Scene *scene)
 }
 
 /* Simplification. */
-void ShaderGraph::simplify_settings(const Scene *scene)
+void ShaderGraph::simplify_settings(Scene *scene)
 {
   for (ShaderNode *node : nodes) {
     node->simplify_settings(scene);
@@ -619,7 +617,7 @@ void ShaderGraph::deduplicate_nodes()
 
   /* Schedule nodes which doesn't have any dependencies. */
   for (ShaderNode *node : nodes) {
-    if (!check_node_inputs_has_links(*node)) {
+    if (!check_node_inputs_has_links(node)) {
       traverse_queue.push(node);
       scheduled.insert(node);
     }
@@ -631,8 +629,8 @@ void ShaderGraph::deduplicate_nodes()
     done.insert(node);
     /* Schedule the nodes which were depending on the current node. */
     bool has_output_links = false;
-    for (const ShaderOutput *output : node->outputs) {
-      for (const ShaderInput *input : output->links) {
+    for (ShaderOutput *output : node->outputs) {
+      for (ShaderInput *input : output->links) {
         has_output_links = true;
         if (scheduled.contains(input->parent)) {
           /* Node might not be optimized yet but scheduled already
@@ -641,7 +639,7 @@ void ShaderGraph::deduplicate_nodes()
           continue;
         }
         /* Schedule node if its inputs are fully done. */
-        if (check_node_inputs_traversed(*input->parent, done)) {
+        if (check_node_inputs_traversed(input->parent, done)) {
           traverse_queue.push(input->parent);
           scheduled.insert(input->parent);
         }
@@ -652,8 +650,8 @@ void ShaderGraph::deduplicate_nodes()
       continue;
     }
     /* Try to merge this node with another one. */
-    const ShaderNode *merge_with = nullptr;
-    for (const ShaderNode *other_node : candidates[node->type->name]) {
+    ShaderNode *merge_with = nullptr;
+    for (ShaderNode *other_node : candidates[node->type->name]) {
       if (node != other_node && node->equals(*other_node)) {
         merge_with = other_node;
         break;
@@ -662,7 +660,7 @@ void ShaderGraph::deduplicate_nodes()
     /* If found an equivalent, merge; otherwise keep node for later merges */
     if (merge_with != nullptr) {
       for (int i = 0; i < node->outputs.size(); ++i) {
-        relink(*node, *node->outputs[i], merge_with->outputs[i]);
+        relink(node, node->outputs[i], merge_with->outputs[i]);
       }
       num_deduplicated++;
     }
@@ -713,7 +711,7 @@ void ShaderGraph::optimize_volume_output()
       has_valid_volume = true;
     }
 
-    for (const ShaderInput *input : node->inputs) {
+    for (ShaderInput *input : node->inputs) {
       if (input->link == nullptr) {
         continue;
       }
@@ -743,12 +741,12 @@ void ShaderGraph::optimize_volume_output()
   }
 }
 
-void ShaderGraph::break_cycles(ShaderNode &node, vector<bool> &visited, vector<bool> &on_stack)
+void ShaderGraph::break_cycles(ShaderNode *node, vector<bool> &visited, vector<bool> &on_stack)
 {
-  visited[node.id] = true;
-  on_stack[node.id] = true;
+  visited[node->id] = true;
+  on_stack[node->id] = true;
 
-  for (ShaderInput *input : node.inputs) {
+  for (ShaderInput *input : node->inputs) {
     if (input->link) {
       ShaderNode *depnode = input->link->parent;
 
@@ -759,19 +757,19 @@ void ShaderGraph::break_cycles(ShaderNode &node, vector<bool> &visited, vector<b
       }
       else if (!visited[depnode->id]) {
         /* visit dependencies */
-        break_cycles(*depnode, visited, on_stack);
+        break_cycles(depnode, visited, on_stack);
       }
     }
   }
 
-  on_stack[node.id] = false;
+  on_stack[node->id] = false;
 }
 
 void ShaderGraph::compute_displacement_hash()
 {
   /* Compute hash of all nodes linked to displacement, to detect if we need
    * to recompute displacement when shader nodes change. */
-  const ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output()->input("Displacement");
 
   if (!displacement_in->link) {
     displacement_hash = "";
@@ -779,12 +777,12 @@ void ShaderGraph::compute_displacement_hash()
   }
 
   ShaderNodeSet nodes_displace;
-  find_dependencies(nodes_displace, *displacement_in);
+  find_dependencies(nodes_displace, displacement_in);
 
   MD5Hash md5;
   for (ShaderNode *node : nodes_displace) {
     node->hash(md5);
-    for (const ShaderInput *input : node->inputs) {
+    for (ShaderInput *input : node->inputs) {
       int link_id = (input->link) ? input->link->parent->id : 0;
       md5.append((uint8_t *)&link_id, sizeof(link_id));
       md5.append((input->link) ? input->link->name().c_str() : "");
@@ -793,7 +791,7 @@ void ShaderGraph::compute_displacement_hash()
     if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
       /* Hash takes into account socket values, to detect changes
        * in the code of the node we need an exception. */
-      const OSLNode *oslnode = static_cast<OSLNode *>(node);
+      OSLNode *oslnode = static_cast<OSLNode *>(node);
       md5.append(oslnode->bytecode_hash);
     }
   }
@@ -819,10 +817,10 @@ void ShaderGraph::clean(Scene *scene)
   vector<bool> on_stack(num_node_ids, false);
 
   /* break cycles */
-  break_cycles(*output(), visited, on_stack);
+  break_cycles(output(), visited, on_stack);
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
-      break_cycles(*node, visited, on_stack);
+      break_cycles(node, visited, on_stack);
     }
   }
 
@@ -958,7 +956,7 @@ void ShaderGraph::refine_bump_nodes()
     ShaderNode *node = nodes[i];
 
     if (node->special_type == SHADER_SPECIAL_TYPE_BUMP && node->input("Height")->link) {
-      const BumpNode *bump = static_cast<BumpNode *>(node);
+      BumpNode *bump = static_cast<BumpNode *>(node);
       ShaderInput *bump_input = node->input("Height");
       ShaderNodeSet nodes_bump;
 
@@ -967,7 +965,7 @@ void ShaderGraph::refine_bump_nodes()
       ShaderNodeMap nodes_dy;
 
       /* Find dependencies for the given input. */
-      find_dependencies(nodes_bump, *bump_input);
+      find_dependencies(nodes_bump, bump_input);
 
       copy_nodes(nodes_bump, nodes_dx);
       copy_nodes(nodes_bump, nodes_dy);
@@ -1020,7 +1018,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
    * these 3 displacement values are then fed into the bump node, which will
    * output the perturbed normal. */
 
-  const ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output()->input("Displacement");
 
   if (!displacement_in->link) {
     return;
@@ -1028,7 +1026,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
 
   /* find dependencies for the given input */
   ShaderNodeSet nodes_displace;
-  find_dependencies(nodes_displace, *displacement_in);
+  find_dependencies(nodes_displace, displacement_in);
 
   /* Add bump node. */
   BumpNode *bump = create_node<BumpNode>();
@@ -1066,7 +1064,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
   ShaderNode *set_normal = create_node<SetNormalNode>();
 
   /* Connect copied graphs to bump node. */
-  const ShaderOutput *out = displacement_in->link;
+  ShaderOutput *out = displacement_in->link;
   ShaderOutput *out_center = nodes_center[out->parent]->output(out->name());
   ShaderOutput *out_dx = nodes_dx[out->parent]->output(out->name());
   ShaderOutput *out_dy = nodes_dy[out->parent]->output(out->name());
@@ -1101,17 +1099,17 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
   connect(set_normal->output("Normal"), output()->input("Normal"));
 }
 
-void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight_out, bool volume)
+void ShaderGraph::transform_multi_closure(ShaderNode *node, ShaderOutput *weight_out, bool volume)
 {
   /* for SVM in multi closure mode, this transforms the shader mix/add part of
    * the graph into nodes that feed weights into closure nodes. this is too
    * avoid building a closure tree and then flattening it, and instead write it
    * directly to an array */
 
-  if (node.special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
-    const ShaderInput *fin = node.input("Fac");
-    const ShaderInput *cl1in = node.input("Closure1");
-    const ShaderInput *cl2in = node.input("Closure2");
+  if (node->special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
+    ShaderInput *fin = node->input("Fac");
+    ShaderInput *cl1in = node->input("Closure1");
+    ShaderInput *cl2in = node->input("Closure2");
     ShaderOutput *weight1_out;
     ShaderOutput *weight2_out;
 
@@ -1125,7 +1123,7 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
         connect(fin->link, fac_in);
       }
       else {
-        mix_node->set_fac(node.get_float(fin->socket_type));
+        mix_node->set_fac(node->get_float(fin->socket_type));
       }
 
       if (weight_out) {
@@ -1142,14 +1140,14 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
     }
 
     if (cl1in->link) {
-      transform_multi_closure(*cl1in->link->parent, weight1_out, volume);
+      transform_multi_closure(cl1in->link->parent, weight1_out, volume);
     }
     if (cl2in->link) {
-      transform_multi_closure(*cl2in->link->parent, weight2_out, volume);
+      transform_multi_closure(cl2in->link->parent, weight2_out, volume);
     }
   }
   else {
-    ShaderInput *weight_in = node.input((volume) ? "VolumeMixWeight" : "SurfaceMixWeight");
+    ShaderInput *weight_in = node->input((volume) ? "VolumeMixWeight" : "SurfaceMixWeight");
 
     /* not a closure node? */
     if (!weight_in) {
@@ -1157,7 +1155,7 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
     }
 
     /* already has a weight connected to it? add weights */
-    const float weight_value = node.get_float(weight_in->socket_type);
+    const float weight_value = node->get_float(weight_in->socket_type);
     if (weight_in->link || weight_value != 0.0f) {
       MathNode *math_node = create_node<MathNode>();
 
@@ -1186,7 +1184,7 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
       connect(weight_out, weight_in);
     }
     else {
-      node.set(weight_in->socket_type, weight_value + 1.0f);
+      node->set(weight_in->socket_type, weight_value + 1.0f);
     }
   }
 }
@@ -1272,7 +1270,7 @@ void ShaderGraph::dump_graph(const char *filename, const bool verbose)
     fprintf(fd, "\"%p\" [shape=record,label=\"{", node);
     if (!node->inputs.empty()) {
       fprintf(fd, "{");
-      for (const ShaderInput *socket : node->inputs) {
+      for (ShaderInput *socket : node->inputs) {
         if (!verbose && !socket->link) {
           continue;
         }
@@ -1303,7 +1301,7 @@ void ShaderGraph::dump_graph(const char *filename, const bool verbose)
     }
     if (!node->outputs.empty()) {
       fprintf(fd, "|{");
-      for (const ShaderOutput *socket : node->outputs) {
+      for (ShaderOutput *socket : node->outputs) {
         if (!verbose && socket->links.empty()) {
           continue;
         }
@@ -1317,9 +1315,9 @@ void ShaderGraph::dump_graph(const char *filename, const bool verbose)
     fprintf(fd, "}\"]");
   }
 
-  for (const ShaderNode *node : nodes) {
-    for (const ShaderOutput *output : node->outputs) {
-      for (const ShaderInput *input : output->links) {
+  for (ShaderNode *node : nodes) {
+    for (ShaderOutput *output : node->outputs) {
+      for (ShaderInput *input : output->links) {
         fprintf(fd,
                 "// CONNECTION: OUT_%p->IN_%p (%s:%s)\n",
                 output,

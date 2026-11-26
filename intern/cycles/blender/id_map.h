@@ -49,7 +49,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
     return nullptr;
   }
 
-  void set_recalc(const void *id_ptr)
+  void set_recalc(void *id_ptr)
   {
     b_recalc.insert(id_ptr);
   }

@@ -23,7 +23,7 @@ ccl_device_forceinline bool point_intersect_test(const float4 point,
                                                  const float3 ray_D,
                                                  const float ray_tmin,
                                                  const float ray_tmax,
-                                                 ccl_private float &t)
+                                                 ccl_private float *t)
 {
   const float3 center = make_float3(point);
   const float radius = point.w;
@@ -53,19 +53,19 @@ ccl_device_forceinline bool point_intersect_test(const float4 point,
       return false;
     }
 
-    t = (valid_front) ? t_front : t_back;
+    *t = (valid_front) ? t_front : t_back;
     return true;
   }
 
   if (!valid_front) {
     return false;
   }
-  t = t_front;
+  *t = t_front;
   return true;
 }
 
 ccl_device_forceinline bool point_intersect(KernelGlobals kg,
-                                            ccl_private Intersection &isect,
+                                            ccl_private Intersection *isect,
                                             const float3 ray_P,
                                             const float3 ray_D,
                                             const float ray_tmin,
@@ -80,25 +80,25 @@ ccl_device_forceinline bool point_intersect(KernelGlobals kg,
                            motion_point(kg, object, prim, time) :
                            kernel_data_fetch(points, position_offset + prim);
 
-  if (!point_intersect_test(point, ray_P, ray_D, ray_tmin, ray_tmax, isect.t)) {
+  if (!point_intersect_test(point, ray_P, ray_D, ray_tmin, ray_tmax, &isect->t)) {
     return false;
   }
 
-  isect.prim = prim;
-  isect.object = object;
-  isect.type = type;
-  isect.u = 0.0f;
-  isect.v = 0.0f;
+  isect->prim = prim;
+  isect->object = object;
+  isect->type = type;
+  isect->u = 0.0f;
+  isect->v = 0.0f;
   return true;
 }
 
 ccl_device_inline void point_shader_setup(KernelGlobals kg,
                                           ccl_private ShaderData *sd,
                                           const ccl_private Intersection *isect,
-                                          const ccl_private Ray &ray)
+                                          const ccl_private Ray *ray)
 {
   sd->shader = kernel_data_fetch(points_shader, isect->prim);
-  sd->P = ray.P + ray.D * isect->t;
+  sd->P = ray->P + ray->D * isect->t;
 
   /* Texture coordinates, zero for now. */
 #  ifdef __UV__

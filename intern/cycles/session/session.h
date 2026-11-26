@@ -157,7 +157,7 @@ class Session {
    * (for example, when rendering with unlimited samples). */
   float get_progress();
 
-  void collect_statistics(RenderStats &stats);
+  void collect_statistics(RenderStats *stats);
 
   /* --------------------------------------------------------------------
    * Full-frame on-disk storage.

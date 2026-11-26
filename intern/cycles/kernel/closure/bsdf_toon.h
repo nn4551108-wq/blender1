@@ -22,19 +22,19 @@ struct ToonBsdf {
 
 static_assert(sizeof(ShaderClosure) >= sizeof(ToonBsdf), "ToonBsdf is too large!");
 
-ccl_device_inline int bsdf_toon_setup_common(ccl_private ToonBsdf &bsdf)
+ccl_device_inline int bsdf_toon_setup_common(ccl_private ToonBsdf *bsdf)
 {
-  bsdf.size = clamp(bsdf.size, 1e-5f, 1.0f) * M_PI_2_F;
-  bsdf.smooth = saturatef(bsdf.smooth) * M_PI_2_F;
+  bsdf->size = clamp(bsdf->size, 1e-5f, 1.0f) * M_PI_2_F;
+  bsdf->smooth = saturatef(bsdf->smooth) * M_PI_2_F;
 
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
 /* DIFFUSE TOON */
 
-ccl_device int bsdf_diffuse_toon_setup(ccl_private ToonBsdf &bsdf)
+ccl_device int bsdf_diffuse_toon_setup(ccl_private ToonBsdf *bsdf)
 {
-  bsdf.type = CLOSURE_BSDF_DIFFUSE_TOON_ID;
+  bsdf->type = CLOSURE_BSDF_DIFFUSE_TOON_ID;
   return bsdf_toon_setup_common(bsdf);
 }
 
@@ -65,7 +65,7 @@ ccl_device float bsdf_toon_get_sample_angle(const float max_angle, const float s
 ccl_device Spectrum bsdf_diffuse_toon_eval(const ccl_private ShaderClosure *sc,
                                            const float3 /*wi*/,
                                            const float3 wo,
-                                           ccl_private float &pdf)
+                                           ccl_private float *pdf)
 {
   const ccl_private ToonBsdf *bsdf = (const ccl_private ToonBsdf *)sc;
   const float max_angle = bsdf->size;
@@ -78,12 +78,12 @@ ccl_device Spectrum bsdf_diffuse_toon_eval(const ccl_private ShaderClosure *sc,
 
     if (angle < sample_angle) {
       const float eval = bsdf_toon_get_intensity(max_angle, smooth, angle);
-      pdf = M_1_2PI_F / one_minus_cos(sample_angle);
-      return make_spectrum(pdf * eval);
+      *pdf = M_1_2PI_F / one_minus_cos(sample_angle);
+      return make_spectrum(*pdf * eval);
     }
   }
 
-  pdf = 0.0f;
+  *pdf = 0.0f;
   return zero_spectrum();
 }
 
@@ -91,9 +91,9 @@ ccl_device int bsdf_diffuse_toon_sample(const ccl_private ShaderClosure *sc,
                                         const float3 Ng,
                                         const float3 /*wi*/,
                                         const float2 rand,
-                                        ccl_private Spectrum &eval,
-                                        ccl_private float3 &wo,
-                                        ccl_private float &pdf)
+                                        ccl_private Spectrum *eval,
+                                        ccl_private float3 *wo,
+                                        ccl_private float *pdf)
 {
   const ccl_private ToonBsdf *bsdf = (const ccl_private ToonBsdf *)sc;
   const float max_angle = bsdf->size;
@@ -101,31 +101,31 @@ ccl_device int bsdf_diffuse_toon_sample(const ccl_private ShaderClosure *sc,
   const float sample_angle = bsdf_toon_get_sample_angle(max_angle, smooth);
 
   float cosNO;
-  wo = sample_uniform_cone(bsdf->N, one_minus_cos(sample_angle), rand, cosNO, &pdf);
+  *wo = sample_uniform_cone(bsdf->N, one_minus_cos(sample_angle), rand, &cosNO, pdf);
 
-  if (dot(Ng, wo) > 0.0f) {
+  if (dot(Ng, *wo) > 0.0f) {
     const float angle = acosf(cosNO);
-    eval = make_spectrum(pdf * bsdf_toon_get_intensity(max_angle, smooth, angle));
+    *eval = make_spectrum(*pdf * bsdf_toon_get_intensity(max_angle, smooth, angle));
     return LABEL_REFLECT | LABEL_DIFFUSE;
   }
 
-  pdf = 0.0f;
-  eval = zero_spectrum();
+  *pdf = 0.0f;
+  *eval = zero_spectrum();
   return LABEL_NONE;
 }
 
 /* GLOSSY TOON */
 
-ccl_device int bsdf_glossy_toon_setup(ccl_private ToonBsdf &bsdf)
+ccl_device int bsdf_glossy_toon_setup(ccl_private ToonBsdf *bsdf)
 {
-  bsdf.type = CLOSURE_BSDF_GLOSSY_TOON_ID;
+  bsdf->type = CLOSURE_BSDF_GLOSSY_TOON_ID;
   return bsdf_toon_setup_common(bsdf);
 }
 
 ccl_device Spectrum bsdf_glossy_toon_eval(const ccl_private ShaderClosure *sc,
                                           const float3 wi,
                                           const float3 wo,
-                                          ccl_private float &pdf)
+                                          ccl_private float *pdf)
 {
   const ccl_private ToonBsdf *bsdf = (const ccl_private ToonBsdf *)sc;
   const float max_angle = bsdf->size;
@@ -143,11 +143,11 @@ ccl_device Spectrum bsdf_glossy_toon_eval(const ccl_private ShaderClosure *sc,
 
     if (angle < sample_angle) {
       const float eval = bsdf_toon_get_intensity(max_angle, smooth, angle);
-      pdf = M_1_2PI_F / one_minus_cos(sample_angle);
-      return make_spectrum(pdf * eval);
+      *pdf = M_1_2PI_F / one_minus_cos(sample_angle);
+      return make_spectrum(*pdf * eval);
     }
   }
-  pdf = 0.0f;
+  *pdf = 0.0f;
   return zero_spectrum();
 }
 
@@ -155,9 +155,9 @@ ccl_device int bsdf_glossy_toon_sample(const ccl_private ShaderClosure *sc,
                                        const float3 Ng,
                                        const float3 wi,
                                        const float2 rand,
-                                       ccl_private Spectrum &eval,
-                                       ccl_private float3 &wo,
-                                       ccl_private float &pdf)
+                                       ccl_private Spectrum *eval,
+                                       ccl_private float3 *wo,
+                                       ccl_private float *pdf)
 {
   const ccl_private ToonBsdf *bsdf = (const ccl_private ToonBsdf *)sc;
   const float max_angle = bsdf->size;
@@ -171,18 +171,18 @@ ccl_device int bsdf_glossy_toon_sample(const ccl_private ShaderClosure *sc,
     const float sample_angle = bsdf_toon_get_sample_angle(max_angle, smooth);
 
     float cosRO;
-    wo = sample_uniform_cone(R, one_minus_cos(sample_angle), rand, cosRO, &pdf);
+    *wo = sample_uniform_cone(R, one_minus_cos(sample_angle), rand, &cosRO, pdf);
 
     /* make sure the direction we chose is still in the right hemisphere */
-    if (dot(Ng, wo) > 0.0f && dot(bsdf->N, wo) > 0.0f) {
+    if (dot(Ng, *wo) > 0.0f && dot(bsdf->N, *wo) > 0.0f) {
       const float angle = acosf(cosRO);
-      eval = make_spectrum(pdf * bsdf_toon_get_intensity(max_angle, smooth, angle));
+      *eval = make_spectrum(*pdf * bsdf_toon_get_intensity(max_angle, smooth, angle));
       return LABEL_GLOSSY | LABEL_REFLECT;
     }
   }
 
-  pdf = 0.0f;
-  eval = zero_spectrum();
+  *pdf = 0.0f;
+  *eval = zero_spectrum();
   return LABEL_NONE;
 }
 

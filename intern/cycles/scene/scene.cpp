@@ -78,8 +78,8 @@ Scene ::Scene(const SceneParams &params_, Device *device)
   integrator = create_node<Integrator>();
   scene_attribute = create_node<SceneAttributes>();
 
-  ccl::Film::add_default(*this);
-  ccl::ShaderManager::add_default(*this);
+  ccl::Film::add_default(this);
+  ccl::ShaderManager::add_default(this);
 }
 
 Scene::~Scene()
@@ -151,7 +151,7 @@ void Scene::free_memory(bool final)
       image_manager->device_free(this);
     }
     else {
-      image_manager->device_free_builtin(*this);
+      image_manager->device_free_builtin(this);
     }
 
     lookup_tables->device_free(device, &dscene);
@@ -200,7 +200,7 @@ void Scene::device_update(Device *device_, Progress &progress)
     /* The order of updates is important, because there's dependencies between
      * the different managers, using data computed by previous managers. */
 
-    if (film->update_lightgroups(*this)) {
+    if (film->update_lightgroups(this)) {
       light_manager->tag_update(this, ccl::LightManager::LIGHT_MODIFIED);
       object_manager->tag_update(this, ccl::ObjectManager::OBJECT_MODIFIED);
       background->tag_modified();
@@ -219,7 +219,7 @@ void Scene::device_update(Device *device_, Progress &progress)
     }
 
     /* Passes. After shader manager as this depends on the shaders. */
-    film->update_passes(*this);
+    film->update_passes(this);
 
     /* Update kernel features. After shaders and passes since those affect features. */
     update_kernel_features();
@@ -265,14 +265,14 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   progress.set_status("Updating Background");
-  background->device_update(device, dscene, this);
+  background->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Scene Attribute");
-  scene_attribute->device_update(device, dscene, this);
+  scene_attribute->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -280,7 +280,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Camera will be used by adaptive subdivision, so do early. */
   progress.set_status("Updating Camera");
-  camera->device_update(device, dscene, this);
+  camera->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -293,14 +293,14 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Update objects after geometry preprocessing. */
   progress.set_status("Updating Objects");
-  object_manager->device_update(device, dscene, this, progress);
+  object_manager->device_update(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Particle Systems");
-  particle_system_manager->device_update(device, dscene, this, progress);
+  particle_system_manager->device_update(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -316,7 +316,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Update object flags with final geometry. */
   progress.set_status("Updating Objects Flags");
-  object_manager->device_update_flags(device, dscene, this, progress);
+  object_manager->device_update_flags(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -341,21 +341,21 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Evaluate volume shader to build volume octrees. */
   progress.set_status("Updating Volume");
-  volume_manager->device_update(device, dscene, *this, progress);
+  volume_manager->device_update(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Camera Volume");
-  camera->device_update_volume(device, dscene, *this);
+  camera->device_update_volume(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Lookup Tables");
-  lookup_tables->device_update(device, dscene, this);
+  lookup_tables->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -363,21 +363,21 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Light manager needs shaders and final meshes for triangles in light tree. */
   progress.set_status("Updating Lights");
-  light_manager->device_update(device, dscene, this, progress);
+  light_manager->device_update(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Integrator");
-  integrator->device_update(device, dscene, this);
+  integrator->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Film");
-  film->device_update(device, dscene, this);
+  film->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -385,14 +385,14 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Update lookup tables a second time for film tables. */
   progress.set_status("Updating Lookup Tables");
-  lookup_tables->device_update(device, dscene, this);
+  lookup_tables->device_update(device, &dscene, this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Baking");
-  bake_manager->device_update(device, dscene, this, progress);
+  bake_manager->device_update(device, &dscene, this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -410,8 +410,8 @@ void Scene::device_update(Device *device_, Progress &progress)
   if (need_motion() == MOTION_PASS_INTERACTIVE) {
     /* Swap current camera/object/vertex positions to previous positions for next frame. */
     camera->update_interactive_motion();
-    object_manager->update_interactive_motion(*this);
-    geometry_manager->update_interactive_motion(*this);
+    object_manager->update_interactive_motion(this);
+    geometry_manager->update_interactive_motion(this);
   }
 
   if (print_stats) {
@@ -502,7 +502,7 @@ bool Scene::need_reset(const bool check_camera)
 void Scene::reset()
 {
   osl_manager->reset(this);
-  ShaderManager::add_default(*this);
+  ShaderManager::add_default(this);
 
   /* ensure all objects are updated */
   camera->tag_modified();
@@ -525,10 +525,10 @@ void Scene::device_free()
   free_memory(false);
 }
 
-void Scene::collect_statistics(RenderStats &stats)
+void Scene::collect_statistics(RenderStats *stats)
 {
-  geometry_manager->collect_statistics(*this, stats);
-  image_manager->collect_statistics(stats, *this);
+  geometry_manager->collect_statistics(this, stats);
+  image_manager->collect_statistics(stats, this);
 }
 
 void Scene::enable_update_stats()
@@ -546,7 +546,7 @@ void Scene::update_kernel_features()
 
   /* These features are not being tweaked as often as shaders,
    * so could be done selective magic for the viewport as well. */
-  uint64_t kernel_features = shader_manager->get_kernel_features(*this);
+  uint64_t kernel_features = shader_manager->get_kernel_features(this);
 
   const bool use_motion = need_motion() == Scene::MotionType::MOTION_BLUR;
   kernel_features |= KERNEL_FEATURE_PATH_TRACING;
@@ -562,7 +562,7 @@ void Scene::update_kernel_features()
   bool has_caustics_caster = false;
   bool has_caustics_light = false;
 
-  for (const Object *object : objects) {
+  for (Object *object : objects) {
     if (object->get_is_caustics_caster()) {
       has_caustics_caster = true;
     }
@@ -626,7 +626,7 @@ void Scene::update_kernel_features()
     kernel_features |= KERNEL_FEATURE_BAKING;
   }
 
-  kernel_features |= film->get_kernel_features(*this);
+  kernel_features |= film->get_kernel_features(this);
   kernel_features |= integrator->get_kernel_features();
   kernel_features |= camera->get_kernel_features();
 
@@ -667,14 +667,14 @@ bool Scene::update_camera_resolution(Progress &progress, int width, int height)
   bool update_data = false;
 
   if (camera->set_screen_size(width, height)) {
-    camera->device_update(device, dscene, this);
+    camera->device_update(device, &dscene, this);
     update_data = true;
   }
 
   if (integrator->get_use_pixel_jitter()) {
     integrator->tag_use_pixel_jitter_modified();
 
-    integrator->device_update(device, dscene, this);
+    integrator->device_update(device, &dscene, this);
     update_data = true;
   }
 
@@ -746,7 +746,7 @@ int Scene::get_max_closure_count()
 
   int max_closures = 0;
   for (int i = 0; i < shaders.size(); i++) {
-    const Shader *shader = shaders[i];
+    Shader *shader = shaders[i];
     if (shader->reference_count()) {
       const int num_closures = shader->graph->get_num_closures();
       max_closures = max(max_closures, num_closures);
@@ -819,7 +819,7 @@ bool Scene::has_shadow_catcher()
 {
   if (shadow_catcher_modified_) {
     has_shadow_catcher_ = false;
-    for (const Object *object : objects) {
+    for (Object *object : objects) {
       /* Shadow catcher flags on lights only controls effect on other objects, it's
        * not catching shadows itself. This is on by default, so ignore to avoid
        * performance impact when there is no actual shadow catcher. */

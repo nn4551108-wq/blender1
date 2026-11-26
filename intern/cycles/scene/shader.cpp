@@ -122,7 +122,7 @@ Shader::Shader() : Node(get_node_type())
   shadow_transparency_needs_realloc = true;
 }
 
-static float3 output_estimate_emission(const ShaderOutput *output, bool &is_constant)
+static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
 {
   /* Only supports a few nodes for now, not arbitrary shader graphs. */
   ShaderNode *node = (output) ? output->parent : nullptr;
@@ -136,8 +136,8 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
   {
     const bool is_principled = (node->type == PrincipledBsdfNode::get_node_type());
     /* Emission and Background node. */
-    const ShaderInput *color_in = node->input(is_principled ? "Emission Color" : "Color");
-    const ShaderInput *strength_in = node->input(is_principled ? "Emission Strength" : "Strength");
+    ShaderInput *color_in = node->input(is_principled ? "Emission Color" : "Color");
+    ShaderInput *strength_in = node->input(is_principled ? "Emission Strength" : "Strength");
 
     if (is_principled) {
       /* Too many parameters (coat, sheen, alpha) influence Emission for the Principled BSDF. */
@@ -167,7 +167,7 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
       node->type == IESLightNode::get_node_type())
   {
     /* Get strength from Light Falloff and IES texture node. */
-    const ShaderInput *strength_in = node->input("Strength");
+    ShaderInput *strength_in = node->input("Strength");
     is_constant = false;
 
     return (strength_in->link) ? output_estimate_emission(strength_in->link, is_constant) :
@@ -175,8 +175,8 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
   }
   if (node->type == AddClosureNode::get_node_type()) {
     /* Add Closure. */
-    const ShaderInput *closure1_in = node->input("Closure1");
-    const ShaderInput *closure2_in = node->input("Closure2");
+    ShaderInput *closure1_in = node->input("Closure1");
+    ShaderInput *closure2_in = node->input("Closure2");
 
     const float3 estimate1 = (closure1_in->link) ?
                                  output_estimate_emission(closure1_in->link, is_constant) :
@@ -189,9 +189,9 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
   }
   if (node->type == MixClosureNode::get_node_type()) {
     /* Mix Closure. */
-    const ShaderInput *fac_in = node->input("Fac");
-    const ShaderInput *closure1_in = node->input("Closure1");
-    const ShaderInput *closure2_in = node->input("Closure2");
+    ShaderInput *fac_in = node->input("Fac");
+    ShaderInput *closure1_in = node->input("Closure1");
+    ShaderInput *closure2_in = node->input("Closure2");
 
     const float3 estimate1 = (closure1_in->link) ?
                                  output_estimate_emission(closure1_in->link, is_constant) :
@@ -242,14 +242,14 @@ void Shader::estimate_emission()
   /* If the shader has AOVs, they need to be evaluated, so we can't skip the shader. */
   emission_is_constant = true;
 
-  for (const ShaderNode *node : graph->nodes) {
+  for (ShaderNode *node : graph->nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
       emission_is_constant = false;
       break;
     }
   }
 
-  const ShaderInput *surf = graph->output()->input("Surface");
+  ShaderInput *surf = graph->output()->input("Surface");
   emission_estimate = output_estimate_emission(surf->link, emission_is_constant);
 
   if (is_zero(emission_estimate)) {
@@ -347,7 +347,7 @@ void Shader::tag_update(Scene *scene)
    */
   if (this == scene->background->get_shader(scene)) {
     scene->light_manager->need_update_background = true;
-    if (scene->light_manager->has_background_light(*scene)) {
+    if (scene->light_manager->has_background_light(scene)) {
       scene->light_manager->tag_update(scene, LightManager::SHADER_MODIFIED);
     }
   }
@@ -362,7 +362,7 @@ void Shader::tag_update(Scene *scene)
   if (!has_surface && !has_volume_connected) {
     /* If we need to output surface AOVs, add a Transparent BSDF so that the
      * surface shader runs. */
-    for (const ShaderNode *node : graph->nodes) {
+    for (ShaderNode *node : graph->nodes) {
       if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
         for (const ShaderInput *in : node->inputs) {
           if (in->link) {
@@ -391,7 +391,7 @@ void Shader::tag_update(Scene *scene)
   global_attributes.clear();
   for (ShaderNode *node : graph->nodes) {
     node->attributes(this, &attributes);
-    node->global_attributes(*this, global_attributes);
+    node->global_attributes(this, &global_attributes);
   }
 
   if (has_displacement) {
@@ -496,10 +496,10 @@ uint64_t ShaderManager::get_attribute_id(AttributeStandard std)
   return (uint64_t)std;
 }
 
-int ShaderManager::get_shader_id(const Shader &shader, bool smooth)
+int ShaderManager::get_shader_id(const Shader *shader, bool smooth)
 {
   /* get a shader id to pass to the kernel */
-  int id = shader.id;
+  int id = shader->id;
 
   /* smooth flag */
   if (smooth) {
@@ -580,7 +580,7 @@ void ShaderManager::device_update_pre(Device * /*device*/,
       shader->has_light_path_node = false;
       shader->has_aov_output_node = false;
       shader->has_time_dependency = false;
-      for (const ShaderNode *node : shader->graph->nodes) {
+      for (ShaderNode *node : shader->graph->nodes) {
         if (node->special_type == SHADER_SPECIAL_TYPE_LIGHT_PATH) {
           /* TODO: check if the light path node is linked to the volume output. */
           shader->has_light_path_node = true;
@@ -613,28 +613,28 @@ void ShaderManager::device_update_post(Device *device,
                                        Scene *scene,
                                        Progress &progress)
 {
-  device_update_specific(device, *dscene, scene, progress);
+  device_update_specific(device, dscene, scene, progress);
 
   /* This runs after kernels have been loaded, so can copy to device. */
   dscene->shaders.copy_to_device_if_modified();
   dscene->svm_nodes.copy_to_device_if_modified();
 }
 
-void ShaderManager::device_update_common(const Device * /*device*/,
-                                         DeviceScene &dscene,
-                                         const Scene &scene,
-                                         const Progress & /*progress*/)
+void ShaderManager::device_update_common(Device * /*device*/,
+                                         DeviceScene *dscene,
+                                         Scene *scene,
+                                         Progress & /*progress*/)
 {
-  dscene.shaders.free();
+  dscene->shaders.free();
 
-  if (scene.shaders.empty()) {
+  if (scene->shaders.empty()) {
     return;
   }
 
-  KernelShader *kshader = dscene.shaders.alloc(scene.shaders.size());
+  KernelShader *kshader = dscene->shaders.alloc(scene->shaders.size());
   bool has_transparent_shadow = false;
 
-  for (const Shader *shader : scene.shaders) {
+  for (Shader *shader : scene->shaders) {
     uint flag = 0;
 
     if (shader->emission_sampling == EMISSION_SAMPLING_FRONT) {
@@ -725,7 +725,7 @@ void ShaderManager::device_update_common(const Device * /*device*/,
   }
 
   /* lookup tables */
-  KernelTables *ktables = &dscene.data.tables;
+  KernelTables *ktables = &dscene->data.tables;
   ktables->ggx_E = ensure_bsdf_table(dscene, scene, table_ggx_E);
   ktables->ggx_Eavg = ensure_bsdf_table(dscene, scene, table_ggx_Eavg);
   ktables->ggx_glass_E = ensure_bsdf_table(dscene, scene, table_ggx_glass_E);
@@ -737,17 +737,17 @@ void ShaderManager::device_update_common(const Device * /*device*/,
   ktables->ggx_gen_schlick_s = ensure_bsdf_table(dscene, scene, table_ggx_gen_schlick_s);
 
   if (thin_film_table_offset_ == TABLE_OFFSET_INVALID) {
-    thin_film_table_offset_ = scene.lookup_tables->add_table(dscene, thin_film_table);
+    thin_film_table_offset_ = scene->lookup_tables->add_table(dscene, thin_film_table);
   }
-  dscene.data.tables.thin_film_table = (int)thin_film_table_offset_;
+  dscene->data.tables.thin_film_table = (int)thin_film_table_offset_;
 
   /* integrator */
-  KernelIntegrator *kintegrator = &dscene.data.integrator;
+  KernelIntegrator *kintegrator = &dscene->data.integrator;
   /* TODO(sergey): De-duplicate with flags set in integrator.cpp. */
   kintegrator->transparent_shadows = has_transparent_shadow;
 
   /* film */
-  KernelFilm *kfilm = &dscene.data.film;
+  KernelFilm *kfilm = &dscene->data.film;
   /* color space, needs to be here because e.g. displacement shaders could depend on it */
   kfilm->xyz_to_r = make_float4(xyz_to_r);
   kfilm->xyz_to_g = make_float4(xyz_to_g);
@@ -760,21 +760,19 @@ void ShaderManager::device_update_common(const Device * /*device*/,
   kfilm->is_rec709 = scene_linear_interop_id == "lin_rec709_scene";
 }
 
-void ShaderManager::device_free_common(const Device * /*device*/,
-                                       DeviceScene &dscene,
-                                       const Scene &scene)
+void ShaderManager::device_free_common(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
   for (auto &entry : bsdf_tables) {
-    scene.lookup_tables->remove_table(entry.second);
+    scene->lookup_tables->remove_table(&entry.second);
   }
   bsdf_tables.clear();
-  scene.lookup_tables->remove_table(thin_film_table_offset_);
+  scene->lookup_tables->remove_table(&thin_film_table_offset_);
   thin_film_table_offset_ = TABLE_OFFSET_INVALID;
 
-  dscene.shaders.free();
+  dscene->shaders.free();
 }
 
-void ShaderManager::add_default(Scene &scene)
+void ShaderManager::add_default(Scene *scene)
 {
   /* default surface */
   {
@@ -783,12 +781,12 @@ void ShaderManager::add_default(Scene &scene)
     PrincipledBsdfNode *bsdf = graph->create_node<PrincipledBsdfNode>();
     graph->connect(bsdf->output("BSDF"), graph->output()->input("Surface"));
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_surface";
     shader->set_graph(std::move(graph));
     shader->reference();
-    scene.default_surface = shader;
-    shader->tag_update(&scene);
+    scene->default_surface = shader;
+    shader->tag_update(scene);
   }
 
   /* default volume */
@@ -799,11 +797,11 @@ void ShaderManager::add_default(Scene &scene)
 
     graph->connect(principled->output("Volume"), graph->output()->input("Volume"));
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_volume";
     shader->set_graph(std::move(graph));
-    scene.default_volume = shader;
-    shader->tag_update(&scene);
+    scene->default_volume = shader;
+    shader->tag_update(scene);
     /* No default reference for the volume to avoid compiling volume kernels if there are no
      * actual volumes in the scene */
   }
@@ -818,36 +816,36 @@ void ShaderManager::add_default(Scene &scene)
 
     graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_light";
     shader->set_graph(std::move(graph));
     shader->reference();
-    scene.default_light = shader;
-    shader->tag_update(&scene);
+    scene->default_light = shader;
+    shader->tag_update(scene);
   }
 
   /* default background */
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_background";
     shader->set_graph(std::move(graph));
     shader->reference();
-    scene.default_background = shader;
-    shader->tag_update(&scene);
+    scene->default_background = shader;
+    shader->tag_update(scene);
   }
 
   /* default empty */
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_empty";
     shader->set_graph(std::move(graph));
     shader->reference();
-    scene.default_empty = shader;
-    shader->tag_update(&scene);
+    scene->default_empty = shader;
+    shader->tag_update(scene);
   }
 
   /* Default Gaussian splat. */
@@ -861,20 +859,20 @@ void ShaderManager::add_default(Scene &scene)
     graph->connect(attribute->output("Color"), emission->input("Color"));
     graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
 
-    Shader *shader = scene.create_node<Shader>();
+    Shader *shader = scene->create_node<Shader>();
     shader->name = "default_gsplat";
     shader->set_graph(std::move(graph));
     shader->reference();
-    scene.default_gsplat = shader;
-    shader->tag_update(&scene);
+    scene->default_gsplat = shader;
+    shader->tag_update(scene);
   }
 }
 
-uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph)
+uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph *graph)
 {
   uint64_t kernel_features = 0;
 
-  for (ShaderNode *node : graph.nodes) {
+  for (ShaderNode *node : graph->nodes) {
     kernel_features |= node->get_feature();
     if (node->special_type == SHADER_SPECIAL_TYPE_CLOSURE) {
       BsdfBaseNode *bsdf_node = static_cast<BsdfBaseNode *>(node);
@@ -891,24 +889,24 @@ uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph)
   }
 
   /* Graph might have generated volume nodes when expanding certain nodes, check again here. */
-  if (graph.has_volume_connected()) {
+  if (graph->has_volume_connected()) {
     kernel_features |= KERNEL_FEATURE_VOLUME;
   }
 
   return kernel_features;
 }
 
-uint64_t ShaderManager::get_kernel_features(const Scene &scene)
+uint64_t ShaderManager::get_kernel_features(Scene *scene)
 {
   uint64_t kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
-  for (int i = 0; i < scene.shaders.size(); i++) {
-    const Shader *shader = scene.shaders[i];
+  for (int i = 0; i < scene->shaders.size(); i++) {
+    Shader *shader = scene->shaders[i];
     if (!shader->reference_count()) {
       continue;
     }
 
     /* Gather requested features from all the nodes from the graph nodes. */
-    kernel_features |= get_graph_kernel_features(*shader->graph.get());
+    kernel_features |= get_graph_kernel_features(shader->graph.get());
     ShaderNode *output_node = shader->graph->output();
     if (output_node->input("Displacement")->link != nullptr) {
       kernel_features |= KERNEL_FEATURE_NODE_BUMP;
@@ -940,11 +938,11 @@ float3 ShaderManager::rec709_to_scene_linear(const float3 c)
   return to_local(c, rec709_to_r, rec709_to_g, rec709_to_b);
 }
 
-string ShaderManager::get_cryptomatte_materials(const Scene &scene)
+string ShaderManager::get_cryptomatte_materials(Scene *scene)
 {
   string manifest = "{";
   unordered_set<ustring> materials;
-  for (const Shader *shader : scene.shaders) {
+  for (Shader *shader : scene->shaders) {
     if (materials.contains(shader->name)) {
       continue;
     }
@@ -1061,15 +1059,15 @@ void ShaderManager::init_xyz_transforms()
   compute_thin_film_table(xyz_to_rgb);
 }
 
-size_t ShaderManager::ensure_bsdf_table_impl(DeviceScene &dscene,
-                                             const Scene &scene,
+size_t ShaderManager::ensure_bsdf_table_impl(DeviceScene *dscene,
+                                             Scene *scene,
                                              const float *table,
                                              const size_t n)
 {
   /* Since the BSDF tables are static arrays, we can use their address to identify them. */
   if (!(bsdf_tables.count(table))) {
     vector<float> entries(table, table + n);
-    bsdf_tables[table] = scene.lookup_tables->add_table(dscene, entries);
+    bsdf_tables[table] = scene->lookup_tables->add_table(dscene, entries);
   }
   return bsdf_tables[table];
 }

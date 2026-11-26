@@ -1030,6 +1030,36 @@ void Extractor::analyze_body(const FunctionDecl *fd)
         if (deref && found.insert(pvd).second) {
           fact({"RD", key});
         }
+
+        /* Passed to a parameter, dereferenced if that one is dereferenced
+         * unconditionally, decided by the solver. */
+        const FunctionDecl *callee = nullptr;
+        unsigned offset = 0;
+        llvm::ArrayRef<const Expr *> args;
+        if (const auto *ce = dyn_cast<CallExpr>(s)) {
+          callee = ce->getDirectCallee();
+          args = llvm::ArrayRef<const Expr *>(ce->getArgs(), ce->getNumArgs());
+          const auto *md = dyn_cast_or_null<CXXMethodDecl>(callee);
+          if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
+            offset = 1;
+          }
+        }
+        else if (const auto *cce = dyn_cast<CXXConstructExpr>(s)) {
+          callee = cce->getConstructor();
+          args = llvm::ArrayRef<const Expr *>(cce->getArgs(), cce->getNumArgs());
+        }
+        if (callee == nullptr) {
+          continue;
+        }
+        for (unsigned i = offset; i < args.size(); i++) {
+          if (!is_param_ref(args[i], pvd)) {
+            continue;
+          }
+          const std::string slot = param_slot(callee, i - offset, true);
+          if (!slot.empty()) {
+            fact({"RDP", key, slot});
+          }
+        }
       }
     }
   }

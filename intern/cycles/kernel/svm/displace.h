@@ -18,7 +18,7 @@ CCL_NAMESPACE_BEGIN
 /* Bump Node */
 template<uint64_t node_feature_mask>
 ccl_device_noinline void svm_node_set_bump(KernelGlobals kg,
-                                           ccl_private const ShaderData *sd,
+                                           ccl_private ShaderData *sd,
                                            ccl_private float *stack,
                                            const ccl_global SVMNodeSetBump &node)
 {
@@ -40,8 +40,8 @@ ccl_device_noinline void svm_node_set_bump(KernelGlobals kg,
 
     if (node.use_object_space) {
       object_inverse_normal_transform(kg, sd, &normal_in);
-      object_inverse_dir_transform(kg, *sd, dP.dx);
-      object_inverse_dir_transform(kg, *sd, dP.dy);
+      object_inverse_dir_transform(kg, sd, &dP.dx);
+      object_inverse_dir_transform(kg, sd, &dP.dy);
     }
 
     /* get surface tangents from normal */
@@ -100,7 +100,7 @@ ccl_device_noinline void svm_node_set_bump(KernelGlobals kg,
 
 template<uint64_t node_feature_mask>
 ccl_device void svm_node_set_displacement(ccl_private ShaderData *sd,
-                                          ccl_private const float *stack,
+                                          ccl_private float *stack,
                                           const ccl_global SVMNodeSetDisplacement &node)
 {
   IF_KERNEL_NODES_FEATURE (BUMP) {
@@ -111,7 +111,7 @@ ccl_device void svm_node_set_displacement(ccl_private ShaderData *sd,
 
 template<uint64_t node_feature_mask>
 ccl_device_noinline void svm_node_displacement(KernelGlobals kg,
-                                               ccl_private const ShaderData *sd,
+                                               ccl_private ShaderData *sd,
                                                ccl_private float *stack,
                                                const ccl_global SVMNodeDisplacement &node)
 {
@@ -127,7 +127,7 @@ ccl_device_noinline void svm_node_displacement(KernelGlobals kg,
       /* Object space. */
       object_inverse_normal_transform(kg, sd, &dP);
       dP *= (height - midlevel) * scale;
-      object_dir_transform(kg, *sd, dP);
+      object_dir_transform(kg, sd, &dP);
     }
     else {
       /* World space. */
@@ -144,7 +144,7 @@ ccl_device_noinline void svm_node_displacement(KernelGlobals kg,
 template<uint64_t node_feature_mask>
 ccl_device_noinline void svm_node_vector_displacement(
     KernelGlobals kg,
-    ccl_private const ShaderData *sd,
+    ccl_private ShaderData *sd,
     ccl_private float *stack,
     const ccl_global SVMNodeVectorDisplacement &node)
 {
@@ -180,7 +180,7 @@ ccl_device_noinline void svm_node_vector_displacement(
 
     if (node.space != NODE_NORMAL_MAP_WORLD) {
       /* Tangent or object space. */
-      object_dir_transform(kg, *sd, dP);
+      object_dir_transform(kg, sd, &dP);
     }
 
     stack_store_float3(stack, node.displacement_offset, dP);

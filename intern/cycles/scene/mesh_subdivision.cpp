@@ -15,7 +15,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-void Mesh::tessellate(const SubdParams &params)
+void Mesh::tessellate(SubdParams &params)
 {
   const int num_faces = get_num_subd_faces();
 

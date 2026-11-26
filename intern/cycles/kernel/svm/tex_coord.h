@@ -21,35 +21,44 @@ CCL_NAMESPACE_BEGIN
 /* Smooth normal with screen-space derivatives for texture coordinate use.
  * Returns the interpolated normal in object space, with dx/dy representing
  * the per-pixel change from ray differentials. */
-ccl_device_inline dual3 svm_texco_smooth_normal(KernelGlobals kg, const ccl_private ShaderData &sd)
+ccl_device_inline dual3 svm_texco_smooth_normal(KernelGlobals kg, const ccl_private ShaderData *sd)
 {
-  if ((sd.type & PRIMITIVE_TRIANGLE) && (sd.shader & SHADER_SMOOTH_NORMAL)) {
+  if ((sd->type & PRIMITIVE_TRIANGLE) && (sd->shader & SHADER_SMOOTH_NORMAL)) {
     float3 N_x, N_y;
     float3 N;
-    if (sd.type == PRIMITIVE_TRIANGLE) {
-      N = triangle_smooth_normal(
-          kg, sd.Ng, sd.object, sd.object_flag, sd.prim, sd.u, sd.v, sd.du, sd.dv, N_x, N_y);
+    if (sd->type == PRIMITIVE_TRIANGLE) {
+      N = triangle_smooth_normal(kg,
+                                 sd->Ng,
+                                 sd->object,
+                                 sd->object_flag,
+                                 sd->prim,
+                                 sd->u,
+                                 sd->v,
+                                 sd->du,
+                                 sd->dv,
+                                 N_x,
+                                 N_y);
     }
     else {
       N = motion_triangle_smooth_normal(
-          kg, sd.Ng, sd.object, sd.prim, sd.time, sd.u, sd.v, sd.du, sd.dv, N_x, N_y);
+          kg, sd->Ng, sd->object, sd->prim, sd->time, sd->u, sd->v, sd->du, sd->dv, N_x, N_y);
     }
-    if (sd.runtime_flag & SR_BACKFACING) {
+    if (sd->runtime_flag & SR_BACKFACING) {
       N = -N;
       N_x = -N_x;
       N_y = -N_y;
     }
-    if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
-      object_inverse_normal_transform(kg, &sd, &N);
-      object_inverse_normal_transform(kg, &sd, &N_x);
-      object_inverse_normal_transform(kg, &sd, &N_y);
+    if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+      object_inverse_normal_transform(kg, sd, &N);
+      object_inverse_normal_transform(kg, sd, &N_x);
+      object_inverse_normal_transform(kg, sd, &N_y);
     }
     return dual3(N, N_x - N, N_y - N);
   }
 
   /* Flat normal or non-triangle: no derivative. */
-  float3 N = sd.N;
-  object_inverse_normal_transform(kg, &sd, &N);
+  float3 N = sd->N;
+  object_inverse_normal_transform(kg, sd, &N);
   return dual3(N);
 }
 
@@ -103,7 +112,7 @@ ccl_device_noinline Float3Type svm_node_tex_coord_eval(KernelGlobals kg,
     }
     case NODE_TEXCO_NORMAL: {
       if constexpr (is_dual_v<Float3Type>) {
-        data = svm_texco_smooth_normal(kg, *sd);
+        data = svm_texco_smooth_normal(kg, sd);
       }
       else {
         data = sd->N;
@@ -218,7 +227,7 @@ ccl_device_noinline int svm_node_tex_coord_derivative(
 }
 
 ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
-                                             ccl_private const ShaderData &sd,
+                                             ccl_private ShaderData *sd,
                                              ccl_private float *ccl_restrict stack,
                                              const ccl_global SVMNodeNormalMap &ccl_restrict node)
 {
@@ -229,58 +238,58 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     color.y = -color.y;
   }
 
-  const bool is_backfacing = (sd.runtime_flag & SR_BACKFACING) != 0;
+  const bool is_backfacing = (sd->runtime_flag & SR_BACKFACING) != 0;
   float3 N;
   float strength = stack_load(stack, node.strength);
   bool linear_interpolate_strength = false;
 
   if (node.space == NODE_NORMAL_MAP_TANGENT) {
     /* tangent space */
-    if (sd.object == OBJECT_NONE || (sd.type & PRIMITIVE_TRIANGLE) == 0) {
+    if (sd->object == OBJECT_NONE || (sd->type & PRIMITIVE_TRIANGLE) == 0) {
       /* Fall back to unperturbed normal. */
-      stack_store_float3(stack, node.normal_offset, sd.N);
+      stack_store_float3(stack, node.normal_offset, sd->N);
       return;
     }
 
     /* first try to get tangent attribute */
-    const AttributeDescriptor attr = find_attribute(kg, &sd, node.attr);
-    const AttributeDescriptor attr_sign = find_attribute(kg, &sd, node.attr_sign);
+    const AttributeDescriptor attr = find_attribute(kg, sd, node.attr);
+    const AttributeDescriptor attr_sign = find_attribute(kg, sd, node.attr_sign);
 
     if (!is_attribute_found(attr) || !is_attribute_found(attr_sign)) {
       /* Fall back to unperturbed normal. */
-      stack_store_float3(stack, node.normal_offset, sd.N);
+      stack_store_float3(stack, node.normal_offset, sd->N);
       return;
     }
 
     /* get _unnormalized_ interpolated normal and tangent */
-    const float3 tangent = primitive_surface_attribute<float3>(kg, &sd, attr);
-    const float sign = primitive_surface_attribute<float>(kg, &sd, attr_sign);
+    const float3 tangent = primitive_surface_attribute<float3>(kg, sd, attr);
+    const float sign = primitive_surface_attribute<float>(kg, sd, attr_sign);
     float3 normal;
 
-    if (sd.shader & SHADER_SMOOTH_NORMAL) {
+    if (sd->shader & SHADER_SMOOTH_NORMAL) {
       const AttributeDescriptor attr_undisplaced_normal =
           (node.use_original_base) ?
-              find_attribute(kg, sd.object, sd.prim, ATTR_STD_NORMAL_UNDISPLACED) :
+              find_attribute(kg, sd->object, sd->prim, ATTR_STD_NORMAL_UNDISPLACED) :
               attribute_not_found();
       if (is_attribute_found(attr_undisplaced_normal)) {
-        normal = primitive_surface_attribute<float3>(kg, &sd, attr_undisplaced_normal);
+        normal = primitive_surface_attribute<float3>(kg, sd, attr_undisplaced_normal);
         /* Can't interpolate in tangent space as the displaced normal is not used
          * for the tangent frame. */
         linear_interpolate_strength = true;
       }
       else {
-        normal = triangle_smooth_normal_unnormalized_object_space(kg, &sd);
+        normal = triangle_smooth_normal_unnormalized_object_space(kg, sd);
       }
     }
     else {
-      normal = sd.Ng;
+      normal = sd->Ng;
 
       /* the normal is already inverted, which is too soon for the math here */
       if (is_backfacing) {
         normal = -normal;
       }
 
-      object_inverse_normal_transform(kg, &sd, &normal);
+      object_inverse_normal_transform(kg, sd, &normal);
     }
     /* Apply strength in the tangent case. */
     if (!linear_interpolate_strength) {
@@ -294,7 +303,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     N = safe_normalize(to_global(color, tangent, B, normal));
 
     /* transform to world space */
-    object_normal_transform(kg, &sd, &N);
+    object_normal_transform(kg, sd, &N);
 
     /* invert normal for backfacing polygons */
     if (is_backfacing) {
@@ -316,7 +325,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     N = color;
 
     if (node.space == NODE_NORMAL_MAP_OBJECT || node.space == NODE_NORMAL_MAP_BLENDER_OBJECT) {
-      object_normal_transform(kg, &sd, &N);
+      object_normal_transform(kg, sd, &N);
     }
     else {
       N = safe_normalize(N);
@@ -331,11 +340,11 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
   /* Use simple linear interpolation if we can't do it in tangent space. */
   if (linear_interpolate_strength && strength != 1.0f) {
     strength = max(strength, 0.0f);
-    N = safe_normalize(sd.N + (N - sd.N) * strength);
+    N = safe_normalize(sd->N + (N - sd->N) * strength);
   }
 
   if (is_zero(N) || !isfinite_safe(N)) {
-    N = sd.N;
+    N = sd->N;
   }
 
   stack_store_float3(stack, node.normal_offset, N);

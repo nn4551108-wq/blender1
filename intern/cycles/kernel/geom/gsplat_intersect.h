@@ -101,7 +101,7 @@ ccl_device_forceinline bool gsplat_intersect_test(KernelGlobals kg,
    * Disable backface culling so that we can intersect splats with the ray origin which is inside
    * of the bounding sphere. */
   float sphere_t;
-  if (!point_intersect_test<false>(point, ray_P, ray_D, ray_tmin, ray_tmax, sphere_t)) {
+  if (!point_intersect_test<false>(point, ray_P, ray_D, ray_tmin, ray_tmax, &sphere_t)) {
     return false;
   }
 
@@ -224,7 +224,7 @@ ccl_device_forceinline bool point_or_gsplat_intersect(KernelGlobals kg,
 #  endif
   {
     return point_intersect(
-        kg, *isect, ray_P, ray_D, ray_tmin, ray_tmax, object, prim, time, primitive_type);
+        kg, isect, ray_P, ray_D, ray_tmin, ray_tmax, object, prim, time, primitive_type);
   }
 
 #  if defined(__GSPLATS__)

@@ -88,7 +88,7 @@ class IESTextParser {
       error = true;
       return 0.0;
     }
-    const char *old_data = data;
+    char *old_data = data;
     const double val = strtod(data, &data);
     if (data == old_data) {
       data = nullptr;
@@ -104,7 +104,7 @@ class IESTextParser {
       error = true;
       return 0;
     }
-    const char *old_data = data;
+    char *old_data = data;
     const long val = strtol(data, &data, 10);
     if (data == old_data) {
       data = nullptr;

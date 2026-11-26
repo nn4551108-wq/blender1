@@ -27,14 +27,14 @@ CCL_NAMESPACE_BEGIN
 /* Tangent Space */
 
 struct MikkMeshWrapper {
-  MikkMeshWrapper(const Mesh &mesh,
+  MikkMeshWrapper(const Mesh *mesh,
                   const packed_normal *vertex_normal,
                   const packed_normal *corner_normal,
                   const float2 *uv,
                   packed_float3 *tangent,
                   float *tangent_sign)
-      : mesh(&mesh),
-        position(mesh.get_position()),
+      : mesh(mesh),
+        position(mesh->get_position()),
         vertex_normal(vertex_normal),
         corner_normal(corner_normal),
         uv(uv),
@@ -125,8 +125,8 @@ struct MikkMeshWrapper {
   float *tangent_sign;
 };
 
-static void mikk_compute_tangents(const Attribute *attr_uv,
-                                  Mesh &mesh,
+static void mikk_compute_tangents(Attribute *attr_uv,
+                                  Mesh *mesh,
                                   const bool need_sign,
                                   const AttributeStandard tangent_std,
                                   const AttributeStandard tangent_sign_std,
@@ -134,10 +134,10 @@ static void mikk_compute_tangents(const Attribute *attr_uv,
                                   const char *tangent_sign_postfix)
 {
   /* Create tangent attributes. */
-  AttributeSet &attributes = mesh.attributes;
+  AttributeSet &attributes = mesh->attributes;
 
-  const Attribute *attr_vN = attributes.find(ATTR_STD_VERTEX_NORMAL);
-  const Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
+  Attribute *attr_vN = attributes.find(ATTR_STD_VERTEX_NORMAL);
+  Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
   if (attr_vN == nullptr && attr_cN == nullptr) {
     /* no normals */
     return;
@@ -198,20 +198,20 @@ void Mesh::Triangle::motion_verts(const Attribute *attr_P,
   /* Fetch vertex coordinates. */
   float3 curr_verts[3];
   float3 next_verts[3];
-  verts_for_step(*attr_P, step, curr_verts);
-  verts_for_step(*attr_P, step + 1, next_verts);
+  verts_for_step(attr_P, step, curr_verts);
+  verts_for_step(attr_P, step + 1, next_verts);
   /* Interpolate between steps. */
   r_verts[0] = (1.0f - t) * curr_verts[0] + t * next_verts[0];
   r_verts[1] = (1.0f - t) * curr_verts[1] + t * next_verts[1];
   r_verts[2] = (1.0f - t) * curr_verts[2] + t * next_verts[2];
 }
 
-void Mesh::Triangle::verts_for_step(const Attribute &attr_P,
+void Mesh::Triangle::verts_for_step(const Attribute *attr_P,
                                     const size_t step,
                                     float3 r_verts[3]) const
 {
-  const packed_float3 *vert_step = attr_P.data_at_time_step<packed_float3>(
-      step, attr_P.num_motion_steps());
+  const packed_float3 *vert_step = attr_P->data_at_time_step<packed_float3>(
+      step, attr_P->num_motion_steps());
   r_verts[0] = vert_step[v[0]];
   r_verts[1] = vert_step[v[1]];
   r_verts[2] = vert_step[v[2]];
@@ -457,7 +457,7 @@ void Mesh::add_vertex_crease(const int v, const float weight)
 void Mesh::copy_center_to_motion_step(const int motion_step)
 {
   const int attr_step = motion_step + 1;
-  for (const AttributeSet *attr_set : {&attributes, &subd_attributes}) {
+  for (AttributeSet *attr_set : {&attributes, &subd_attributes}) {
     Attribute *attr_P = attr_set->find(ATTR_STD_POSITION);
     if (attr_P && attr_P->has_motion()) {
       const packed_float3 *P = attr_P->data<packed_float3>();
@@ -481,8 +481,8 @@ void Mesh::copy_center_to_motion_step(const int motion_step)
 
 void Mesh::get_uv_tiles(ustring map, unordered_set<int> &tiles)
 {
-  const Attribute *attr;
-  const Attribute *subd_attr;
+  Attribute *attr;
+  Attribute *subd_attr;
 
   if (map.empty()) {
     attr = attributes.find(ATTR_STD_UV);
@@ -512,7 +512,7 @@ void Mesh::compute_bounds()
       bnds.grow(verts[i]);
     }
 
-    const Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
     if (use_motion_blur && attr_P->has_motion()) {
       for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
         const packed_float3 *vert_step = attr_P->data<packed_float3>(attr_step);
@@ -640,7 +640,7 @@ void Mesh::apply_transform(const Transform &tfm, const bool apply_to_motion)
 
 void Mesh::add_vertex_normals()
 {
-  const Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
+  Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
   if (attr_cN) {
     /* Not needed if we already have corner normals overriding these.
      * If there is motion blur without motion corner normals we can't
@@ -688,7 +688,7 @@ void Mesh::add_vertex_normals()
   }
 
   /* motion vertex normals */
-  const Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
   Attribute *attr_N = attributes.find(ATTR_STD_VERTEX_NORMAL);
 
   if (has_motion_blur() && attr_P->has_motion() && !(attr_N && attr_N->has_motion()) &&
@@ -697,7 +697,7 @@ void Mesh::add_vertex_normals()
     if (!attr_N) {
       attr_N = attributes.add(ATTR_STD_VERTEX_NORMAL);
     }
-    attr_N->add_motion(*this);
+    attr_N->add_motion(this);
 
     for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
       const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
@@ -759,7 +759,7 @@ void Mesh::add_vertex_normals()
   }
 }
 
-void Mesh::add_undisplaced(const Scene *scene)
+void Mesh::add_undisplaced(Scene *scene)
 {
   if (need_attribute(scene, ATTR_STD_POSITION_UNDISPLACED) &&
       !attributes.find(ATTR_STD_POSITION_UNDISPLACED))
@@ -776,7 +776,7 @@ void Mesh::add_undisplaced(const Scene *scene)
   {
     /* Copy corner or vertex normal to attribute, using the matching element type
      * so the kernel reads and interpolates it correctly. */
-    const Attribute *attr_N = attributes.find(ATTR_STD_CORNER_NORMAL);
+    Attribute *attr_N = attributes.find(ATTR_STD_CORNER_NORMAL);
     if (!attr_N) {
       attr_N = attributes.find(ATTR_STD_VERTEX_NORMAL);
     }
@@ -793,7 +793,7 @@ void Mesh::add_undisplaced(const Scene *scene)
   }
 }
 
-void Mesh::update_generated(const Scene *scene)
+void Mesh::update_generated(Scene *scene)
 {
   if (!num_triangles() && !num_subd_faces) {
     return;
@@ -825,7 +825,7 @@ void Mesh::update_tangents(Scene *scene, bool undisplaced)
   assert(attributes.find(ATTR_STD_VERTEX_NORMAL) || attributes.find(ATTR_STD_CORNER_NORMAL));
 
   ccl::set<ustring> uv_maps;
-  const Attribute *attr_std_uv = attributes.find(ATTR_STD_UV);
+  Attribute *attr_std_uv = attributes.find(ATTR_STD_UV);
 
   AttributeStandard tangent_std = (undisplaced) ? ATTR_STD_UV_TANGENT_UNDISPLACED :
                                                   ATTR_STD_UV_TANGENT;
@@ -839,7 +839,7 @@ void Mesh::update_tangents(Scene *scene, bool undisplaced)
       !attributes.find(tangent_std))
   {
     mikk_compute_tangents(attr_std_uv,
-                          *this,
+                          this,
                           true,
                           tangent_std,
                           tangent_sign_std,
@@ -848,7 +848,7 @@ void Mesh::update_tangents(Scene *scene, bool undisplaced)
   }
 
   /* now generate for any other UVs requested */
-  for (const Attribute &attr : attributes.attributes) {
+  for (Attribute &attr : attributes.attributes) {
     if (!(attr.type == TypeFloat2 && attr.element == ATTR_ELEMENT_CORNER)) {
       continue;
     }
@@ -860,7 +860,7 @@ void Mesh::update_tangents(Scene *scene, bool undisplaced)
         !attributes.find(tangent_name))
     {
       mikk_compute_tangents(&attr,
-                            *this,
+                            this,
                             true,
                             tangent_std,
                             tangent_sign_std,
@@ -870,7 +870,7 @@ void Mesh::update_tangents(Scene *scene, bool undisplaced)
   }
 }
 
-void Mesh::pack_shaders(const Scene &scene, uint *tri_shader)
+void Mesh::pack_shaders(Scene *scene, uint *tri_shader)
 {
   uint shader_id = 0;
   uint last_shader = -1;
@@ -892,10 +892,10 @@ void Mesh::pack_shaders(const Scene &scene, uint *tri_shader)
     if (new_shader != last_shader || last_smooth != new_smooth) {
       last_shader = new_shader;
       last_smooth = new_smooth;
-      const Shader *shader = (last_shader < used_shaders.size()) ?
-                                 static_cast<Shader *>(used_shaders[last_shader]) :
-                                 scene.default_surface;
-      shader_id = scene.shader_manager->get_shader_id(*shader, last_smooth);
+      Shader *shader = (last_shader < used_shaders.size()) ?
+                           static_cast<Shader *>(used_shaders[last_shader]) :
+                           scene->default_surface;
+      shader_id = scene->shader_manager->get_shader_id(shader, last_smooth);
     }
 
     tri_shader[i] = shader_id;
@@ -915,8 +915,8 @@ void Mesh::pack_triangles(packed_uint3 *tri_vindex)
 
 bool Mesh::has_motion_blur() const
 {
-  const Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
-  const Attribute *subd_attr_P = subd_attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+  Attribute *subd_attr_P = subd_attributes.find(ATTR_STD_POSITION);
   return use_motion_blur &&
          (attr_P->has_motion() || (get_subdivision_type() != Mesh::SUBDIVISION_NONE &&
                                    subd_attr_P && subd_attr_P->has_motion()));

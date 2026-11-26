@@ -94,8 +94,8 @@ static bool node_socket_generic_to_image_spec_atttributes(
   return true;
 }
 
-static bool node_socket_to_image_spec_atttributes(ImageSpec &image_spec,
-                                                  const Node &node,
+static bool node_socket_to_image_spec_atttributes(ImageSpec *image_spec,
+                                                  const Node *node,
                                                   const SocketType &socket,
                                                   const string &attr_name_prefix)
 {
@@ -103,7 +103,7 @@ static bool node_socket_to_image_spec_atttributes(ImageSpec &image_spec,
 
   switch (socket.type) {
     case SocketType::ENUM: {
-      const ustring value = node.get_string(socket);
+      const ustring value = node->get_string(socket);
 
       /* Validate that the node is consistent with the node type definition. */
       const NodeEnum &enum_values = *socket.enum_values;
@@ -112,25 +112,25 @@ static bool node_socket_to_image_spec_atttributes(ImageSpec &image_spec,
         return false;
       }
 
-      image_spec.attribute(attr_name, value);
+      image_spec->attribute(attr_name, value);
 
       return true;
     }
 
     case SocketType::STRING:
-      image_spec.attribute(attr_name, node.get_string(socket));
+      image_spec->attribute(attr_name, node->get_string(socket));
       return true;
 
     case SocketType::INT:
-      image_spec.attribute(attr_name, node.get_int(socket));
+      image_spec->attribute(attr_name, node->get_int(socket));
       return true;
 
     case SocketType::FLOAT:
-      image_spec.attribute(attr_name, node.get_float(socket));
+      image_spec->attribute(attr_name, node->get_float(socket));
       return true;
 
     case SocketType::BOOLEAN:
-      image_spec.attribute(attr_name, node.get_bool(socket));
+      image_spec->attribute(attr_name, node->get_bool(socket));
       return true;
 
     default:
@@ -139,7 +139,7 @@ static bool node_socket_to_image_spec_atttributes(ImageSpec &image_spec,
   }
 }
 
-static bool node_socket_from_image_spec_atttributes(Node &node,
+static bool node_socket_from_image_spec_atttributes(Node *node,
                                                     const SocketType &socket,
                                                     const ImageSpec &image_spec,
                                                     const string &attr_name_prefix)
@@ -158,26 +158,26 @@ static bool node_socket_from_image_spec_atttributes(Node &node,
         return false;
       }
 
-      node.set(socket, enum_values[value]);
+      node->set(socket, enum_values[value]);
 
       return true;
     }
 
     case SocketType::STRING:
       /* TODO(sergey): Avoid construction of `ustring` by using `string_view` in the Node API. */
-      node.set(socket, ustring(image_spec.get_string_attribute(attr_name, "")));
+      node->set(socket, ustring(image_spec.get_string_attribute(attr_name, "")));
       return true;
 
     case SocketType::INT:
-      node.set(socket, image_spec.get_int_attribute(attr_name, 0));
+      node->set(socket, image_spec.get_int_attribute(attr_name, 0));
       return true;
 
     case SocketType::FLOAT:
-      node.set(socket, image_spec.get_float_attribute(attr_name, 0));
+      node->set(socket, image_spec.get_float_attribute(attr_name, 0));
       return true;
 
     case SocketType::BOOLEAN:
-      node.set(socket, static_cast<bool>(image_spec.get_int_attribute(attr_name, 0)));
+      node->set(socket, static_cast<bool>(image_spec.get_int_attribute(attr_name, 0)));
       return true;
 
     default:
@@ -186,11 +186,11 @@ static bool node_socket_from_image_spec_atttributes(Node &node,
   }
 }
 
-static bool node_to_image_spec_atttributes(ImageSpec &image_spec,
-                                           const Node &node,
+static bool node_to_image_spec_atttributes(ImageSpec *image_spec,
+                                           const Node *node,
                                            const string &attr_name_prefix)
 {
-  for (const SocketType &socket : node.type->inputs) {
+  for (const SocketType &socket : node->type->inputs) {
     if (!node_socket_to_image_spec_atttributes(image_spec, node, socket, attr_name_prefix)) {
       return false;
     }
@@ -199,11 +199,11 @@ static bool node_to_image_spec_atttributes(ImageSpec &image_spec,
   return true;
 }
 
-static bool node_from_image_spec_atttributes(Node &node,
+static bool node_from_image_spec_atttributes(Node *node,
                                              const ImageSpec &image_spec,
                                              const string &attr_name_prefix)
 {
-  for (const SocketType &socket : node.type->inputs) {
+  for (const SocketType &socket : node->type->inputs) {
     if (!node_socket_from_image_spec_atttributes(node, socket, image_spec, attr_name_prefix)) {
       return false;
     }
@@ -212,23 +212,23 @@ static bool node_from_image_spec_atttributes(Node &node,
   return true;
 }
 
-static bool buffer_params_to_image_spec_atttributes(ImageSpec &image_spec,
+static bool buffer_params_to_image_spec_atttributes(ImageSpec *image_spec,
                                                     const BufferParams &buffer_params)
 {
-  if (!node_to_image_spec_atttributes(image_spec, buffer_params, ATTR_BUFFER_SOCKET_PREFIX)) {
+  if (!node_to_image_spec_atttributes(image_spec, &buffer_params, ATTR_BUFFER_SOCKET_PREFIX)) {
     return false;
   }
 
   /* Passes storage is not covered by the node socket. so "expand" the loop manually. */
 
   const int num_passes = buffer_params.passes.size();
-  image_spec.attribute(ATTR_PASSES_COUNT, num_passes);
+  image_spec->attribute(ATTR_PASSES_COUNT, num_passes);
 
   for (int pass_index = 0; pass_index < num_passes; ++pass_index) {
     const string attr_name_prefix = string_printf(ATTR_PASS_SOCKET_PREFIX_FORMAT, pass_index);
 
     const BufferPass *pass = &buffer_params.passes[pass_index];
-    if (!node_to_image_spec_atttributes(image_spec, *pass, attr_name_prefix)) {
+    if (!node_to_image_spec_atttributes(image_spec, pass, attr_name_prefix)) {
       return false;
     }
   }
@@ -236,7 +236,7 @@ static bool buffer_params_to_image_spec_atttributes(ImageSpec &image_spec,
   return true;
 }
 
-static bool buffer_params_from_image_spec_atttributes(BufferParams &buffer_params,
+static bool buffer_params_from_image_spec_atttributes(BufferParams *buffer_params,
                                                       const ImageSpec &image_spec)
 {
   if (!node_from_image_spec_atttributes(buffer_params, image_spec, ATTR_BUFFER_SOCKET_PREFIX)) {
@@ -256,14 +256,14 @@ static bool buffer_params_from_image_spec_atttributes(BufferParams &buffer_param
 
     BufferPass pass;
 
-    if (!node_from_image_spec_atttributes(pass, image_spec, attr_name_prefix)) {
+    if (!node_from_image_spec_atttributes(&pass, image_spec, attr_name_prefix)) {
       return false;
     }
 
-    buffer_params.passes.emplace_back(std::move(pass));
+    buffer_params->passes.emplace_back(std::move(pass));
   }
 
-  buffer_params.update_passes();
+  buffer_params->update_passes();
 
   return true;
 }
@@ -275,16 +275,17 @@ static bool buffer_params_from_image_spec_atttributes(BufferParams &buffer_param
  *
  * If the tile size different from (0, 0) the image specification will be configured to use the
  * given tile size for tiled IO. */
-static bool configure_image_spec_from_buffer(ImageSpec &image_spec,
+static bool configure_image_spec_from_buffer(ImageSpec *image_spec,
                                              const BufferParams &buffer_params,
                                              const int2 tile_size = make_int2(0, 0))
 {
   const std::vector<std::string> channel_names = exr_channel_names_for_passes(buffer_params);
   const int num_channels = channel_names.size();
 
-  image_spec = ImageSpec(buffer_params.width, buffer_params.height, num_channels, TypeDesc::FLOAT);
+  *image_spec = ImageSpec(
+      buffer_params.width, buffer_params.height, num_channels, TypeDesc::FLOAT);
 
-  image_spec.channelnames = std::move(channel_names);
+  image_spec->channelnames = std::move(channel_names);
 
   if (!buffer_params_to_image_spec_atttributes(image_spec, buffer_params)) {
     return false;
@@ -294,8 +295,8 @@ static bool configure_image_spec_from_buffer(ImageSpec &image_spec,
     DCHECK_GT(tile_size.x, 0);
     DCHECK_GT(tile_size.y, 0);
 
-    image_spec.tile_width = min(TileManager::IMAGE_TILE_SIZE, tile_size.x);
-    image_spec.tile_height = min(TileManager::IMAGE_TILE_SIZE, tile_size.y);
+    image_spec->tile_width = min(TileManager::IMAGE_TILE_SIZE, tile_size.x);
+    image_spec->tile_height = min(TileManager::IMAGE_TILE_SIZE, tile_size.y);
   }
 
   return true;
@@ -357,13 +358,13 @@ void TileManager::update(const BufferParams &params, const Scene *scene)
   if (has_multiple_tiles()) {
     /* TODO(sergey): Proper Error handling, so that if configuration has failed we don't attempt to
      * write to a partially configured file. */
-    configure_image_spec_from_buffer(write_state_.image_spec, buffer_params_, tile_size_);
+    configure_image_spec_from_buffer(&write_state_.image_spec, buffer_params_, tile_size_);
 
     const DenoiseParams denoise_params = scene->integrator->get_denoise_params();
     const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling();
 
     node_to_image_spec_atttributes(
-        write_state_.image_spec, denoise_params, ATTR_DENOISE_SOCKET_PREFIX);
+        &write_state_.image_spec, &denoise_params, ATTR_DENOISE_SOCKET_PREFIX);
 
     /* Not adaptive sampling overscan yet for baking, would need overscan also
      * for buffers read from the output driver. */
@@ -625,8 +626,8 @@ void TileManager::finish_write_tiles()
 }
 
 bool TileManager::read_full_buffer_from_disk(const string_view filename,
-                                             RenderBuffers &buffers,
-                                             DenoiseParams &denoise_params)
+                                             RenderBuffers *buffers,
+                                             DenoiseParams *denoise_params)
 {
   unique_ptr<ImageInput> in(ImageInput::open(filename));
   if (!in) {
@@ -637,17 +638,17 @@ bool TileManager::read_full_buffer_from_disk(const string_view filename,
   const ImageSpec &image_spec = in->spec();
 
   BufferParams buffer_params;
-  if (!buffer_params_from_image_spec_atttributes(buffer_params, image_spec)) {
+  if (!buffer_params_from_image_spec_atttributes(&buffer_params, image_spec)) {
     return false;
   }
-  buffers.reset(buffer_params);
+  buffers->reset(buffer_params);
 
   if (!node_from_image_spec_atttributes(denoise_params, image_spec, ATTR_DENOISE_SOCKET_PREFIX)) {
     return false;
   }
 
   const int num_channels = in->spec().nchannels;
-  if (!in->read_image(0, 0, 0, num_channels, TypeDesc::FLOAT, buffers.buffer.data())) {
+  if (!in->read_image(0, 0, 0, num_channels, TypeDesc::FLOAT, buffers->buffer.data())) {
     LOG_ERROR << "Error reading pixels from the tile file " << in->geterror();
     return false;
   }

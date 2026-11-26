@@ -149,7 +149,7 @@ class ImageCache {
   void copy_to_device(DeviceScene &dscene, DeviceQueue &queue);
 
   /* Collect statistics about image cache. */
-  void collect_statistics(const DeviceScene &dscene,
+  void collect_statistics(DeviceScene &dscene,
                           const KernelImageTexture &tex,
                           const ImageMetaData &metadata,
                           ImageTileStats &tile_stats);

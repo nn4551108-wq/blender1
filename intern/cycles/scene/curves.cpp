@@ -10,12 +10,12 @@ CCL_NAMESPACE_BEGIN
 
 /* Curve functions */
 
-void curvebounds(float &lower, float &upper, const float3 *p, const int dim)
+void curvebounds(float *lower, float *upper, float3 *p, const int dim)
 {
-  const float *p0 = &p[0].x;
-  const float *p1 = &p[1].x;
-  const float *p2 = &p[2].x;
-  const float *p3 = &p[3].x;
+  float *p0 = &p[0].x;
+  float *p1 = &p[1].x;
+  float *p2 = &p[2].x;
+  float *p3 = &p[3].x;
 
   /* Catmull-Rom weights. */
   float curve_coef[4];
@@ -36,8 +36,8 @@ void curvebounds(float &lower, float &upper, const float3 *p, const int dim)
     tb = (tb > 1.0f || tb < 0.0f) ? -1.0f : tb;
   }
 
-  upper = max(p1[dim], p2[dim]);
-  lower = min(p1[dim], p2[dim]);
+  *upper = max(p1[dim], p2[dim]);
+  *lower = min(p1[dim], p2[dim]);
 
   float exa = p1[dim];
   float exb = p2[dim];
@@ -53,8 +53,8 @@ void curvebounds(float &lower, float &upper, const float3 *p, const int dim)
     exb = curve_coef[3] * t3 + curve_coef[2] * t2 + curve_coef[1] * tb + curve_coef[0];
   }
 
-  upper = max(upper, max(exa, exb));
-  lower = min(lower, min(exa, exb));
+  *upper = max(*upper, max(exa, exb));
+  *lower = min(*lower, min(exa, exb));
 }
 
 CCL_NAMESPACE_END

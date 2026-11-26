@@ -36,7 +36,7 @@ ccl_device float phase_henyey_greenstein(const float cos_theta, const float g)
 ccl_device float3 phase_henyey_greenstein_sample(const float3 D,
                                                  const float g,
                                                  const float2 rand,
-                                                 ccl_private float &pdf)
+                                                 ccl_private float *pdf)
 {
   float cos_theta = 1 - 2 * rand.x;
   if (fabsf(g) >= 1e-3f) {
@@ -44,7 +44,7 @@ ccl_device float3 phase_henyey_greenstein_sample(const float3 D,
     cos_theta = (1 + sqr(g) - sqr(k)) / (2 * g);
   }
 
-  pdf = phase_henyey_greenstein(cos_theta, g);
+  *pdf = phase_henyey_greenstein(cos_theta, g);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -57,14 +57,14 @@ ccl_device float phase_rayleigh(const float cos_theta)
   return (0.1875f * M_1_PI_F) * (1.0f + sqr(cos_theta));
 }
 
-ccl_device float3 phase_rayleigh_sample(const float3 D, const float2 rand, ccl_private float &pdf)
+ccl_device float3 phase_rayleigh_sample(const float3 D, const float2 rand, ccl_private float *pdf)
 {
   const float a = 2 - 4 * rand.x;
   /* Metal doesn't have cbrtf, but since we compute u - 1/u anyways, we can just as well
    * use the inverse cube root for which there is a simple Quake-style fast implementation. */
   const float inv_u = -fast_inv_cbrtf(sqrtf(1 + sqr(a)) + a);
   const float cos_theta = 1 / inv_u - inv_u;
-  pdf = phase_rayleigh(cos_theta);
+  *pdf = phase_rayleigh(cos_theta);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -127,7 +127,7 @@ ccl_device float phase_draine_sample_cos(const float g, const float alpha, const
 }
 
 ccl_device float3 phase_draine_sample(
-    const float3 D, const float g, float alpha, const float2 rand, ccl_private float &pdf)
+    const float3 D, const float g, float alpha, const float2 rand, ccl_private float *pdf)
 {
   /* Check special cases. */
   if (fabsf(g) < 1e-3f && alpha > 0.999f) {
@@ -138,7 +138,7 @@ ccl_device float3 phase_draine_sample(
   }
 
   const float cos_theta = phase_draine_sample_cos(g, alpha, rand.x);
-  pdf = phase_draine(cos_theta, g, alpha);
+  *pdf = phase_draine(cos_theta, g, alpha);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -249,10 +249,10 @@ ccl_device float phase_fournier_forand_newton(const float rand, const float3 coe
 ccl_device float3 phase_fournier_forand_sample(const float3 D,
                                                const float3 coeffs,
                                                const float2 rand,
-                                               ccl_private float &pdf)
+                                               ccl_private float *pdf)
 {
   const float cos_theta = phase_fournier_forand_newton(rand.x, coeffs);
-  pdf = phase_fournier_forand(cos_theta, coeffs);
+  *pdf = phase_fournier_forand(cos_theta, coeffs);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }

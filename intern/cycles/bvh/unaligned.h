@@ -29,7 +29,7 @@ class BVHUnaligned {
    *
    * Return true when space was calculated successfully.
    */
-  bool compute_aligned_space(const BVHReference &ref, Transform &aligned_space) const;
+  bool compute_aligned_space(const BVHReference &ref, Transform *aligned_space) const;
 
   /* Calculate primitive's bounding box in given space. */
   BoundBox compute_aligned_prim_boundbox(const BVHReference &prim,

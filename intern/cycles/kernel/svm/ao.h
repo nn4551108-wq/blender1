@@ -26,7 +26,7 @@ ccl_device float svm_ao(
 #  endif
     KernelGlobals kg,
     ConstIntegratorState state,
-    ccl_private const ShaderData *sd,
+    ccl_private ShaderData *sd,
     float3 N,
     float max_dist,
     const int num_samples,
@@ -56,12 +56,12 @@ ccl_device float svm_ao(
 
   /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;
-  path_state_rng_load(state, rng_state);
+  path_state_rng_load(state, &rng_state);
 
   int unoccluded = 0;
   for (int sample = 0; sample < num_samples; sample++) {
     const float2 rand_disk = path_branched_rng_2D(
-        kg, rng_state, sample, num_samples, PRNG_SURFACE_AO);
+        kg, &rng_state, sample, num_samples, PRNG_SURFACE_AO);
 
     const float2 d = sample_uniform_disk(rand_disk);
     const float3 D = make_float3(d.x, d.y, safe_sqrtf(1.0f - dot(d, d)));

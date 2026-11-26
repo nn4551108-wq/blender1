@@ -46,7 +46,7 @@ struct OctreeNode {
 };
 
 struct OctreeInternalNode : public OctreeNode {
-  OctreeInternalNode(const OctreeNode &node) : children_(8)
+  OctreeInternalNode(OctreeNode &node) : children_(8)
   {
     bbox = node.bbox;
     depth = node.depth;
@@ -111,15 +111,15 @@ class Octree {
   int3 position_to_ceil_index(const float3 p) const;
 
   /* Whether a node should be split into child nodes. */
-  bool should_split(const std::shared_ptr<OctreeNode> &node) const;
+  bool should_split(std::shared_ptr<OctreeNode> &node) const;
   /* Scale the node size so that the octree has the similar subdivision levels in viewport and
    * final render. */
-  float volume_scale(const Object &object) const;
+  float volume_scale(const Object *object) const;
   float scale_;
   /* Recursively build a node and its child nodes. */
   void recursive_build(std::shared_ptr<OctreeNode> &);
   /* Turn a node into an internal node. */
-  std::shared_ptr<OctreeInternalNode> make_internal(const std::shared_ptr<OctreeNode> &node);
+  std::shared_ptr<OctreeInternalNode> make_internal(std::shared_ptr<OctreeNode> &node);
 
   /* Root node. */
   std::shared_ptr<OctreeNode> root_;

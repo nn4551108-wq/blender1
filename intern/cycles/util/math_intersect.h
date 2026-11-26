@@ -61,7 +61,7 @@ ccl_device bool ray_aligned_disk_intersect(const float3 ray_P,
 {
   /* Aligned disk normal. */
   float disk_t;
-  const float3 disk_N = normalize_len(ray_P - disk_P, disk_t);
+  const float3 disk_N = normalize_len(ray_P - disk_P, &disk_t);
   const float div = dot(ray_D, disk_N);
   if (UNLIKELY(div == 0.0f)) {
     return false;
@@ -88,8 +88,8 @@ ccl_device bool ray_disk_intersect(const float3 ray_P,
                                    const float3 disk_P,
                                    const float3 disk_N,
                                    const float disk_radius,
-                                   ccl_private float3 &isect_P,
-                                   ccl_private float &isect_t)
+                                   ccl_private float3 *isect_P,
+                                   ccl_private float *isect_t)
 {
   const float3 vp = ray_P - disk_P;
   const float dp = dot(vp, disk_N);
@@ -103,8 +103,8 @@ ccl_device bool ray_disk_intersect(const float3 ray_P,
     const float3 T = P - disk_P;
 
     if (dot(T, T) < sqr(disk_radius) && (t > ray_tmin && t < ray_tmax)) {
-      isect_P = ray_P + t * ray_D;
-      isect_t = t;
+      *isect_P = ray_P + t * ray_D;
+      *isect_t = t;
       return true;
     }
   }
@@ -166,8 +166,8 @@ ccl_device_forceinline bool ray_triangle_intersect(const float3 ray_P,
                                                    const float3 tri_a,
                                                    const float3 tri_b,
                                                    const float3 tri_c,
-                                                   ccl_private float &isect_u,
-                                                   ccl_private float &isect_v,
+                                                   ccl_private float *isect_u,
+                                                   ccl_private float *isect_v,
                                                    ccl_private float *isect_t)
 {
   /* This implementation matches the Plücker coordinates triangle intersection
@@ -214,8 +214,8 @@ ccl_device_forceinline bool ray_triangle_intersect(const float3 ray_P,
   }
 
   const float rcp_uvw = (fabsf(UVW) < 1e-18f) ? 0.0f : ray_triangle_reciprocal(UVW);
-  isect_u = min(U * rcp_uvw, 1.0f);
-  isect_v = min(V * rcp_uvw, 1.0f);
+  *isect_u = min(U * rcp_uvw, 1.0f);
+  *isect_v = min(V * rcp_uvw, 1.0f);
   *isect_t = t;
   return true;
 }
@@ -341,7 +341,7 @@ ccl_device bool ray_quad_intersect(const float3 ray_P,
 ccl_device bool ray_plane_intersect(const float3 N,
                                     const float3 P,
                                     const float3 ray_D,
-                                    ccl_private Interval<float> &t_range)
+                                    ccl_private Interval<float> *t_range)
 {
   const float DN = dot(ray_D, N);
 
@@ -350,13 +350,13 @@ ccl_device bool ray_plane_intersect(const float3 N,
 
   /* Limit the range to the positive side. */
   if (DN > 0.0f) {
-    t_range.min = fmaxf(t_range.min, t);
+    t_range->min = fmaxf(t_range->min, t);
   }
   else {
-    t_range.max = fminf(t_range.max, t);
+    t_range->max = fminf(t_range->max, t);
   }
 
-  return !t_range.is_empty();
+  return !t_range->is_empty();
 }
 
 /* Find the ray segment inside an axis-aligned bounding box. */
@@ -364,7 +364,7 @@ ccl_device bool ray_aabb_intersect(const float3 bbox_min,
                                    const float3 bbox_max,
                                    const float3 ray_P,
                                    const float3 ray_D,
-                                   ccl_private Interval<float> &t_range)
+                                   ccl_private Interval<float> *t_range)
 {
   const float3 inv_ray_D = reciprocal(ray_D);
 
@@ -373,16 +373,16 @@ ccl_device bool ray_aabb_intersect(const float3 bbox_min,
   const float3 t_upper = (bbox_max - ray_P) * inv_ray_D;
 
   /* The four t-intervals (for x-/y-/z-slabs, and ray p(t)). */
-  const float4 tmins = make_float4(min(t_lower, t_upper), t_range.min);
-  const float4 tmaxes = make_float4(max(t_lower, t_upper), t_range.max);
+  const float4 tmins = make_float4(min(t_lower, t_upper), t_range->min);
+  const float4 tmaxes = make_float4(max(t_lower, t_upper), t_range->max);
 
   /* Max of mins and min of maxes. */
   const float tmin = reduce_max(tmins);
   const float tmax = reduce_min(tmaxes);
 
-  t_range = {tmin, tmax};
+  *t_range = {tmin, tmax};
 
-  return !t_range.is_empty();
+  return !t_range->is_empty();
 }
 
 /* Find the segment of a ray defined by P + D * t that lies inside a cylinder defined by
@@ -391,7 +391,7 @@ ccl_device_inline bool ray_infinite_cylinder_intersect(const float3 P,
                                                        const float3 D,
                                                        const float len_u,
                                                        const float len_v,
-                                                       ccl_private Interval<float> &t_range)
+                                                       ccl_private Interval<float> *t_range)
 {
   /* Convert to a 2D problem. */
   const float2 inv_len = 1.0f / make_float2(len_u, len_v);
@@ -414,9 +414,9 @@ ccl_device_inline bool ray_infinite_cylinder_intersect(const float3 P,
   float tmax;
   const bool valid = solve_quadratic(a, 2.0f * b, c, tmin, tmax);
 
-  t_range = intervals_intersection(t_range, {tmin + t_mid, tmax + t_mid});
+  *t_range = intervals_intersection(*t_range, {tmin + t_mid, tmax + t_mid});
 
-  return valid && !t_range.is_empty();
+  return valid && !t_range->is_empty();
 }
 
 /**
@@ -435,7 +435,7 @@ ccl_device_inline bool ray_cone_intersect(const float3 axis,
                                           const float3 P,
                                           float3 D,
                                           const float cos_angle_sq,
-                                          ccl_private Interval<float> &t_range)
+                                          ccl_private Interval<float> *t_range)
 {
   if (cos_angle_sq < 1e-4f) {
     /* The cone is nearly a plane. */
@@ -471,9 +471,9 @@ ccl_device_inline bool ray_cone_intersect(const float3 axis,
     tmax = FLT_MAX;
   }
 
-  t_range = intervals_intersection(t_range, {tmin * inv_len, tmax * inv_len});
+  *t_range = intervals_intersection(*t_range, {tmin * inv_len, tmax * inv_len});
 
-  return valid && !t_range.is_empty();
+  return valid && !t_range->is_empty();
 }
 
 CCL_NAMESPACE_END

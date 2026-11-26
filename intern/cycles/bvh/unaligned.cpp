@@ -26,7 +26,7 @@ Transform BVHUnaligned::compute_aligned_space(const BVHObjectBinning &range,
     /* Use first primitive which defines correct direction to define
      * the orientation space.
      */
-    if (compute_aligned_space(ref, aligned_space)) {
+    if (compute_aligned_space(ref, &aligned_space)) {
       return aligned_space;
     }
   }
@@ -42,14 +42,14 @@ Transform BVHUnaligned::compute_aligned_space(const BVHRange &range,
     /* Use first primitive which defines correct direction to define
      * the orientation space.
      */
-    if (compute_aligned_space(ref, aligned_space)) {
+    if (compute_aligned_space(ref, &aligned_space)) {
       return aligned_space;
     }
   }
   return transform_identity();
 }
 
-bool BVHUnaligned::compute_aligned_space(const BVHReference &ref, Transform &aligned_space) const
+bool BVHUnaligned::compute_aligned_space(const BVHReference &ref, Transform *aligned_space) const
 {
   const Object *object = objects_[ref.prim_object()];
   const int packed_type = ref.prim_type();
@@ -65,13 +65,13 @@ bool BVHUnaligned::compute_aligned_space(const BVHReference &ref, Transform &ali
     const float3 v1 = curve_keys[key];
     const float3 v2 = curve_keys[key + 1];
     float length;
-    const float3 axis = safe_normalize_len(v2 - v1, length);
+    const float3 axis = safe_normalize_len(v2 - v1, &length);
     if (length > 1e-6f) {
-      aligned_space = make_transform_frame(axis);
+      *aligned_space = make_transform_frame(axis);
       return true;
     }
   }
-  aligned_space = transform_identity();
+  *aligned_space = transform_identity();
   return false;
 }
 

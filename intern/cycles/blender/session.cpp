@@ -281,7 +281,7 @@ static void add_cryptomatte_layer(blender::RenderResult &b_rr, string name, stri
   render_add_metadata(b_rr, prefix + "manifest", manifest);
 }
 
-void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string &view_layer_name)
+void BlenderSession::stamp_view_layer_metadata(Scene *scene, const string &view_layer_name)
 {
   blender::RenderResult *b_rr = RE_engine_get_result(&b_engine);
   const string prefix = "cycles." + view_layer_name + ".";
@@ -302,20 +302,20 @@ void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string 
 #endif
 
   /* Write cryptomatte metadata. */
-  if (scene.film->get_cryptomatte_passes() & CRYPT_OBJECT) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_OBJECT) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoObject",
-                          scene.object_manager->get_cryptomatte_objects(scene));
+                          scene->object_manager->get_cryptomatte_objects(scene));
   }
-  if (scene.film->get_cryptomatte_passes() & CRYPT_MATERIAL) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_MATERIAL) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoMaterial",
-                          scene.shader_manager->get_cryptomatte_materials(scene));
+                          scene->shader_manager->get_cryptomatte_materials(scene));
   }
-  if (scene.film->get_cryptomatte_passes() & CRYPT_ASSET) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_ASSET) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoAsset",
-                          scene.object_manager->get_cryptomatte_assets(scene));
+                          scene->object_manager->get_cryptomatte_assets(scene));
   }
 
   /* Store synchronization and bare-render times. */
@@ -347,7 +347,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
 
   session->full_buffer_written_cb = [&](string_view filename) { full_buffer_written(filename); };
 
-  const blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(b_depsgraph);
+  blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(b_depsgraph);
 
   /* get buffer parameters */
   const SessionParams session_params = BlenderSync::get_session_params(
@@ -358,7 +358,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   /* temporary render result to find needed passes and views */
   blender::RenderResult *b_rr = RE_engine_begin_result(
       &b_engine, 0, 0, 1, 1, b_view_layer.name, nullptr);
-  const blender::RenderLayer *b_rlay = b_rr->layers.first();
+  blender::RenderLayer *b_rlay = b_rr->layers.first();
 
   {
     const thread_scoped_lock lock(draw_state_.mutex);
@@ -448,7 +448,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
 
     if ((b_engine.flag & blender::RE_ENGINE_PREVIEW) == 0 && background && print_render_stats) {
       RenderStats stats;
-      session->collect_statistics(stats);
+      session->collect_statistics(&stats);
       printf("Render statistics:\n%s\n", stats.full_report().c_str());
     }
 
@@ -458,7 +458,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   }
 
   /* add metadata */
-  stamp_view_layer_metadata(*scene, b_rlay_name);
+  stamp_view_layer_metadata(scene, b_rlay_name);
 
   /* free result without merging */
   RE_engine_end_result(&b_engine, b_rr, true, false, false);
@@ -520,10 +520,10 @@ void BlenderSession::render_frame_finish()
   full_buffer_files_.clear();
 }
 
-static bool bake_setup_pass(Scene &scene, const string &bake_type, const int bake_filter)
+static bool bake_setup_pass(Scene *scene, const string &bake_type, const int bake_filter)
 {
-  Integrator *integrator = scene.integrator;
-  Film *film = scene.film;
+  Integrator *integrator = scene->integrator;
+  Film *film = scene->film;
 
   const bool filter_direct = (bake_filter & blender::R_BAKE_PASS_FILTER_DIRECT) != 0;
   const bool filter_indirect = (bake_filter & blender::R_BAKE_PASS_FILTER_INDIRECT) != 0;
@@ -646,7 +646,7 @@ static bool bake_setup_pass(Scene &scene, const string &bake_type, const int bak
   }
 
   /* Create pass. */
-  Pass *pass = scene.create_node<Pass>();
+  Pass *pass = scene->create_node<Pass>();
   pass->set_name(ustring("Combined"));
   pass->set_type(type);
   pass->set_include_albedo(include_albedo);
@@ -704,7 +704,7 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
 
   /* Add render pass that we want to bake, and name it Combined so that it is
    * used as that on the Blender side. */
-  if (!bake_setup_pass(*scene, bake_type, bake_filter)) {
+  if (!bake_setup_pass(scene, bake_type, bake_filter)) {
     session->cancel(true);
   }
 
@@ -860,7 +860,7 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
 
   const int pass_index = space_image.iuser.pass;
   if (pass_index != draw_state_.last_pass_index) {
-    const blender::RenderPass *b_display_pass = RE_engine_pass_by_index_get(
+    blender::RenderPass *b_display_pass = RE_engine_pass_by_index_get(
         &b_engine, b_rlay_name.c_str(), pass_index);
     if (!b_display_pass) {
       /* Fall back to displaying the first pass, like image editor drawing does too. */

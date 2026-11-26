@@ -51,7 +51,7 @@ class BVH2 : public BVH {
   virtual unique_ptr<BVHNode> widen_children_nodes(unique_ptr<BVHNode> &&root);
 
   /* pack */
-  void pack_nodes(const BVHNode &root);
+  void pack_nodes(const BVHNode *root);
 
   void pack_leaf(const BVHStackEntry &e, const LeafNode *leaf);
   void pack_inner(const BVHStackEntry &e, const BVHStackEntry &e0, const BVHStackEntry &e1);

@@ -78,17 +78,17 @@ ccl_device_forceinline float svm_bevel_cubic_quintic_root_find(const float xi)
 
 ccl_device void svm_bevel_cubic_sample(const float radius,
                                        const float xi,
-                                       ccl_private float &r,
-                                       ccl_private float &h)
+                                       ccl_private float *r,
+                                       ccl_private float *h)
 {
   const float Rm = radius;
   float r_ = svm_bevel_cubic_quintic_root_find(xi);
 
   r_ *= Rm;
-  r = r_;
+  *r = r_;
 
   /* h^2 + r^2 = Rm^2 */
-  h = safe_sqrtf(Rm * Rm - r_ * r_);
+  *h = safe_sqrtf(Rm * Rm - r_ * r_);
 }
 
 /* Bevel shader averaging normals from nearby surfaces.
@@ -135,11 +135,11 @@ ccl_device float3 svm_bevel(
 
   /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;
-  path_state_rng_load(state, rng_state);
+  path_state_rng_load(state, &rng_state);
 
   for (int sample = 0; sample < num_samples; sample++) {
     float2 rand_disk = path_branched_rng_2D(
-        kg, rng_state, sample, num_samples, PRNG_SURFACE_BEVEL);
+        kg, &rng_state, sample, num_samples, PRNG_SURFACE_BEVEL);
 
     /* Pick random axis in local frame and point on disk. */
     float3 disk_N;
@@ -185,7 +185,7 @@ ccl_device float3 svm_bevel(
     float disk_height;
 
     /* Perhaps find something better than Cubic BSSRDF, but happens to work well. */
-    svm_bevel_cubic_sample(radius, disk_r, disk_r, disk_height);
+    svm_bevel_cubic_sample(radius, disk_r, &disk_r, &disk_height);
 
     const float3 disk_P = to_global(polar_to_cartesian(disk_r, phi), disk_T, disk_B);
 
@@ -221,7 +221,7 @@ ccl_device float3 svm_bevel(
         float3 verts[3];
         motion_triangle_vertices(kg, sd->object, isect.hits[hit].prim, sd->time, verts);
         hit_P = triangle_point_from_uv_and_verts(
-            kg, *sd, isect.hits[hit].u, isect.hits[hit].v, verts);
+            kg, sd, isect.hits[hit].u, isect.hits[hit].v, verts);
       }
 #  endif /* __OBJECT_MOTION__ */
 

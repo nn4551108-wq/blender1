@@ -24,15 +24,15 @@
 CCL_NAMESPACE_BEGIN
 
 /* Check whether given device is single (not a MultiDevice). */
-static bool is_single_device(const Device &device)
+static bool is_single_device(const Device *device)
 {
-  if (device.info.type == DEVICE_MULTI) {
+  if (device->info.type == DEVICE_MULTI) {
     /* Assume multi-device is never created with a single sub-device.
      * If one requests such configuration it should be checked on the session level. */
     return false;
   }
 
-  if (!device.info.multi_devices.empty()) {
+  if (!device->info.multi_devices.empty()) {
     /* Some configurations will use multi_devices, but keep the type of an individual device.
      * This does simplify checks for homogeneous setups, but here we really need a single device.
      */
@@ -44,13 +44,13 @@ static bool is_single_device(const Device &device)
 
 /* Find best suitable device to perform denoiser on. Will iterate over possible sub-devices of
  * multi-device. */
-static Device *find_best_device(Device &device,
+static Device *find_best_device(Device *device,
                                 const DenoiserType type,
                                 const GraphicsInteropDevice &interop_device)
 {
   Device *best_device = nullptr;
 
-  device.foreach_device([&](Device *sub_device) {
+  device->foreach_device([&](Device *sub_device) {
     if ((sub_device->info.denoisers & type) == 0) {
       return;
     }
@@ -126,7 +126,7 @@ DenoiseParams get_effective_denoise_params(Device *denoiser_device,
   DenoiseParams effective_denoise_params = params;
 
   single_denoiser_device = nullptr;
-  if (is_single_device(*denoiser_device)) {
+  if (is_single_device(denoiser_device)) {
     /* Simple case: denoising happens on a single device. */
     single_denoiser_device = denoiser_device;
   }
@@ -134,7 +134,7 @@ DenoiseParams get_effective_denoise_params(Device *denoiser_device,
     /* Find best device from the ones which are proposed for denoising.
      * The choice is expected to be between a few GPUs, or between a GPU and a CPU
      * or between a few GPUs and a CPU. */
-    single_denoiser_device = find_best_device(*denoiser_device, params.type, interop_device);
+    single_denoiser_device = find_best_device(denoiser_device, params.type, interop_device);
   }
   /* Ensure that we have a device to be used later in the code below. */
   if (single_denoiser_device == nullptr) {

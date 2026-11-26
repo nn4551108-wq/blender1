@@ -61,9 +61,9 @@ template<typename T> class ShaderNodeBuilder {
 
 class ShaderGraphBuilder {
  public:
-  ShaderGraphBuilder(ShaderGraph &graph) : graph_(&graph)
+  ShaderGraphBuilder(ShaderGraph *graph) : graph_(graph)
   {
-    node_map_["Output"] = graph.output();
+    node_map_["Output"] = graph->output();
   }
 
   ShaderNode *find_node(const string &name)
@@ -210,7 +210,7 @@ class RenderGraph : public testing::Test {
   ShaderGraph graph;
   ShaderGraphBuilder builder;
 
-  RenderGraph() : testing::Test(), builder(graph) {}
+  RenderGraph() : testing::Test(), builder(&graph) {}
 
   void SetUp() override
   {

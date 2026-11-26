@@ -31,7 +31,7 @@ class SceneAttributes : public Node {
   SceneAttributes();
   ~SceneAttributes() override;
 
-  void device_update(const Device *device, DeviceScene &dscene, const Scene *scene);
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene);
   void device_free(Device *device, DeviceScene *dscene, bool force_free = false);
 
   void tag_update(Scene *scene, const uint32_t flag);

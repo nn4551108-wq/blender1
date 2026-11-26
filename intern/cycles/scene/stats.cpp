@@ -336,7 +336,7 @@ RenderStats::RenderStats()
   has_profiling = false;
 }
 
-void RenderStats::collect_profiling(const Scene &scene, Profiler &prof)
+void RenderStats::collect_profiling(Scene *scene, Profiler &prof)
 {
   has_profiling = true;
 
@@ -373,7 +373,7 @@ void RenderStats::collect_profiling(const Scene &scene, Profiler &prof)
   light.add_entry("Shader Evaluation", prof.get_event(PROFILING_SHADE_LIGHT_EVAL));
 
   shaders.entries.clear();
-  for (const Shader *shader : scene.shaders) {
+  for (Shader *shader : scene->shaders) {
     uint64_t samples;
     uint64_t hits;
     if (prof.get_shader(shader->id, samples, hits)) {
@@ -382,7 +382,7 @@ void RenderStats::collect_profiling(const Scene &scene, Profiler &prof)
   }
 
   objects.entries.clear();
-  for (const Object *object : scene.objects) {
+  for (Object *object : scene->objects) {
     uint64_t samples;
     uint64_t hits;
     if (prof.get_object(object->get_device_index(), samples, hits)) {

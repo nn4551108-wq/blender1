@@ -38,7 +38,7 @@ template<typename T> struct OsdValue {
 
   OsdValue() = default;
 
-  void Clear(const void *unused = nullptr)
+  void Clear(void *unused = nullptr)
   {
     (void)unused;
     memset((void *)&value, 0, sizeof(T));

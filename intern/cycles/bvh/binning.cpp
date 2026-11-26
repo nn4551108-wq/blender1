@@ -53,7 +53,7 @@ __forceinline int get_best_dimension(const float4 &bestSAH)
 /* BVH Object Binning */
 
 BVHObjectBinning::BVHObjectBinning(const BVHRange &job,
-                                   const BVHReference *prims,
+                                   BVHReference *prims,
                                    const BVHUnaligned *unaligned_heuristic,
                                    const Transform *aligned_space)
     : BVHRange(job),

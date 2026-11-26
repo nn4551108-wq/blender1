@@ -72,8 +72,8 @@ class Pass : public Node {
   bool is_auto_;
 
  public:
-  static const NodeEnum &get_type_enum();
-  static const NodeEnum &get_mode_enum();
+  static const NodeEnum *get_type_enum();
+  static const NodeEnum *get_mode_enum();
 
   static PassInfo get_info(PassType type,
                            const PassMode mode = PassMode::DENOISED,

@@ -521,13 +521,13 @@ static bool save_output(const string &filepath,
   return ok;
 }
 
-static void read_layer_samples(const vector<MergeImage> &images,
+static void read_layer_samples(vector<MergeImage> &images,
                                unordered_map<string, SampleCount> &layer_samples)
 {
-  for (const auto &image : images) {
+  for (auto &image : images) {
     const ImageSpec &in_spec = image.in->spec();
 
-    for (const auto &layer : image.layers) {
+    for (auto &layer : image.layers) {
       const bool initialize = (!layer_samples.contains(layer.name));
       auto &current_layer_samples = layer_samples[layer.name];
 

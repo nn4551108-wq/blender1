@@ -560,7 +560,7 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
   /* Create array of path indices for which this kernel is queued to be executed. */
   int work_size = kernel_max_active_main_path_index(kernel);
 
-  const IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
+  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
   const int num_queued = queue_counter->num_queued[kernel];
 
   if (kernel_uses_sorting(kernel)) {
@@ -754,7 +754,7 @@ void PathTraceWorkGPU::compact_main_paths(const int num_active_paths)
 
 void PathTraceWorkGPU::compact_shadow_paths(const bool force)
 {
-  const IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
+  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
   const int num_active_paths =
       queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE] +
       queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW] +
@@ -901,7 +901,7 @@ bool PathTraceWorkGPU::enqueue_work_tiles(bool &finished)
     /* Get work tiles until the maximum number of path is reached. */
     while (num_paths < max_num_camera_paths) {
       KernelWorkTile work_tile;
-      if (work_tile_scheduler_.get_work(work_tile, max_num_camera_paths - num_paths)) {
+      if (work_tile_scheduler_.get_work(&work_tile, max_num_camera_paths - num_paths)) {
         work_tiles.push_back(work_tile);
         num_paths += work_tile.w * work_tile.h * work_tile.num_samples;
       }
@@ -1048,7 +1048,7 @@ void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
   }
 
   if (should_use_graphics_interop(display)) {
-    if (copy_to_display_interop(*display, pass_mode, num_samples)) {
+    if (copy_to_display_interop(display, pass_mode, num_samples)) {
       return;
     }
 
@@ -1057,10 +1057,10 @@ void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
     interop_use_ = false;
   }
 
-  copy_to_display_naive(*display, pass_mode, num_samples);
+  copy_to_display_naive(display, pass_mode, num_samples);
 }
 
-void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
+void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay *display,
                                              PassMode pass_mode,
                                              const int num_samples)
 {
@@ -1105,10 +1105,10 @@ void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
   queue_->copy_from_device(display_rgba_half_);
   queue_->synchronize();
 
-  display.copy_pixels_to_texture(display_rgba_half_.data(), texture_x, texture_y, width, height);
+  display->copy_pixels_to_texture(display_rgba_half_.data(), texture_x, texture_y, width, height);
 }
 
-bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
+bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay *display,
                                                PassMode pass_mode,
                                                const int num_samples)
 {
@@ -1116,7 +1116,7 @@ bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
     device_graphics_interop_ = queue_->graphics_interop_create();
   }
 
-  GraphicsInteropBuffer &interop_buffer = display.graphics_interop_get_buffer();
+  GraphicsInteropBuffer &interop_buffer = display->graphics_interop_get_buffer();
   device_graphics_interop_->set_buffer(interop_buffer);
 
   const device_ptr d_rgba_half = device_graphics_interop_->map();

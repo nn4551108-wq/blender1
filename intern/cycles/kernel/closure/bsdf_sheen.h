@@ -35,7 +35,7 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
                                      const float roughness)
 {
   SheenBsdf sheen;
-  ccl_private SheenBsdf *bsdf = bsdf_alloc_maybe_emission(sd, sheen, weight);
+  ccl_private SheenBsdf *bsdf = bsdf_alloc_maybe_emission(sd, &sheen, weight);
 
   if (!bsdf) {
     return zero_spectrum();
@@ -44,7 +44,7 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
   bsdf->type = CLOSURE_BSDF_SHEEN_ID;
   bsdf->N = N;
   bsdf->roughness = clamp(roughness, 1e-3f, 1.0f);
-  make_orthonormals_safe_tangent(bsdf->N, sd->wi, &bsdf->T, bsdf->B);
+  make_orthonormals_safe_tangent(bsdf->N, sd->wi, &bsdf->T, &bsdf->B);
   const float cosNI = dot(bsdf->N, sd->wi);
 
   const int offset = kernel_data.tables.sheen_ltc;
@@ -84,7 +84,7 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
 ccl_device Spectrum bsdf_sheen_eval(const ccl_private ShaderClosure *sc,
                                     const float3 /*wi*/,
                                     const float3 wo,
-                                    ccl_private float &pdf)
+                                    ccl_private float *pdf)
 {
   const ccl_private SheenBsdf *bsdf = (const ccl_private SheenBsdf *)sc;
   const float3 N = bsdf->N;
@@ -98,7 +98,7 @@ ccl_device Spectrum bsdf_sheen_eval(const ccl_private ShaderClosure *sc,
   const float lenSqr = sqr(a * localO.x + b * localO.z) + sqr(a * localO.y) + sqr(localO.z);
   const float val = M_1_PI_F * fmaxf(localO.z, 0.0f) * sqr(a / lenSqr);
 
-  pdf = val;
+  *pdf = val;
   return make_spectrum(val);
 }
 
@@ -106,9 +106,9 @@ ccl_device int bsdf_sheen_sample(const ccl_private ShaderClosure *sc,
                                  const float3 Ng,
                                  const float3 /*wi*/,
                                  const float2 rand,
-                                 ccl_private Spectrum &eval,
-                                 ccl_private float3 &wo,
-                                 ccl_private float &pdf)
+                                 ccl_private Spectrum *eval,
+                                 ccl_private float3 *wo,
+                                 ccl_private float *pdf)
 {
   const ccl_private SheenBsdf *bsdf = (const ccl_private SheenBsdf *)sc;
   const float3 N = bsdf->N;
@@ -121,18 +121,18 @@ ccl_device int bsdf_sheen_sample(const ccl_private ShaderClosure *sc,
   const float diskZ = safe_sqrtf(1.0f - dot(disk, disk));
   const float3 localO = normalize(make_float3((disk.x - diskZ * b), disk.y, diskZ * a));
 
-  wo = to_global(localO, T, B, N);
+  *wo = to_global(localO, T, B, N);
 
-  if (dot(Ng, wo) <= 0) {
-    eval = zero_spectrum();
-    pdf = 0.0f;
+  if (dot(Ng, *wo) <= 0) {
+    *eval = zero_spectrum();
+    *pdf = 0.0f;
     return LABEL_REFLECT | LABEL_DIFFUSE;
   }
 
   const float lenSqr = sqr(a * localO.x + b * localO.z) + sqr(a * localO.y) + sqr(localO.z);
   const float val = M_1_PI_F * localO.z * sqr(a / lenSqr);
-  pdf = val;
-  eval = make_spectrum(val);
+  *pdf = val;
+  *eval = make_spectrum(val);
 
   return LABEL_REFLECT | LABEL_DIFFUSE;
 }

@@ -10,7 +10,7 @@ struct Derived : public Base {
   }
 };
 
-void call_site(Base &b, int *p)
+void call_site(Base &b, int &p)
 {
-  b.on_drop(*p);
+  b.on_drop(p);
 }

@@ -967,7 +967,7 @@ ccl_device_inline bool osl_shared_get_object_attribute_impl(KernelGlobals kg,
 {
   dual<T> data;
 #ifdef __VOLUME__
-  if (primitive_is_volume_attribute(*sd)) {
+  if (primitive_is_volume_attribute(sd)) {
     data.val = primitive_volume_attribute<T>(kg, sd, desc, true);
   }
   else
@@ -1016,7 +1016,7 @@ ccl_device_inline bool osl_shared_get_object_attribute(KernelGlobals kg,
 
 ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
                                                            ccl_private ShaderGlobals *sg,
-                                                           ccl_private const ShaderData *sd,
+                                                           ccl_private ShaderData *sd,
                                                            DeviceString name,
                                                            const TypeDesc type,
                                                            bool derivatives,
@@ -1123,7 +1123,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
 {
   /* Object Attributes */
   if (name == DeviceStrings::u_object_location) {
-    const float3 f = object_location(kg, *sd);
+    const float3 f = object_location(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_object_color) {
@@ -1258,7 +1258,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_random) {
-    const float f = curve_random(kg, *sd);
+    const float f = curve_random(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
 #endif
@@ -1277,7 +1277,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_random) {
-    const float f = point_random(kg, *sd);
+    const float f = point_random(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
 #endif
@@ -1336,7 +1336,7 @@ ccl_device_inline bool osl_shared_get_camera_attribute(KernelGlobals kg,
   if (name == DeviceStrings::u_aperture_position) {
     /* The random numbers for aperture sampling are packed into N. */
     const float2 rand_lens = make_float2(sg->N.x, sg->N.y);
-    const float2 pos = camera_sample_aperture(kernel_data.cam, rand_lens);
+    const float2 pos = camera_sample_aperture(&kernel_data.cam, rand_lens);
     return set_attribute(pos * kernel_data.cam.aperturesize, type, derivatives, val);
   }
   if (name == DeviceStrings::u_focal_distance) {

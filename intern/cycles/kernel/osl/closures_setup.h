@@ -82,7 +82,7 @@ ccl_device void osl_closure_diffuse_setup(KernelGlobals kg,
                                           const uint32_t /*path_flag*/,
                                           const float3 weight,
                                           const ccl_private DiffuseClosure *closure,
-                                          const float3 * /*layer_albedo*/)
+                                          float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
@@ -99,7 +99,7 @@ ccl_device void osl_closure_oren_nayar_setup(KernelGlobals kg,
                                              const uint32_t /*path_flag*/,
                                              const float3 weight,
                                              const ccl_private OrenNayarClosure *closure,
-                                             const float3 * /*layer_albedo*/)
+                                             float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
@@ -117,7 +117,7 @@ ccl_device void osl_closure_oren_nayar_diffuse_bsdf_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private OrenNayarDiffuseBSDFClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
@@ -136,21 +136,21 @@ ccl_device void osl_closure_burley_diffuse_bsdf_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     ccl_private const BurleyDiffuseBSDFClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
   }
 
   ccl_private BurleyBsdf *bsdf = (ccl_private BurleyBsdf *)bsdf_alloc(
-      *sd, sizeof(BurleyBsdf), rgb_to_spectrum(weight * closure->albedo));
+      sd, sizeof(BurleyBsdf), rgb_to_spectrum(weight * closure->albedo));
   if (!bsdf) {
     return;
   }
 
   bsdf->N = safe_normalize_fallback(closure->N, sd->N);
 
-  sd->runtime_flag |= bsdf_burley_setup(*bsdf, closure->roughness);
+  sd->runtime_flag |= bsdf_burley_setup(bsdf, closure->roughness);
 }
 
 ccl_device void osl_closure_translucent_setup(KernelGlobals kg,
@@ -159,7 +159,7 @@ ccl_device void osl_closure_translucent_setup(KernelGlobals kg,
                                               const uint32_t /*path_flag*/,
                                               const float3 weight,
                                               const ccl_private TranslucentClosure *closure,
-                                              const float3 * /*layer_albedo*/)
+                                              float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
@@ -176,7 +176,7 @@ ccl_device void osl_closure_translucent_bsdf_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private TranslucentBSDFClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
@@ -192,20 +192,19 @@ ccl_device void osl_closure_reflection_setup(KernelGlobals kg,
                                              const uint32_t /*path_flag*/,
                                              const float3 weight,
                                              const ccl_private ReflectionClosure *closure,
-                                             const float3 * /*layer_albedo*/)
+                                             float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_SINGULAR)) {
     return;
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = bsdf->alpha_y = 0.0f;
 
   sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
@@ -217,26 +216,25 @@ ccl_device void osl_closure_refraction_setup(KernelGlobals kg,
                                              const uint32_t /*path_flag*/,
                                              const float3 weight,
                                              const ccl_private RefractionClosure *closure,
-                                             const float3 * /*layer_albedo*/)
+                                             float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_SINGULAR)) {
     return;
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->ior = backfacing ? 1.0f / closure->ior : closure->ior;
   bsdf->alpha_x = bsdf->alpha_y = 0.0f;
 
-  sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
+  sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(bsdf);
 }
 
 ccl_device void osl_closure_transparent_setup(KernelGlobals /*kg*/,
@@ -245,7 +243,7 @@ ccl_device void osl_closure_transparent_setup(KernelGlobals /*kg*/,
                                               const uint32_t path_flag,
                                               const float3 weight,
                                               const ccl_private TransparentClosure * /*closure*/,
-                                              const float3 * /*layer_albedo*/)
+                                              float3 * /*layer_albedo*/)
 {
   bsdf_transparent_setup(sd, rgb_to_spectrum(weight), path_flag);
 }
@@ -257,7 +255,7 @@ ccl_device void osl_closure_transparent_bsdf_setup(
     const uint32_t path_flag,
     const float3 weight,
     const ccl_private TransparentBSDFClosure * /*closure*/,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   bsdf_transparent_setup(sd, rgb_to_spectrum(weight), path_flag);
 }
@@ -268,7 +266,7 @@ ccl_device void osl_closure_ray_portal_bsdf_setup(KernelGlobals /*kg*/,
                                                   const uint32_t /*path_flag*/,
                                                   const float3 weight,
                                                   const ccl_private RayPortalBSDFClosure *closure,
-                                                  const float3 * /*layer_albedo*/)
+                                                  float3 * /*layer_albedo*/)
 {
   bsdf_ray_portal_setup(sd, rgb_to_spectrum(weight), closure->position, closure->direction);
 }
@@ -290,7 +288,7 @@ ccl_device void osl_closure_coat_bsdf_setup(KernelGlobals kg,
   Coat coat;
   coat.tint = rgb_to_spectrum(closure->color);
   coat.ior = closure->ior;
-  coat.N = maybe_ensure_valid_specular_reflection(*sd, safe_normalize_fallback(closure->N, sd->N));
+  coat.N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   coat.roughness = closure->roughness;
   coat.weight = 1.0f;
   coat.darkening = closure->darkening;
@@ -320,13 +318,13 @@ ccl_device void osl_closure_dielectric_bsdf_setup(KernelGlobals kg,
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   ccl_private FresnelDielectricTint *fresnel = (ccl_private FresnelDielectricTint *)
-      closure_alloc_extra(*sd, sizeof(FresnelDielectricTint));
+      closure_alloc_extra(sd, sizeof(FresnelDielectricTint));
 
   if (!fresnel) {
     return;
@@ -339,8 +337,7 @@ ccl_device void osl_closure_dielectric_bsdf_setup(KernelGlobals kg,
 
   const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->ior = backfacing ? 1.0f / closure->ior : closure->ior;
@@ -357,11 +354,11 @@ ccl_device void osl_closure_dielectric_bsdf_setup(KernelGlobals kg,
     adjust_thin_film_ior_at_backface(fresnel->thin_film.ior, bsdf->ior);
   }
   bsdf_dielectric_tint_setup(
-      kg, *bsdf, *sd, *fresnel, reflective_caustics, refractive_caustics, beckmann, multiggx);
+      kg, bsdf, sd, fresnel, reflective_caustics, refractive_caustics, beckmann, multiggx);
 
   if (layer_albedo != nullptr) {
     if (!(sd->runtime_flag & SR_BSDF_HAS_TRANSMISSION)) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -375,26 +372,25 @@ ccl_device void osl_closure_conductor_bsdf_setup(KernelGlobals kg,
                                                  const uint32_t /*path_flag*/,
                                                  const float3 weight,
                                                  const ccl_private ConductorBSDFClosure *closure,
-                                                 const float3 * /*layer_albedo*/)
+                                                 float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY | LABEL_REFLECT)) {
     return;
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   ccl_private FresnelConductor *fresnel = (ccl_private FresnelConductor *)closure_alloc_extra(
-      *sd, sizeof(FresnelConductor));
+      sd, sizeof(FresnelConductor));
   if (!fresnel) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->ior = 0.0f;
@@ -404,7 +400,7 @@ ccl_device void osl_closure_conductor_bsdf_setup(KernelGlobals kg,
 
   /* Beckmann */
   if (closure->distribution == make_string("beckmann", 14712237670914973463ull)) {
-    sd->runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
+    sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
   }
   /* GGX (either single- or multi-scattering) */
   else {
@@ -417,7 +413,7 @@ ccl_device void osl_closure_conductor_bsdf_setup(KernelGlobals kg,
   fresnel->thin_film.weight = 1.0f;
 
   fresnel->ior = {rgb_to_spectrum(closure->ior), rgb_to_spectrum(closure->extinction)};
-  bsdf_microfacet_setup_fresnel_conductor(kg, *bsdf, sd->wi, fresnel, preserve_energy);
+  bsdf_microfacet_setup_fresnel_conductor(kg, bsdf, sd->wi, fresnel, preserve_energy);
 }
 
 ccl_device void osl_closure_generalized_schlick_bsdf_setup(
@@ -444,21 +440,20 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   ccl_private FresnelGeneralizedSchlick *fresnel = (ccl_private FresnelGeneralizedSchlick *)
-      closure_alloc_extra(*sd, sizeof(FresnelGeneralizedSchlick));
+      closure_alloc_extra(sd, sizeof(FresnelGeneralizedSchlick));
   if (!fresnel) {
     return;
   }
 
   const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->T = closure->T;
@@ -481,13 +476,13 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   /* Beckmann */
   if (closure->distribution == make_string("beckmann", 14712237670914973463ull)) {
     if (has_reflection && has_transmission) {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_glass_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_glass_setup(bsdf);
     }
     else if (has_transmission) {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(bsdf);
     }
     else {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
     }
   }
   /* GGX (either single- or multi-scattering) */
@@ -496,7 +491,7 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
       sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
     }
     else if (has_transmission) {
-      sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(bsdf);
     }
     else {
       sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
@@ -524,11 +519,11 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   if (backfacing) {
     adjust_thin_film_ior_at_backface(fresnel->thin_film.ior, bsdf->ior);
   }
-  bsdf_microfacet_setup_fresnel_generalized_schlick(kg, *bsdf, sd->wi, *fresnel, preserve_energy);
+  bsdf_microfacet_setup_fresnel_generalized_schlick(kg, bsdf, sd->wi, fresnel, preserve_energy);
 
   if (layer_albedo != nullptr) {
     if (has_reflection && !has_transmission) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -568,13 +563,13 @@ ccl_device void osl_closure_thin_glass_setup(KernelGlobals kg,
                                     (path_visibility & PATH_RAY_VISIBILITY_DIFFUSE) == 0);
 
   const float3 valid_reflection_N = maybe_ensure_valid_specular_reflection(
-      *sd, safe_normalize_fallback(closure->N, sd->N));
+      sd, safe_normalize_fallback(closure->N, sd->N));
   const FresnelThinFilm thinfilm = {closure->thinfilm_thickness, closure->thinfilm_ior, 1.0f};
   const FresnelCoeff tint = {rgb_to_spectrum(closure->reflection_tint),
                              rgb_to_spectrum(closure->transmission_tint)};
   const MicrofacetFresnel type = closure->dielectric_tint ? DIELECTRIC_TINT : GENERALIZED_SCHLICK;
   const FresnelCoeff fresnel = bsdf_thin_glass_setup(kg,
-                                                     *sd,
+                                                     sd,
                                                      reflective_caustics,
                                                      refractive_caustics,
                                                      type,
@@ -630,15 +625,14 @@ ccl_device void osl_closure_microfacet_setup(KernelGlobals kg,
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->ior = backfacing ? 1.0f / closure->ior : closure->ior;
@@ -647,23 +641,23 @@ ccl_device void osl_closure_microfacet_setup(KernelGlobals kg,
   /* Beckmann */
   if (closure->distribution == make_string("beckmann", 14712237670914973463ull)) {
     if (closure->refract == 1) {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(bsdf);
     }
     else if (closure->refract == 2) {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_glass_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_glass_setup(bsdf);
     }
     else {
-      sd->runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
     }
   }
   /* Ashikhmin-Shirley */
   else if (closure->distribution == make_string("ashikhmin_shirley", 11318482998918370922ull)) {
-    sd->runtime_flag |= bsdf_ashikhmin_shirley_setup(*bsdf);
+    sd->runtime_flag |= bsdf_ashikhmin_shirley_setup(bsdf);
   }
   /* GGX (either single- or multi-scattering) */
   else {
     if (closure->refract == 1) {
-      sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(bsdf);
     }
     else if (closure->refract == 2) {
       sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
@@ -680,7 +674,7 @@ ccl_device void osl_closure_microfacet_setup(KernelGlobals kg,
 
   if (layer_albedo != nullptr) {
     if (closure->refract == 0) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -697,26 +691,25 @@ ccl_device void osl_closure_microfacet_f82_tint_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private MicrofacetF82TintClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY | LABEL_REFLECT)) {
     return;
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   ccl_private FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)closure_alloc_extra(
-      *sd, sizeof(FresnelF82Tint));
+      sd, sizeof(FresnelF82Tint));
   if (!fresnel) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->ior = 0.0f;
@@ -726,7 +719,7 @@ ccl_device void osl_closure_microfacet_f82_tint_setup(
 
   /* Beckmann */
   if (closure->distribution == make_string("beckmann", 14712237670914973463ull)) {
-    sd->runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
+    sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
   }
   /* GGX (either single- or multi-scattering) */
   else {
@@ -740,7 +733,7 @@ ccl_device void osl_closure_microfacet_f82_tint_setup(
   fresnel->thin_film.weight = 1.0f;
 
   bsdf_microfacet_setup_fresnel_f82_tint(
-      kg, *bsdf, sd->wi, fresnel, rgb_to_spectrum(closure->f82), preserve_energy);
+      kg, bsdf, sd->wi, fresnel, rgb_to_spectrum(closure->f82), preserve_energy);
 }
 
 ccl_device void osl_closure_microfacet_multi_ggx_glass_setup(
@@ -750,7 +743,7 @@ ccl_device void osl_closure_microfacet_multi_ggx_glass_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private MicrofacetMultiGGXGlassClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   /* Technically, the MultiGGX closure may also transmit. However,
    * since this is set statically and only used for caustic flags, this
@@ -760,15 +753,14 @@ ccl_device void osl_closure_microfacet_multi_ggx_glass_setup(
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = bsdf->alpha_x;
   bsdf->ior = backfacing ? 1.0f / closure->ior : closure->ior;
@@ -795,13 +787,12 @@ ccl_device void osl_closure_microfacet_multi_ggx_aniso_setup(
   }
 
   ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
-      *sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = closure->alpha_x;
   bsdf->alpha_y = closure->alpha_y;
   bsdf->ior = 1.0f;
@@ -812,7 +803,7 @@ ccl_device void osl_closure_microfacet_multi_ggx_aniso_setup(
   bsdf_microfacet_setup_fresnel_constant(kg, bsdf, sd->wi, rgb_to_spectrum(closure->color));
 
   if (layer_albedo != nullptr) {
-    *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+    *layer_albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
   }
 }
 
@@ -825,23 +816,22 @@ ccl_device void osl_closure_ashikhmin_velvet_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private AshikhminVelvetClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
   }
 
   ccl_private VelvetBsdf *bsdf = (ccl_private VelvetBsdf *)bsdf_alloc(
-      *sd, sizeof(VelvetBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(VelvetBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->sigma = closure->sigma;
 
-  sd->runtime_flag |= bsdf_ashikhmin_velvet_setup(*bsdf);
+  sd->runtime_flag |= bsdf_ashikhmin_velvet_setup(bsdf);
 }
 
 /* Sheen */
@@ -875,24 +865,23 @@ ccl_device void osl_closure_diffuse_toon_setup(KernelGlobals kg,
                                                const uint32_t /*path_flag*/,
                                                const float3 weight,
                                                const ccl_private DiffuseToonClosure *closure,
-                                               const float3 * /*layer_albedo*/)
+                                               float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_DIFFUSE)) {
     return;
   }
 
   ccl_private ToonBsdf *bsdf = (ccl_private ToonBsdf *)bsdf_alloc(
-      *sd, sizeof(ToonBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(ToonBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->size = closure->size;
   bsdf->smooth = closure->smooth;
 
-  sd->runtime_flag |= bsdf_diffuse_toon_setup(*bsdf);
+  sd->runtime_flag |= bsdf_diffuse_toon_setup(bsdf);
 }
 
 ccl_device void osl_closure_glossy_toon_setup(KernelGlobals kg,
@@ -901,24 +890,23 @@ ccl_device void osl_closure_glossy_toon_setup(KernelGlobals kg,
                                               const uint32_t /*path_flag*/,
                                               const float3 weight,
                                               const ccl_private GlossyToonClosure *closure,
-                                              const float3 * /*layer_albedo*/)
+                                              float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY)) {
     return;
   }
 
   ccl_private ToonBsdf *bsdf = (ccl_private ToonBsdf *)bsdf_alloc(
-      *sd, sizeof(ToonBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(ToonBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->size = closure->size;
   bsdf->smooth = closure->smooth;
 
-  sd->runtime_flag |= bsdf_glossy_toon_setup(*bsdf);
+  sd->runtime_flag |= bsdf_glossy_toon_setup(bsdf);
 }
 
 /* Variable cone emissive closure
@@ -933,7 +921,7 @@ ccl_device void osl_closure_emission_setup(KernelGlobals kg,
                                            const uint32_t path_flag,
                                            float3 weight,
                                            const ccl_private GenericEmissiveClosure * /*closure*/,
-                                           const float3 * /*layer_albedo*/)
+                                           float3 * /*layer_albedo*/)
 {
   if (sd->runtime_flag & SR_IS_VOLUME_SHADER_EVAL) {
     if ((path_visibility & PATH_RAY_VISIBILITY_SHADOW) || (path_flag & PATH_RAY_EXTINCTION)) {
@@ -942,7 +930,7 @@ ccl_device void osl_closure_emission_setup(KernelGlobals kg,
     }
     weight *= object_volume_density(kg, sd->object);
   }
-  emission_setup(*sd, rgb_to_spectrum(weight));
+  emission_setup(sd, rgb_to_spectrum(weight));
 }
 
 /* Generic background closure
@@ -957,9 +945,9 @@ ccl_device void osl_closure_background_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private GenericBackgroundClosure * /*closure*/,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
-  background_setup(*sd, rgb_to_spectrum(weight));
+  background_setup(sd, rgb_to_spectrum(weight));
 }
 
 /* Uniform EDF
@@ -973,7 +961,7 @@ ccl_device void osl_closure_uniform_edf_setup(KernelGlobals kg,
                                               const uint32_t path_flag,
                                               float3 weight,
                                               const ccl_private UniformEDFClosure *closure,
-                                              const float3 * /*layer_albedo*/)
+                                              float3 * /*layer_albedo*/)
 {
   weight *= closure->emittance;
   if (sd->runtime_flag & SR_IS_VOLUME_SHADER_EVAL) {
@@ -983,7 +971,7 @@ ccl_device void osl_closure_uniform_edf_setup(KernelGlobals kg,
     }
     weight *= object_volume_density(kg, sd->object);
   }
-  emission_setup(*sd, rgb_to_spectrum(weight));
+  emission_setup(sd, rgb_to_spectrum(weight));
 }
 
 /* Holdout closure
@@ -997,7 +985,7 @@ ccl_device void osl_closure_holdout_setup(KernelGlobals /*kg*/,
                                           const uint32_t /*path_flag*/,
                                           const float3 weight,
                                           const ccl_private HoldoutClosure * /*closure*/,
-                                          const float3 * /*layer_albedo*/)
+                                          float3 * /*layer_albedo*/)
 {
   closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, rgb_to_spectrum(weight));
   sd->runtime_flag |= SR_HOLDOUT;
@@ -1009,10 +997,10 @@ ccl_device void osl_closure_diffuse_ramp_setup(KernelGlobals /*kg*/,
                                                const uint32_t /*path_flag*/,
                                                const float3 weight,
                                                const ccl_private DiffuseRampClosure *closure,
-                                               const float3 * /*layer_albedo*/)
+                                               float3 * /*layer_albedo*/)
 {
   ccl_private DiffuseRampBsdf *bsdf = (ccl_private DiffuseRampBsdf *)bsdf_alloc(
-      *sd, sizeof(DiffuseRampBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(DiffuseRampBsdf), rgb_to_spectrum(weight));
 
   if (!bsdf) {
     return;
@@ -1020,7 +1008,7 @@ ccl_device void osl_closure_diffuse_ramp_setup(KernelGlobals /*kg*/,
 
   bsdf->N = safe_normalize_fallback(closure->N, sd->N);
 
-  bsdf->colors = (float3 *)closure_alloc_extra(*sd, sizeof(float3) * 8);
+  bsdf->colors = (float3 *)closure_alloc_extra(sd, sizeof(float3) * 8);
   if (!bsdf->colors) {
     return;
   }
@@ -1029,7 +1017,7 @@ ccl_device void osl_closure_diffuse_ramp_setup(KernelGlobals /*kg*/,
     bsdf->colors[i] = closure->colors[i];
   }
 
-  sd->runtime_flag |= bsdf_diffuse_ramp_setup(*bsdf);
+  sd->runtime_flag |= bsdf_diffuse_ramp_setup(bsdf);
 }
 
 ccl_device void osl_closure_phong_ramp_setup(KernelGlobals /*kg*/,
@@ -1038,19 +1026,18 @@ ccl_device void osl_closure_phong_ramp_setup(KernelGlobals /*kg*/,
                                              const uint32_t /*path_flag*/,
                                              const float3 weight,
                                              const ccl_private PhongRampClosure *closure,
-                                             const float3 * /*layer_albedo*/)
+                                             float3 * /*layer_albedo*/)
 {
   ccl_private PhongRampBsdf *bsdf = (ccl_private PhongRampBsdf *)bsdf_alloc(
-      *sd, sizeof(PhongRampBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(PhongRampBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->exponent = closure->exponent;
 
-  bsdf->colors = (float3 *)closure_alloc_extra(*sd, sizeof(float3) * 8);
+  bsdf->colors = (float3 *)closure_alloc_extra(sd, sizeof(float3) * 8);
   if (!bsdf->colors) {
     return;
   }
@@ -1059,7 +1046,7 @@ ccl_device void osl_closure_phong_ramp_setup(KernelGlobals /*kg*/,
     bsdf->colors[i] = closure->colors[i];
   }
 
-  sd->runtime_flag |= bsdf_phong_ramp_setup(*bsdf);
+  sd->runtime_flag |= bsdf_phong_ramp_setup(bsdf);
 }
 
 ccl_device void osl_closure_bssrdf_setup(KernelGlobals /*kg*/,
@@ -1068,7 +1055,7 @@ ccl_device void osl_closure_bssrdf_setup(KernelGlobals /*kg*/,
                                          const uint32_t path_flag,
                                          const float3 weight,
                                          const ccl_private BSSRDFClosure *closure,
-                                         const float3 * /*layer_albedo*/)
+                                         float3 * /*layer_albedo*/)
 {
   ClosureType type;
   if (closure->method == make_string("burley", 186330084368958868ull)) {
@@ -1095,13 +1082,13 @@ ccl_device void osl_closure_bssrdf_setup(KernelGlobals /*kg*/,
   bssrdf->radius = closure->radius;
 
   bssrdf->albedo = closure->albedo;
-  bssrdf->N = maybe_ensure_valid_specular_reflection(*sd,
+  bssrdf->N = maybe_ensure_valid_specular_reflection(sd,
                                                      safe_normalize_fallback(closure->N, sd->N));
   bssrdf->alpha = closure->roughness;
   bssrdf->ior = closure->ior;
   bssrdf->anisotropy = closure->anisotropy;
 
-  sd->runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, type);
+  sd->runtime_flag |= bssrdf_setup(sd, bssrdf, path_flag, type);
 }
 
 /* MaterialX-compatible subsurface_bssrdf */
@@ -1112,7 +1099,7 @@ ccl_device void osl_closure_subsurface_bssrdf_setup(
     const uint32_t path_flag,
     const float3 weight,
     const ccl_private SubsurfaceBSSRDFClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, rgb_to_spectrum(closure->albedo * weight));
   if (!bssrdf) {
@@ -1126,13 +1113,13 @@ ccl_device void osl_closure_subsurface_bssrdf_setup(
 #endif
 
   bssrdf->albedo = closure->albedo;
-  bssrdf->N = maybe_ensure_valid_specular_reflection(*sd,
+  bssrdf->N = maybe_ensure_valid_specular_reflection(sd,
                                                      safe_normalize_fallback(closure->N, sd->N));
   bssrdf->alpha = 1.0f;
   bssrdf->ior = 1.4f;
   bssrdf->anisotropy = closure->anisotropy;
 
-  sd->runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, CLOSURE_BSSRDF_RANDOM_WALK_ID);
+  sd->runtime_flag |= bssrdf_setup(sd, bssrdf, path_flag, CLOSURE_BSSRDF_RANDOM_WALK_ID);
 }
 
 /* Hair */
@@ -1143,26 +1130,25 @@ ccl_device void osl_closure_hair_reflection_setup(KernelGlobals kg,
                                                   const uint32_t /*path_flag*/,
                                                   const float3 weight,
                                                   const ccl_private HairReflectionClosure *closure,
-                                                  const float3 * /*layer_albedo*/)
+                                                  float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY)) {
     return;
   }
 
   ccl_private HairBsdf *bsdf = (ccl_private HairBsdf *)bsdf_alloc(
-      *sd, sizeof(HairBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(HairBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->T = closure->T;
   bsdf->roughness1 = closure->roughness1;
   bsdf->roughness2 = closure->roughness2;
   bsdf->offset = closure->offset;
 
-  sd->runtime_flag |= bsdf_hair_reflection_setup(*bsdf);
+  sd->runtime_flag |= bsdf_hair_reflection_setup(bsdf);
 }
 
 ccl_device void osl_closure_hair_transmission_setup(
@@ -1172,26 +1158,25 @@ ccl_device void osl_closure_hair_transmission_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private HairTransmissionClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY)) {
     return;
   }
 
   ccl_private HairBsdf *bsdf = (ccl_private HairBsdf *)bsdf_alloc(
-      *sd, sizeof(HairBsdf), rgb_to_spectrum(weight));
+      sd, sizeof(HairBsdf), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->T = closure->T;
   bsdf->roughness1 = closure->roughness1;
   bsdf->roughness2 = closure->roughness2;
   bsdf->offset = closure->offset;
 
-  sd->runtime_flag |= bsdf_hair_transmission_setup(*bsdf);
+  sd->runtime_flag |= bsdf_hair_transmission_setup(bsdf);
 }
 
 ccl_device void osl_closure_hair_chiang_setup(KernelGlobals kg,
@@ -1200,7 +1185,7 @@ ccl_device void osl_closure_hair_chiang_setup(KernelGlobals kg,
                                               const uint32_t /*path_flag*/,
                                               const float3 weight,
                                               const ccl_private ChiangHairClosure *closure,
-                                              const float3 * /*layer_albedo*/)
+                                              float3 * /*layer_albedo*/)
 {
 #ifdef __HAIR__
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY)) {
@@ -1208,13 +1193,12 @@ ccl_device void osl_closure_hair_chiang_setup(KernelGlobals kg,
   }
 
   ccl_private ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)bsdf_alloc(
-      *sd, sizeof(ChiangHairBSDF), rgb_to_spectrum(weight));
+      sd, sizeof(ChiangHairBSDF), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
-  bsdf->N = maybe_ensure_valid_specular_reflection(*sd,
-                                                   safe_normalize_fallback(closure->N, sd->N));
+  bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->sigma = closure->sigma;
   bsdf->v = closure->v;
   bsdf->s = closure->s;
@@ -1222,7 +1206,7 @@ ccl_device void osl_closure_hair_chiang_setup(KernelGlobals kg,
   bsdf->eta = closure->eta;
   bsdf->m0_roughness = closure->m0_roughness;
 
-  sd->runtime_flag |= bsdf_hair_chiang_setup(*sd, bsdf);
+  sd->runtime_flag |= bsdf_hair_chiang_setup(sd, bsdf);
 #endif
 }
 
@@ -1232,7 +1216,7 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
                                              const uint32_t path_flag,
                                              const float3 weight,
                                              const ccl_private HuangHairClosure *closure,
-                                             const float3 * /*layer_albedo*/)
+                                             float3 * /*layer_albedo*/)
 {
 #ifdef __HAIR__
   if (osl_closure_skip(kg, path_visibility, LABEL_GLOSSY)) {
@@ -1244,13 +1228,13 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
   }
 
   ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)bsdf_alloc(
-      *sd, sizeof(HuangHairBSDF), rgb_to_spectrum(weight));
+      sd, sizeof(HuangHairBSDF), rgb_to_spectrum(weight));
   if (!bsdf) {
     return;
   }
 
   ccl_private HuangHairExtra *extra = (ccl_private HuangHairExtra *)closure_alloc_extra(
-      *sd, sizeof(HuangHairExtra));
+      sd, sizeof(HuangHairExtra));
   if (!extra) {
     return;
   }
@@ -1284,7 +1268,7 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
     bsdf->extra->pixel_coverage = 0.5f * sd->dP / radius;
   }
 
-  sd->runtime_flag |= bsdf_hair_huang_setup(*sd, bsdf, path_flag);
+  sd->runtime_flag |= bsdf_hair_huang_setup(sd, bsdf, path_flag);
 #endif
 }
 
@@ -1297,9 +1281,9 @@ ccl_device void osl_closure_absorption_setup(
     const uint32_t /*path_flag*/,
     float3 weight,
     const ccl_private VolumeAbsorptionClosure * /*closure*/,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight * object_volume_density(kg, sd->object)));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight * object_volume_density(kg, sd->object)));
 }
 
 ccl_device void osl_closure_henyey_greenstein_setup(
@@ -1309,20 +1293,20 @@ ccl_device void osl_closure_henyey_greenstein_setup(
     const uint32_t /*path_flag*/,
     float3 weight,
     const ccl_private VolumeHenyeyGreensteinClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
   weight *= object_volume_density(kg, sd->object);
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight));
 
   ccl_private HenyeyGreensteinVolume *volume = (ccl_private HenyeyGreensteinVolume *)bsdf_alloc(
-      *sd, sizeof(HenyeyGreensteinVolume), rgb_to_spectrum(weight));
+      sd, sizeof(HenyeyGreensteinVolume), rgb_to_spectrum(weight));
   if (!volume) {
     return;
   }
 
   volume->g = closure->g;
 
-  sd->runtime_flag |= volume_henyey_greenstein_setup(*volume);
+  sd->runtime_flag |= volume_henyey_greenstein_setup(volume);
 }
 
 ccl_device void osl_closure_fournier_forand_setup(
@@ -1332,17 +1316,17 @@ ccl_device void osl_closure_fournier_forand_setup(
     const uint32_t /*path_flag*/,
     const float3 weight,
     const ccl_private VolumeFournierForandClosure *closure,
-    const float3 * /*layer_albedo*/)
+    float3 * /*layer_albedo*/)
 {
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight));
 
   ccl_private FournierForandVolume *volume = (ccl_private FournierForandVolume *)bsdf_alloc(
-      *sd, sizeof(FournierForandVolume), rgb_to_spectrum(weight));
+      sd, sizeof(FournierForandVolume), rgb_to_spectrum(weight));
   if (!volume) {
     return;
   }
 
-  sd->runtime_flag |= volume_fournier_forand_setup(*volume, closure->B, closure->IOR);
+  sd->runtime_flag |= volume_fournier_forand_setup(volume, closure->B, closure->IOR);
 }
 
 ccl_device void osl_closure_draine_setup(KernelGlobals /*kg*/,
@@ -1351,12 +1335,12 @@ ccl_device void osl_closure_draine_setup(KernelGlobals /*kg*/,
                                          const uint32_t /*path_flag*/,
                                          const float3 weight,
                                          const ccl_private VolumeDraineClosure *closure,
-                                         const float3 * /*layer_albedo*/)
+                                         float3 * /*layer_albedo*/)
 {
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight));
 
   ccl_private DraineVolume *volume = (ccl_private DraineVolume *)bsdf_alloc(
-      *sd, sizeof(DraineVolume), rgb_to_spectrum(weight));
+      sd, sizeof(DraineVolume), rgb_to_spectrum(weight));
   if (!volume) {
     return;
   }
@@ -1364,7 +1348,7 @@ ccl_device void osl_closure_draine_setup(KernelGlobals /*kg*/,
   volume->g = closure->g;
   volume->alpha = closure->alpha;
 
-  sd->runtime_flag |= volume_draine_setup(*volume);
+  sd->runtime_flag |= volume_draine_setup(volume);
 }
 
 ccl_device void osl_closure_rayleigh_setup(KernelGlobals /*kg*/,
@@ -1373,17 +1357,17 @@ ccl_device void osl_closure_rayleigh_setup(KernelGlobals /*kg*/,
                                            const uint32_t /*path_flag*/,
                                            const float3 weight,
                                            const ccl_private VolumeRayleighClosure * /*closure*/,
-                                           const float3 * /*layer_albedo*/)
+                                           float3 * /*layer_albedo*/)
 {
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight));
 
   ccl_private RayleighVolume *volume = (ccl_private RayleighVolume *)bsdf_alloc(
-      *sd, sizeof(RayleighVolume), rgb_to_spectrum(weight));
+      sd, sizeof(RayleighVolume), rgb_to_spectrum(weight));
   if (!volume) {
     return;
   }
 
-  sd->runtime_flag |= volume_rayleigh_setup(*volume);
+  sd->runtime_flag |= volume_rayleigh_setup(volume);
 }
 
 ccl_device void osl_closure_anisotropic_vdf_setup(KernelGlobals kg,
@@ -1392,24 +1376,24 @@ ccl_device void osl_closure_anisotropic_vdf_setup(KernelGlobals kg,
                                                   const uint32_t /*path_flag*/,
                                                   float3 weight,
                                                   const ccl_private AnisotropicVDFClosure *closure,
-                                                  const float3 * /*layer_albedo*/)
+                                                  float3 * /*layer_albedo*/)
 {
   if (!(sd->runtime_flag & SR_IS_VOLUME_SHADER_EVAL)) {
     return;
   }
 
   weight *= object_volume_density(kg, sd->object) * closure->extinction;
-  volume_extinction_setup(*sd, rgb_to_spectrum(weight));
+  volume_extinction_setup(sd, rgb_to_spectrum(weight));
 
   ccl_private HenyeyGreensteinVolume *volume = (ccl_private HenyeyGreensteinVolume *)bsdf_alloc(
-      *sd, sizeof(HenyeyGreensteinVolume), rgb_to_spectrum(weight * closure->albedo));
+      sd, sizeof(HenyeyGreensteinVolume), rgb_to_spectrum(weight * closure->albedo));
   if (!volume) {
     return;
   }
 
   volume->g = closure->anisotropy;
 
-  sd->runtime_flag |= volume_henyey_greenstein_setup(*volume);
+  sd->runtime_flag |= volume_henyey_greenstein_setup(volume);
 }
 
 CCL_NAMESPACE_END

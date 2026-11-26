@@ -36,7 +36,7 @@ unique_ptr<BlenderDisplayShader> BlenderDisplayShader::create(blender::RenderEng
 int BlenderDisplayShader::get_position_attrib_location()
 {
   if (position_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    blender::gpu::Shader *shader_program = get_shader_program();
     position_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                      position_attribute_name);
   }
@@ -46,7 +46,7 @@ int BlenderDisplayShader::get_position_attrib_location()
 int BlenderDisplayShader::get_tex_coord_attrib_location()
 {
   if (tex_coord_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    blender::gpu::Shader *shader_program = get_shader_program();
     tex_coord_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                       tex_coord_attribute_name);
   }

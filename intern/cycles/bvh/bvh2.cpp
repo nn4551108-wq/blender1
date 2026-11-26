@@ -72,7 +72,7 @@ void BVH2::build(Progress &progress, Stats * /*unused*/)
 
   /* pack nodes */
   progress.set_substatus("Packing BVH nodes");
-  pack_nodes(*root.get());
+  pack_nodes(root.get());
 }
 
 void BVH2::refit(Progress &progress)
@@ -220,15 +220,15 @@ void BVH2::pack_unaligned_node(const int idx,
   std::copy_n(data, BVH_UNALIGNED_NODE_SIZE, &pack.nodes[idx]);
 }
 
-void BVH2::pack_nodes(const BVHNode &root)
+void BVH2::pack_nodes(const BVHNode *root)
 {
-  const size_t num_nodes = root.getSubtreeSize(BVH_STAT_NODE_COUNT);
-  const size_t num_leaf_nodes = root.getSubtreeSize(BVH_STAT_LEAF_COUNT);
+  const size_t num_nodes = root->getSubtreeSize(BVH_STAT_NODE_COUNT);
+  const size_t num_leaf_nodes = root->getSubtreeSize(BVH_STAT_LEAF_COUNT);
   assert(num_leaf_nodes <= num_nodes);
   const size_t num_inner_nodes = num_nodes - num_leaf_nodes;
   size_t node_size;
   if (params.use_unaligned_nodes) {
-    const size_t num_unaligned_nodes = root.getSubtreeSize(BVH_STAT_UNALIGNED_INNER_COUNT);
+    const size_t num_unaligned_nodes = root->getSubtreeSize(BVH_STAT_UNALIGNED_INNER_COUNT);
     node_size = (num_unaligned_nodes * BVH_UNALIGNED_NODE_SIZE) +
                 (num_inner_nodes - num_unaligned_nodes) * BVH_NODE_SIZE;
   }
@@ -252,12 +252,12 @@ void BVH2::pack_nodes(const BVHNode &root)
 
   vector<BVHStackEntry> stack;
   stack.reserve(BVHParams::MAX_DEPTH * 2);
-  if (root.is_leaf()) {
-    stack.push_back(BVHStackEntry(&root, nextLeafNodeIdx++));
+  if (root->is_leaf()) {
+    stack.push_back(BVHStackEntry(root, nextLeafNodeIdx++));
   }
   else {
-    stack.push_back(BVHStackEntry(&root, nextNodeIdx));
-    nextNodeIdx += root.has_unaligned() ? BVH_UNALIGNED_NODE_SIZE : BVH_NODE_SIZE;
+    stack.push_back(BVHStackEntry(root, nextNodeIdx));
+    nextNodeIdx += root->has_unaligned() ? BVH_UNALIGNED_NODE_SIZE : BVH_NODE_SIZE;
   }
 
   while (!stack.empty()) {
@@ -291,7 +291,7 @@ void BVH2::pack_nodes(const BVHNode &root)
   }
   assert(node_size == nextNodeIdx);
   /* root index to start traversal at, to handle case of single leaf node */
-  pack.root_index = (root.is_leaf()) ? -1 : 0;
+  pack.root_index = (root->is_leaf()) ? -1 : 0;
 }
 
 void BVH2::refit_nodes()
@@ -361,7 +361,7 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
   for (int prim = start; prim < end; prim++) {
     const int pidx = pack.prim_index[prim];
     const int tob = pack.prim_object[prim];
-    const Object *ob = objects[tob];
+    Object *ob = objects[tob];
 
     if (pidx == -1) {
       /* Object instance. */
@@ -454,7 +454,7 @@ void BVH2::pack_primitives()
   for (unsigned int i = 0; i < tidx_size; i++) {
     if (pack.prim_index[i] != -1) {
       const int tob = pack.prim_object[i];
-      const Object *ob = objects[tob];
+      Object *ob = objects[tob];
       pack.prim_visibility[i] = ob->visibility_for_tracing();
     }
     else {
@@ -492,8 +492,8 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
   size_t pack_leaf_nodes_offset = leaf_nodes_size;
   size_t object_offset = 0;
 
-  for (const Geometry *geom : geometry) {
-    const BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
+  for (Geometry *geom : geometry) {
+    BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
 
     if (geom->need_build_bvh(params.bvh_layout)) {
       prim_index_size += bvh->pack.prim_index.size();
@@ -528,7 +528,7 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
   unordered_map<Geometry *, int> geometry_map;
 
   /* merge */
-  for (const Object *ob : objects) {
+  for (Object *ob : objects) {
     Geometry *geom = ob->get_geometry();
 
     /* We assume that if mesh doesn't need own BVH it was already included
@@ -568,11 +568,10 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
     /* merge primitive, object and triangle indexes */
     if (bvh->pack.prim_index.size()) {
       const size_t bvh_prim_index_size = bvh->pack.prim_index.size();
-      const int *bvh_prim_index = bvh->pack.prim_index.data();
-      const int *bvh_prim_type = bvh->pack.prim_type.data();
-      const uint *bvh_prim_visibility = bvh->pack.prim_visibility.data();
-      const float2 *bvh_prim_time = bvh->pack.prim_time.size() ? bvh->pack.prim_time.data() :
-                                                                 nullptr;
+      int *bvh_prim_index = bvh->pack.prim_index.data();
+      int *bvh_prim_type = bvh->pack.prim_type.data();
+      uint *bvh_prim_visibility = bvh->pack.prim_visibility.data();
+      float2 *bvh_prim_time = bvh->pack.prim_time.size() ? bvh->pack.prim_time.data() : nullptr;
 
       for (size_t i = 0; i < bvh_prim_index_size; i++) {
         pack_prim_index[pack_prim_index_offset] = bvh_prim_index[i] + geom_prim_offset;
@@ -588,7 +587,7 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
 
     /* merge nodes */
     if (bvh->pack.leaf_nodes.size()) {
-      const int4 *leaf_nodes_offset = bvh->pack.leaf_nodes.data();
+      int4 *leaf_nodes_offset = bvh->pack.leaf_nodes.data();
       const size_t leaf_nodes_offset_size = bvh->pack.leaf_nodes.size();
       for (size_t i = 0; i < leaf_nodes_offset_size; i += BVH_NODE_LEAF_SIZE) {
         int4 data = leaf_nodes_offset[i];

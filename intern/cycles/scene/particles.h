@@ -50,11 +50,11 @@ class ParticleSystemManager {
   ParticleSystemManager();
   ~ParticleSystemManager();
 
-  void device_update_particles(const Device *device,
-                               DeviceScene &dscene,
-                               const Scene &scene,
-                               const Progress &progress);
-  void device_update(Device *device, DeviceScene &dscene, const Scene *scene, Progress &progress);
+  void device_update_particles(Device *device,
+                               DeviceScene *dscene,
+                               Scene *scene,
+                               Progress &progress);
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
   void device_free(Device *device, DeviceScene *dscene);
 
   void tag_update(Scene *scene);

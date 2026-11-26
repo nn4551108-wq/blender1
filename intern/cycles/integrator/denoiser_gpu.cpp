@@ -108,9 +108,9 @@ bool DenoiserGPU::denoise_buffer(const BufferParams &buffer_params,
   if (local_buffer_used) {
     local_render_buffers.copy_from_device();
 
-    render_buffers_host_copy_denoised(*render_buffers,
+    render_buffers_host_copy_denoised(render_buffers,
                                       denoised_buffer_params,
-                                      local_render_buffers,
+                                      &local_render_buffers,
                                       local_render_buffers.params);
 
     render_buffers->copy_to_device();

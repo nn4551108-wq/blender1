@@ -202,7 +202,7 @@ ccl_device_inline
 
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = point_intersect(
-                    kg, isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
                 break;
               }
 #  endif

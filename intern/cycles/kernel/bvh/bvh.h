@@ -117,15 +117,15 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
                                                      const ccl_private Ray *ray,
                                                      const uint visibility,
                                                      const uint max_transparent_hits,
-                                                     ccl_private uint &num_recorded_hits,
-                                                     ccl_private float3 &throughput)
+                                                     ccl_private uint *num_recorded_hits,
+                                                     ccl_private float3 *throughput)
 {
 #  if !defined(__KERNEL_OPTIX__)
   /* OptiX does not perform well with conditional trace calls, so it handles the validity of the
    * ray in the scene_intersect_shadow_all_optix(). */
   if (!intersection_ray_valid(ray)) {
-    num_recorded_hits = 0;
-    throughput = one_float3();
+    *num_recorded_hits = 0;
+    *throughput = one_float3();
     return;
   }
 #  endif
@@ -151,9 +151,9 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      kernel_embree_intersect_shadow_all(kg, *ray, payload);
-      num_recorded_hits = payload.num_recorded_hits;
-      throughput = payload.throughput;
+      kernel_embree_intersect_shadow_all(kg, ray, payload);
+      *num_recorded_hits = payload.num_recorded_hits;
+      *throughput = payload.throughput;
       return;
     }
   }
@@ -171,8 +171,8 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
     scene_intersect_shadow_all_optix(ray, visibility, payload);
 #  endif
 
-    num_recorded_hits = payload.num_recorded_hits;
-    throughput = payload.throughput;
+    *num_recorded_hits = payload.num_recorded_hits;
+    *throughput = payload.throughput;
 
     return;
   }
@@ -235,7 +235,7 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      return kernel_embree_intersect(kg, *ray, visibility, *isect);
+      return kernel_embree_intersect(kg, ray, visibility, isect);
     }
   }
 #  endif

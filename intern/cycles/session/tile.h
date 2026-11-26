@@ -104,8 +104,8 @@ class TileManager {
    *
    * Returns true on success. */
   bool read_full_buffer_from_disk(string_view filename,
-                                  RenderBuffers &buffers,
-                                  DenoiseParams &denoise_params);
+                                  RenderBuffers *buffers,
+                                  DenoiseParams *denoise_params);
 
   /* Compute valid tile size compatible with image saving. */
   int compute_render_tile_size(const int suggested_tile_size) const;

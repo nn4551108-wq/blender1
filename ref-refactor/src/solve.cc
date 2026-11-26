@@ -120,6 +120,9 @@ struct Slot {
   bool in_target = false;
   std::string pointee;
 
+  /* Unconditionally passed to these parameters, dereferenced if they are. */
+  std::vector<int> deref_pass;
+
   /* Dereferenced or member accessed, so a reference is an improvement. */
   bool direct_use = false;
   /* Passed to these parameters, which also count as a use if they become references. */
@@ -263,7 +266,7 @@ struct Solver::Impl {
   bool const_static_ok(const Slot &s) const;
   bool ref_static_ok(const Slot &s) const;
   bool ref_used(int root) const;
-  bool group_deref_proof(int root) const;
+  bool group_deref_proof(int root, const std::vector<char> &proof) const;
 
   std::vector<Reason> const_reasons(int i) const;
   std::vector<Reason> ref_reasons(int i) const;
@@ -316,6 +319,10 @@ void Solver::Impl::add_line(const std::string &line)
   }
   else if (type == "RD") {
     slots[slot(str(1))].deref = true;
+  }
+  else if (type == "RDP") {
+    const int to = slot(str(2));
+    slots[slot(str(1))].deref_pass.push_back(to);
   }
   else if (type == "RU") {
     slots[slot(str(1))].direct_use = true;
@@ -594,7 +601,11 @@ bool Solver::Impl::ref_used(int root) const
   return false;
 }
 
-bool Solver::Impl::group_deref_proof(int root) const
+/**
+ * All definitions in the group dereference the pointer unconditionally,
+ * directly or by passing it to a parameter in #proof.
+ */
+bool Solver::Impl::group_deref_proof(int root, const std::vector<char> &proof) const
 {
   bool any_body = false;
   for (const int m : members[root]) {
@@ -603,7 +614,11 @@ bool Solver::Impl::group_deref_proof(int root) const
       continue;
     }
     any_body = true;
-    if (!s.deref) {
+    bool deref = s.deref;
+    for (const int to : s.deref_pass) {
+      deref |= bool(proof[find(to)]);
+    }
+    if (!deref) {
       return false;
     }
   }
@@ -710,10 +725,15 @@ void Solver::Impl::run()
       is_ref[root] = 0;
     }
   }
+  /* Least fixpoint, so a dereference proof is never circular. */
   std::vector<char> deref_proof(n, 0);
-  for (size_t i = 0; i < n; i++) {
-    if (find(int(i)) == int(i)) {
-      deref_proof[i] = group_deref_proof(int(i));
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (size_t i = 0; i < n; i++) {
+      if (find(int(i)) == int(i) && !deref_proof[i] && group_deref_proof(int(i), deref_proof)) {
+        deref_proof[i] = 1;
+        changed = true;
+      }
     }
   }
 

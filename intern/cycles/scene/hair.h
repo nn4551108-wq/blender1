@@ -125,14 +125,14 @@ class Hair : public Geometry {
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
 
   /* BVH */
-  void pack_curves(const Scene &scene, KernelCurve *curve, KernelCurveSegment *curve_segments);
+  void pack_curves(Scene *scene, KernelCurve *curve, KernelCurveSegment *curve_segments);
 
   PrimitiveType primitive_type() const override;
 
   /* Attributes */
   bool need_shadow_transparency() const;
   bool need_update_shadow_transparency() const;
-  bool update_shadow_transparency(Device *device, const Scene &scene, Progress &progress);
+  bool update_shadow_transparency(Device *device, Scene *scene, Progress &progress);
 
  private:
   void add_builtin_attributes();
