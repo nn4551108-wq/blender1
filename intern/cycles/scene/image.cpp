@@ -776,7 +776,7 @@ void ImageManager::device_free(Scene &scene)
   scene.dscene.image_texture_udims.free();
 }
 
-void ImageManager::evict_unused(Device *device, Scene *scene)
+void ImageManager::evict_unused(Device &device, Scene *scene)
 {
   if (!DebugFlags().texture_cache.use_eviction) {
     return;
@@ -790,9 +790,9 @@ void ImageManager::evict_unused(Device *device, Scene *scene)
   }
 
   /* Read back tile access state from all devices and OR together. */
-  device->mem_or_from_device(tile_access);
+  device.mem_or_from_device(tile_access);
 
-  image_cache.evict_unused(*device,
+  image_cache.evict_unused(device,
                            dscene,
                            {dscene.image_textures.data(), dscene.image_textures.size()},
                            tile_access.data());
@@ -802,7 +802,7 @@ void ImageManager::evict_unused(Device *device, Scene *scene)
   memset(tile_access.data(), KERNEL_TILE_ACCESS_NONE, tile_access.size() * sizeof(uint8_t));
   tile_access.zero_to_device();
   tile_access.clear_modified();
-  device_copy_image_textures(*device, *scene);
+  device_copy_image_textures(device, *scene);
 }
 
 void ImageManager::collect_statistics(RenderStats &stats, Scene &scene)
