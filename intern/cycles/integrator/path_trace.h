@@ -80,7 +80,7 @@ class PathTrace {
    *
    * The path tracer writes to this object, and then at a convenient moment runs
    * progress_update_cb() callback. */
-  void set_progress(Progress *progress);
+  void set_progress(Progress &progress);
 
   /* NOTE: This is a blocking call. Meaning, it will not return until given number of samples are
    * rendered (or until rendering is requested to be canceled). */
@@ -128,11 +128,11 @@ class PathTrace {
 
   /* Copy happens via CPU side buffer: data will be copied from every device of the path trace, and
    * the data will be copied to the device of the given render buffers. */
-  void copy_to_render_buffers(RenderBuffers *render_buffers);
+  void copy_to_render_buffers(RenderBuffers &render_buffers);
 
   /* Copy happens via CPU side buffer: data will be copied from the device of the given render
    * buffers and will be copied to all devices of the path trace. */
-  void copy_from_render_buffers(RenderBuffers *render_buffers);
+  void copy_from_render_buffers(RenderBuffers &render_buffers);
 
   /* Copy render buffers of the big tile from the device to host.
    * Return true if all copies are successful. */

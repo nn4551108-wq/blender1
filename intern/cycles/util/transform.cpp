@@ -138,9 +138,9 @@ static void transform_decompose(DecomposedTransform *decomp, const Transform &tf
   scale.z = len(colz);
   colz = safe_divide(colz, scale.z);
 
-  transform_set_column(&M, 0, colx);
-  transform_set_column(&M, 1, coly);
-  transform_set_column(&M, 2, colz);
+  transform_set_column(M, 0, colx);
+  transform_set_column(M, 1, coly);
+  transform_set_column(M, 2, colz);
 
   if (transform_negative_scale(M)) {
     scale *= -1.0f;

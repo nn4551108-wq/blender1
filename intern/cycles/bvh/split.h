@@ -30,7 +30,7 @@ class BVHObjectSplit {
 
   BVHObjectSplit() = default;
   BVHObjectSplit(const BVHBuild &builder,
-                 BVHSpatialStorage *storage,
+                 BVHSpatialStorage &storage,
                  const BVHRange &range,
                  vector<BVHReference> &references,
                  const float nodeSAH,
@@ -64,7 +64,7 @@ class BVHSpatialSplit {
 
   BVHSpatialSplit() : sah(FLT_MAX), dim(0), pos(0.0f), storage_(nullptr), references_(nullptr) {}
   BVHSpatialSplit(const BVHBuild &builder,
-                  BVHSpatialStorage *storage,
+                  BVHSpatialStorage &storage,
                   const BVHRange &range,
                   vector<BVHReference> &references,
                   const float nodeSAH,
@@ -179,7 +179,7 @@ class BVHMixedSplit {
   BVHMixedSplit() = default;
 
   __forceinline BVHMixedSplit(const BVHBuild &builder,
-                              BVHSpatialStorage *storage,
+                              BVHSpatialStorage &storage,
                               const BVHRange &range,
                               vector<BVHReference> &references,
                               const int level,

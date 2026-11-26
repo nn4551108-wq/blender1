@@ -258,7 +258,7 @@ void Object::tag_update(Scene *scene)
   }
 
   scene->camera->need_flags_update = true;
-  scene->object_manager->tag_update(*scene, flag);
+  scene->object_manager->tag_update(scene, flag);
 }
 
 bool Object::use_motion() const
@@ -536,7 +536,7 @@ void ObjectManager::update_interactive_motion(Scene &scene)
                });
 
   if (update) {
-    tag_update(scene, TRANSFORM_MODIFIED);
+    tag_update(&scene, TRANSFORM_MODIFIED);
   }
 }
 
@@ -903,7 +903,7 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
 
 void ObjectManager::device_update(const Device *device,
                                   DeviceScene &dscene,
-                                  Scene *scene,
+                                  Scene &scene,
                                   Progress &progress) const
 {
   if (!need_update()) {
@@ -919,7 +919,7 @@ void ObjectManager::device_update(const Device *device,
 
     /* If objects are added to the scene or deleted, the object indices might change, so we need to
      * update the root indices of the volume octrees. */
-    scene->volume_manager->tag_update_indices();
+    scene.volume_manager->tag_update_indices();
   }
 
   if (update_flags & HOLDOUT_MODIFIED) {
@@ -930,24 +930,24 @@ void ObjectManager::device_update(const Device *device,
     dscene.objects.tag_modified();
   }
 
-  LOG_INFO << "Total " << scene->objects.size() << " objects.";
+  LOG_INFO << "Total " << scene.objects.size() << " objects.";
 
   device_free(device, dscene, false);
 
-  if (scene->objects.empty()) {
+  if (scene.objects.empty()) {
     return;
   }
 
   {
     /* Assign object IDs. */
-    const scoped_callback_timer timer([scene](double time) {
-      if (scene->update_stats) {
-        scene->update_stats->object.times.add_entry({"device_update (assign index)", time});
+    const scoped_callback_timer timer([&scene](double time) {
+      if (scene.update_stats) {
+        scene.update_stats->object.times.add_entry({"device_update (assign index)", time});
       }
     });
 
     int index = 0;
-    for (Object *object : scene->objects) {
+    for (Object *object : scene.objects) {
       object->index = index++;
 
       /* this is a bit too broad, however a bigger refactor might be needed to properly separate
@@ -974,25 +974,25 @@ void ObjectManager::device_update(const Device *device,
 
   {
     /* set object transform matrices, before applying static transforms */
-    const scoped_callback_timer timer([scene](double time) {
-      if (scene->update_stats) {
-        scene->update_stats->object.times.add_entry(
+    const scoped_callback_timer timer([&scene](double time) {
+      if (scene.update_stats) {
+        scene.update_stats->object.times.add_entry(
             {"device_update (copy objects to device)", time});
       }
     });
 
     progress.set_status("Updating Objects", "Copying Transformations to device");
-    device_update_transforms(dscene, *scene, progress);
+    device_update_transforms(dscene, scene, progress);
   }
 
-  for (Object *object : scene->objects) {
+  for (Object *object : scene.objects) {
     object->clear_modified();
   }
 }
 
 void ObjectManager::device_update_flags(const Device * /*unused*/,
                                         DeviceScene &dscene,
-                                        Scene *scene,
+                                        Scene &scene,
                                         const Progress & /*progress*/,
                                         bool bounds_valid)
 {
@@ -1000,9 +1000,9 @@ void ObjectManager::device_update_flags(const Device * /*unused*/,
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->object.times.add_entry({"device_update_flags", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->object.times.add_entry({"device_update_flags", time});
     }
   });
 
@@ -1016,7 +1016,7 @@ void ObjectManager::device_update_flags(const Device * /*unused*/,
     need_flags_update = false;
   }
 
-  if (scene->objects.empty()) {
+  if (scene.objects.empty()) {
     return;
   }
 
@@ -1026,7 +1026,7 @@ void ObjectManager::device_update_flags(const Device * /*unused*/,
   /* Object volume intersection. */
   vector<Object *> volume_objects;
   bool has_volume_objects = false;
-  for (Object *object : scene->objects) {
+  for (Object *object : scene.objects) {
     if (object->geometry->has_volume) {
       /* If the bounds are not valid it is not always possible to calculate the volume step, and
        * the step size is not needed for the displacement. So, delay calculation of the volume
@@ -1038,7 +1038,7 @@ void ObjectManager::device_update_flags(const Device * /*unused*/,
     }
   }
 
-  for (Object *object : scene->objects) {
+  for (Object *object : scene.objects) {
     if (object->geometry->has_volume) {
       object_flag[object->index] |= SD_OBJECT_HAS_VOLUME;
       object_flag[object->index] &= ~SD_OBJECT_HAS_VOLUME_ATTRIBUTES;
@@ -1344,7 +1344,7 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
   }
 }
 
-void ObjectManager::tag_update(Scene &scene, const uint32_t flag)
+void ObjectManager::tag_update(Scene *scene, const uint32_t flag)
 {
   update_flags |= flag;
 
@@ -1366,19 +1366,19 @@ void ObjectManager::tag_update(Scene &scene, const uint32_t flag)
       geometry_flag |= GeometryManager::VISIBILITY_MODIFIED;
     }
 
-    scene.geometry_manager->tag_update(&scene, geometry_flag);
+    scene->geometry_manager->tag_update(scene, geometry_flag);
   }
 
-  scene.light_manager->tag_update(&scene, LightManager::OBJECT_MANAGER);
+  scene->light_manager->tag_update(scene, LightManager::OBJECT_MANAGER);
 
   /* Integrator's shadow catcher settings depends on object visibility settings. */
   if (flag & (OBJECT_ADDED | OBJECT_REMOVED | OBJECT_MODIFIED)) {
-    scene.integrator->tag_update(&scene, Integrator::OBJECT_MANAGER);
+    scene->integrator->tag_update(scene, Integrator::OBJECT_MANAGER);
   }
 
   if (flag & OBJECT_REMOVED) {
     /* Camera inside volume detection depends on the objects in the scene. */
-    scene.camera->need_flags_update = true;
+    scene->camera->need_flags_update = true;
   }
 }
 

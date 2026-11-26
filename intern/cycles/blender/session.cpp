@@ -149,7 +149,7 @@ void BlenderSession::create_session()
 
   /* set buffer parameters */
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, scene->camera, width, height);
+      b_v3d, b_rv3d, *scene->camera, width, height);
   session->reset(session_params, buffer_params);
 
   /* Viewport and preview (as in, material preview) does not do tiled rendering, so can inform
@@ -240,7 +240,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
   sync->sync_camera(*b_render, width, height, "");
 
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      nullptr, nullptr, scene->camera, width, height);
+      nullptr, nullptr, *scene->camera, width, height);
   session->reset(session_params, buffer_params);
 
   /* reset time */
@@ -353,7 +353,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   const SessionParams session_params = BlenderSync::get_session_params(
       b_engine, b_userpref, *b_scene, background, pixelsize);
   BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, scene->camera, width, height);
+      b_v3d, b_rv3d, *scene->camera, width, height);
 
   /* temporary render result to find needed passes and views */
   blender::RenderResult *b_rr = RE_engine_begin_result(
@@ -827,7 +827,7 @@ void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
 
   /* get buffer parameters */
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, scene->camera, width, height);
+      b_v3d, b_rv3d, *scene->camera, width, height);
 
   /* reset if needed */
   if (scene->need_reset()) {
@@ -961,7 +961,7 @@ void BlenderSession::view_draw(const int w, const int h)
       const SessionParams session_params = BlenderSync::get_session_params(
           b_engine, b_userpref, *b_scene, background, pixelsize);
       const BufferParams buffer_params = BlenderSync::get_buffer_params(
-          b_v3d, b_rv3d, scene->camera, width, height);
+          b_v3d, b_rv3d, *scene->camera, width, height);
       if (view_paused == false) {
         session->reset(session_params, buffer_params);
         start_resize_time = 0.0;

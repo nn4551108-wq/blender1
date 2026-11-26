@@ -818,7 +818,7 @@ static bool get_known_pass_type(const blender::RenderPass &b_pass, PassType &typ
   return false;
 }
 
-static Pass *pass_add(Scene &scene,
+static Pass &pass_add(Scene &scene,
                       PassType type,
                       const char *name,
                       PassMode mode = PassMode::DENOISED)
@@ -829,7 +829,7 @@ static Pass *pass_add(Scene &scene,
   pass->set_name(ustring(name));
   pass->set_mode(mode);
 
-  return pass;
+  return *pass;
 }
 
 void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
@@ -878,7 +878,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
   for (const blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
     const string name = string_printf("Combined_%s", b_lightgroup.name);
 
-    Pass *pass = pass_add(*scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
+    Pass *pass = &pass_add(*scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
     pass->set_lightgroup(ustring(b_lightgroup.name));
     expected_passes.insert(name);
   }

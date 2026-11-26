@@ -68,7 +68,7 @@ class Film : public Node {
   /* add default passes to scene */
   static void add_default(Scene &scene);
 
-  void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
+  void device_update(const Device *device, DeviceScene &dscene, Scene &scene);
   void device_free(const Device *device, const DeviceScene *dscene, Scene &scene);
 
   int get_aov_offset(const Scene &scene, string name, bool &is_color) const;

@@ -119,7 +119,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   if (HdChangeTracker::IsTransformDirty(*dirtyBits, id) ||
       HdChangeTracker::IsInstancerDirty(*dirtyBits, id))
   {
-    auto *const instancer = static_cast<HdCyclesInstancer *>(
+    const auto *const instancer = static_cast<HdCyclesInstancer *>(
         sceneDelegate->GetRenderIndex().GetInstancer(Base::GetInstancerId()));
 
     // Make sure the first object attribute is the instanceId

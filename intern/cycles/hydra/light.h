@@ -26,9 +26,9 @@ class HdCyclesLight final : public PXR_NS::HdLight {
   void Finalize(PXR_NS::HdRenderParam *renderParam) override;
 
  private:
-  void Initialize(PXR_NS::HdRenderParam *renderParam);
+  void Initialize(const PXR_NS::HdRenderParam *renderParam);
 
-  void PopulateShaderGraph(const PXR_NS::HdContainerDataSourceHandle &lightContainer);
+  void PopulateShaderGraph(const PXR_NS::HdContainerDataSourceHandle &lightContainer) const;
 
   CCL_NS::Object *_object = nullptr;
   CCL_NS::Light *_light = nullptr;

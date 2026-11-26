@@ -52,7 +52,7 @@ bool BakeManager::get_use_seed() const
 
 void BakeManager::device_update(const Device * /*device*/,
                                 DeviceScene &dscene,
-                                Scene *scene,
+                                Scene &scene,
                                 Progress & /* progress */)
 {
   if (!need_update()) {
@@ -65,16 +65,16 @@ void BakeManager::device_update(const Device * /*device*/,
   kbake->use_camera = use_camera_;
 
   if (use_baking_) {
-    const scoped_callback_timer timer([scene](double time) {
-      if (scene->update_stats) {
-        scene->update_stats->bake.times.add_entry({"device_update", time});
+    const scoped_callback_timer timer([&scene](double time) {
+      if (scene.update_stats) {
+        scene.update_stats->bake.times.add_entry({"device_update", time});
       }
     });
 
     kbake->use = true;
 
     int object_index = 0;
-    for (const Object *object : scene->objects) {
+    for (const Object *object : scene.objects) {
       const Geometry *geom = object->get_geometry();
       if (object->get_is_bake_target() && geom->is_mesh()) {
         kbake->object_index = object_index;

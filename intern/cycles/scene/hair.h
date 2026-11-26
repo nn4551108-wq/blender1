@@ -132,7 +132,7 @@ class Hair : public Geometry {
   /* Attributes */
   bool need_shadow_transparency() const;
   bool need_update_shadow_transparency() const;
-  bool update_shadow_transparency(Device *device, const Scene &scene, Progress &progress);
+  bool update_shadow_transparency(Device &device, const Scene &scene, Progress &progress);
 
  private:
   void add_builtin_attributes();

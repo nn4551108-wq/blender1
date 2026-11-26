@@ -139,7 +139,7 @@ class ImageTextureNode : public ImageSlotTextureNode {
   NODE_SOCKET_API_ARRAY(array<int>, tiles)
 
  protected:
-  void cull_tiles(Scene *scene, const ShaderGraph *graph);
+  void cull_tiles(Scene &scene, const ShaderGraph *graph);
 };
 
 class EnvironmentTextureNode : public ImageSlotTextureNode {

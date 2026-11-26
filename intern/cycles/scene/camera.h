@@ -223,7 +223,7 @@ class Camera : public Node {
 
   void update_interactive_motion();
 
-  void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
+  void device_update(const Device *device, DeviceScene &dscene, Scene &scene);
   void device_update_volume(const Device *device, DeviceScene &dscene, const Scene &scene);
   void device_free(const Device *device, DeviceScene &dscene, Scene &scene);
 

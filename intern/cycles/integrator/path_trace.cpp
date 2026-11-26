@@ -151,14 +151,14 @@ void PathTrace::device_free()
   empty_params.pass_stride = 0;
   empty_params.update_offset_stride();
   for (auto &&path_trace_work : path_trace_works_) {
-    path_trace_work->get_render_buffers()->reset(empty_params);
+    path_trace_work->get_render_buffers().reset(empty_params);
   }
   render_state_.need_reset_params = true;
 }
 
-void PathTrace::set_progress(Progress *progress)
+void PathTrace::set_progress(Progress &progress)
 {
-  progress_ = progress;
+  progress_ = &progress;
 }
 
 void PathTrace::render(const RenderWork &render_work)
@@ -353,7 +353,7 @@ void PathTrace::update_allocated_work_buffer_params()
     const BufferParams slice_params = slice_buffer_params(
         big_tile_params_, 1.0f, big_tile_params_.window_height, work_balance_infos_, i, overscan);
 
-    RenderBuffers *buffers = path_trace_works_[i]->get_render_buffers();
+    RenderBuffers *buffers = &path_trace_works_[i]->get_render_buffers();
     buffers->reset(slice_params);
   }
 }
@@ -687,17 +687,17 @@ void PathTrace::denoise(const RenderWork &render_work)
         render_state_.effective_denoised_big_tile_params,
         render_state_.effective_denoised_big_tile_params);
 
-    buffer_to_denoise = big_tile_denoise_work_->get_render_buffers();
+    buffer_to_denoise = &big_tile_denoise_work_->get_render_buffers();
     buffer_to_denoise->reset(render_state_.effective_denoised_big_tile_params);
 
-    copy_to_render_buffers(buffer_to_denoise);
+    copy_to_render_buffers(*buffer_to_denoise);
 
     allow_inplace_modification = true;
   }
   else {
     DCHECK_EQ(path_trace_works_.size(), 1);
 
-    buffer_to_denoise = path_trace_works_.front()->get_render_buffers();
+    buffer_to_denoise = &path_trace_works_.front()->get_render_buffers();
   }
 
   if (denoiser_->denoise_buffer(render_state_.effective_big_tile_params,
@@ -838,11 +838,11 @@ void PathTrace::update_display(const RenderWork &render_work)
      * all works in parallel. */
     const int num_samples = get_num_samples_in_buffer();
     if (big_tile_denoise_work_ && render_state_.has_denoised_result) {
-      big_tile_denoise_work_->copy_to_display(display_.get(), pass_mode, num_samples);
+      big_tile_denoise_work_->copy_to_display(*display_.get(), pass_mode, num_samples);
     }
     else {
       for (auto &&path_trace_work : path_trace_works_) {
-        path_trace_work->copy_to_display(display_.get(), pass_mode, num_samples);
+        path_trace_work->copy_to_display(*display_.get(), pass_mode, num_samples);
       }
     }
 
@@ -895,12 +895,12 @@ void PathTrace::rebalance(const RenderWork &render_work)
   RenderBuffers big_tile_cpu_buffers(cpu_device_.get());
   big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
 
-  copy_to_render_buffers(&big_tile_cpu_buffers);
+  copy_to_render_buffers(big_tile_cpu_buffers);
 
   render_state_.need_reset_params = true;
   update_work_buffer_params_if_needed(render_work);
 
-  copy_from_render_buffers(&big_tile_cpu_buffers);
+  copy_from_render_buffers(big_tile_cpu_buffers);
 
   render_scheduler_.report_rebalance_time(render_work, time_dt() - start_time, true);
 }
@@ -1053,11 +1053,11 @@ void PathTrace::tile_buffer_write_to_disk()
 
   if (path_trace_works_.size() == 1) {
     path_trace_works_[0]->copy_render_buffers_from_device();
-    buffers = path_trace_works_[0]->get_render_buffers();
+    buffers = &path_trace_works_[0]->get_render_buffers();
   }
   else {
     big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
-    copy_to_render_buffers(&big_tile_cpu_buffers);
+    copy_to_render_buffers(big_tile_cpu_buffers);
 
     buffers = &big_tile_cpu_buffers;
   }
@@ -1089,21 +1089,21 @@ void PathTrace::progress_set_status(const string &status, const string &substatu
   }
 }
 
-void PathTrace::copy_to_render_buffers(RenderBuffers *render_buffers)
+void PathTrace::copy_to_render_buffers(RenderBuffers &render_buffers)
 {
   parallel_for_each(path_trace_works_,
                     [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
-                      path_trace_work->copy_to_render_buffers(*render_buffers);
+                      path_trace_work->copy_to_render_buffers(render_buffers);
                     });
-  render_buffers->copy_to_device();
+  render_buffers.copy_to_device();
 }
 
-void PathTrace::copy_from_render_buffers(RenderBuffers *render_buffers)
+void PathTrace::copy_from_render_buffers(RenderBuffers &render_buffers)
 {
-  render_buffers->copy_from_device();
+  render_buffers.copy_from_device();
   parallel_for_each(path_trace_works_,
                     [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
-                      path_trace_work->copy_from_render_buffers(*render_buffers);
+                      path_trace_work->copy_from_render_buffers(render_buffers);
                     });
 }
 

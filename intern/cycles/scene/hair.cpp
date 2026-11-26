@@ -303,7 +303,7 @@ void Hair::get_uv_tiles(ustring map, unordered_set<int> &tiles)
   }
 
   if (attr) {
-    attr->get_uv_tiles(this, ATTR_PRIM_GEOMETRY, tiles);
+    attr->get_uv_tiles(*this, ATTR_PRIM_GEOMETRY, tiles);
   }
 }
 
@@ -534,11 +534,11 @@ bool Hair::need_update_shadow_transparency() const
   return false;
 }
 
-bool Hair::update_shadow_transparency(Device *device, const Scene &scene, Progress &progress)
+bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progress &progress)
 {
   if (!need_shadow_transparency()) {
     /* If no shaders with shadow transparency, remove attribute. */
-    Attribute *attr = attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
+    const Attribute *attr = attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
     if (attr) {
       attributes.remove(attr);
       return true;

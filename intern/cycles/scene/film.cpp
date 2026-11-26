@@ -141,19 +141,19 @@ void Film::add_default(Scene &scene)
   pass->set_type(PASS_COMBINED);
 }
 
-void Film::device_update(const Device *device, DeviceScene &dscene, Scene *scene)
+void Film::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->film.times.add_entry({"update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->film.times.add_entry({"update", time});
     }
   });
 
-  device_free(device, &dscene, *scene);
+  device_free(device, &dscene, scene);
 
   KernelFilm *kfilm = &dscene.data.film;
 
@@ -224,8 +224,8 @@ void Film::device_update(const Device *device, DeviceScene &dscene, Scene *scene
   bool have_aov_value = false;
   bool have_lightgroup = false;
 
-  for (size_t i = 0; i < scene->passes.size(); i++) {
-    const Pass *pass = scene->passes[i];
+  for (size_t i = 0; i < scene.passes.size(); i++) {
+    const Pass *pass = scene.passes[i];
 
     if (pass->get_type() == PASS_NONE || !pass->is_written()) {
       continue;
@@ -249,7 +249,7 @@ void Film::device_update(const Device *device, DeviceScene &dscene, Scene *scene
         pass->get_type() == PASS_DENOISING_BACKWARD_MOTION ||
         pass->get_type() == PASS_DENOISING_SPECULAR_MOTION)
     {
-      const Scene::MotionType need_motion = scene->need_motion();
+      const Scene::MotionType need_motion = scene.need_motion();
       if (need_motion != Scene::MOTION_PASS && need_motion != Scene::MOTION_PASS_INTERACTIVE) {
         kfilm->pass_stride += pass->get_info().num_components;
         continue;
@@ -460,8 +460,8 @@ void Film::device_update(const Device *device, DeviceScene &dscene, Scene *scene
 
   /* update filter table */
   vector<float> table = filter_table(filter_type, filter_width);
-  scene->lookup_tables->remove_table(filter_table_offset_);
-  filter_table_offset_ = scene->lookup_tables->add_table(dscene, table);
+  scene.lookup_tables->remove_table(filter_table_offset_);
+  filter_table_offset_ = scene.lookup_tables->add_table(dscene, table);
   dscene.data.tables.filter_table_offset = (int)filter_table_offset_;
 
   /* mist pass parameters */

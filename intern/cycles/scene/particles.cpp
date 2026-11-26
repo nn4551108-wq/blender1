@@ -24,9 +24,9 @@ ParticleSystem::ParticleSystem() : Node(get_node_type()) {}
 
 ParticleSystem::~ParticleSystem() = default;
 
-void ParticleSystem::tag_update(Scene &scene) const
+void ParticleSystem::tag_update(Scene *scene) const
 {
-  scene.particle_system_manager->tag_update(&scene);
+  scene->particle_system_manager->tag_update(scene);
 }
 
 /* Particle System Manager */
@@ -86,25 +86,25 @@ void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
 
 void ParticleSystemManager::device_update(const Device *device,
                                           DeviceScene &dscene,
-                                          Scene *scene,
+                                          Scene &scene,
                                           Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->particles.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->particles.times.add_entry({"device_update", time});
     }
   });
 
-  LOG_INFO << "Total " << scene->particle_systems.size() << " particle systems.";
+  LOG_INFO << "Total " << scene.particle_systems.size() << " particle systems.";
 
   device_free(device, dscene);
 
   progress.set_status("Updating Particle Systems", "Copying Particles to device");
-  device_update_particles(device, dscene, *scene, progress);
+  device_update_particles(device, dscene, scene, progress);
 
   if (progress.get_cancel()) {
     return;

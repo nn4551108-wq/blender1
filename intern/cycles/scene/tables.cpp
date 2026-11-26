@@ -24,15 +24,15 @@ LookupTables::~LookupTables()
   assert(lookup_tables.empty());
 }
 
-void LookupTables::device_update(const Device * /*unused*/, DeviceScene &dscene, Scene *scene)
+void LookupTables::device_update(const Device * /*unused*/, DeviceScene &dscene, Scene &scene)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->tables.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->tables.times.add_entry({"device_update", time});
     }
   });
 

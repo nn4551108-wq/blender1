@@ -41,7 +41,7 @@ static void shade_background_pixels(Device &device,
   pixels.resize(size);
 
   /* Evaluate shader on device. */
-  ShaderEval shader_eval(&device, progress);
+  ShaderEval shader_eval(device, progress);
   shader_eval.eval(
       SHADER_EVAL_BACKGROUND,
       size,
@@ -364,7 +364,7 @@ void BackgroundLight::copy_to_kernel(KernelLight *klight,
   Light::copy_to_kernel(*klight, scene, object, shader_flags);
 }
 
-void Light::tag_update(Scene *scene)
+void Light::tag_update(Scene *scene) const
 {
   if (is_modified()) {
     scene->light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
@@ -543,7 +543,7 @@ void LightManager::test_enabled_lights(Scene &scene)
      * - If unsupported on a device
      * - If we don't need it (no HDRs etc.)
      */
-    const Shader *shader = scene.background->get_shader(&scene);
+    const Shader *shader = scene.background->get_shader(scene);
     for (BackgroundLight *light : background_lights) {
       light->is_enabled = has_portal || (light->use_mis && shader->has_surface_spatial_varying);
       if (light->is_enabled) {
@@ -1197,7 +1197,7 @@ static void background_cdf(int start,
   }
 }
 
-void LightManager::device_update_background(Device *device,
+void LightManager::device_update_background(Device &device,
                                             DeviceScene &dscene,
                                             Scene &scene,
                                             Progress &progress) const
@@ -1237,7 +1237,7 @@ void LightManager::device_update_background(Device *device,
   progress.set_status("Updating Lights", "Importance map");
 
   int2 environment_res = make_int2(0, 0);
-  Shader *shader = scene.background->get_shader(&scene);
+  Shader *shader = scene.background->get_shader(scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
   for (ShaderNode *node : shader->graph->nodes) {
@@ -1327,7 +1327,7 @@ void LightManager::device_update_background(Device *device,
                             FLT_MAX;
 
   vector<float3> pixels;
-  shade_background_pixels(*device, dscene, res.x, res.y, pixels, progress);
+  shade_background_pixels(device, dscene, res.x, res.y, pixels, progress);
 
   if (progress.get_cancel()) {
     return;
@@ -1450,44 +1450,44 @@ void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
   dscene.lights.copy_to_device();
 }
 
-void LightManager::device_update(Device *device,
+void LightManager::device_update(Device &device,
                                  DeviceScene &dscene,
-                                 Scene *scene,
+                                 Scene &scene,
                                  Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->light.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->light.times.add_entry({"device_update", time});
     }
   });
 
   /* Detect which lights are enabled, also determines if we need to update the background. */
-  test_enabled_lights(*scene);
+  test_enabled_lights(scene);
 
-  device_free(device, dscene, need_update_background);
+  device_free(&device, dscene, need_update_background);
 
-  device_update_lights(dscene, *scene);
+  device_update_lights(dscene, scene);
   if (progress.get_cancel()) {
     return;
   }
 
   if (need_update_background) {
-    device_update_background(device, dscene, *scene, progress);
+    device_update_background(device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
   }
 
-  device_update_distribution(device, dscene, *scene, progress);
+  device_update_distribution(&device, dscene, scene, progress);
   if (progress.get_cancel()) {
     return;
   }
 
-  device_update_tree(device, dscene, *scene, progress);
+  device_update_tree(&device, dscene, scene, progress);
   if (progress.get_cancel()) {
     return;
   }

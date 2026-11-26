@@ -46,7 +46,7 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
                                          const float3 P,
                                          const float3 N,
                                          const int runtime_flags,
-                                         ccl_private LightSample *ls)
+                                         ccl_private LightSample &ls)
 {
   const float r_sq = sqr(klight->spot.radius);
 
@@ -55,12 +55,12 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
   const float d = sqrtf(d_sq);
   lightN /= d;
 
-  ls->eval_fac = klight->spot.eval_fac;
+  ls.eval_fac = klight->spot.eval_fac;
 
   if (klight->spot.is_sphere) {
     /* Spherical light geometry. */
     float cos_theta;
-    ls->t = FLT_MAX;
+    ls.t = FLT_MAX;
     if (d_sq > r_sq) {
       /* Outside sphere. */
       const float one_minus_cos_half_spot_spread = 1.0f - klight->spot.cos_half_larger_spread;
@@ -68,15 +68,15 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
 
       if (in_volume_segment || one_minus_cos_half_angle < one_minus_cos_half_spot_spread) {
         /* Sample visible part of the sphere. */
-        ls->D = sample_uniform_cone(-lightN, one_minus_cos_half_angle, rand, cos_theta, &ls->pdf);
+        ls.D = sample_uniform_cone(-lightN, one_minus_cos_half_angle, rand, cos_theta, ls.pdf);
       }
       else {
         /* Sample spread cone. */
-        ls->D = sample_uniform_cone(
-            -klight->spot.dir, one_minus_cos_half_spot_spread, rand, cos_theta, &ls->pdf);
+        ls.D = sample_uniform_cone(
+            -klight->spot.dir, one_minus_cos_half_spot_spread, rand, cos_theta, ls.pdf);
 
         if (!ray_sphere_intersect(
-                P, ls->D, 0.0f, FLT_MAX, klight->co, klight->spot.radius, &ls->P, &ls->t))
+                P, ls.D, 0.0f, FLT_MAX, klight->co, klight->spot.radius, ls.P, ls.t))
         {
           /* Sampled direction does not intersect with the light. */
           return false;
@@ -87,58 +87,58 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
       /* Inside sphere. */
       const bool has_transmission = (runtime_flags & SR_BSDF_HAS_TRANSMISSION);
       if (has_transmission) {
-        ls->D = sample_uniform_sphere(rand);
-        ls->pdf = M_1_2PI_F * 0.5f;
+        ls.D = sample_uniform_sphere(rand);
+        ls.pdf = M_1_2PI_F * 0.5f;
       }
       else {
-        sample_cos_hemisphere(N, rand, ls->D, ls->pdf);
+        sample_cos_hemisphere(N, rand, ls.D, ls.pdf);
       }
-      cos_theta = -dot(ls->D, lightN);
+      cos_theta = -dot(ls.D, lightN);
     }
 
     /* Attenuation. */
-    const float3 local_ray = spot_light_to_local(kg, *klight, -ls->D);
+    const float3 local_ray = spot_light_to_local(kg, *klight, -ls.D);
     if (d_sq > r_sq) {
-      ls->eval_fac *= spot_light_attenuation(klight->spot, local_ray);
+      ls.eval_fac *= spot_light_attenuation(klight->spot, local_ray);
     }
-    if (!in_volume_segment && ls->eval_fac == 0.0f) {
+    if (!in_volume_segment && ls.eval_fac == 0.0f) {
       return false;
     }
 
-    if (ls->t == FLT_MAX) {
+    if (ls.t == FLT_MAX) {
       /* Law of cosines. */
-      ls->t = d * cos_theta -
-              copysignf(safe_sqrtf(r_sq - d_sq + d_sq * sqr(cos_theta)), d_sq - r_sq);
-      ls->P = P + ls->D * ls->t;
+      ls.t = d * cos_theta -
+             copysignf(safe_sqrtf(r_sq - d_sq + d_sq * sqr(cos_theta)), d_sq - r_sq);
+      ls.P = P + ls.D * ls.t;
     }
     else {
       /* Already computed when sampling the spread cone. */
     }
 
     /* Remap sampled point onto the sphere to prevent precision issues with small radius. */
-    ls->Ng = normalize(ls->P - klight->co);
-    ls->P = ls->Ng * klight->spot.radius + klight->co;
+    ls.Ng = normalize(ls.P - klight->co);
+    ls.P = ls.Ng * klight->spot.radius + klight->co;
   }
   else {
     /* Point light with ad-hoc radius based on oriented disk. */
-    ls->P = klight->co;
+    ls.P = klight->co;
     if (r_sq > 0.0f) {
-      ls->P += disk_light_sample(lightN, rand) * klight->spot.radius;
+      ls.P += disk_light_sample(lightN, rand) * klight->spot.radius;
     }
 
-    ls->D = safe_normalize_len(ls->P - P, ls->t);
-    ls->Ng = -ls->D;
+    ls.D = safe_normalize_len(ls.P - P, ls.t);
+    ls.Ng = -ls.D;
 
     /* Attenuation. */
-    const float3 local_ray = spot_light_to_local(kg, *klight, -ls->D);
-    ls->eval_fac *= spot_light_attenuation(klight->spot, local_ray);
-    if (!in_volume_segment && ls->eval_fac == 0.0f) {
+    const float3 local_ray = spot_light_to_local(kg, *klight, -ls.D);
+    ls.eval_fac *= spot_light_attenuation(klight->spot, local_ray);
+    if (!in_volume_segment && ls.eval_fac == 0.0f) {
       return false;
     }
 
     /* PDF. */
     const float invarea = (r_sq > 0.0f) ? 1.0f / (r_sq * M_PI_F) : 1.0f;
-    ls->pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ls->D, ls->t);
+    ls.pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ls.D, ls.t);
   }
 
   return true;

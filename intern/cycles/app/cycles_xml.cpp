@@ -50,12 +50,12 @@ struct XMLReadState : public XMLReader {
 
 /* Attribute Reading */
 
-static bool xml_read_int(int *value, const xml_node node, const char *name)
+static bool xml_read_int(int &value, const xml_node node, const char *name)
 {
   const xml_attribute attr = node.attribute(name);
 
   if (attr) {
-    *value = atoi(attr.value());
+    value = atoi(attr.value());
     return true;
   }
 
@@ -80,12 +80,12 @@ static bool xml_read_int_array(vector<int> &value, const xml_node node, const ch
   return false;
 }
 
-static bool xml_read_float(float *value, const xml_node node, const char *name)
+static bool xml_read_float(float &value, const xml_node node, const char *name)
 {
   const xml_attribute attr = node.attribute(name);
 
   if (attr) {
-    *value = (float)atof(attr.value());
+    value = (float)atof(attr.value());
     return true;
   }
 
@@ -110,12 +110,12 @@ static bool xml_read_float_array(vector<float> &value, const xml_node node, cons
   return false;
 }
 
-static bool xml_read_float3(float3 *value, const xml_node node, const char *name)
+static bool xml_read_float3(float3 &value, const xml_node node, const char *name)
 {
   vector<float> array;
 
   if (xml_read_float_array(array, node, name) && array.size() == 3) {
-    *value = make_float3(array[0], array[1], array[2]);
+    value = make_float3(array[0], array[1], array[2]);
     return true;
   }
 
@@ -139,24 +139,24 @@ static bool xml_read_float3_array(vector<packed_float3> &value,
   return false;
 }
 
-static bool xml_read_float4(float4 *value, const xml_node node, const char *name)
+static bool xml_read_float4(float4 &value, const xml_node node, const char *name)
 {
   vector<float> array;
 
   if (xml_read_float_array(array, node, name) && array.size() == 4) {
-    *value = make_float4(array[0], array[1], array[2], array[3]);
+    value = make_float4(array[0], array[1], array[2], array[3]);
     return true;
   }
 
   return false;
 }
 
-static bool xml_read_string(string *str, const xml_node node, const char *name)
+static bool xml_read_string(string &str, const xml_node node, const char *name)
 {
   const xml_attribute attr = node.attribute(name);
 
   if (attr) {
-    *str = attr.value();
+    str = attr.value();
     return true;
   }
 
@@ -182,13 +182,13 @@ static void xml_read_camera(XMLReadState &state, const xml_node node)
 
   int width = -1;
   int height = -1;
-  xml_read_int(&width, node, "width");
-  xml_read_int(&height, node, "height");
+  xml_read_int(width, node, "width");
+  xml_read_int(height, node, "height");
 
   cam->set_full_width(width);
   cam->set_full_height(height);
 
-  xml_read_node(state, cam, node);
+  xml_read_node(state, *cam, node);
 
   cam->set_matrix(state.tfm);
 
@@ -198,7 +198,7 @@ static void xml_read_camera(XMLReadState &state, const xml_node node)
 
 /* Shader */
 
-static void xml_read_shader_graph(XMLReadState &state, Shader *shader, const xml_node graph_node)
+static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml_node graph_node)
 {
   xml_read_node(state, shader, graph_node);
 
@@ -206,7 +206,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader *shader, const xml
 
   /* local state, shader nodes can't link to nodes outside the shader graph */
   XMLReader graph_reader;
-  graph_reader.node_map[ustring("output")] = graph->output();
+  graph_reader.node_map[ustring("output")] = &graph->output();
 
   for (xml_node node = graph_node.first_child(); node; node = node.next_sibling()) {
     ustring node_name(node.name());
@@ -281,17 +281,17 @@ static void xml_read_shader_graph(XMLReadState &state, Shader *shader, const xml
 
 #ifdef WITH_OSL
     if (node_name == "osl_shader") {
-      ShaderManager *manager = state.scene->shader_manager.get();
+      const ShaderManager *manager = state.scene->shader_manager.get();
 
       if (manager->use_osl()) {
         std::string filepath;
 
-        if (xml_read_string(&filepath, node, "src")) {
+        if (xml_read_string(filepath, node, "src")) {
           if (path_is_relative(filepath)) {
             filepath = path_join(state.base, filepath);
           }
 
-          snode = OSLShaderManager::osl_node(graph.get(), state.scene, filepath, "");
+          snode = OSLShaderManager::osl_node(graph.get(), *state.scene, filepath, "");
 
           if (!snode) {
             LOG_ERROR << "Failed to create OSL node from \"" << filepath << "\"";
@@ -335,7 +335,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader *shader, const xml
       snode = graph->create_node(node_type);
     }
 
-    xml_read_node(graph_reader, snode, node);
+    xml_read_node(graph_reader, *snode, node);
 
     if (node_name == "image_texture") {
       ImageTextureNode *img = (ImageTextureNode *)snode;
@@ -349,14 +349,14 @@ static void xml_read_shader_graph(XMLReadState &state, Shader *shader, const xml
     }
   }
 
-  shader->set_graph(std::move(graph));
-  shader->tag_update(state.scene);
+  shader.set_graph(std::move(graph));
+  shader.tag_update(state.scene);
 }
 
 static void xml_read_shader(XMLReadState &state, const xml_node node)
 {
   Shader *shader = state.scene->create_node<Shader>();
-  xml_read_shader_graph(state, shader, node);
+  xml_read_shader_graph(state, *shader, node);
 }
 
 /* Background */
@@ -364,11 +364,11 @@ static void xml_read_shader(XMLReadState &state, const xml_node node)
 static void xml_read_background(XMLReadState &state, const xml_node node)
 {
   /* Background Settings */
-  xml_read_node(state, state.scene->background, node);
+  xml_read_node(state, *state.scene->background, node);
 
   /* Background Shader */
   Shader *shader = state.scene->default_background;
-  xml_read_shader_graph(state, shader, node);
+  xml_read_shader_graph(state, *shader, node);
 }
 
 /* Mesh */
@@ -621,7 +621,7 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
     /* setup subd params */
     float dicing_rate = state.dicing_rate;
-    xml_read_float(&dicing_rate, node, "dicing_rate");
+    xml_read_float(dicing_rate, node, "dicing_rate");
     dicing_rate = std::max(0.1f, dicing_rate);
 
     mesh->set_subd_dicing_rate(dicing_rate);
@@ -644,7 +644,7 @@ static void xml_read_light(XMLReadState &state, const xml_node node)
 
   /* Create light. */
   string light_type;
-  if (!xml_read_string(&light_type, node, "light_type")) {
+  if (!xml_read_string(light_type, node, "light_type")) {
     return;
   }
 
@@ -676,7 +676,7 @@ static void xml_read_light(XMLReadState &state, const xml_node node)
   object->set_visibility(PATH_RAY_VISIBILITY_ALL & ~PATH_RAY_VISIBILITY_CAMERA);
   object->set_geometry(light);
 
-  xml_read_node(state, light, node);
+  xml_read_node(state, *light, node);
 }
 
 /* Transform */
@@ -693,19 +693,19 @@ static void xml_read_transform(const xml_node node, Transform &tfm)
 
   if (node.attribute("translate")) {
     float3 translate = zero_float3();
-    xml_read_float3(&translate, node, "translate");
+    xml_read_float3(translate, node, "translate");
     tfm = tfm * transform_translate(translate);
   }
 
   if (node.attribute("rotate")) {
     float4 rotate = zero_float4();
-    xml_read_float4(&rotate, node, "rotate");
+    xml_read_float4(rotate, node, "rotate");
     tfm = tfm * transform_rotate(DEG2RADF(rotate.x), make_float3(rotate.y, rotate.z, rotate.w));
   }
 
   if (node.attribute("scale")) {
     float3 scale = zero_float3();
-    xml_read_float3(&scale, node, "scale");
+    xml_read_float3(scale, node, "scale");
     tfm = tfm * transform_scale(scale);
   }
 }
@@ -717,7 +717,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   /* Read shader */
   string shadername;
 
-  if (xml_read_string(&shadername, node, "shader")) {
+  if (xml_read_string(shadername, node, "shader")) {
     bool found = false;
 
     for (Shader *shader : state.scene->shaders) {
@@ -736,7 +736,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   /* Read object */
   string objectname;
 
-  if (xml_read_string(&objectname, node, "object")) {
+  if (xml_read_string(objectname, node, "object")) {
     bool found = false;
 
     for (Object *object : state.scene->objects) {
@@ -752,7 +752,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
     }
   }
 
-  xml_read_float(&state.dicing_rate, node, "dicing_rate");
+  xml_read_float(state.dicing_rate, node, "dicing_rate");
 
   /* read smooth/flat */
   if (xml_equal_string(node, "interpolation", "smooth")) {
@@ -777,21 +777,21 @@ static void xml_read_object(XMLReadState &state, const xml_node node)
   object->set_geometry(mesh);
   object->set_tfm(state.tfm);
 
-  xml_read_node(state, object, node);
+  xml_read_node(state, *object, node);
 }
 
 /* Scene */
 
-static void xml_read_include(XMLReadState &state, const string &src);
+static void xml_read_include(const XMLReadState &state, const string &src);
 
 static void xml_read_scene(XMLReadState &state, const xml_node scene_node)
 {
   for (xml_node node = scene_node.first_child(); node; node = node.next_sibling()) {
     if (string_iequals(node.name(), "film")) {
-      xml_read_node(state, state.scene->film, node);
+      xml_read_node(state, *state.scene->film, node);
     }
     else if (string_iequals(node.name(), "integrator")) {
-      xml_read_node(state, state.scene->integrator, node);
+      xml_read_node(state, *state.scene->integrator, node);
     }
     else if (string_iequals(node.name(), "camera")) {
       xml_read_camera(state, node);
@@ -823,7 +823,7 @@ static void xml_read_scene(XMLReadState &state, const xml_node scene_node)
     else if (string_iequals(node.name(), "include")) {
       string src;
 
-      if (xml_read_string(&src, node, "src")) {
+      if (xml_read_string(src, node, "src")) {
         xml_read_include(state, src);
       }
     }
@@ -841,7 +841,7 @@ static void xml_read_scene(XMLReadState &state, const xml_node scene_node)
 
 /* Include */
 
-static void xml_read_include(XMLReadState &state, const string &src)
+static void xml_read_include(const XMLReadState &state, const string &src)
 {
   /* open XML document */
   xml_document doc;
@@ -865,20 +865,20 @@ static void xml_read_include(XMLReadState &state, const string &src)
 
 /* File */
 
-void xml_read_file(Scene *scene, const char *filepath)
+void xml_read_file(Scene &scene, const char *filepath)
 {
   XMLReadState state;
 
-  state.scene = scene;
+  state.scene = &scene;
   state.tfm = transform_identity();
-  state.shader = scene->default_surface;
+  state.shader = scene.default_surface;
   state.smooth = false;
   state.dicing_rate = 1.0f;
   state.base = path_dirname(filepath);
 
   xml_read_include(state, path_filename(filepath));
 
-  scene->params.bvh_type = BVH_TYPE_STATIC;
+  scene.params.bvh_type = BVH_TYPE_STATIC;
 }
 
 CCL_NAMESPACE_END

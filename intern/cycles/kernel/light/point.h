@@ -37,7 +37,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
     if (d_sq > r_sq) {
       /* Outside sphere. */
       const float one_minus_cos = sin_sqr_to_one_minus_cos(r_sq / d_sq);
-      ls.D = sample_uniform_cone(-lightN, one_minus_cos, rand, cos_theta, &ls.pdf);
+      ls.D = sample_uniform_cone(-lightN, one_minus_cos, rand, cos_theta, ls.pdf);
     }
     else {
       /* Inside sphere. */
@@ -141,7 +141,7 @@ ccl_device_inline bool point_light_intersect(const ccl_global KernelLight *kligh
 
   if (klight->spot.is_sphere) {
     float3 P;
-    return ray_sphere_intersect(ray.P, ray.D, ray.tmin, ray.tmax, klight->co, radius, &P, &t);
+    return ray_sphere_intersect(ray.P, ray.D, ray.tmin, ray.tmax, klight->co, radius, P, t);
   }
 
   float3 P;

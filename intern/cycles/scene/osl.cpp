@@ -682,26 +682,26 @@ uint64_t OSLShaderManager::get_attribute_id(AttributeStandard std) const
   return Attribute::osl_name(std).hash();
 }
 
-void OSLShaderManager::device_update_specific(Device *device,
+void OSLShaderManager::device_update_specific(Device &device,
                                               DeviceScene &dscene,
-                                              Scene *scene,
+                                              Scene &scene,
                                               Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->osl.times.add_entry({"device_update", time});
+  scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->osl.times.add_entry({"device_update", time});
     }
   });
 
-  LOG_INFO << "Total " << scene->shaders.size() << " shaders.";
+  LOG_INFO << "Total " << scene.shaders.size() << " shaders.";
 
   /* setup shader engine */
-  OSLManager::foreach_osl_device(*device, [scene](const Device *sub_device, OSLGlobals *og) {
-    OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(*sub_device);
+  OSLManager::foreach_osl_device(device, [&scene](const Device *sub_device, OSLGlobals *og) {
+    OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
     og->ss = ss;
     og->services = static_cast<OSLRenderServices *>(ss->renderer());
 
@@ -715,23 +715,23 @@ void OSLShaderManager::device_update_specific(Device *device,
   });
 
   /* create shaders */
-  const Shader *background_shader = scene->background->get_shader(scene);
+  const Shader *background_shader = scene.background->get_shader(scene);
 
   /* compile each shader to OSL shader groups */
   TaskPool task_pool;
-  for (Shader *shader : scene->shaders) {
+  for (Shader *shader : scene.shaders) {
     assert(shader->graph);
 
-    auto compile = [scene, &progress, shader, background_shader](Device *sub_device,
-                                                                 const OSLGlobals *) {
-      OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(*sub_device);
+    auto compile = [&scene, &progress, shader, background_shader](Device *sub_device,
+                                                                  const OSLGlobals *) {
+      OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
 
-      OSLCompiler compiler(ss, scene, progress, sub_device);
+      OSLCompiler compiler(ss, &scene, progress, sub_device);
       compiler.background = (shader == background_shader);
       compiler.compile(*shader);
     };
 
-    task_pool.push([device, compile] { OSLManager::foreach_osl_device(*device, compile); });
+    task_pool.push([&device, compile] { OSLManager::foreach_osl_device(device, compile); });
   }
   task_pool.wait_work();
 
@@ -740,9 +740,9 @@ void OSLShaderManager::device_update_specific(Device *device,
   }
 
   /* collect shader groups from all shaders */
-  for (Shader *shader : scene->shaders) {
+  for (Shader *shader : scene.shaders) {
     OSLManager::OSLManager::foreach_osl_device(
-        *device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
+        device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
           /* push state to array for lookup */
           const Shader::OSLCache &cache = shader->osl_cache[sub_device];
           og->surface_state.push_back(cache.surface);
@@ -756,34 +756,34 @@ void OSLShaderManager::device_update_specific(Device *device,
         });
 
     if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
-      scene->light_manager->tag_update(scene, LightManager::SHADER_COMPILED);
+      scene.light_manager->tag_update(&scene, LightManager::SHADER_COMPILED);
     }
 
-    scene->osl_manager->tag_update();
+    scene.osl_manager->tag_update();
   }
 
   /* set background shader */
-  int background_id = scene->shader_manager->get_shader_id(*background_shader);
+  int background_id = scene.shader_manager->get_shader_id(*background_shader);
 
-  OSLManager::foreach_osl_device(*device, [background_id](const Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(device, [background_id](const Device *, OSLGlobals *og) {
     og->background_state = og->surface_state[background_id & SHADER_MASK];
   });
 
-  for (Shader *shader : scene->shaders) {
+  for (Shader *shader : scene.shaders) {
     shader->clear_modified();
   }
 
   update_flags = UPDATE_NONE;
 
-  device_update_common(device, dscene, *scene, progress);
+  device_update_common(&device, dscene, scene, progress);
 }
 
-void OSLShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
+void OSLShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &scene)
 {
-  device_free_common(device, dscene, scene);
+  device_free_common(&device, dscene, scene);
 
   /* clear shader engine */
-  OSLManager::foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
     og->use_shading = false;
 
     og->surface_state.clear();
@@ -797,28 +797,28 @@ void OSLShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &s
 /* This is a static function to avoid RTTI link errors with only this
  * file being compiled without RTTI to match OSL and LLVM libraries. */
 OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
-                                    Scene *scene,
+                                    Scene &scene,
                                     const std::string &filepath,
                                     const std::string &bytecode_hash,
                                     const std::string &bytecode)
 {
-  if (!scene->shader_manager->use_osl()) {
+  if (!scene.shader_manager->use_osl()) {
     return nullptr;
   }
 
   /* Ensure shading system exists before we try to load a shader. */
-  scene->osl_manager->shading_system_init(scene->shader_manager->get_scene_linear_interop_id());
+  scene.osl_manager->shading_system_init(scene.shader_manager->get_scene_linear_interop_id());
 
   /* Load shader code. */
   const char *hash;
 
   if (!filepath.empty()) {
-    hash = scene->osl_manager->shader_load_filepath(filepath);
+    hash = scene.osl_manager->shader_load_filepath(filepath);
   }
   else {
-    hash = scene->osl_manager->shader_test_loaded(bytecode_hash);
+    hash = scene.osl_manager->shader_test_loaded(bytecode_hash);
     if (!hash) {
-      hash = scene->osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
+      hash = scene.osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
     }
   }
 
@@ -826,7 +826,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
     return nullptr;
   }
 
-  const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
+  const OSLShaderInfo *info = scene.osl_manager->shader_loaded_info(hash);
 
   /* count number of inputs */
   size_t num_inputs = 0;
@@ -1588,7 +1588,7 @@ OSL::ShaderGroupRef OSLCompiler::compile_type(const Shader &shader,
 
   current_group = ss->ShaderGroupBegin(name.str());
 
-  ShaderNode *output = graph.output();
+  ShaderNode *output = &graph.output();
   ShaderNodeSet dependencies;
 
   if (type == SHADER_TYPE_SURFACE) {

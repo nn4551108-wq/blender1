@@ -140,7 +140,7 @@ void Scene::free_memory(bool final)
   if (device) {
     object_manager->device_free(device, dscene, true);
     geometry_manager->device_free(device, dscene, true);
-    shader_manager->device_free(device, dscene, *this);
+    shader_manager->device_free(*device, dscene, *this);
     osl_manager->device_free(device, &dscene, this);
     light_manager->device_free(device, dscene);
     particle_system_manager->device_free(device, dscene);
@@ -173,10 +173,10 @@ void Scene::free_memory(bool final)
   }
 }
 
-void Scene::device_update(Device *device_, Progress &progress)
+void Scene::device_update(Device &device_, Progress &progress)
 {
   if (!device) {
-    device = device_;
+    device = &device_;
   }
 
   const bool print_stats = need_data_update();
@@ -202,7 +202,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
     if (film->update_lightgroups(*this)) {
       light_manager->tag_update(this, ccl::LightManager::LIGHT_MODIFIED);
-      object_manager->tag_update(*this, ccl::ObjectManager::OBJECT_MODIFIED);
+      object_manager->tag_update(this, ccl::ObjectManager::OBJECT_MODIFIED);
       background->tag_modified();
     }
     if (film->exposure_is_modified()) {
@@ -251,7 +251,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   /* Upload shaders to GPU and compile OSL kernels, after kernels have been loaded. */
-  shader_manager->device_update_post(device, dscene, this, progress);
+  shader_manager->device_update_post(*device, dscene, *this, progress);
   osl_manager->device_update_post(device, this, progress, kernels_reloaded);
 
   if (progress.get_cancel() || device->have_error()) {
@@ -265,7 +265,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   progress.set_status("Updating Background");
-  background->device_update(device, dscene, this);
+  background->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -280,27 +280,27 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Camera will be used by adaptive subdivision, so do early. */
   progress.set_status("Updating Camera");
-  camera->device_update(device, dscene, this);
+  camera->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
-  geometry_manager->device_update_preprocess(device, this, progress);
+  geometry_manager->device_update_preprocess(*device, *this, progress);
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   /* Update objects after geometry preprocessing. */
   progress.set_status("Updating Objects");
-  object_manager->device_update(device, dscene, this, progress);
+  object_manager->device_update(device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Particle Systems");
-  particle_system_manager->device_update(device, dscene, this, progress);
+  particle_system_manager->device_update(device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -308,7 +308,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Camera and shaders must be ready here for adaptive subdivision and displacement. */
   progress.set_status("Updating Meshes");
-  geometry_manager->device_update(device, &dscene, this, progress);
+  geometry_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -316,7 +316,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Update object flags with final geometry. */
   progress.set_status("Updating Objects Flags");
-  object_manager->device_update_flags(device, dscene, this, progress);
+  object_manager->device_update_flags(device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -333,7 +333,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   /* Images last, as they should be more likely to use host memory fallback than geometry.
    * Some images may have been uploaded early for displacement already at this point. */
   progress.set_status("Updating Images");
-  image_manager->device_update(device, this, progress);
+  image_manager->device_update(*device, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -341,7 +341,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Evaluate volume shader to build volume octrees. */
   progress.set_status("Updating Volume");
-  volume_manager->device_update(device, dscene, *this, progress);
+  volume_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -355,7 +355,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   progress.set_status("Updating Lookup Tables");
-  lookup_tables->device_update(device, dscene, this);
+  lookup_tables->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -363,21 +363,21 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Light manager needs shaders and final meshes for triangles in light tree. */
   progress.set_status("Updating Lights");
-  light_manager->device_update(device, dscene, this, progress);
+  light_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Integrator");
-  integrator->device_update(device, dscene, this);
+  integrator->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Film");
-  film->device_update(device, dscene, this);
+  film->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -385,14 +385,14 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Update lookup tables a second time for film tables. */
   progress.set_status("Updating Lookup Tables");
-  lookup_tables->device_update(device, dscene, this);
+  lookup_tables->device_update(device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
 
   progress.set_status("Updating Baking");
-  bake_manager->device_update(device, dscene, this, progress);
+  bake_manager->device_update(device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -494,7 +494,7 @@ bool Scene::need_data_update() const
       film->is_modified() || procedural_manager->need_update() || scene_attribute->is_modified());
 }
 
-bool Scene::need_reset(const bool check_camera)
+bool Scene::need_reset(const bool check_camera) const
 {
   return need_data_update() || (check_camera && camera->is_modified());
 }
@@ -513,7 +513,7 @@ void Scene::reset()
   background->tag_update(this);
   integrator->tag_update(this, Integrator::UPDATE_ALL);
   scene_attribute->tag_update(this, SceneAttributes::UPDATE_ALL);
-  object_manager->tag_update(*this, ObjectManager::UPDATE_ALL);
+  object_manager->tag_update(this, ObjectManager::UPDATE_ALL);
   geometry_manager->tag_update(this, GeometryManager::UPDATE_ALL);
   light_manager->tag_update(this, LightManager::UPDATE_ALL);
   particle_system_manager->tag_update(this);
@@ -657,7 +657,7 @@ bool Scene::update(Progress &progress)
 
   /* Upload scene data to the GPU. */
   progress.set_status("Updating Scene");
-  MEM_GUARDED_CALL(&progress, device_update, device, progress);
+  MEM_GUARDED_CALL(&progress, device_update, *device, progress);
 
   return true;
 }
@@ -667,14 +667,14 @@ bool Scene::update_camera_resolution(Progress &progress, int width, int height)
   bool update_data = false;
 
   if (camera->set_screen_size(width, height)) {
-    camera->device_update(device, dscene, this);
+    camera->device_update(device, dscene, *this);
     update_data = true;
   }
 
   if (integrator->get_use_pixel_jitter()) {
     integrator->tag_use_pixel_jitter_modified();
 
-    integrator->device_update(device, dscene, this);
+    integrator->device_update(device, dscene, *this);
     update_data = true;
   }
 
@@ -953,7 +953,7 @@ template<> Object *Scene::create_node<Object>()
   Object *node_ptr = node.get();
   node->set_owner(this);
   objects.push_back(std::move(node));
-  object_manager->tag_update(*this, ObjectManager::OBJECT_ADDED);
+  object_manager->tag_update(this, ObjectManager::OBJECT_ADDED);
   return node_ptr;
 }
 
@@ -1096,7 +1096,7 @@ template<> void Scene::delete_node(Object *node)
   }
 
   objects.erase_by_swap(node);
-  object_manager->tag_update(*this, flag);
+  object_manager->tag_update(this, flag);
 }
 
 template<> void Scene::delete_node(ParticleSystem *node)
@@ -1153,7 +1153,7 @@ template<> void Scene::delete_nodes(const set<Object *> &nodes, const NodeOwner 
   assert_same_owner(nodes, owner);
   volume_manager->tag_update(nodes, ObjectManager::OBJECT_REMOVED);
   objects.erase_in_set(nodes);
-  object_manager->tag_update(*this, ObjectManager::OBJECT_REMOVED);
+  object_manager->tag_update(this, ObjectManager::OBJECT_REMOVED);
 }
 
 template<> void Scene::delete_nodes(const set<ParticleSystem *> &nodes, const NodeOwner *owner)

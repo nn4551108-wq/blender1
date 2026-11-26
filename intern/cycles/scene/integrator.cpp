@@ -198,15 +198,15 @@ Integrator::Integrator() : Node(get_node_type()) {}
 
 Integrator::~Integrator() = default;
 
-void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene *scene)
+void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->integrator.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->integrator.times.add_entry({"device_update", time});
     }
   });
 
@@ -247,7 +247,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
    * transparent shaders in the scene. Otherwise we can disable it
    * to improve performance a bit. */
   kintegrator->transparent_shadows = false;
-  for (const Shader *shader : scene->shaders) {
+  for (const Shader *shader : scene.shaders) {
     if (shader->reference_count() == 0) {
       continue;
     }
@@ -291,7 +291,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
   if (!use_emission) {
     kintegrator->filter_closures |= FILTER_CLOSURE_EMISSION;
   }
-  if (scene->bake_manager->get_baking()) {
+  if (scene.bake_manager->get_baking()) {
     /* Baking does not need to trace through transparency, we only want to bake
      * the object itself. */
     kintegrator->filter_closures |= FILTER_CLOSURE_TRANSPARENT;
@@ -357,7 +357,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
    * and the synchronization code is expected to tag the light manager for update when the
    * `use_light_tree` is changed. */
   if (light_sampling_threshold > 0.0f && !kintegrator->use_light_tree) {
-    kintegrator->light_inv_rr_threshold = scene->film->get_exposure() / light_sampling_threshold;
+    kintegrator->light_inv_rr_threshold = scene.film->get_exposure() / light_sampling_threshold;
   }
   else {
     kintegrator->light_inv_rr_threshold = 0.0f;
@@ -388,7 +388,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
     dscene.sample_pattern_lut.copy_to_device();
   }
 
-  scene_has_shadow_catcher_ = scene->has_shadow_catcher();
+  scene_has_shadow_catcher_ = scene.has_shadow_catcher();
   kintegrator->has_shadow_catcher = scene_has_shadow_catcher_;
 
   if (use_pixel_jitter) {
@@ -443,7 +443,7 @@ void Integrator::tag_update(Scene *scene, const uint32_t flag)
   }
 
   if (motion_blur_is_modified()) {
-    scene->object_manager->tag_update(*scene, ObjectManager::MOTION_BLUR_MODIFIED);
+    scene->object_manager->tag_update(scene, ObjectManager::MOTION_BLUR_MODIFIED);
     scene->camera->tag_modified();
   }
 

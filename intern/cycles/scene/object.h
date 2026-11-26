@@ -171,21 +171,21 @@ class ObjectManager {
 
   void device_update(const Device *device,
                      DeviceScene &dscene,
-                     Scene *scene,
+                     Scene &scene,
                      Progress &progress) const;
   void device_update_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress) const;
   void device_update_prim_offsets(const Device *device, DeviceScene *dscene, Scene *scene);
 
   void device_update_flags(const Device *device,
                            DeviceScene &dscene,
-                           Scene *scene,
+                           Scene &scene,
                            const Progress &progress,
                            bool bounds_valid = true);
   void device_update_geom_offsets(const Device *device, DeviceScene &dscene, Scene &scene) const;
 
   void device_free(const Device *device, DeviceScene &dscene, bool force_free) const;
 
-  void tag_update(Scene &scene, const uint32_t flag);
+  void tag_update(Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 

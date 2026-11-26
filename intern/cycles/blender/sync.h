@@ -110,7 +110,7 @@ class BlenderSync {
                                           float pixelsize);
   static BufferParams get_buffer_params(const blender::View3D *b_v3d,
                                         const blender::RegionView3D *b_rv3d,
-                                        const Camera *cam,
+                                        const Camera &cam,
                                         const int width,
                                         const int height);
 
@@ -187,12 +187,12 @@ class BlenderSync {
   /* Hair */
   void sync_hair(BObjectInfo &b_ob_info, Hair &hair);
   void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step);
-  void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
+  void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0) const;
   void sync_particle_hair(Hair &hair,
                           const blender::Mesh &b_mesh,
                           const BObjectInfo &b_ob_info,
                           bool motion,
-                          const int motion_step = 0);
+                          const int motion_step = 0) const;
   bool object_has_particle_hair(blender::Object &b_ob) const;
 
   /* Point Cloud */
@@ -229,7 +229,7 @@ class BlenderSync {
   bool sync_dupli_particle(blender::Object &b_parent,
                            const blender::DEGObjectIterData &b_deg_iter_data,
                            const blender::Object &b_ob,
-                           Object *object);
+                           Object &object);
 
   /* Images. */
   void sync_images();

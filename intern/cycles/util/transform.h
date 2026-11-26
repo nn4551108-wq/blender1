@@ -389,11 +389,11 @@ ccl_device_inline float3 transform_get_column(const Transform &t, const int colu
   return make_float3(t.x[column], t.y[column], t.z[column]);
 }
 
-ccl_device_inline void transform_set_column(Transform *t, const int column, const float3 value)
+ccl_device_inline void transform_set_column(Transform &t, const int column, const float3 value)
 {
-  t->x[column] = value.x;
-  t->y[column] = value.y;
-  t->z[column] = value.z;
+  t.x[column] = value.x;
+  t.y[column] = value.y;
+  t.z[column] = value.z;
 }
 
 ccl_device_inline float3 transform_get_translation(const Transform &t)
@@ -439,9 +439,9 @@ ccl_device_inline Transform transform_clear_scale(const Transform &tfm)
 {
   Transform ntfm = tfm;
 
-  transform_set_column(&ntfm, 0, normalize(transform_get_column(ntfm, 0)));
-  transform_set_column(&ntfm, 1, normalize(transform_get_column(ntfm, 1)));
-  transform_set_column(&ntfm, 2, normalize(transform_get_column(ntfm, 2)));
+  transform_set_column(ntfm, 0, normalize(transform_get_column(ntfm, 0)));
+  transform_set_column(ntfm, 1, normalize(transform_get_column(ntfm, 1)));
+  transform_set_column(ntfm, 2, normalize(transform_get_column(ntfm, 2)));
 
   return ntfm;
 }

@@ -50,9 +50,9 @@ PathTraceWork::PathTraceWork(Device *device,
 
 PathTraceWork::~PathTraceWork() = default;
 
-RenderBuffers *PathTraceWork::get_render_buffers()
+RenderBuffers &PathTraceWork::get_render_buffers()
 {
-  return buffers_.get();
+  return *buffers_.get();
 }
 
 void PathTraceWork::set_effective_buffer_params(

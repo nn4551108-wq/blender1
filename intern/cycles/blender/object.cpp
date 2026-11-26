@@ -360,7 +360,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
 
   if (is_instance) {
     /* Sync possible particle data. */
-    sync_dupli_particle(*b_parent, b_deg_iter_data, b_ob, object);
+    sync_dupli_particle(*b_parent, b_deg_iter_data, b_ob, *object);
   }
 
   return object;
@@ -479,7 +479,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
   }
 
   /* initialize culling */
-  BlenderObjectCulling culling(scene, *b_scene);
+  BlenderObjectCulling culling(*scene, *b_scene);
 
   /* object loop */
   bool cancel = false;
@@ -512,7 +512,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
     }
 
     /* Load per-object culling data. */
-    culling.init_object(scene, *b_ob);
+    culling.init_object(*scene, *b_ob);
 
     const int ob_visibility = BKE_object_visibility(b_ob, deg_iter_data.eval_mode);
 

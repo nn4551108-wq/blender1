@@ -320,7 +320,7 @@ ImageParams ImageTextureNode::image_params() const
   return params;
 }
 
-void ImageTextureNode::cull_tiles(Scene *scene, const ShaderGraph *graph)
+void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
 {
   /* Box projection computes its own UVs that always lie in the
    * 1001 tile, so there's no point in loading any others. */
@@ -332,7 +332,7 @@ void ImageTextureNode::cull_tiles(Scene *scene, const ShaderGraph *graph)
     return;
   }
 
-  if (!scene->params.background) {
+  if (!scene.params.background) {
     /* During interactive renders, all tiles are loaded.
      * While we could support updating this when UVs change, that could lead
      * to annoying interruptions when loading images while editing UVs. */
@@ -366,7 +366,7 @@ void ImageTextureNode::cull_tiles(Scene *scene, const ShaderGraph *graph)
   /* TODO(lukas): This is quite inefficient. A fairly simple improvement would
    * be to have a cache in each mesh that is indexed by attribute.
    * Additionally, building a graph-to-meshes list once could help. */
-  for (Geometry *geom : scene->geometry) {
+  for (Geometry *geom : scene.geometry) {
     for (Node *node : geom->get_used_shaders()) {
       const Shader *shader = static_cast<Shader *>(node);
       if (shader->graph.get() == graph) {
@@ -414,14 +414,14 @@ void ImageTextureNode::update_images(const SVMCompiler &compiler)
     const bool use_cache = image_manager->get_use_texture_cache();
 
     if (!use_cache) {
-      cull_tiles(compiler.scene, compiler.current_graph);
+      cull_tiles(*compiler.scene, compiler.current_graph);
     }
 
     handle = image_manager->add_image(filename.string(), image_params(), tiles);
 
     if (use_cache && !tiles.empty() && !image_manager->get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(compiler.progress)) {
-        cull_tiles(compiler.scene, compiler.current_graph);
+        cull_tiles(*compiler.scene, compiler.current_graph);
         handle = image_manager->add_image(filename.string(), image_params(), tiles);
       }
     }
@@ -498,19 +498,19 @@ void ImageTextureNode::compile(OSLCompiler &compiler)
   tex_mapping.compile(compiler);
 
   if (handle.empty()) {
-    cull_tiles(compiler.scene, compiler.current_graph);
+    cull_tiles(*compiler.scene, compiler.current_graph);
     ImageManager *image_manager = compiler.scene->image_manager.get();
     const bool use_cache = image_manager->get_use_texture_cache();
 
     if (!use_cache) {
-      cull_tiles(compiler.scene, compiler.current_graph);
+      cull_tiles(*compiler.scene, compiler.current_graph);
     }
 
     handle = image_manager->add_image(filename.string(), image_params(), tiles);
 
     if (use_cache && !tiles.empty() && !image_manager->get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(*compiler.progress)) {
-        cull_tiles(compiler.scene, compiler.current_graph);
+        cull_tiles(*compiler.scene, compiler.current_graph);
         handle = image_manager->add_image(filename.string(), image_params(), tiles);
       }
     }
@@ -3131,9 +3131,9 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   }
 
   /* Copy mix weight. */
-  ShaderInput *surface_in = graph->output()->input("Surface");
+  ShaderInput *surface_in = graph->output().input("Surface");
   ShaderOutput *openpbr_out = output("BSDF");
-  ShaderInput *volume_in = graph->output()->input("Volume");
+  ShaderInput *volume_in = graph->output().input("Volume");
   ShaderOutput *volume_out = nullptr;
   if (surface_in->link && surface_in->link != openpbr_out) {
     const vector<ShaderInput *> inputs = openpbr_out->links;
@@ -7734,7 +7734,7 @@ void VectorMathNode::constant_fold(const ConstantFolder &folder)
   float3 vector = zero_float3();
 
   if (folder.all_inputs_constant()) {
-    svm_vector_math(&value, &vector, math_type, vector1, vector2, vector3, scale);
+    svm_vector_math(value, vector, math_type, vector1, vector2, vector3, scale);
     if (folder.output == output("Value")) {
       folder.make_constant(value);
     }

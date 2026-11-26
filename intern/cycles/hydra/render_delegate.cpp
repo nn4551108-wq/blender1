@@ -144,7 +144,7 @@ HdCyclesDelegate::~HdCyclesDelegate() = default;
 
 void HdCyclesDelegate::SetDrivers(const HdDriverVector &drivers)
 {
-  for (HdDriver *hdDriver : drivers) {
+  for (const HdDriver *hdDriver : drivers) {
     if (hdDriver->name == HgiTokens->renderDriver && hdDriver->driver.IsHolding<Hgi *>()) {
       _hgi = hdDriver->driver.UncheckedGet<Hgi *>();
       break;
@@ -375,7 +375,7 @@ HdAovDescriptor HdCyclesDelegate::GetDefaultAovDescriptor(const TfToken &name) c
 
 HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() const
 {
-  Scene *const scene = _renderParam->session->scene.get();
+  const Scene *const scene = _renderParam->session->scene.get();
 
   HdRenderSettingDescriptorList descriptors;
 
@@ -444,8 +444,8 @@ void HdCyclesDelegate::SetRenderSetting(const PXR_NS::TfToken &key, const PXR_NS
 
 VtValue HdCyclesDelegate::GetRenderSetting(const TfToken &key) const
 {
-  Scene *const scene = _renderParam->session->scene.get();
-  Session *const session = _renderParam->session;
+  const Scene *const scene = _renderParam->session->scene.get();
+  const Session *const session = _renderParam->session;
 
   if (key == HdCyclesRenderSettingsTokens->stageMetersPerUnit) {
     return VtValue(_renderParam->GetStageMetersPerUnit());

@@ -53,7 +53,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     BackgroundNode *bgNode = graph->create_node<BackgroundNode>();
     bgNode->set_color(one_float3());
 
-    graph->connect(bgNode->output("Background"), graph->output()->input("Surface"));
+    graph->connect(bgNode->output("Background"), graph->output().input("Surface"));
 
     scene->default_background->set_graph(std::move(graph));
     scene->default_background->tag_update(scene);
@@ -68,7 +68,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     DiffuseBsdfNode *diffuseNode = graph->create_node<DiffuseBsdfNode>();
 
     graph->connect(objectNode->output("Color"), diffuseNode->input("Color"));
-    graph->connect(diffuseNode->output("BSDF"), graph->output()->input("Surface"));
+    graph->connect(diffuseNode->output("BSDF"), graph->output().input("Surface"));
 
     // Create the instanceId AOV output
     const ustring instanceId(HdAovTokens->instanceId.GetString());
@@ -99,16 +99,16 @@ void HdCyclesSession::UpdateScene()
 
   // Update background depending on presence of a background light
   if (scene->light_manager->need_update()) {
-    Light *background_light = nullptr;
+    const Light *background_light = nullptr;
     bool have_lights = false;
-    for (Object *object : scene->objects) {
+    for (const Object *object : scene->objects) {
       if (!object->get_geometry()->is_light()) {
         continue;
       }
 
       have_lights = true;
 
-      Light *light = static_cast<Light *>(object->get_geometry());
+      const Light *light = static_cast<Light *>(object->get_geometry());
       if (light->is_background_light()) {
         background_light = light;
         break;
@@ -165,7 +165,7 @@ void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBin
   }
 }
 
-void HdCyclesSession::RemoveAovBinding(HdRenderBuffer *renderBuffer)
+void HdCyclesSession::RemoveAovBinding(const HdRenderBuffer *renderBuffer)
 {
   for (HdRenderPassAovBinding &aovBinding : _aovBindings) {
     if (renderBuffer == aovBinding.renderBuffer) {

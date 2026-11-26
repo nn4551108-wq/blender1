@@ -24,7 +24,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-bool Geometry::need_attribute(const Scene *scene, AttributeStandard std)
+bool Geometry::need_attribute(const Scene *scene, AttributeStandard std) const
 {
   if (std == ATTR_STD_NONE) {
     return false;
@@ -44,7 +44,7 @@ bool Geometry::need_attribute(const Scene *scene, AttributeStandard std)
   return false;
 }
 
-bool Geometry::need_attribute(Scene *scene, ustring name)
+bool Geometry::need_attribute(const Scene *scene, ustring name) const
 {
   if (name.empty()) {
     return false;
@@ -365,7 +365,7 @@ class AttributeTableBuilder {
     type = mattr->type;
 
     /* Store attribute data in arrays, including possible motion steps. */
-    const size_t per_step = Attribute::element_size(geom, mattr->element, prim);
+    const size_t per_step = Attribute::element_size(*geom, mattr->element, prim);
     const int num_motion = mattr->motion.size();
 
     const AttributeElement &element = desc.element;
@@ -470,7 +470,7 @@ class AttributeTableBuilder {
     /* Must match the number of steps written by add(), which is derived from
      * the attribute's own stored motion steps rather than geom->get_motion_steps(). */
     const int steps = mattr->num_motion_steps();
-    const size_t size = Attribute::element_size(geom, mattr->element, prim) * steps;
+    const size_t size = Attribute::element_size(*geom, mattr->element, prim) * steps;
 
     if (mattr->element & ATTR_ELEMENT_VOXEL) {
       /* pass */
@@ -677,9 +677,9 @@ void GeometryManager::device_update_attributes(Device *device,
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
     Geometry *geom = scene.geometry[i];
-    AttributeRequestSet &attributes = geom_attributes[i];
+    const AttributeRequestSet &attributes = geom_attributes[i];
     unordered_set<const Attribute *> reserved;
-    for (AttributeRequest &req : attributes.requests) {
+    for (const AttributeRequest &req : attributes.requests) {
       const Attribute *attr = geom->attributes.find(req);
       if (attr && !reserved.insert(attr).second) {
         /* Store attribute requested in different ways once. */
@@ -756,7 +756,7 @@ void GeometryManager::device_update_attributes(Device *device,
   for (size_t i = 0; i < scene.objects.size(); i++) {
     Object *object = scene.objects[i];
     AttributeRequestSet &attributes = object_attributes[i];
-    AttributeSet &values = object_attribute_values[i];
+    const AttributeSet &values = object_attribute_values[i];
 
     unordered_map<const Attribute *, const AttributeRequest *> added;
 

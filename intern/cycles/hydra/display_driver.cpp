@@ -267,7 +267,7 @@ void HdCyclesDisplayDriver::draw(const Params &params)
     renderBuffer->SetResource(VtValue(texture_));
   }
 
-  HgiGLTexture *const texture = dynamic_cast<HgiGLTexture *>(texture_.Get());
+  const HgiGLTexture *const texture = dynamic_cast<HgiGLTexture *>(texture_.Get());
   if (!texture || !need_update_ || pbo_size_.x != params.size.x || pbo_size_.y != params.size.y) {
     return;
   }

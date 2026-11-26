@@ -62,7 +62,7 @@ bool HdCyclesRenderPass::IsConverged() const
   return true;
 }
 
-void HdCyclesRenderPass::ResetConverged()
+void HdCyclesRenderPass::ResetConverged() const
 {
   for (const HdRenderPassAovBinding &aovBinding : _renderParam->GetAovBindings()) {
     if (auto *const renderBuffer = static_cast<HdCyclesRenderBuffer *>(aovBinding.renderBuffer)) {
@@ -82,7 +82,7 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
   }
 
   if (scene->mutex.try_lock()) {
-    auto *const renderDelegate = static_cast<HdCyclesDelegate *>(
+    const auto *const renderDelegate = static_cast<HdCyclesDelegate *>(
         GetRenderIndex()->GetRenderDelegate());
 
     const unsigned int settingsVersion = renderDelegate->GetRenderSettingsVersion();
@@ -122,14 +122,14 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
     if (const auto *const camera = static_cast<const HdCyclesCamera *>(
             renderPassState->GetCamera()))
     {
-      camera->ApplyCameraSettings(_renderParam, scene->camera);
+      camera->ApplyCameraSettings(_renderParam, *scene->camera);
     }
     else {
       HdCyclesCamera::ApplyCameraSettings(_renderParam,
                                           renderPassState->GetWorldToViewMatrix(),
                                           renderPassState->GetProjectionMatrix(),
                                           renderPassState->GetClipPlanes(),
-                                          scene->camera);
+                                          *scene->camera);
     }
 
     // Reset session if the session, scene, camera or AOV bindings changed

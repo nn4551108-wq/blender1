@@ -33,7 +33,7 @@ Attribute::Attribute(ustring name,
     auto *data = GuardedAllocator<ImageHandle>().allocate(1);
     new (data) ImageHandle();
     center.data = data;
-    size = Attribute::element_size(geom, element, prim);
+    size = Attribute::element_size(*geom, element, prim);
   }
   else {
     resize(geom, prim);
@@ -122,7 +122,7 @@ Attribute::~Attribute()
 void Attribute::resize(Geometry *geom, AttributePrimitive prim)
 {
   if (!(element & ATTR_ELEMENT_VOXEL)) {
-    resize(Attribute::element_size(geom, element, prim));
+    resize(Attribute::element_size(*geom, element, prim));
   }
 }
 
@@ -359,7 +359,7 @@ size_t Attribute::data_sizeof() const
   return sizeof(packed_float3);
 }
 
-size_t Attribute::element_size(Geometry *geom,
+size_t Attribute::element_size(Geometry &geom,
                                const AttributeElement element,
                                AttributePrimitive prim)
 {
@@ -373,8 +373,8 @@ size_t Attribute::element_size(Geometry *geom,
       break;
     case ATTR_ELEMENT_VERTEX:
     case ATTR_ELEMENT_VERTEX_NORMAL:
-      if (geom->is_mesh() || geom->is_volume()) {
-        const Mesh *mesh = static_cast<Mesh *>(geom);
+      if (geom.is_mesh() || geom.is_volume()) {
+        const Mesh *mesh = static_cast<Mesh *>(&geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_num_subd_base_verts();
         }
@@ -382,15 +382,15 @@ size_t Attribute::element_size(Geometry *geom,
           size = mesh->num_verts();
         }
       }
-      else if (geom->is_pointcloud()) {
-        const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+      else if (geom.is_pointcloud()) {
+        const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
         size = pointcloud->num_points();
       }
       break;
 
     case ATTR_ELEMENT_FACE:
-      if (geom->is_mesh() || geom->is_volume()) {
-        const Mesh *mesh = static_cast<Mesh *>(geom);
+      if (geom.is_mesh() || geom.is_volume()) {
+        const Mesh *mesh = static_cast<Mesh *>(&geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_num_subd_faces();
         }
@@ -402,8 +402,8 @@ size_t Attribute::element_size(Geometry *geom,
     case ATTR_ELEMENT_CORNER:
     case ATTR_ELEMENT_CORNER_BYTE:
     case ATTR_ELEMENT_CORNER_NORMAL:
-      if (geom->is_mesh()) {
-        const Mesh *mesh = static_cast<Mesh *>(geom);
+      if (geom.is_mesh()) {
+        const Mesh *mesh = static_cast<Mesh *>(&geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_subd_face_corners().size();
         }
@@ -413,15 +413,15 @@ size_t Attribute::element_size(Geometry *geom,
       }
       break;
     case ATTR_ELEMENT_CURVE:
-      if (geom->is_hair()) {
-        const Hair *hair = static_cast<Hair *>(geom);
+      if (geom.is_hair()) {
+        const Hair *hair = static_cast<Hair *>(&geom);
         size = hair->num_curves();
       }
       break;
     case ATTR_ELEMENT_CURVE_KEY:
     case ATTR_ELEMENT_CURVE_KEY_NORMAL:
-      if (geom->is_hair()) {
-        const Hair *hair = static_cast<Hair *>(geom);
+      if (geom.is_hair()) {
+        const Hair *hair = static_cast<Hair *>(&geom);
         size = hair->num_keys();
       }
       break;
@@ -432,7 +432,7 @@ size_t Attribute::element_size(Geometry *geom,
   return size;
 }
 
-size_t Attribute::buffer_size(Geometry *geom, AttributePrimitive prim) const
+size_t Attribute::buffer_size(Geometry &geom, AttributePrimitive prim) const
 {
   /* Size of a single step buffer, as returned by data() for one step. */
   return Attribute::element_size(geom, element, prim) * data_sizeof();
@@ -631,7 +631,7 @@ AttrKernelDataType Attribute::kernel_type(const Attribute &attr)
   return AttrKernelDataType::FLOAT3;
 }
 
-void Attribute::get_uv_tiles(Geometry *geom,
+void Attribute::get_uv_tiles(Geometry &geom,
                              AttributePrimitive prim,
                              unordered_set<int> &tiles) const
 {
@@ -1068,7 +1068,7 @@ void AttributeSet::remove(AttributeStandard std)
   }
 }
 
-Attribute *AttributeSet::find(AttributeRequest &req)
+Attribute *AttributeSet::find(const AttributeRequest &req) const
 {
   if (!req.name.empty()) {
     /* Name has priority if requested. */
@@ -1098,7 +1098,7 @@ Attribute *AttributeSet::find(AttributeRequest &req)
   return nullptr;
 }
 
-void AttributeSet::remove(Attribute *attribute)
+void AttributeSet::remove(const Attribute *attribute)
 {
   if (attribute->std == ATTR_STD_NONE) {
     remove(attribute->name);

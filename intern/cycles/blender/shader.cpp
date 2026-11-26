@@ -275,23 +275,23 @@ static void set_default_value(ShaderInput &input,
   }
 }
 
-static void get_tex_mapping(TextureNode *mapping, const blender::TexMapping *b_mapping)
+static void get_tex_mapping(TextureNode &mapping, const blender::TexMapping *b_mapping)
 {
   if (!b_mapping) {
     return;
   }
 
-  mapping->set_tex_mapping_translation(
+  mapping.set_tex_mapping_translation(
       make_float3(b_mapping->loc[0], b_mapping->loc[1], b_mapping->loc[2]));
-  mapping->set_tex_mapping_rotation(
+  mapping.set_tex_mapping_rotation(
       make_float3(b_mapping->rot[0], b_mapping->rot[1], b_mapping->rot[2]));
-  mapping->set_tex_mapping_scale(
+  mapping.set_tex_mapping_scale(
       make_float3(b_mapping->size[0], b_mapping->size[1], b_mapping->size[2]));
-  mapping->set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
+  mapping.set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
 
-  mapping->set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
-  mapping->set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
-  mapping->set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
+  mapping.set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
+  mapping.set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
+  mapping.set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
 }
 
 static bool is_image_animated(blender::eImageSource b_image_source,
@@ -318,7 +318,7 @@ static std::optional<RaycastNode::AttributeOutputType> raycast_get_attribute_out
   return std::nullopt;
 }
 
-static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
+static void raycast_add_output_attribute_sockets(RaycastNode &raycast,
                                                  const blender::bNode &b_node)
 {
   const auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
@@ -340,15 +340,14 @@ static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
 
     const ustring attribute_name = get_node_input_string(b_node, input_identifier);
 
-    raycast->add_output_attribute_socket(
-        attribute_name, *attribute_output_type, output_identifier);
+    raycast.add_output_attribute_socket(attribute_name, *attribute_output_type, output_identifier);
 
     /* For color attributes additionally add the corresponding Alpha socket.
      * This is because colors are RGB, access to Alpha needs special handling. */
     if (item.data_type == blender::CD_PROP_COLOR) {
       const ustring alpha_output_identifier(
           RaycastSampleAttributeItemsAccessor::output_socket_identifier_for_item_alpha(item));
-      raycast->add_output_attribute_socket(
+      raycast.add_output_attribute_socket(
           attribute_name, RaycastNode::ATTR_OUTPUT_FLOAT_ALPHA, alpha_output_identifier);
     }
   }
@@ -898,12 +897,12 @@ static ShaderNode *add_node(Scene *scene,
     if (scene->shader_manager->use_osl()) {
       const string bytecode_hash = storage.bytecode_hash;
       if (!bytecode_hash.empty()) {
-        node = OSLShaderManager::osl_node(graph, scene, "", bytecode_hash, storage.bytecode);
+        node = OSLShaderManager::osl_node(graph, *scene, "", bytecode_hash, storage.bytecode);
       }
       else {
         const string absolute_filepath = blender_absolute_path(
             b_data, &b_ntree.id, storage.filepath);
-        node = OSLShaderManager::osl_node(graph, scene, absolute_filepath, "");
+        node = OSLShaderManager::osl_node(graph, *scene, absolute_filepath, "");
       }
     }
 #else
@@ -922,7 +921,7 @@ static ShaderNode *add_node(Scene *scene,
     image->set_projection((NodeImageProjection)storage.projection);
     image->set_projection_blend(storage.projection_blend);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(image, &b_texture_mapping);
+    get_tex_mapping(*image, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
@@ -995,7 +994,7 @@ static ShaderNode *add_node(Scene *scene,
     env->set_interpolation(get_image_interpolation(storage));
     env->set_projection((NodeEnvironmentProjection)storage.projection);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(env, &b_texture_mapping);
+    get_tex_mapping(*env, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
@@ -1029,7 +1028,7 @@ static ShaderNode *add_node(Scene *scene,
     GradientTextureNode *gradient = graph->create_node<GradientTextureNode>();
     gradient->set_gradient_type((NodeGradientType)storage.gradient_type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(gradient, &b_texture_mapping);
+    get_tex_mapping(*gradient, &b_texture_mapping);
     node = gradient;
   }
   else if (b_node.is_type("ShaderNodeTexVoronoi"_ustr)) {
@@ -1040,7 +1039,7 @@ static ShaderNode *add_node(Scene *scene,
     voronoi->set_metric((NodeVoronoiDistanceMetric)storage.distance);
     voronoi->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(voronoi, &b_texture_mapping);
+    get_tex_mapping(*voronoi, &b_texture_mapping);
     node = voronoi;
   }
   else if (b_node.is_type("ShaderNodeTexMagic"_ustr)) {
@@ -1048,7 +1047,7 @@ static ShaderNode *add_node(Scene *scene,
     MagicTextureNode *magic = graph->create_node<MagicTextureNode>();
     magic->set_depth(storage.depth);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(magic, &b_texture_mapping);
+    get_tex_mapping(*magic, &b_texture_mapping);
     node = magic;
   }
   else if (b_node.is_type("ShaderNodeTexWave"_ustr)) {
@@ -1059,14 +1058,14 @@ static ShaderNode *add_node(Scene *scene,
     wave->set_rings_direction((NodeWaveRingsDirection)storage.rings_direction);
     wave->set_profile((NodeWaveProfile)storage.wave_profile);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(wave, &b_texture_mapping);
+    get_tex_mapping(*wave, &b_texture_mapping);
     node = wave;
   }
   else if (b_node.is_type("ShaderNodeTexChecker"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexChecker *>(b_node.storage);
     CheckerTextureNode *checker = graph->create_node<CheckerTextureNode>();
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(checker, &b_texture_mapping);
+    get_tex_mapping(*checker, &b_texture_mapping);
     node = checker;
   }
   else if (b_node.is_type("ShaderNodeTexBrick"_ustr)) {
@@ -1077,7 +1076,7 @@ static ShaderNode *add_node(Scene *scene,
     brick->set_squash(storage.squash);
     brick->set_squash_frequency(storage.squash_freq);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(brick, &b_texture_mapping);
+    get_tex_mapping(*brick, &b_texture_mapping);
     node = brick;
   }
   else if (b_node.is_type("ShaderNodeTexNoise"_ustr)) {
@@ -1087,7 +1086,7 @@ static ShaderNode *add_node(Scene *scene,
     noise->set_type((NodeNoiseType)storage.type);
     noise->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(noise, &b_texture_mapping);
+    get_tex_mapping(*noise, &b_texture_mapping);
     node = noise;
   }
   else if (b_node.is_type("ShaderNodeTexGabor"_ustr)) {
@@ -1095,7 +1094,7 @@ static ShaderNode *add_node(Scene *scene,
     GaborTextureNode *gabor = graph->create_node<GaborTextureNode>();
     gabor->set_type((NodeGaborType)storage.type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(gabor, &b_texture_mapping);
+    get_tex_mapping(*gabor, &b_texture_mapping);
     node = gabor;
   }
   else if (b_node.is_type("ShaderNodeTexCoord"_ustr)) {
@@ -1126,7 +1125,7 @@ static ShaderNode *add_node(Scene *scene,
     sky->set_aerosol_density(storage.aerosol_density);
     sky->set_ozone_density(storage.ozone_density);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(sky, &b_texture_mapping);
+    get_tex_mapping(*sky, &b_texture_mapping);
     node = sky;
   }
   else if (b_node.is_type("ShaderNodeTexIES"_ustr)) {
@@ -1203,7 +1202,7 @@ static ShaderNode *add_node(Scene *scene,
   else if (b_node.is_type("ShaderNodeRaycast"_ustr)) {
     RaycastNode *raycast = graph->create_node<RaycastNode>();
     raycast->set_only_local(b_node.custom1);
-    raycast_add_output_attribute_sockets(raycast, b_node);
+    raycast_add_output_attribute_sockets(*raycast, b_node);
     node = raycast;
   }
   else if (b_node.is_type("GeometryNodeInputSceneTime"_ustr)) {
@@ -1339,7 +1338,7 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
   return output;
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1349,7 +1348,7 @@ static void add_nodes(Scene *scene,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map);
 
-static void add_nodes_inlined(Scene *scene,
+static void add_nodes_inlined(Scene &scene,
                               blender::RenderEngine &b_engine,
                               blender::Main &b_data,
                               blender::Scene &b_scene,
@@ -1469,10 +1468,10 @@ static void add_nodes_inlined(Scene *scene,
       ShaderNode *node = nullptr;
 
       if (b_node == output_node) {
-        node = graph->output();
+        node = &graph->output();
       }
       else {
-        node = add_node(scene, b_engine, b_data, b_scene, graph, b_ntree, *b_node);
+        node = add_node(&scene, b_engine, b_data, b_scene, graph, b_ntree, *b_node);
       }
 
       if (node) {
@@ -1559,7 +1558,7 @@ static void store_shader_node_errors(
   }
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1591,7 +1590,7 @@ static void add_nodes(Scene *scene,
   BKE_id_free(nullptr, &localtree->id);
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1751,13 +1750,13 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 
       /* create nodes */
       if (b_mat.nodetree) {
-        add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
+        add_nodes(*scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
       }
       else {
         DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
         diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
 
-        ShaderNode *out = graph->output();
+        ShaderNode *out = &graph->output();
         graph->connect(diffuse->output("BSDF"), out->input("Surface"));
       }
 
@@ -1786,7 +1785,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * right before compiling.
        */
       if (!preview) {
-        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(scene); });
+        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(*scene); });
         /* NOTE: Update shaders out of the threads since those routines
          * are accessing and writing to a global context.
          */
@@ -1839,7 +1838,8 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
     /* create nodes */
     if (new_viewport_parameters.use_scene_world && b_world && b_world->nodetree) {
-      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
+      add_nodes(
+          *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
 
       /* volume */
       blender::PointerRNA world_rna_ptr = RNA_id_pointer_create(&b_world->id);
@@ -1852,7 +1852,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       BackgroundNode *background = graph->create_node<BackgroundNode>();
       background->set_color(make_float3(b_world->horr, b_world->horg, b_world->horb));
 
-      ShaderNode *out = graph->output();
+      ShaderNode *out = &graph->output();
       graph->connect(background->output("Background"), out->input("Surface"));
     }
     else if (!new_viewport_parameters.use_scene_world) {
@@ -1892,7 +1892,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
           new_viewport_parameters.studiolight_background_alpha);
       mix_background_with_environment->set_color1(world_color);
 
-      ShaderNode *out = graph->output();
+      ShaderNode *out = &graph->output();
 
       graph->connect(texture_coordinate->output("Generated"),
                      texture_environment->input("Vector"));
@@ -2014,14 +2014,14 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         shader->name = BKE_id_name(b_light.id);
 
         add_nodes(
-            scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
+            *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
       }
       else {
         EmissionNode *emission = graph->create_node<EmissionNode>();
         emission->set_color(one_float3());
         emission->set_strength(1.0f);
 
-        ShaderNode *out = graph->output();
+        ShaderNode *out = &graph->output();
         graph->connect(emission->output("Emission"), out->input("Surface"));
       }
 

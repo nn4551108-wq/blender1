@@ -42,7 +42,7 @@ class HdCyclesMaterial final : public PXR_NS::HdMaterial {
 
   void UpdateParameters(NodeDesc &nodeDesc,
                         PXR_NS::HdMaterialNodeParameterContainerSchema params,
-                        const PXR_NS::SdfPath &nodePath);
+                        const PXR_NS::SdfPath &nodePath) const;
 
   void UpdateParameters(PXR_NS::HdMaterialNetworkSchema network);
 

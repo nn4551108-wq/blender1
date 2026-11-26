@@ -556,21 +556,21 @@ void Camera::update_interactive_motion()
   set_viewplane_pre_top(viewplane.top);
 }
 
-void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene *scene)
+void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene &scene)
 {
-  update(scene);
+  update(&scene);
 
   if (!need_device_update) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->camera.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->camera.times.add_entry({"device_update", time});
     }
   });
 
-  scene->lookup_tables->remove_table(shutter_table_offset);
+  scene.lookup_tables->remove_table(shutter_table_offset);
   if (kernel_camera.shuttertime != -1.0f) {
     vector<float> shutter_table;
     util_cdf_inverted(
@@ -580,7 +580,7 @@ void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene
         [this](const float x) { return shutter_curve_eval(x, shutter_curve); },
         false,
         shutter_table);
-    shutter_table_offset = scene->lookup_tables->add_table(dscene, shutter_table);
+    shutter_table_offset = scene.lookup_tables->add_table(dscene, shutter_table);
     kernel_camera.shutter_table_offset = (int)shutter_table_offset;
   }
 

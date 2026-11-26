@@ -606,7 +606,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
                                      const blender::Mesh &b_mesh,
                                      const BObjectInfo &b_ob_info,
                                      bool motion,
-                                     const int motion_step)
+                                     const int motion_step) const
 {
   if (!b_ob_info.is_real_object_data()) {
     return;
@@ -766,7 +766,7 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
   }
 }
 
-static void attr_create_generic(Scene *scene,
+static void attr_create_generic(const Scene *scene,
                                 Hair &hair,
                                 const blender::bke::CurvesGeometry &b_curves,
                                 const bool need_motion,
@@ -881,7 +881,7 @@ static float4 interpolate_curve_points(const blender::Span<blender::float3> b_po
              t);
 }
 
-static void export_hair_curves(Scene *scene,
+static void export_hair_curves(const Scene *scene,
                                Hair &hair,
                                const blender::bke::CurvesGeometry &b_curves,
                                const bool need_motion,
@@ -1125,7 +1125,10 @@ static void export_hair_curves_motion(Hair &hair,
 }
 
 /* Hair object. */
-void BlenderSync::sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step)
+void BlenderSync::sync_hair(Hair &hair,
+                            BObjectInfo &b_ob_info,
+                            bool motion,
+                            const int motion_step) const
 {
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
   const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);

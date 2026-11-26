@@ -193,7 +193,7 @@ class ShaderManager {
   static unique_ptr<ShaderManager> create(const int shadingsystem);
   virtual ~ShaderManager();
 
-  virtual bool use_osl()
+  virtual bool use_osl() const
   {
     return false;
   }
@@ -203,8 +203,8 @@ class ShaderManager {
                          DeviceScene &dscene,
                          Scene &scene,
                          const Progress &progress) const;
-  void device_update_post(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
-  virtual void device_free(Device *device, DeviceScene &dscene, Scene &scene) = 0;
+  void device_update_post(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
+  virtual void device_free(Device &device, DeviceScene &dscene, Scene &scene) = 0;
 
   /* get globally unique id for a type of attribute */
   virtual uint64_t get_attribute_id(ustring name);
@@ -218,14 +218,14 @@ class ShaderManager {
   static void add_default(Scene &scene);
 
   /* Selective nodes compilation. */
-  uint64_t get_kernel_features(Scene &scene);
+  uint64_t get_kernel_features(Scene &scene) const;
 
   float linear_rgb_to_gray(const float3 c) const;
   float3 rec709_to_scene_linear(const float3 c) const;
 
   string get_cryptomatte_materials(const Scene &scene) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(const Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
@@ -276,9 +276,9 @@ class ShaderManager {
 
   uint64_t get_graph_kernel_features(ShaderGraph &graph) const;
 
-  virtual void device_update_specific(Device *device,
+  virtual void device_update_specific(Device &device,
                                       DeviceScene &dscene,
-                                      Scene *scene,
+                                      Scene &scene,
                                       Progress &progress) = 0;
 
   void device_update_common(const Device *device,

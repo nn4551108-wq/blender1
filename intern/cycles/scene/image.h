@@ -160,20 +160,20 @@ class ImageManager {
                         const bool builtin = true);
   ImageHandle add_image(vector<unique_ptr<ImageLoader>> &&loaders, const ImageParams &params);
 
-  void device_update(Device *device, Scene *scene, Progress &progress);
+  void device_update(Device &device, Scene &scene, Progress &progress);
   void device_free(Scene &scene);
 
-  void device_load_builtin(Device *device, Scene *scene, Progress &progress);
+  void device_load_builtin(Device &device, Scene &scene, Progress &progress);
   void device_free_builtin(Scene &scene);
 
-  void device_load_images(Device *device,
-                          Scene *scene,
+  void device_load_images(Device &device,
+                          Scene &scene,
                           Progress &progress,
                           const set<const ImageSingle *> &images);
 
   bool set_animation_frame_update(const int frame);
 
-  void evict_unused(Device *device, Scene *scene);
+  void evict_unused(Device &device, Scene &scene);
 
   void collect_statistics(RenderStats &stats, Scene &scene);
 
@@ -220,8 +220,8 @@ class ImageManager {
                                  int y,
                                  KernelTileDescriptor &tile_descriptor);
 
-  void device_load_image(Device *device,
-                         Scene *scene,
+  void device_load_image(Device &device,
+                         Scene &scene,
                          const size_t image_texture_id,
                          Progress &progress);
   void device_load_tiled_descriptors(Scene &scene);
@@ -230,7 +230,7 @@ class ImageManager {
   void device_update_udims(const Device *device, Scene &scene);
 
   void device_resize_image_textures(Scene &scene);
-  void device_copy_image_textures(Device *device, Scene *scene);
+  void device_copy_image_textures(Device &device, Scene &scene);
 
   void report_failures();
 

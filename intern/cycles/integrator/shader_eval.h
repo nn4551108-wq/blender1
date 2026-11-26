@@ -25,7 +25,7 @@ enum ShaderEvalType {
 /* ShaderEval class performs shader evaluation for background light and displacement. */
 class ShaderEval {
  public:
-  ShaderEval(Device *device, Progress &progress);
+  ShaderEval(Device &device, Progress &progress);
 
   /* Evaluate shader at points specified by KernelShaderEvalInput and write out
    * RGBA colors to output. */

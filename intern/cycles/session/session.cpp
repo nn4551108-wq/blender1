@@ -66,7 +66,7 @@ Session::Session(const SessionParams &params_, const SceneParams &scene_params)
                                        &scene->dscene,
                                        render_scheduler_,
                                        tile_manager_);
-  path_trace_->set_progress(&progress);
+  path_trace_->set_progress(progress);
   path_trace_->progress_update_cb = [&]() { update_status_time(); };
 
   tile_manager_.full_buffer_written_cb = [&](string_view filename) {
@@ -376,7 +376,7 @@ RenderWork Session::run_update_for_next_iteration()
 
   /* Evict unused image tiles periodically. */
   if (eviction_manager_.need_eviction(!render_work, switched_to_new_tile)) {
-    scene->image_manager->evict_unused(device.get(), scene.get());
+    scene->image_manager->evict_unused(*device.get(), *scene.get());
   }
 
   if (render_work) {

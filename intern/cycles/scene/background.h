@@ -33,12 +33,12 @@ class Background : public Node {
   Background();
   ~Background() override;
 
-  void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
+  void device_update(const Device *device, DeviceScene &dscene, Scene &scene);
   void device_free(const Device *device, const DeviceScene *dscene) const;
 
   void tag_update(const Scene *scene);
 
-  Shader *get_shader(const Scene *scene);
+  Shader *get_shader(const Scene &scene);
 };
 
 CCL_NAMESPACE_END

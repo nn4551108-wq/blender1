@@ -40,7 +40,7 @@ class PathTraceWork {
    *
    * Is only supposed to be used by the PathTrace to update buffer allocation and slicing to
    * correspond to the big tile size and relative device performance. */
-  RenderBuffers *get_render_buffers();
+  RenderBuffers &get_render_buffers();
 
   /* Set effective parameters of the big tile and the work itself. */
   void set_effective_buffer_params(const BufferParams &effective_big_tile_params,
@@ -77,7 +77,7 @@ class PathTraceWork {
    * noisy pass mode will be passed here when it is known that the buffer does not have denoised
    * passes yet (because denoiser did not run). If the denoised pass is requested and denoiser is
    * not used then this function will fall-back to the noisy pass instead. */
-  virtual void copy_to_display(PathTraceDisplay *display,
+  virtual void copy_to_display(PathTraceDisplay &display,
                                PassMode pass_mode,
                                const int num_samples) = 0;
 

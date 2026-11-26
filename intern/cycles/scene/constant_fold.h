@@ -23,7 +23,7 @@ class ConstantFolder {
 
   Scene *scene;
 
-  ConstantFolder(ShaderGraph *graph, ShaderNode *node, ShaderOutput *output, Scene *scene);
+  ConstantFolder(ShaderGraph &graph, ShaderNode *node, ShaderOutput *output, Scene &scene);
 
   bool all_inputs_constant() const;
 

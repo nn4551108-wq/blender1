@@ -23,7 +23,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-void Geometry::compute_bvh(Device *device,
+void Geometry::compute_bvh(Device &device,
                            const DeviceScene &dscene,
                            const SceneParams &params,
                            Progress *progress,
@@ -37,7 +37,7 @@ void Geometry::compute_bvh(Device *device,
   compute_bounds();
 
   const BVHLayout bvh_layout = BVHParams::best_bvh_layout(
-      params.bvh_layout, device->get_bvh_layout_mask(dscene.data.kernel_features));
+      params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
   if (need_build_bvh(bvh_layout)) {
     string msg = "Updating Geometry BVH ";
     if (name.empty()) {
@@ -66,7 +66,7 @@ void Geometry::compute_bvh(Device *device,
 
       bvh->replace_geometry(geometry, objects);
 
-      device->build_bvh(bvh.get(), *progress, true);
+      device.build_bvh(bvh.get(), *progress, true);
     }
     else {
       progress->set_status(msg, "Building BVH");
@@ -82,8 +82,8 @@ void Geometry::compute_bvh(Device *device,
       bparams.bvh_type = params.bvh_type;
       bparams.curve_subdivisions = params.curve_subdivisions();
 
-      bvh = BVH::create(bparams, geometry, objects, device);
-      MEM_GUARDED_CALL(progress, device->build_bvh, bvh.get(), *progress, false);
+      bvh = BVH::create(bparams, geometry, objects, &device);
+      MEM_GUARDED_CALL(progress, device.build_bvh, bvh.get(), *progress, false);
     }
   }
 

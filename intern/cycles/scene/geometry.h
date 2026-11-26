@@ -149,8 +149,8 @@ class Geometry : public Node {
   virtual void apply_transform(const Transform &tfm, const bool apply_to_motion) = 0;
 
   /* Attribute Requests */
-  bool need_attribute(const Scene *scene, AttributeStandard std);
-  bool need_attribute(Scene *scene, ustring name);
+  bool need_attribute(const Scene *scene, AttributeStandard std) const;
+  bool need_attribute(const Scene *scene, ustring name) const;
 
   AttributeRequestSet needed_attributes() const;
 
@@ -163,7 +163,7 @@ class Geometry : public Node {
   int motion_step(const float time) const;
 
   /* BVH */
-  void compute_bvh(Device *device,
+  void compute_bvh(Device &device,
                    const DeviceScene &dscene,
                    const SceneParams &params,
                    Progress *progress,
@@ -272,8 +272,8 @@ class GeometryManager {
   void update_interactive_motion(Scene &scene);
 
   /* Device Updates */
-  void device_update_preprocess(Device *device, Scene *scene, Progress &progress);
-  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_update_preprocess(Device &device, Scene &scene, Progress &progress);
+  void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
   void device_free(Device *device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
@@ -285,7 +285,7 @@ class GeometryManager {
   void collect_statistics(const Scene &scene, RenderStats &stats) const;
 
  protected:
-  bool displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress) const;
+  bool displace(Device &device, const Scene &scene, Mesh &mesh, Progress &progress) const;
 
   void create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress);
 
@@ -316,7 +316,7 @@ class GeometryManager {
 
   void device_update_displacement_images(Device &device, Scene &scene, Progress &progress) const;
 
-  void device_update_volume_images(Device *device, Scene &scene, Progress &progress) const;
+  void device_update_volume_images(Device &device, Scene &scene, Progress &progress) const;
 };
 
 CCL_NAMESPACE_END

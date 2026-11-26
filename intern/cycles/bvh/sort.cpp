@@ -82,14 +82,14 @@ struct BVHReferenceCompare {
   }
 };
 
-static void bvh_reference_sort_threaded(TaskPool *task_pool,
+static void bvh_reference_sort_threaded(TaskPool &task_pool,
                                         BVHReference *data,
                                         const int job_start,
                                         const int job_end,
                                         const BVHReferenceCompare &compare);
 
 /* Multi-threaded reference sort. */
-static void bvh_reference_sort_threaded(TaskPool *task_pool,
+static void bvh_reference_sort_threaded(TaskPool &task_pool,
                                         BVHReference *data,
                                         const int job_start,
                                         const int job_end,
@@ -148,7 +148,7 @@ static void bvh_reference_sort_threaded(TaskPool *task_pool,
     have_work = false;
     if (left < end) {
       if (start < right) {
-        task_pool->push([task_pool, data, left, end, compare] {
+        task_pool.push([&task_pool, data, left, end, compare] {
           bvh_reference_sort_threaded(task_pool, data, left, end, compare);
         });
       }
@@ -182,7 +182,7 @@ void bvh_reference_sort(const int start,
   }
   else {
     TaskPool task_pool;
-    bvh_reference_sort_threaded(&task_pool, data, start, end - 1, compare);
+    bvh_reference_sort_threaded(task_pool, data, start, end - 1, compare);
     task_pool.wait_work();
   }
 }

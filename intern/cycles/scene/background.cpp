@@ -45,15 +45,15 @@ Background::~Background()
   dereference_all_used_nodes();
 }
 
-void Background::device_update(const Device *device, DeviceScene &dscene, Scene *scene)
+void Background::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->background.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->background.times.add_entry({"device_update", time});
     }
   });
 
@@ -65,7 +65,7 @@ void Background::device_update(const Device *device, DeviceScene &dscene, Scene 
   KernelBackground *kbackground = &dscene.data.background;
 
   kbackground->transparent = transparent;
-  kbackground->surface_shader = scene->shader_manager->get_shader_id(*bg_shader);
+  kbackground->surface_shader = scene.shader_manager->get_shader_id(*bg_shader);
 
   if (transparent && transparent_glass) {
     /* Square twice, once for principled BSDF convention, and once for
@@ -108,8 +108,8 @@ void Background::device_update(const Device *device, DeviceScene &dscene, Scene 
   }
 
   /* Light group. */
-  auto it = scene->lightgroups.find(lightgroup);
-  if (it != scene->lightgroups.end()) {
+  auto it = scene.lightgroups.find(lightgroup);
+  if (it != scene.lightgroups.end()) {
     kbackground->lightgroup = it->second;
   }
   else {
@@ -123,7 +123,7 @@ void Background::device_free(const Device * /*device*/, const DeviceScene * /*ds
 
 void Background::tag_update(const Scene *scene)
 {
-  const Shader *bg_shader = get_shader(scene);
+  const Shader *bg_shader = get_shader(*scene);
   if (bg_shader && bg_shader->is_modified()) {
     /* Tag as modified to update the KernelBackground visibility information.
      * We only tag the use_shader socket as modified as it is related to the shader
@@ -132,9 +132,9 @@ void Background::tag_update(const Scene *scene)
   }
 }
 
-Shader *Background::get_shader(const Scene *scene)
+Shader *Background::get_shader(const Scene &scene)
 {
-  return (use_shader) ? ((shader) ? shader : scene->default_background) : scene->default_empty;
+  return (use_shader) ? ((shader) ? shader : scene.default_background) : scene.default_empty;
 }
 
 CCL_NAMESPACE_END

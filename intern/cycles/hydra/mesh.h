@@ -34,7 +34,7 @@ class HdCyclesMesh final : public HdCyclesGeometry<PXR_NS::HdMesh, CCL_NS::Mesh>
 
   void PopulatePrimvars(PXR_NS::HdSceneDelegate *sceneDelegate);
 
-  void PopulateTopology(PXR_NS::HdSceneDelegate *sceneDelegate);
+  void PopulateTopology(PXR_NS::HdSceneDelegate &sceneDelegate);
 
   PXR_NS::HdMeshUtil _util;
   PXR_NS::HdMeshTopology _topology;

@@ -65,25 +65,25 @@ template<typename T, unsigned int Capacity>
 void SampleTyped(const typename PXR_NS::HdTypedSampledDataSource<T>::Handle &ds,
                  float shutterOpen,
                  float shutterClose,
-                 PXR_NS::HdTimeSampleArray<T, Capacity> *out)
+                 PXR_NS::HdTimeSampleArray<T, Capacity> &out)
 {
   if (!ds) {
-    out->Resize(0);
+    out.Resize(0);
     return;
   }
   std::vector<float> times;
   const bool hasSamples = ds->GetContributingSampleTimesForInterval(
       shutterOpen, shutterClose, &times);
   if (!hasSamples || times.empty()) {
-    out->Resize(1);
-    out->times[0] = 0.0f;
-    out->values[0] = ds->GetTypedValue(0.0f);
+    out.Resize(1);
+    out.times[0] = 0.0f;
+    out.values[0] = ds->GetTypedValue(0.0f);
     return;
   }
-  out->Resize(times.size());
+  out.Resize(times.size());
   for (size_t i = 0; i < times.size(); ++i) {
-    out->times[i] = times[i];
-    out->values[i] = ds->GetTypedValue(times[i]);
+    out.times[i] = times[i];
+    out.values[i] = ds->GetTypedValue(times[i]);
   }
 }
 

@@ -90,7 +90,7 @@ void HdCyclesInstancer::SyncPrimvars()
   sceneDelegate->GetRenderIndex().GetChangeTracker().MarkInstancerClean(id);
 }
 
-VtMatrix4dArray HdCyclesInstancer::ComputeInstanceTransforms(const SdfPath &prototypeId)
+VtMatrix4dArray HdCyclesInstancer::ComputeInstanceTransforms(const SdfPath &prototypeId) const
 {
   HdSceneDelegate *const sceneDelegate = GetDelegate();
   const SdfPath &id = GetId();
@@ -154,7 +154,7 @@ VtMatrix4dArray HdCyclesInstancer::ComputeInstanceTransforms(const SdfPath &prot
   }
 
   if (!parentId.IsEmpty()) {
-    auto *const parentInstancer = static_cast<HdCyclesInstancer *>(
+    const auto *const parentInstancer = static_cast<HdCyclesInstancer *>(
         sceneDelegate->GetRenderIndex().GetInstancer(parentId));
     if (parentInstancer) {
       for (const GfMatrix4d &parentTransform : parentInstancer->ComputeInstanceTransforms(id)) {

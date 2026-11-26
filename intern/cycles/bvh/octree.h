@@ -99,7 +99,7 @@ class Octree {
   /* Randomly sample positions inside the grid to evaluate the shader for the density. */
 #ifdef WITH_OPENVDB
   void evaluate_volume_density(
-      Device *, Progress &, openvdb::BoolGrid::ConstPtr &, const Object *, const Shader *);
+      Device &, Progress &, openvdb::BoolGrid::ConstPtr &, const Object *, const Shader *);
 #else
   void evaluate_volume_density(Device *, Progress &, const Object *, const Shader *);
 #endif

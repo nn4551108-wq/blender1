@@ -136,7 +136,7 @@ class DenoiseImage {
 
   /* Read pixels from an open ImageInput into the pixels buffer.
    * Updates in_spec, num_channels, and pixels. */
-  bool read_pixels(ImageInput *in);
+  bool read_pixels(ImageInput &in);
 
   void close_input();
 };
@@ -145,7 +145,7 @@ class DenoiseImage {
 
 class DenoiseTask {
  public:
-  DenoiseTask(Device *device, DenoiserPipeline *denoiser, const int frame);
+  DenoiseTask(Device *device, DenoiserPipeline &denoiser, const int frame);
   ~DenoiseTask();
 
   /* Task stages */

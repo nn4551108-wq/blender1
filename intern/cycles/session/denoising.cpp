@@ -161,8 +161,8 @@ bool DenoiseImageLayer::match_channels(const std::vector<string> &channelnames,
 
 /* Denoise Task */
 
-DenoiseTask::DenoiseTask(Device *device, DenoiserPipeline *denoiser, const int frame)
-    : denoiser(denoiser), device(device), frame(frame), current_layer(0), buffers(device)
+DenoiseTask::DenoiseTask(Device *device, DenoiserPipeline &denoiser, const int frame)
+    : denoiser(&denoiser), device(device), frame(frame), current_layer(0), buffers(device)
 {
 }
 
@@ -465,14 +465,14 @@ bool DenoiseImage::read_previous_pixels(const DenoiseImageLayer &layer,
   return true;
 }
 
-bool DenoiseImage::read_pixels(ImageInput *in)
+bool DenoiseImage::read_pixels(ImageInput &in)
 {
   /* For multi-part EXR each subimage contains a pass, so we'll read them all. */
   const int num_subimages = in_spec.get_int_attribute("oiio:subimages", 1);
   vector<string> channelnames;
   vector<int> num_channels_subimage;
   for (int s = 0; s < num_subimages; s++) {
-    const ImageSpec spec = in->spec(s);
+    const ImageSpec spec = in.spec(s);
     num_channels_subimage.push_back(spec.nchannels);
     for (const string &name : spec.channelnames) {
       channelnames.push_back(name);
@@ -486,13 +486,13 @@ bool DenoiseImage::read_pixels(ImageInput *in)
   const int64_t xstride = int64_t(num_channels) * sizeof(float);
   size_t channel_offset = 0;
   for (size_t s = 0; s < num_channels_subimage.size(); s++) {
-    if (!in->read_image(s,
-                        0,
-                        0,
-                        num_channels_subimage[s],
-                        TypeDesc::FLOAT,
-                        pixels.data() + channel_offset,
-                        xstride))
+    if (!in.read_image(s,
+                       0,
+                       0,
+                       num_channels_subimage[s],
+                       TypeDesc::FLOAT,
+                       pixels.data() + channel_offset,
+                       xstride))
     {
       return false;
     }
@@ -500,7 +500,7 @@ bool DenoiseImage::read_pixels(ImageInput *in)
   }
 
   /* Update in_spec to reflect the flattened channel list for use in parse_channels. */
-  in->seek_subimage(0, 0);
+  in.seek_subimage(0, 0);
   in_spec.channelnames = channelnames;
   in_spec.nchannels = num_channels;
   in_spec.channelformats.clear();
@@ -526,7 +526,7 @@ bool DenoiseImage::load(const string &in_filepath, string &error)
   width = in_spec.width;
   height = in_spec.height;
 
-  if (!read_pixels(in.get())) {
+  if (!read_pixels(*in.get())) {
     error = "Failed to read image: " + in_filepath;
     return false;
   }
@@ -683,7 +683,7 @@ bool DenoiserPipeline::run()
     }
 
     /* Execute task. */
-    DenoiseTask task(device.get(), this, frame);
+    DenoiseTask task(device.get(), *this, frame);
     if (!task.load()) {
       error = task.error;
       return false;

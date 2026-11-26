@@ -589,7 +589,7 @@ void BVHBuild::progress_update()
   progress_start_time = time_dt();
 }
 
-void BVHBuild::thread_build_node(InnerNode *inner,
+void BVHBuild::thread_build_node(InnerNode &inner,
                                  const int child,
                                  const BVHObjectBinning &range,
                                  const int level)
@@ -602,7 +602,7 @@ void BVHBuild::thread_build_node(InnerNode *inner,
   unique_ptr<BVHNode> node = build_node(range, level);
 
   /* set child in inner node */
-  inner->children[child] = std::move(node);
+  inner.children[child] = std::move(node);
 
   /* update progress */
   if (range.size() < THREAD_TASK_SIZE) {
@@ -615,7 +615,7 @@ void BVHBuild::thread_build_node(InnerNode *inner,
   }
 }
 
-void BVHBuild::thread_build_spatial_split_node(InnerNode *inner,
+void BVHBuild::thread_build_spatial_split_node(InnerNode &inner,
                                                const int child,
                                                const BVHRange &range,
                                                vector<BVHReference> &references,
@@ -632,7 +632,7 @@ void BVHBuild::thread_build_spatial_split_node(InnerNode *inner,
   unique_ptr<BVHNode> node = build_node(range, references, level, *local_storage);
 
   /* set child in inner node */
-  inner->children[child] = std::move(node);
+  inner.children[child] = std::move(node);
 }
 
 bool BVHBuild::range_within_max_leaf_size(const BVHRange &range,
@@ -768,9 +768,9 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHObjectBinning &range, const in
     InnerNode *inner_ptr = inner.get();
 
     task_pool.push(
-        [this, inner_ptr, left, level] { thread_build_node(inner_ptr, 0, left, level + 1); });
+        [this, inner_ptr, left, level] { thread_build_node(*inner_ptr, 0, left, level + 1); });
     task_pool.push(
-        [this, inner_ptr, right, level] { thread_build_node(inner_ptr, 1, right, level + 1); });
+        [this, inner_ptr, right, level] { thread_build_node(*inner_ptr, 1, right, level + 1); });
   }
 
   if (do_unalinged_split) {
@@ -806,7 +806,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   }
 
   /* Perform splitting test. */
-  BVHMixedSplit split(*this, &storage, range, references, level);
+  BVHMixedSplit split(*this, storage, range, references, level);
 
   if (!(range.size() > 0 && params.top_level && level == 0)) {
     if (split.no_split) {
@@ -826,7 +826,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   if (params.use_unaligned_nodes && splitSAH > params.unaligned_split_threshold * leafSAH) {
     aligned_space = unaligned_heuristic.compute_aligned_space(range, &references.at(0));
     unaligned_split = BVHMixedSplit(
-        *this, &storage, range, references, level, &unaligned_heuristic, &aligned_space);
+        *this, storage, range, references, level, &unaligned_heuristic, &aligned_space);
     // unalignedLeafSAH = params.sah_primitive_cost * split.leafSAH;
     unalignedSplitSAH = params.sah_node_cost * unaligned_split.bounds.half_area() +
                         params.sah_primitive_cost * unaligned_split.nodeSAH;
@@ -889,10 +889,10 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
     /* Create tasks for left and right nodes, using copy for most arguments and
      * move for reference to avoid memory copies. */
     task_pool.push([this, inner_ptr, left, level, refs = std::move(left_references)]() mutable {
-      thread_build_spatial_split_node(inner_ptr, 0, left, refs, level + 1);
+      thread_build_spatial_split_node(*inner_ptr, 0, left, refs, level + 1);
     });
     task_pool.push([this, inner_ptr, right, level, refs = std::move(right_references)]() mutable {
-      thread_build_spatial_split_node(inner_ptr, 1, right, refs, level + 1);
+      thread_build_spatial_split_node(*inner_ptr, 1, right, refs, level + 1);
     });
   }
 

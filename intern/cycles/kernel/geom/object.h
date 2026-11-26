@@ -179,12 +179,12 @@ ccl_device_inline void object_inverse_position_transform_if_object(
 
 ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
                                                        const ccl_private ShaderData &sd,
-                                                       ccl_private float3 *N)
+                                                       ccl_private float3 &N)
 {
 #ifdef __OBJECT_MOTION__
   if (sd.object_flag & SD_OBJECT_MOTION) {
     if (sd.object != OBJECT_NONE) {
-      *N = safe_normalize(transform_direction_transposed_auto(&sd.ob_tfm_motion, *N));
+      N = safe_normalize(transform_direction_transposed_auto(&sd.ob_tfm_motion, N));
     }
     return;
   }
@@ -192,7 +192,7 @@ ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
 
   if (sd.object != OBJECT_NONE) {
     const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
-    *N = safe_normalize(transform_direction_transposed(&tfm, *N));
+    N = safe_normalize(transform_direction_transposed(&tfm, N));
   }
 }
 
@@ -200,18 +200,18 @@ ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
 template<class T>
 ccl_device_inline void object_normal_transform(KernelGlobals kg,
                                                const ccl_private ShaderData *sd,
-                                               ccl_private T *N)
+                                               ccl_private T &N)
 {
 #ifdef __OBJECT_MOTION__
   if (sd->object_flag & SD_OBJECT_MOTION) {
-    *N = normalize(transform_direction_transposed_auto(&sd->ob_itfm_motion, *N));
+    N = normalize(transform_direction_transposed_auto(&sd->ob_itfm_motion, N));
     return;
   }
 #endif
 
   if (sd->object != OBJECT_NONE) {
     const Transform tfm = object_fetch_transform(kg, sd->object, OBJECT_INVERSE_TRANSFORM);
-    *N = normalize(transform_direction_transposed(&tfm, *N));
+    N = normalize(transform_direction_transposed(&tfm, N));
   }
 }
 

@@ -204,7 +204,7 @@ static void read_shader_output(const device_vector<float> &d_output,
   });
 }
 
-void Octree::evaluate_volume_density(Device *device,
+void Octree::evaluate_volume_density(Device &device,
                                      Progress &progress,
 #ifdef WITH_OPENVDB
                                      openvdb::BoolGrid::ConstPtr &interior_mask,
@@ -361,7 +361,7 @@ void Octree::build(Device *device,
   progress.set_substatus(string_printf("Evaluating density for %s", name));
 
 #ifdef WITH_OPENVDB
-  evaluate_volume_density(device, progress, interior_mask, object, shader);
+  evaluate_volume_density(*device, progress, interior_mask, object, shader);
 #else
   evaluate_volume_density(device, progress, object, shader);
 #endif

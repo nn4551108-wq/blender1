@@ -22,7 +22,7 @@ CCL_NAMESPACE_BEGIN
 /* Object Split */
 
 BVHObjectSplit::BVHObjectSplit(const BVHBuild &builder,
-                               BVHSpatialStorage *storage,
+                               BVHSpatialStorage &storage,
                                const BVHRange &range,
                                vector<BVHReference> &references,
                                const float nodeSAH,
@@ -33,7 +33,7 @@ BVHObjectSplit::BVHObjectSplit(const BVHBuild &builder,
       num_left(0),
       left_bounds(BoundBox::empty),
       right_bounds(BoundBox::empty),
-      storage_(storage),
+      storage_(&storage),
       references_(&references),
       unaligned_heuristic_(unaligned_heuristic),
       aligned_space_(aligned_space)
@@ -126,7 +126,7 @@ void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &rang
 /* Spatial Split */
 
 BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
-                                 BVHSpatialStorage *storage,
+                                 BVHSpatialStorage &storage,
                                  const BVHRange &range,
                                  vector<BVHReference> &references,
                                  const float nodeSAH,
@@ -135,7 +135,7 @@ BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
     : sah(FLT_MAX),
       dim(0),
       pos(0.0f),
-      storage_(storage),
+      storage_(&storage),
       references_(&references),
       unaligned_heuristic_(unaligned_heuristic),
       aligned_space_(aligned_space)

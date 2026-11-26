@@ -176,7 +176,7 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
   }
 }
 
-static void attr_create_generic(Scene *scene,
+static void attr_create_generic(const Scene *scene,
                                 Mesh &mesh,
                                 const blender::Mesh &b_mesh,
                                 const bool subdivision,
@@ -274,7 +274,7 @@ static void attr_create_generic(Scene *scene,
 
         const AttributeElement element = blender_domain_to_attr_element(b_attr.domain);
         if constexpr (Converter::layout_compatible) {
-          if (Attribute::element_size(&mesh, element, attributes.prim) == src_varray.size()) {
+          if (Attribute::element_size(mesh, element, attributes.prim) == src_varray.size()) {
             if (info.type == blender::CommonVArrayInfo::Type::Span && b_attr.sharing_info) {
               Attribute *attr = attributes.add_shared(name,
                                                       Converter::type_desc,
@@ -363,7 +363,7 @@ static set<ustring> get_blender_uv_names(const blender::Mesh &b_mesh)
 }
 
 /* Create uv map attributes. */
-static void attr_create_uv_map(Scene *scene,
+static void attr_create_uv_map(const Scene *scene,
                                Mesh &mesh,
                                const blender::Mesh &b_mesh,
                                const set<ustring> &blender_uv_names)
@@ -406,7 +406,7 @@ static void attr_create_uv_map(Scene *scene,
   }
 }
 
-static void attr_create_subd_uv_map(Scene *scene,
+static void attr_create_subd_uv_map(const Scene *scene,
                                     Mesh &mesh,
                                     const blender::Mesh &b_mesh,
                                     const set<ustring> &blender_uv_names)
@@ -702,7 +702,7 @@ static void attr_create_random_per_island(const Scene *scene,
 
 /* Create Mesh */
 
-static void create_mesh(Scene *scene,
+static void create_mesh(const Scene *scene,
                         Mesh &mesh,
                         const blender::Mesh &b_mesh,
                         const array<Node *> &used_shaders,
@@ -939,7 +939,7 @@ static void create_mesh(Scene *scene,
   }
 }
 
-static void create_subd_mesh(Scene *scene,
+static void create_subd_mesh(const Scene *scene,
                              Mesh &mesh,
                              const BObjectInfo &b_ob_info,
                              const blender::Mesh &b_mesh,

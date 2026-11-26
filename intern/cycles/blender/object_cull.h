@@ -13,9 +13,9 @@ class Scene;
 
 class BlenderObjectCulling {
  public:
-  BlenderObjectCulling(const Scene *scene, blender::Scene &b_scene);
+  BlenderObjectCulling(const Scene &scene, blender::Scene &b_scene);
 
-  void init_object(Scene *scene, blender::Object &b_ob);
+  void init_object(Scene &scene, blender::Object &b_ob);
   bool test(const Scene *scene, const blender::Object &b_ob, const Transform &tfm) const;
 
  private:

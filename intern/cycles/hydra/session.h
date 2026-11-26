@@ -57,7 +57,7 @@ class HdCyclesSession final : public PXR_NS::HdRenderParam {
 
   void SyncAovBindings(const PXR_NS::HdRenderPassAovBindingVector &aovBindings);
 
-  void RemoveAovBinding(PXR_NS::HdRenderBuffer *renderBuffer);
+  void RemoveAovBinding(const PXR_NS::HdRenderBuffer *renderBuffer);
 
   CCL_NS::Session *session;
   bool keep_nodes;
