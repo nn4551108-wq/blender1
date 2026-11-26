@@ -14,7 +14,7 @@ CCL_NAMESPACE_BEGIN
 namespace {
 
 template<typename T>
-const T *util_image_read(const vector<T> &pixels,
+const T &util_image_read(const vector<T> &pixels,
                          const int64_t width,
                          const int64_t /*height*/,
                          const int64_t components,
@@ -22,7 +22,7 @@ const T *util_image_read(const vector<T> &pixels,
                          const int64_t y)
 {
   const int64_t index = ((int64_t)y * width + (int64_t)x) * components;
-  return &pixels[index];
+  return *&pixels[index];
 }
 
 template<typename T>
@@ -48,7 +48,7 @@ void util_image_downscale_sample(const vector<T> &pixels,
       if (nx >= width || ny >= height) {
         continue;
       }
-      const T *pixel = util_image_read(pixels, width, height, components, nx, ny);
+      const T *pixel = &util_image_read(pixels, width, height, components, nx, ny);
       for (size_t k = 0; k < components; ++k) {
         accum[k] += util_image_cast_to_float(pixel[k]);
       }
