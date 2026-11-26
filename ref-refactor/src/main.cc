@@ -142,7 +142,7 @@ static bool read_cache(const std::string &path, const std::string &stamp, CacheE
     return false;
   }
   std::string line;
-  if (!std::getline(in, line) || line != stamp) {
+  if (!std::getline(in, line) || (line != stamp && !stale_cache)) {
     return false;
   }
   while (std::getline(in, line)) {

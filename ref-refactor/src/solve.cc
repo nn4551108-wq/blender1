@@ -1127,7 +1127,7 @@ std::string Solver::summary() const
       continue;
     }
     const int root = im.find(int(i));
-    if (s.const_candidate && s.kind != 'A') {
+    if (s.const_candidate && s.kind != 'A' && s.kind != 'I') {
       const_cands++;
       if (im.is_const[root]) {
         (s.kind == 'P' ? const_params : s.kind == 'T' ? const_methods : const_locals)++;
@@ -1230,7 +1230,7 @@ std::string Solver::near_misses(int count) const
   };
   for (size_t i = 0; i < n; i++) {
     const Slot &s = im.slots[i];
-    if (!s.in_target || s.kind == 'A') {
+    if (!s.in_target || s.kind == 'A' || s.kind == 'I') {
       continue;
     }
     const int root = im.find(int(i));
@@ -1290,7 +1290,7 @@ std::string Solver::json() const
   };
   for (size_t i = 0; i < im.slots.size(); i++) {
     const Slot &s = im.slots[i];
-    if (!s.in_target || s.kind == 'A' || (!s.const_candidate && !s.ref_candidate)) {
+    if (!s.in_target || s.kind == 'A' || s.kind == 'I' || (!s.const_candidate && !s.ref_candidate)) {
       continue;
     }
     const int root = im.find(int(i));

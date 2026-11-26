@@ -250,24 +250,20 @@ static bool is_lambda_function(const FunctionDecl *fd)
 }
 
 /**
- * Callee of a call. Also resolves calls in templates that are only dependent
- * because of explicit template arguments, "f<T>(a, b)" naming a single
- * function template with non-dependent arguments. Instantiations are checked
- * to call the same function.
+ * Callee of a call. Also resolves dependent calls in templates when name
+ * lookup finds a single function or function template, like "f<T>(a, b)".
+ * Instantiations are checked to call the same function.
  */
 static const FunctionDecl *callee_of(const CallExpr *ce)
 {
   if (const FunctionDecl *fd = ce->getDirectCallee()) {
     return fd;
   }
+  /* A single declaration is the only candidate. Dependent arguments could
+   * still find others through ADL, scan_instantiations() checks for that. */
   const auto *ule = dyn_cast<UnresolvedLookupExpr>(ce->getCallee()->IgnoreParenImpCasts());
   if (ule == nullptr || ule->getNumDecls() != 1) {
     return nullptr;
-  }
-  for (const Expr *arg : ce->arguments()) {
-    if (arg->isTypeDependent()) {
-      return nullptr;
-    }
   }
   const NamedDecl *decl = (*ule->decls_begin())->getUnderlyingDecl();
   if (const auto *ftd = dyn_cast<FunctionTemplateDecl>(decl)) {
