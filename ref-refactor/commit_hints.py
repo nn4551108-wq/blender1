@@ -93,8 +93,57 @@ def main():
         run(["git", "commit", "-q", "-m", message])
         print("Committed:", title)
 
-    for hint in unused:
-        print("No effect:", hint)
+    if unused:
+        commit_combined(args, tool, group_file, unused)
+
+
+def diff_hash(args):
+    return run(["git", "diff", "--"] + args.target, capture=True).stdout
+
+
+def write_group(group_file, lines):
+    with open(group_file, "w") as f:
+        f.write("".join(line + "\n" for line in lines))
+
+
+def commit_combined(args, tool, group_file, hints):
+    """
+    Hints without effect on their own may work together. Apply them together,
+    drop the ones whose removal doesn't change the result, commit the rest.
+    """
+    with open(group_file) as f:
+        committed = f.read().splitlines()
+
+    write_group(group_file, committed + hints)
+    regenerate(args, tool)
+    if not target_changed(args):
+        write_group(group_file, committed)
+        for hint in hints:
+            print("No effect:", hint)
+        return
+    result = diff_hash(args)
+
+    needed = list(hints)
+    for hint in hints:
+        trial = [h for h in needed if h != hint]
+        write_group(group_file, committed + trial)
+        regenerate(args, tool)
+        if diff_hash(args) == result:
+            needed = trial
+            print("No effect:", hint)
+
+    write_group(group_file, committed + needed)
+    regenerate(args, tool)
+    targets = [h.partition("#")[0].split()[1] for h in needed]
+    lines = []
+    for hint in needed:
+        code, _, reason = hint.partition("#")
+        lines.append(f"- {code.strip()}\n  {reason.strip()}")
+    message = (f"{args.title_prefix}: Never null hints that only work together\n\n"
+               + "\n".join(lines) + "\n")
+    run(["git", "add", group_file] + args.target)
+    run(["git", "commit", "-q", "-m", message])
+    print("Committed combined:", " ".join(targets))
 
 
 if __name__ == "__main__":
