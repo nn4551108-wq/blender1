@@ -297,7 +297,7 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
     kintegrator->filter_closures |= FILTER_CLOSURE_TRANSPARENT;
   }
 
-  const GuidingParams guiding_params = get_guiding_params(&device);
+  const GuidingParams guiding_params = get_guiding_params(device);
   kintegrator->use_guiding = guiding_params.use;
   kintegrator->train_guiding = kintegrator->use_guiding;
   kintegrator->use_surface_guiding = guiding_params.use_surface_guiding;
@@ -553,9 +553,9 @@ DenoiseParams Integrator::get_denoise_params() const
   return denoise_params;
 }
 
-GuidingParams Integrator::get_guiding_params(const Device *device) const
+GuidingParams Integrator::get_guiding_params(const Device &device) const
 {
-  const bool use = use_guiding && device->info.has_guiding;
+  const bool use = use_guiding && device.info.has_guiding;
 
   GuidingParams guiding_params;
   guiding_params.use_surface_guiding = use && use_surface_guiding &&

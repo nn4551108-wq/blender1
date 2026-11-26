@@ -618,7 +618,7 @@ void Scene::update_kernel_features()
     kernel_features |= KERNEL_FEATURE_MNEE;
   }
 
-  if (integrator->get_guiding_params(device).use) {
+  if (integrator->get_guiding_params(*device).use) {
     kernel_features |= KERNEL_FEATURE_PATH_GUIDING;
   }
 
