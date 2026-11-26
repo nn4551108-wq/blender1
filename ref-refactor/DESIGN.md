@@ -132,6 +132,28 @@ local variable.
   typedefs, the January bContext work) come in phase 2. The fact model has a
   slot kind for function-pointer types, so they fit later.
 
+### Additions found while running on Cycles
+
+- Source files that no translation unit includes (GPU kernels, Metal,
+  Windows) are lexed. Their identifiers count as inactive code.
+- Headers included several times with different macros (Cycles BVH
+  traversal) define several functions with the same source text. Slots
+  declared at the same location are decided together.
+- Calls inside template instantiations that are dependent in the template
+  (`std::vector::emplace_back` constructing an object) block references.
+- Without scanning all callers (`--scan`), source files outside the scanned
+  paths are lexed. Functions whose name and outer scope appear there are not
+  converted to references.
+- Translation units with compile errors stop `apply`, since their uses are
+  unknown.
+
+### Later phases
+
+- Function pointer and callback groups (operator `exec`/`poll`, gizmo
+  typedefs).
+- `std::optional` for pointers that genuinely need null checks, reusing the
+  null-check facts.
+
 ### Scope of phase 1
 
 - Const: parameters and locals.

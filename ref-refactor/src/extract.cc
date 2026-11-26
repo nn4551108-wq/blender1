@@ -417,6 +417,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
                            const Expr *&r_next,
                            Level &r_level);
   ConstResult const_range_for(const CXXForRangeStmt *frs, Level level);
+  ConstResult const_paren_list_init(const ParenListExpr *ple, const Stmt *arg, Level level);
 
   ASTContext &ctx_;
   SourceManager &sm_;
@@ -1633,6 +1634,85 @@ Extractor::ConstResult Extractor::const_range_for(const CXXForRangeStmt *frs, Le
 }
 
 /**
+ * Argument of an initializer in a template constructor. When the base or
+ * member type is not dependent, check the parameter of all constructors that
+ * could be called.
+ */
+Extractor::ConstResult Extractor::const_paren_list_init(const ParenListExpr *ple,
+                                                        const Stmt *arg,
+                                                        Level level)
+{
+  const SourceLocation loc = ple->getExprLoc();
+  const ConstResult block{ConstResult::Block, "used in template initializer", loc};
+
+  unsigned index = ~0u;
+  for (unsigned i = 0; i < ple->getNumExprs(); i++) {
+    if (ple->getExpr(i) == arg) {
+      index = i;
+    }
+  }
+  const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(ple)));
+  const CXXCtorInitializer *init = pnode.get<CXXCtorInitializer>();
+  if (const auto *ctor = pnode.get<CXXConstructorDecl>()) {
+    for (const CXXCtorInitializer *ctor_init : ctor->inits()) {
+      if (ctor_init->getInit() == ple) {
+        init = ctor_init;
+      }
+    }
+  }
+  if (init == nullptr || index == ~0u) {
+    return block;
+  }
+
+  QualType type;
+  if (init->isBaseInitializer()) {
+    type = QualType(init->getBaseClass(), 0);
+  }
+  else if (const FieldDecl *member = init->getAnyMember()) {
+    type = member->getType();
+  }
+  if (type.isNull() || type->isDependentType()) {
+    return block;
+  }
+
+  /* Member initialized directly from the argument. */
+  if (!type->isRecordType()) {
+    if (ple->getNumExprs() != 1) {
+      return block;
+    }
+    if ((type->isPointerType() || type->isReferenceType()) &&
+        !type->getPointeeType().isConstQualified())
+    {
+      return {ConstResult::Block, "stored in non-const member", loc};
+    }
+    return {};
+  }
+
+  /* All constructors with a matching number of arguments. */
+  const CXXRecordDecl *rd = type->getAsCXXRecordDecl();
+  if (rd == nullptr || !rd->hasDefinition()) {
+    return block;
+  }
+  bool found = false;
+  for (const CXXConstructorDecl *ctor : rd->ctors()) {
+    if (ctor->getNumParams() < ple->getNumExprs() ||
+        ctor->getMinRequiredArguments() > ple->getNumExprs())
+    {
+      continue;
+    }
+    found = true;
+    const ConstResult result = const_param_use(ctor, index, level, loc);
+    if (result.kind == ConstResult::Block) {
+      return result;
+    }
+    if (result.kind == ConstResult::Dep) {
+      extra_const_results_.push_back(result);
+    }
+  }
+  return found ? ConstResult{} : block;
+}
+
+/**
  * Walk up from an expression. Nodes reused by template instantiations have
  * multiple parents, all of them are followed: results for parents other than
  * the first go to #extra_const_results_.
@@ -1733,6 +1813,11 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
     const Stmt *p = pnode.get<Stmt>();
     if (p == nullptr) {
       return block("used in unsupported context", cur_loc);
+    }
+
+    /* Initializer in a template, not resolved to a constructor call yet. */
+    if (const auto *ple = dyn_cast<ParenListExpr>(p)) {
+      return const_paren_list_init(ple, cur, level);
     }
 
     /* Transparent wrappers. */
