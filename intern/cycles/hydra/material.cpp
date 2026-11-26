@@ -373,7 +373,7 @@ void HdCyclesMaterial::UpdateParameters(HdMaterialNetworkSchema network)
 void HdCyclesMaterial::UpdateConnections(NodeDesc &nodeDesc,
                                          HdMaterialNodeSchema nodeSchema,
                                          const SdfPath &nodePath,
-                                         ShaderGraph *shaderGraph)
+                                         ShaderGraph &shaderGraph)
 {
   HdMaterialConnectionVectorContainerSchema conns = nodeSchema.GetInputConnections();
   for (const TfToken &dstSocketName : conns.GetNames()) {
@@ -457,7 +457,7 @@ void HdCyclesMaterial::UpdateConnections(NodeDesc &nodeDesc,
       continue;
     }
 
-    shaderGraph->connect(output, input);
+    shaderGraph.connect(output, input);
   }
 }
 
@@ -527,7 +527,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       continue;
     }
 
-    UpdateConnections(nodeIt->second, nodes.Get(nodeName), nodePath, graph.get());
+    UpdateConnections(nodeIt->second, nodes.Get(nodeName), nodePath, *graph.get());
   }
 
   /* Finally connect the terminals to the graph output (Surface, Volume, Displacement). */
