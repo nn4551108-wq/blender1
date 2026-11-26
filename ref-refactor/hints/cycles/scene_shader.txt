@@ -1,0 +1,1 @@
+nonnull ccl::ShaderIO::parent  # only created with this: ShaderNode ctor (shader_graph.cpp:84,89), OSLNode (shader_nodes.cpp:8962); never reassigned

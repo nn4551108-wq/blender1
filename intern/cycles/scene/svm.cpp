@@ -810,7 +810,7 @@ void SVMCompiler::generate_closure_node(ShaderNode &node, CompilerState &state)
   }
 }
 
-void SVMCompiler::generated_shared_closure_nodes(ShaderNode *root_node,
+void SVMCompiler::generated_shared_closure_nodes(ShaderNode &root_node,
                                                  ShaderNode *node,
                                                  CompilerState &state,
                                                  const ShaderNodeSet &shared)
@@ -846,7 +846,7 @@ void SVMCompiler::find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
   }
 }
 
-void SVMCompiler::generate_multi_closure(ShaderNode *root_node,
+void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
                                          ShaderNode *node,
                                          CompilerState &state)
 {
@@ -896,8 +896,8 @@ void SVMCompiler::generate_multi_closure(ShaderNode *root_node,
        * inputs, but still needed to be always executed, this mainly
        * happens when a node of current subbranch is used by a parent
        * node or so */
-      if (root_node != node) {
-        for (ShaderInput *in : root_node->inputs) {
+      if (&root_node != node) {
+        for (ShaderInput *in : root_node.inputs) {
           ShaderNodeSet rootdeps;
           find_dependencies(rootdeps, state.nodes_done, *in, node);
           set_intersection(rootdeps.begin(),
@@ -1137,7 +1137,7 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
     }
 
     if (clin->link) {
-      generate_multi_closure(clin->link->parent, clin->link->parent, state);
+      generate_multi_closure(*clin->link->parent, clin->link->parent, state);
     }
 
     /* compile output node */

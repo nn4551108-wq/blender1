@@ -268,14 +268,14 @@ class SVMCompiler {
   void generate_node(ShaderNode &node, const ShaderNodeSet &done);
   void generate_aov_node(ShaderNode *node, CompilerState *state);
   void generate_closure_node(ShaderNode &node, CompilerState &state);
-  void generated_shared_closure_nodes(ShaderNode *root_node,
+  void generated_shared_closure_nodes(ShaderNode &root_node,
                                       ShaderNode *node,
                                       CompilerState &state,
                                       const ShaderNodeSet &shared);
   void generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &state);
 
   /* multi closure */
-  void generate_multi_closure(ShaderNode *root_node, ShaderNode *node, CompilerState &state);
+  void generate_multi_closure(ShaderNode &root_node, ShaderNode *node, CompilerState &state);
 
   /* compile */
   void compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);
