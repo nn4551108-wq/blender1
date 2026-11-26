@@ -1,0 +1,1 @@
+nonnull ccl::OSLManager::get_shading_system:return  # every caller dereferences immediately (osl.cpp:233,351,704-705,727-729); ss_map entries are only assigned non-null shared_ptrs (osl.cpp:510)

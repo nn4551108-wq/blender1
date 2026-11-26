@@ -84,7 +84,7 @@ class OSLManager {
 
   void shading_system_init(const string &colorspace_interop_id);
 
-  OSL::ShadingSystem *get_shading_system(const Device &sub_device);
+  OSL::ShadingSystem &get_shading_system(const Device &sub_device);
   OSL::TextureSystem *get_texture_system();
   static void foreach_osl_device(Device &device,
                                  const std::function<void(Device *, OSLGlobals *)> &callback);

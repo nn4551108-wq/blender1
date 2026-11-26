@@ -70,9 +70,9 @@ void OSLManager::reset(Scene * /*scene*/)
   tag_update();
 }
 
-OSL::ShadingSystem *OSLManager::get_shading_system(const Device &sub_device)
+OSL::ShadingSystem &OSLManager::get_shading_system(const Device &sub_device)
 {
-  return ss_map[sub_device.info.type].get();
+  return *ss_map[sub_device.info.type].get();
 }
 
 void OSLManager::foreach_shading_system(
@@ -230,7 +230,7 @@ void OSLManager::device_update_post(Device *device,
       return;
     }
     foreach_osl_device(*device, [this, scene](const Device *sub_device, OSLGlobals *og) {
-      OSL::ShadingSystem *ss = get_shading_system(*sub_device);
+      OSL::ShadingSystem *ss = &get_shading_system(*sub_device);
 
       OSL::ShaderGroupRef group = ss->ShaderGroupBegin("camera_group");
       for (const auto &param : scene->camera->script_params) {
@@ -348,7 +348,7 @@ void OSLManager::device_update_post(Device *device,
   if (need_update() || reload_kernels) {
     foreach_osl_device(*device, [this, &progress](Device *sub_device, OSLGlobals *og) {
       if (og->use_shading || og->use_camera) {
-        OSL::ShadingSystem *ss = get_shading_system(*sub_device);
+        OSL::ShadingSystem *ss = &get_shading_system(*sub_device);
 
         og->ss = ss;
         og->services = static_cast<OSLRenderServices *>(ss->renderer());
@@ -701,7 +701,7 @@ void OSLShaderManager::device_update_specific(Device &device,
 
   /* setup shader engine */
   OSLManager::foreach_osl_device(device, [&scene](const Device *sub_device, OSLGlobals *og) {
-    OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
+    OSL::ShadingSystem *ss = &scene.osl_manager->get_shading_system(*sub_device);
     og->ss = ss;
     og->services = static_cast<OSLRenderServices *>(ss->renderer());
 
@@ -724,7 +724,7 @@ void OSLShaderManager::device_update_specific(Device &device,
 
     auto compile = [&scene, &progress, shader, background_shader](Device *sub_device,
                                                                   const OSLGlobals *) {
-      OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
+      OSL::ShadingSystem *ss = &scene.osl_manager->get_shading_system(*sub_device);
 
       OSLCompiler compiler(ss, &scene, progress, sub_device);
       compiler.background = (shader == background_shader);
