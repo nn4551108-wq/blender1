@@ -77,7 +77,7 @@ class PathTraceWork {
    * noisy pass mode will be passed here when it is known that the buffer does not have denoised
    * passes yet (because denoiser did not run). If the denoised pass is requested and denoiser is
    * not used then this function will fall-back to the noisy pass instead. */
-  virtual void copy_to_display(PathTraceDisplay *display,
+  virtual void copy_to_display(PathTraceDisplay &display,
                                PassMode pass_mode,
                                const int num_samples) = 0;
 

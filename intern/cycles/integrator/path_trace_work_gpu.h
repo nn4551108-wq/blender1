@@ -37,7 +37,7 @@ class PathTraceWorkGPU : public PathTraceWork {
                       const int samples_num,
                       const int sample_offset) override;
 
-  void copy_to_display(PathTraceDisplay *display,
+  void copy_to_display(PathTraceDisplay &display,
                        PassMode pass_mode,
                        const int num_samples) override;
   void destroy_gpu_resources(PathTraceDisplay *display) override;
@@ -87,7 +87,7 @@ class PathTraceWorkGPU : public PathTraceWork {
   int num_active_main_paths_paths();
 
   /* Check whether graphics interop can be used for the PathTraceDisplay update. */
-  bool should_use_graphics_interop(const PathTraceDisplay *display);
+  bool should_use_graphics_interop(const PathTraceDisplay &display);
 
   /* Naive implementation of the `copy_to_display()` which performs film conversion on the
    * device, then copies pixels to the host and pushes them to the `display`. */

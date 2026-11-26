@@ -838,11 +838,11 @@ void PathTrace::update_display(const RenderWork &render_work)
      * all works in parallel. */
     const int num_samples = get_num_samples_in_buffer();
     if (big_tile_denoise_work_ && render_state_.has_denoised_result) {
-      big_tile_denoise_work_->copy_to_display(display_.get(), pass_mode, num_samples);
+      big_tile_denoise_work_->copy_to_display(*display_.get(), pass_mode, num_samples);
     }
     else {
       for (auto &&path_trace_work : path_trace_works_) {
-        path_trace_work->copy_to_display(display_.get(), pass_mode, num_samples);
+        path_trace_work->copy_to_display(*display_.get(), pass_mode, num_samples);
       }
     }
 

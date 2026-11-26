@@ -9,3 +9,4 @@ nonnull ccl::SVMShaderManager::device_update_shader:shader  # only caller passes
 nonnull ccl::ImageManager::evict_unused:device  # only caller passes Session device (session.cpp:379), created in constructor (session.cpp:43), Device::create never returns null
 nonnull ccl::ImageManager::evict_unused:scene  # only caller passes session scene (session.cpp:379), created in constructor (session.cpp:49)
 nonnull ccl::ImageManager::device_load_builtin:scene  # only caller passes session->scene.get(), dereferenced just before (blender/image.cpp:257-259)
+nonnull ccl::PathTraceWork::copy_to_display:display  # only callers pass display_.get() inside if (display_) (path_trace.cpp:806, 841, 845)

@@ -1002,7 +1002,7 @@ int PathTraceWorkGPU::num_active_main_paths_paths()
   return num_paths;
 }
 
-bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay *display)
+bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &display)
 {
   /* There are few aspects with the graphics interop when using multiple devices caused by the fact
    * that the PathTraceDisplay has a single texture:
@@ -1016,7 +1016,7 @@ bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay *displ
 
   if (!interop_use_checked_) {
     Device *device = queue_->device;
-    interop_use_ = device->should_use_graphics_interop(display->graphics_interop_get_device(),
+    interop_use_ = device->should_use_graphics_interop(display.graphics_interop_get_device(),
                                                        true);
 
     if (interop_use_) {
@@ -1032,7 +1032,7 @@ bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay *displ
   return interop_use_;
 }
 
-void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
+void PathTraceWorkGPU::copy_to_display(PathTraceDisplay &display,
                                        PassMode pass_mode,
                                        const int num_samples)
 {
@@ -1048,7 +1048,7 @@ void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
   }
 
   if (should_use_graphics_interop(display)) {
-    if (copy_to_display_interop(*display, pass_mode, num_samples)) {
+    if (copy_to_display_interop(display, pass_mode, num_samples)) {
       return;
     }
 
@@ -1057,7 +1057,7 @@ void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
     interop_use_ = false;
   }
 
-  copy_to_display_naive(*display, pass_mode, num_samples);
+  copy_to_display_naive(display, pass_mode, num_samples);
 }
 
 void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
