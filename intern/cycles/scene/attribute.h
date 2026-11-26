@@ -223,7 +223,7 @@ class AttributeSet {
                         const void *data,
                         int size,
                         ImplicitSharingInfo sharing_info);
-  Attribute *add_from(Attribute &&other);
+  Attribute &add_from(Attribute &&other);
   Attribute *find(ustring name) const;
   void remove(ustring name);
 

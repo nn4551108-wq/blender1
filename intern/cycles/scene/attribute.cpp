@@ -711,14 +711,14 @@ Attribute *AttributeSet::add_shared(ustring name,
   return &attributes.back();
 }
 
-Attribute *AttributeSet::add_from(Attribute &&other)
+Attribute &AttributeSet::add_from(Attribute &&other)
 {
   Attribute *attr = find(other.name);
   if (attr) {
     if (attr->type == other.type && attr->element == other.element) {
       attr->std = other.std;
       attr->set_data_from(std::move(other));
-      return attr;
+      return *attr;
     }
 
     /* Overwrite attribute with the same name but different type/element. */
@@ -727,7 +727,7 @@ Attribute *AttributeSet::add_from(Attribute &&other)
 
   attributes.emplace_back(std::move(other));
   tag_modified(attributes.back());
-  return &attributes.back();
+  return attributes.back();
 }
 
 Attribute *AttributeSet::find(ustring name) const
@@ -1155,7 +1155,7 @@ void AttributeSet::update(AttributeSet &&new_attributes)
 
   /* Add or update old_attributes based on the new_attributes. */
   for (Attribute &attr : new_attributes.attributes) {
-    const Attribute *new_attr = add_from(std::move(attr));
+    const Attribute *new_attr = &add_from(std::move(attr));
 
     /* Tag geometry as modified so BVH updates when attributes affecting it change. */
     if (new_attr->modified &&

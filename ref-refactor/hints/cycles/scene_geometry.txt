@@ -1,0 +1,1 @@
+nonnull ccl::AttributeSet::add_from:return  # attribute.cpp:716-731: returns either attr (inside `if (attr)`, line 718-722) or &attributes.back() (line 730); never null
