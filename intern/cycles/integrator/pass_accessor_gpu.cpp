@@ -10,11 +10,11 @@
 
 CCL_NAMESPACE_BEGIN
 
-PassAccessorGPU::PassAccessorGPU(DeviceQueue *queue,
+PassAccessorGPU::PassAccessorGPU(DeviceQueue &queue,
                                  const PassAccessInfo &pass_access_info,
                                  const float exposure,
                                  const int num_samples)
-    : PassAccessor(pass_access_info, exposure, num_samples), queue_(queue)
+    : PassAccessor(pass_access_info, exposure, num_samples), queue_(&queue)
 {
 }
 

@@ -1159,7 +1159,8 @@ void PathTraceWorkGPU::get_render_tile_film_pixels(const PassAccessor::Destinati
                                                     effective_denoised_buffer_params_ :
                                                     effective_buffer_params_;
 
-  const PassAccessorGPU pass_accessor(queue_.get(), pass_access_info, kfilm.exposure, num_samples);
+  const PassAccessorGPU pass_accessor(
+      *queue_.get(), pass_access_info, kfilm.exposure, num_samples);
 
   pass_accessor.get_render_tile_pixels(buffers_.get(), effective_buffer_params, destination);
 }

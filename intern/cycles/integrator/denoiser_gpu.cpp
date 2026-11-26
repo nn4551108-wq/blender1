@@ -401,7 +401,7 @@ void DenoiserGPU::denoise_color_read(const DenoiseContext &context, const Denois
   /* TODO(sergey): Consider adding support of actual exposure, to avoid clamping in extreme cases.
    */
   const PassAccessorGPU pass_accessor(
-      denoiser_queue_.get(), pass_access_info, 1.0f, context.num_samples);
+      *denoiser_queue_.get(), pass_access_info, 1.0f, context.num_samples);
 
   PassAccessor::Destination destination(pass_access_info.type, pass_access_info.mode);
   destination.d_pixels = context.render_buffers->buffer.device_pointer;

@@ -1,3 +1,4 @@
 nonnull ccl::PathTrace::PathTrace:film  # only caller session/session.cpp:63 passes scene->film, created in Scene ctor (scene/scene.cpp:76), nulled only in teardown (scene.cpp:130); film_ deref at path_trace.cpp:818
 nonnull ccl::PathTrace::PathTrace:device_scene  # only caller session/session.cpp:65 passes &scene->dscene; device_scene_ deref unconditionally at path_trace.cpp:191,208,213
 nonnull ccl::PathTraceWork::destroy_gpu_resources:display  # only caller path_trace.cpp:1311,1315 inside `if (display_)` at 1307; GPU impl derefs at path_trace_work_gpu.cpp:1142
+nonnull ccl::PassAccessorGPU::PassAccessorGPU:queue  # callers path_trace_work_gpu.cpp:1162 (queue_ made in ctor line 84, deref at 146/266/344) and denoiser_gpu.cpp:404 (denoiser_queue_ made in DenoiserGPU ctor denoiser_gpu.cpp:23, deref unconditionally at 72,170,...)
