@@ -253,7 +253,7 @@ static void export_pointcloud_motion_gsplat_attributes(
                });
 }
 
-static void export_pointcloud(const Scene *scene,
+static void export_pointcloud(const Scene &scene,
                               PointCloud &pointcloud,
                               const blender::PointCloud &b_pointcloud,
                               const bool need_motion,
@@ -432,7 +432,7 @@ void BlenderSync::sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info
   const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
                                                  (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
                                              0.0f;
-  export_pointcloud(scene, new_pointcloud, *b_pointcloud, need_motion, motion_scale);
+  export_pointcloud(*scene, new_pointcloud, *b_pointcloud, need_motion, motion_scale);
 
   if (scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
       pointcloud->num_points() == new_pointcloud.num_points())

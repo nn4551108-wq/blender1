@@ -383,7 +383,7 @@ bool GeometryManager::displace(Device &device,
   }
 
   /* Add undisplaced attributes right before doing displacement. */
-  mesh.add_undisplaced(&scene);
+  mesh.add_undisplaced(scene);
 
   const string msg = string_printf("Computing Displacement %s", mesh.name.c_str());
   progress.set_status("Updating Mesh", msg);
@@ -453,7 +453,7 @@ bool GeometryManager::displace(Device &device,
     }
   }
 
-  mesh.update_tangents(&scene, false);
+  mesh.update_tangents(scene, false);
 
   return true;
 }

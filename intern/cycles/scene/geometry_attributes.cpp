@@ -24,13 +24,13 @@
 
 CCL_NAMESPACE_BEGIN
 
-bool Geometry::need_attribute(const Scene *scene, AttributeStandard std) const
+bool Geometry::need_attribute(const Scene &scene, AttributeStandard std) const
 {
   if (std == ATTR_STD_NONE) {
     return false;
   }
 
-  if (scene->need_global_attribute(std)) {
+  if (scene.need_global_attribute(std)) {
     return true;
   }
 
@@ -44,13 +44,13 @@ bool Geometry::need_attribute(const Scene *scene, AttributeStandard std) const
   return false;
 }
 
-bool Geometry::need_attribute(const Scene *scene, ustring name) const
+bool Geometry::need_attribute(const Scene &scene, ustring name) const
 {
   if (name.empty()) {
     return false;
   }
 
-  for (const Shader *shader : scene->shaders) {
+  for (const Shader *shader : scene.shaders) {
     if (shader->global_attributes.find(name)) {
       return true;
     }

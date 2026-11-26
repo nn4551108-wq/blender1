@@ -176,7 +176,7 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
   }
 }
 
-static void attr_create_generic(const Scene *scene,
+static void attr_create_generic(const Scene &scene,
                                 Mesh &mesh,
                                 const blender::Mesh &b_mesh,
                                 const bool subdivision,
@@ -363,7 +363,7 @@ static set<ustring> get_blender_uv_names(const blender::Mesh &b_mesh)
 }
 
 /* Create uv map attributes. */
-static void attr_create_uv_map(const Scene *scene,
+static void attr_create_uv_map(const Scene &scene,
                                Mesh &mesh,
                                const blender::Mesh &b_mesh,
                                const set<ustring> &blender_uv_names)
@@ -406,7 +406,7 @@ static void attr_create_uv_map(const Scene *scene,
   }
 }
 
-static void attr_create_subd_uv_map(const Scene *scene,
+static void attr_create_subd_uv_map(const Scene &scene,
                                     Mesh &mesh,
                                     const blender::Mesh &b_mesh,
                                     const set<ustring> &blender_uv_names)
@@ -654,7 +654,7 @@ static void attr_create_pointiness(Mesh &mesh,
  * allowing the user to safely hash the output further. Had we used vertex
  * attribute, the interpolation will introduce very slight variations,
  * making the output unsafe to hash. */
-static void attr_create_random_per_island(const Scene *scene,
+static void attr_create_random_per_island(const Scene &scene,
                                           Mesh &mesh,
                                           const blender::Mesh &b_mesh,
                                           bool subdivision)
@@ -702,7 +702,7 @@ static void attr_create_random_per_island(const Scene *scene,
 
 /* Create Mesh */
 
-static void create_mesh(const Scene *scene,
+static void create_mesh(const Scene &scene,
                         Mesh &mesh,
                         const blender::Mesh &b_mesh,
                         const array<Node *> &used_shaders,
@@ -939,7 +939,7 @@ static void create_mesh(const Scene *scene,
   }
 }
 
-static void create_subd_mesh(const Scene *scene,
+static void create_subd_mesh(const Scene &scene,
                              Mesh &mesh,
                              const BObjectInfo &b_ob_info,
                              const blender::Mesh &b_mesh,
@@ -1037,7 +1037,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
 
       /* Sync mesh itself. */
       if (new_mesh.get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
-        create_subd_mesh(scene,
+        create_subd_mesh(*scene,
                          new_mesh,
                          b_ob_info,
                          *b_mesh,
@@ -1048,7 +1048,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
                          max_subdivisions);
       }
       else {
-        create_mesh(scene,
+        create_mesh(*scene,
                     new_mesh,
                     *b_mesh,
                     new_mesh.get_used_shaders(),

@@ -149,8 +149,8 @@ class Geometry : public Node {
   virtual void apply_transform(const Transform &tfm, const bool apply_to_motion) = 0;
 
   /* Attribute Requests */
-  bool need_attribute(const Scene *scene, AttributeStandard std) const;
-  bool need_attribute(const Scene *scene, ustring name) const;
+  bool need_attribute(const Scene &scene, AttributeStandard std) const;
+  bool need_attribute(const Scene &scene, ustring name) const;
 
   AttributeRequestSet needed_attributes() const;
 

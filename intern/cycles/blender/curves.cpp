@@ -298,7 +298,7 @@ static bool ObtainCacheParticleVcol(const Hair *hair,
   return true;
 }
 
-static void ExportCurveSegments(const Scene *scene, Hair &hair, const ParticleCurveData &CData)
+static void ExportCurveSegments(const Scene &scene, Hair &hair, const ParticleCurveData &CData)
 {
   int num_keys = 0;
   int num_curves = 0;
@@ -629,13 +629,13 @@ void BlenderSync::sync_particle_hair(Hair &hair,
     ExportCurveSegmentsMotion(hair, CData, motion_step);
   }
   else {
-    ExportCurveSegments(scene, hair, CData);
+    ExportCurveSegments(*scene, hair, CData);
   }
 
   /* generated coordinates from first key. we should ideally get this from
    * blender to handle deforming objects */
   if (!motion) {
-    if (hair.need_attribute(scene, ATTR_STD_GENERATED)) {
+    if (hair.need_attribute(*scene, ATTR_STD_GENERATED)) {
       float3 loc;
       float3 size;
       mesh_texture_space(b_mesh, loc, size);
@@ -665,7 +665,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
 
     for (const int vcol_num : vcol_names.index_range()) {
       const ustring name = ustring(std::string_view(vcol_names[vcol_num]));
-      if (!hair.need_attribute(scene, name)) {
+      if (!hair.need_attribute(*scene, name)) {
         continue;
       }
 
@@ -696,7 +696,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
       const AttributeStandard std = (active_render) ? ATTR_STD_UV : ATTR_STD_NONE;
 
       /* UV map */
-      if (hair.need_attribute(scene, name) || hair.need_attribute(scene, std)) {
+      if (hair.need_attribute(*scene, name) || hair.need_attribute(*scene, std)) {
         Attribute *attr_uv;
 
         ObtainCacheParticleUV(&hair, &b_mesh, &b_ob, &CData, !preview, uv_num);
@@ -766,7 +766,7 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
   }
 }
 
-static void attr_create_generic(const Scene *scene,
+static void attr_create_generic(const Scene &scene,
                                 Hair &hair,
                                 const blender::bke::CurvesGeometry &b_curves,
                                 const bool need_motion,
@@ -881,7 +881,7 @@ static float4 interpolate_curve_points(const blender::Span<blender::float3> b_po
              t);
 }
 
-static void export_hair_curves(const Scene *scene,
+static void export_hair_curves(const Scene &scene,
                                Hair &hair,
                                const blender::bke::CurvesGeometry &b_curves,
                                const bool need_motion,
@@ -1143,7 +1143,7 @@ void BlenderSync::sync_hair(Hair &hair,
     export_hair_curves_motion(hair, b_curves, motion_step);
   }
   else {
-    export_hair_curves(scene, hair, b_curves, need_motion, motion_scale);
+    export_hair_curves(*scene, hair, b_curves, need_motion, motion_scale);
   }
 
   const blender::VArray<int8_t> b_types = b_curves.curve_types();

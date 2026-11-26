@@ -3,3 +3,6 @@ nonnull ccl::GeometryManager::device_update_attributes:geom  # all 4 locals: thr
 nonnull ccl::XMLReadState::scene  # only assigned once at cycles_xml.cpp:872 (&scene reference) right after construction and copied into substates (812-854); no reads before that
 nonnull HdCycles::HdCyclesVolume::Populate:scene  # volume.cpp:35 same as curves
 nonnull ccl::VolumeManager::is_homogeneous_volume:0  # sole caller volume.cpp:1022 passes loop element of scene.objects (volume.cpp:975), dereferenced unconditionally at 976
+nonnull HdCycles::HdCyclesCurves::PopulatePrimvars:scene  # curves.cpp:118 owner of _geom, which is created via scene->create_node (geometry.inl:219) that sets owner (scene.cpp:879+)
+nonnull HdCycles::HdCyclesMesh::PopulatePrimvars:scene  # mesh.cpp:253 same as curves
+nonnull HdCycles::HdCyclesPoints::PopulatePrimvars:scene  # pointcloud.cpp same as curves

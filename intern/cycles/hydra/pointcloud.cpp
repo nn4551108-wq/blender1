@@ -159,8 +159,8 @@ void HdCyclesPoints::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
       }
 
       // Skip attributes that are not needed
-      if ((std != ATTR_STD_NONE && _geom->need_attribute(scene, std)) ||
-          _geom->need_attribute(scene, name))
+      if ((std != ATTR_STD_NONE && _geom->need_attribute(*scene, std)) ||
+          _geom->need_attribute(*scene, name))
       {
         ApplyPrimvars(_geom->attributes, name, value, interpolation.second, std);
       }

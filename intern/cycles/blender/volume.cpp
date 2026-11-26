@@ -222,7 +222,7 @@ static void sync_smoke_volume(const blender::Scene &b_scene,
 
   for (int i = 0; attributes[i] != ATTR_STD_NONE; i++) {
     const AttributeStandard std = attributes[i];
-    if (!volume.need_attribute(&scene, std)) {
+    if (!volume.need_attribute(scene, std)) {
       continue;
     }
 
@@ -244,7 +244,7 @@ static void sync_smoke_volume(const blender::Scene &b_scene,
   }
 
   /* Create a matrix to transform from object space to normalized texture space [0, 1]. */
-  if (volume.need_attribute(&scene, ATTR_STD_GENERATED_TRANSFORM)) {
+  if (volume.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
     const blender::Mesh &b_mesh = *blender::id_cast<const blender::Mesh *>(b_ob_info.object_data);
 
     float3 loc;
@@ -357,8 +357,8 @@ static void sync_volume_object(const blender::Main &b_data,
       }
     }
 
-    const bool need_std = (std != ATTR_STD_NONE && volume.need_attribute(&scene, std));
-    const bool need_named = volume.need_attribute(&scene, name);
+    const bool need_std = (std != ATTR_STD_NONE && volume.need_attribute(scene, std));
+    const bool need_named = volume.need_attribute(scene, name);
 
     if (need_std || need_named) {
       Attribute *attr;
@@ -389,7 +389,7 @@ static void sync_volume_object(const blender::Main &b_data,
 #endif
 
   /* Create a matrix to transform from object space to normalized texture space [0, 1]. */
-  if (volume.need_attribute(&scene, ATTR_STD_GENERATED_TRANSFORM)) {
+  if (volume.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
     std::optional<const blender::Bounds<blender::float3>> bounds = BKE_volume_min_max(&b_volume);
 
     if (bounds.has_value()) {

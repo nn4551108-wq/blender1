@@ -758,7 +758,7 @@ void Mesh::add_vertex_normals()
   }
 }
 
-void Mesh::add_undisplaced(const Scene *scene)
+void Mesh::add_undisplaced(const Scene &scene)
 {
   if (need_attribute(scene, ATTR_STD_POSITION_UNDISPLACED) &&
       !attributes.find(ATTR_STD_POSITION_UNDISPLACED))
@@ -792,7 +792,7 @@ void Mesh::add_undisplaced(const Scene *scene)
   }
 }
 
-void Mesh::update_generated(const Scene *scene)
+void Mesh::update_generated(const Scene &scene)
 {
   if (!num_triangles() && !num_subd_faces) {
     return;
@@ -815,7 +815,7 @@ void Mesh::update_generated(const Scene *scene)
   }
 }
 
-void Mesh::update_tangents(const Scene *scene, bool undisplaced)
+void Mesh::update_tangents(const Scene &scene, bool undisplaced)
 {
   if (!num_triangles()) {
     return;

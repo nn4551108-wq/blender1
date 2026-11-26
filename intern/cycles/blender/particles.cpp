@@ -33,7 +33,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
   object.set_hide_on_missing_motion(true);
 
   /* test if we need particle data */
-  if (!object.get_geometry()->need_attribute(scene, ATTR_STD_PARTICLE)) {
+  if (!object.get_geometry()->need_attribute(*scene, ATTR_STD_PARTICLE)) {
     return false;
   }
 
