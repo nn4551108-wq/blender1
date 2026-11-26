@@ -29,6 +29,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/VirtualFileSystem.h"
 
 #include <map>
 #include <optional>
@@ -443,7 +444,10 @@ std::string Extractor::file_path(FileID fid)
   }
   std::string path;
   if (OptionalFileEntryRef fe = sm_.getFileEntryRefForID(fid)) {
-    path = normalize_path(std::string(fe->getName()));
+    /* Relative to the compile directory, not the process. */
+    llvm::SmallString<256> abs(fe->getName());
+    sm_.getFileManager().makeAbsolutePath(abs);
+    path = normalize_path(std::string(abs));
   }
   file_paths_[fid.getHashValue()] = path;
   return path;
@@ -2782,7 +2786,9 @@ class ExtractConsumer : public ASTConsumer {
     const SourceManager &sm = ctx.getSourceManager();
     std::set<std::string> deps;
     for (auto it = sm.fileinfo_begin(); it != sm.fileinfo_end(); ++it) {
-      deps.insert(normalize_path(std::string(it->first.getName())));
+      llvm::SmallString<256> abs(it->first.getName());
+      sm.getFileManager().makeAbsolutePath(abs);
+      deps.insert(normalize_path(std::string(abs)));
     }
     result_.facts.assign(facts.begin(), facts.end());
     result_.dependencies.assign(deps.begin(), deps.end());
@@ -2831,7 +2837,13 @@ TUResult extract_translation_unit(const tooling::CompilationDatabase &db,
                                   const std::vector<std::string> &extra_args)
 {
   TUResult result;
-  tooling::ClangTool tool(db, {file});
+  /* A physical file system with its own working directory: the default one
+   * changes the process working directory, which races between threads. */
+  tooling::ClangTool tool(db,
+                          {file},
+                          std::make_shared<PCHContainerOperations>(),
+                          llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem>(
+                              llvm::vfs::createPhysicalFileSystem().release()));
   tool.appendArgumentsAdjuster(
       tooling::getInsertArgumentAdjuster(extra_args, tooling::ArgumentInsertPosition::END));
   tool.setPrintErrorMessage(false);

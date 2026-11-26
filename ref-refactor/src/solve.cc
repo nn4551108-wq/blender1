@@ -66,6 +66,7 @@ bool is_hard_reason(const std::string &text)
       "parameter pack",
       "extern \"C\"",
       "type not selected",
+      "edit not possible",
   };
   for (const char *prefix : prefixes) {
     if (text.compare(0, strlen(prefix), prefix) == 0) {
@@ -488,6 +489,12 @@ void Solver::Impl::prepare()
     }
     else {
       e.editable = true;
+    }
+    /* An impossible edit that only depends on one slot always blocks it. */
+    if (!e.editable && e.lits.size() == 1 && !e.lits[0].neg) {
+      Slot &s = slots[e.lits[0].slot];
+      const Reason reason{"edit not possible: " + e.why, e.loc};
+      (e.lits[0].var == 'C' ? s.const_blocks : s.ref_blocks).push_back(reason);
     }
   }
 
