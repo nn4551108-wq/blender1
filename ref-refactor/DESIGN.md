@@ -149,9 +149,10 @@ local variable.
 
 ### Added after the first Cycles review
 
-- Const methods: a slot for `this`, edited as `) const`. Data reached through
-  pointer and reference members counts as part of the object (deep const).
-  Calling a non-const method is a dependency on that method becoming const.
+- Const methods: a slot for `this`, edited as `) const`. Calling a non-const
+  method is a dependency on that method becoming const.
+- Const is deep for all slots: data reached through pointer and reference
+  members counts as part of the object.
 - Dependent calls naming a single function (template) are resolved, like
   `svm_node_closure_bsdf<mask, type>(kg, state, sd, ...)`.
 - Methods named in inactive code are only blocked when their class name
