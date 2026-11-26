@@ -40,16 +40,16 @@ ccl_device_forceinline T primitive_surface_attribute(KernelGlobals kg,
   }
 
   if (sd->type & PRIMITIVE_TRIANGLE) {
-    return triangle_attribute<T>(kg, sd, desc);
+    return triangle_attribute<T>(kg, *sd, desc);
   }
 #ifdef __HAIR__
   if (sd->type & PRIMITIVE_CURVE) {
-    return curve_attribute<T>(kg, sd, desc);
+    return curve_attribute<T>(kg, *sd, desc);
   }
 #endif
 #ifdef __POINTCLOUD__
   else if (sd->type & PRIMITIVE_ANY_POINT) {
-    return point_attribute<T>(kg, sd, desc);
+    return point_attribute<T>(kg, *sd, desc);
   }
 #endif
   else {

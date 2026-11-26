@@ -292,7 +292,7 @@ ccl_device_inline T triangle_attribute_dfdy(const ccl_private differential &du,
  * (float, float3, etc.) or a dual type (dual1, dual3, etc.) to include derivatives. */
 template<typename T>
 ccl_device T triangle_attribute(KernelGlobals kg,
-                                const ccl_private ShaderData *sd,
+                                const ccl_private ShaderData &sd,
                                 const AttributeDescriptor desc)
 {
   using BaseT = dual_base_t<T>;
@@ -301,14 +301,14 @@ ccl_device T triangle_attribute(KernelGlobals kg,
     int i0, i1, i2;
 
     if (desc.element & ATTR_ELEMENT_VERTEX) {
-      const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
+      const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
       i0 = tri_vindex.x;
       i1 = tri_vindex.y;
       i2 = tri_vindex.z;
     }
     else {
       /* Corner attributes. */
-      const int tri = sd->prim * 3;
+      const int tri = sd.prim * 3;
       i0 = tri + 0;
       i1 = tri + 1;
       i2 = tri + 2;
@@ -319,20 +319,20 @@ ccl_device T triangle_attribute(KernelGlobals kg,
 
     if constexpr (is_dual_v<T>) {
       T result;
-      result.val = triangle_interpolate(sd->u, sd->v, f[0], f[1], f[2]);
+      result.val = triangle_interpolate(sd.u, sd.v, f[0], f[1], f[2]);
 #ifdef __RAY_DIFFERENTIALS__
-      result.dx = triangle_attribute_dfdx(sd->du, sd->dv, f[0], f[1], f[2]);
-      result.dy = triangle_attribute_dfdy(sd->du, sd->dv, f[0], f[1], f[2]);
+      result.dx = triangle_attribute_dfdx(sd.du, sd.dv, f[0], f[1], f[2]);
+      result.dy = triangle_attribute_dfdy(sd.du, sd.dv, f[0], f[1], f[2]);
 #endif
       return result;
     }
     else {
-      return triangle_interpolate(sd->u, sd->v, f[0], f[1], f[2]);
+      return triangle_interpolate(sd.u, sd.v, f[0], f[1], f[2]);
     }
   }
 
   if (desc.element & ATTR_ELEMENT_FACE) {
-    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd->prim));
+    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd.prim));
   }
   return make_zero<T>();
 }

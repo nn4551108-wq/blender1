@@ -17,3 +17,4 @@ nonnull ccl::svm_vector_math:value  # callers pass &local (svm/math.h:37, shader
 nonnull ccl::svm_vector_math:vector  # callers pass &local (svm/math.h:37, shader_nodes.cpp:7737)
 nonnull ccl::Scene::device  # constructor dereferences it (scene.cpp:60, 66); constructed only with Session device (session.cpp:49) or test device (render_graph_finalize_test.cpp:225); the null checks at scene.cpp:111, 140, 178 are dead
 nonnull ccl::ShaderGraph::finalize:scene  # callers pass ShaderManager scene (shader.cpp:550) or test fixture scene.get() created in SetUp (render_graph_finalize_test.cpp:225)
+nonnull ccl::primitive_surface_attribute:sd  # all callers dereference sd before the call (svm/attribute.h, svm/displace.h, osl/services.cpp:206, osl/closures.cpp:131)
