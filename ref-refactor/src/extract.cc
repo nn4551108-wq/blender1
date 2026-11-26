@@ -357,6 +357,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitBinaryOperator(BinaryOperator *bo);
   bool VisitLambdaExpr(LambdaExpr *le);
   bool VisitCXXThisExpr(CXXThisExpr *te);
+  bool TraverseDecl(Decl *d);
   bool VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e);
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
@@ -477,6 +478,9 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void process_hypothetical();
 
  private:
+  const CXXMethodDecl *current_method();
+  void block_implicit_this(bool implicit, SourceLocation loc);
+  std::vector<const FunctionDecl *> function_stack_;
   std::string this_slot(const CXXMethodDecl *md);
   void const_use_expr(const Expr *e, Level level, const std::string &key, bool deep = false);
   /** Treat data reached through pointer and reference members as part of the object. */
@@ -1069,6 +1073,14 @@ void Extractor::check_skipped_use(const std::string &key,
 
 bool Extractor::VisitFunctionDecl(FunctionDecl *fd)
 {
+  /* Explicit instantiations repeat the signature, which is not edited. */
+  const TemplateSpecializationKind tsk = fd->getTemplateSpecializationKind();
+  if ((tsk == TSK_ExplicitInstantiationDeclaration ||
+       tsk == TSK_ExplicitInstantiationDefinition) &&
+      is_slot_function(fd))
+  {
+    fact({"FB", function_key(fd), "explicitly instantiated", loc_str(fd->getLocation())});
+  }
   if (!is_slot_function(fd) || fd->isTemplateInstantiation()) {
     return true;
   }
@@ -1359,6 +1371,15 @@ void Extractor::macro_uses(const DeclRefExpr *dre, const VarInfo &vi)
 
 bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
 {
+  /* Unqualified non-static member functions are called through "this". */
+  for (const NamedDecl *decl : e->decls()) {
+    const auto *md = dyn_cast_or_null<CXXMethodDecl>(decl->getUnderlyingDecl()->getAsFunction());
+    if (md && !md->isStatic()) {
+      block_implicit_this(true, e->getNameLoc());
+      break;
+    }
+  }
+
   /* Calls resolved by callee_of() are handled like other calls. */
   const Stmt *cur = e;
   const Stmt *p = parent_stmt(cur);
@@ -1378,12 +1399,23 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
 bool Extractor::VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e)
 {
   fact({"DN", e->getMemberName().getAsString()});
+  block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
+}
+
+/** Member accessed through "this" without an expression for it, in templates. */
+void Extractor::block_implicit_this(bool implicit, SourceLocation loc)
+{
+  const std::string key = this_slot(current_method());
+  if (implicit && !key.empty()) {
+    block_const(key, "dependent member access", loc);
+  }
 }
 
 bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 {
   fact({"DN", e->getMember().getAsString()});
+  block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
 
@@ -2080,16 +2112,32 @@ std::string Extractor::this_slot(const CXXMethodDecl *md)
 }
 
 /** Uses of "this" in a method that may become const. */
+/** Method being traversed, "this" in lambdas refers to it too. */
+const CXXMethodDecl *Extractor::current_method()
+{
+  return function_stack_.empty() ? nullptr : dyn_cast<CXXMethodDecl>(function_stack_.back());
+}
+
+bool Extractor::TraverseDecl(Decl *d)
+{
+  /* Track the function by traversal: "this" nodes are shared with
+   * instantiations, so their parents may lead to the instantiation. */
+  auto *fd = dyn_cast_or_null<FunctionDecl>(d);
+  if (fd) {
+    function_stack_.push_back(fd);
+  }
+  const bool result = RecursiveASTVisitor<Extractor>::TraverseDecl(d);
+  if (fd) {
+    function_stack_.pop_back();
+  }
+  return result;
+}
+
 bool Extractor::VisitCXXThisExpr(CXXThisExpr *te)
 {
-  const FunctionDecl *fd = enclosing_function(te);
-  /* In a lambda, "this" is the one of the enclosing method. */
-  while (fd && is_lambda_function(fd)) {
-    fd = dyn_cast_or_null<FunctionDecl>(
-        cast<CXXMethodDecl>(fd)->getParent()->getParentFunctionOrMethod());
-  }
-  const std::string key = this_slot(dyn_cast_or_null<CXXMethodDecl>(fd));
-  if (key.empty() || cast<CXXMethodDecl>(fd)->isTemplateInstantiation()) {
+  const CXXMethodDecl *md = current_method();
+  const std::string key = this_slot(md);
+  if (key.empty() || md->isTemplateInstantiation()) {
     return true;
   }
   /* Const methods must not modify data the object owns through pointers. */
@@ -2419,7 +2467,8 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       if (isa<CXXConstCastExpr>(ece)) {
         return block("const_cast", ece->getExprLoc());
       }
-      const QualType type = ece->getType();
+      /* The written type, expression types are never references. */
+      const QualType type = ece->getTypeAsWritten();
       if (type->isPointerType() || type->isReferenceType()) {
         if (type->getPointeeType().isConstQualified()) {
           return {};
