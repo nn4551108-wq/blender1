@@ -71,6 +71,7 @@
 
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_partial_update.hh"
 
 #include "paint_intern.hh"
 
@@ -641,12 +642,14 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   const float dy = height / float(sample_width);
 
   MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()), IMB_get_pixel_count(imbuf));
+  int sampled_count = 0;
   for (const int y : IndexRange(height)) {
     for (const int x : IndexRange(width)) {
       const float2 sample_position = float2(x * dx, y * dy) + sample_region.min;
       const std::optional<float3> sampled_color = sample_texture_paint_color(depsgraph, scene, vc, &object, int2(sample_position));
       if (sampled_color) {
         float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
+        sampled_count++;
       }
       else {
         float_buffer[y * width + x] = float4(0.0f);
@@ -654,6 +657,13 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
     }
   }
 
+  printf("Sampled %d of %d pixels\n", sampled_count, height * width);
+
+  IMB_partial_update_mark_full(imbuf);
+  IMB_mark_dirty(imbuf);
+  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, &dest);
+
+  DEG_id_tag_update(&dest.id, ID_RECALC_SYNC_TO_EVAL);
   BKE_image_release_ibuf(&dest, imbuf, nullptr);
   return OPERATOR_CANCELLED;
 }
@@ -707,7 +717,7 @@ static bool sample_to_texture_cursor_poll(bContext *C)
 static void sample_to_texture_cursor_free(void *customdata)
 {
   if (G_MAIN->wm.first()) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(customdata));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(customdata));
   }
 }
 
@@ -742,7 +752,7 @@ static void sample_to_texture_cursor_draw(bContext *C,
 static void sample_to_texture_setup(const bContext *C, wmGizmoGroup *gzgroup)
 {
   ARegion *region = CTX_wm_region(C);
-  gzgroup->customdata = WM_paint_cursor_activate(SPACE_VIEW3D,
+  gzgroup->customdata = WM_cursor_overlay_activate(SPACE_VIEW3D,
                                                  RGN_TYPE_WINDOW,
                                                  sample_to_texture_cursor_poll,
                                                  sample_to_texture_cursor_draw,
