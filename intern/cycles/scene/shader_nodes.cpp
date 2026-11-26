@@ -7991,7 +7991,7 @@ void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput &value_
 
 void CurvesNode::compile(SVMCompiler &compiler,
                          const ShaderInput &value_in,
-                         const ShaderOutput *value_out)
+                         const ShaderOutput &value_out)
 {
   if (curves.size() == 0) {
     return;
@@ -8005,7 +8005,7 @@ void CurvesNode::compile(SVMCompiler &compiler,
                                   .max_x = max_x,
                                   .table_size = uint(curves.size()),
                                   .extrapolate = extrapolate,
-                                  .out_offset = compiler.output(value_out->name().c_str())});
+                                  .out_offset = compiler.output(value_out.name().c_str())});
   for (int i = 0; i < curves.size(); i++) {
     compiler.add_node_data_float4(make_float4(curves[i]));
   }
@@ -8062,7 +8062,7 @@ void RGBCurvesNode::constant_fold(const ConstantFolder &folder)
 
 void RGBCurvesNode::compile(SVMCompiler &compiler)
 {
-  CurvesNode::compile(compiler, *input("Color"), output("Color"));
+  CurvesNode::compile(compiler, *input("Color"), *output("Color"));
 }
 
 void RGBCurvesNode::compile(OSLCompiler &compiler)
@@ -8098,7 +8098,7 @@ void VectorCurvesNode::constant_fold(const ConstantFolder &folder)
 
 void VectorCurvesNode::compile(SVMCompiler &compiler)
 {
-  CurvesNode::compile(compiler, *input("Vector"), output("Vector"));
+  CurvesNode::compile(compiler, *input("Vector"), *output("Vector"));
 }
 
 void VectorCurvesNode::compile(OSLCompiler &compiler)
