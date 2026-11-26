@@ -254,14 +254,14 @@ ccl_device_noinline void svm_node_attr_derivative(KernelGlobals kg,
 #ifdef __VOLUME__
 /* Volume attribute node. Volumes have no derivatives or bump. */
 ccl_device_noinline void svm_node_attr_volume(KernelGlobals kg,
-                                              ccl_private ShaderData *sd,
+                                              ccl_private ShaderData &sd,
                                               ccl_private float *ccl_restrict stack,
                                               const ccl_global SVMNodeAttr &ccl_restrict node)
 {
-  kernel_assert(primitive_is_volume_attribute(*sd));
+  kernel_assert(primitive_is_volume_attribute(sd));
 
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, *sd, node, type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, type);
   if (!is_attribute_found(desc)) {
     if (type == NODE_ATTR_OUTPUT_FLOAT) {
       const float3 missing = stack_load(stack, node.missing);
@@ -279,7 +279,7 @@ ccl_device_noinline void svm_node_attr_volume(KernelGlobals kg,
   }
 
   const bool stochastic_sample = __float_as_uint(node.bump_filter_width);
-  const float4 value = volume_attribute_float4(kg, sd, desc, stochastic_sample);
+  const float4 value = volume_attribute_float4(kg, &sd, desc, stochastic_sample);
 
   if (type == NODE_ATTR_OUTPUT_FLOAT) {
     stack_store_float(stack, node.out_offset, volume_attribute_value<float>(value));

@@ -540,7 +540,7 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
                                                       sd,
                                                       *sc,
                                                       rand_bsdf,
-                                                      &bsdf_eval,
+                                                      bsdf_eval,
                                                       bsdf_wo,
                                                       bsdf_pdf,
                                                       mis_pdf,
