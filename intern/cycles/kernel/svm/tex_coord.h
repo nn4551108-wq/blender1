@@ -40,16 +40,16 @@ ccl_device_inline dual3 svm_texco_smooth_normal(KernelGlobals kg, const ccl_priv
       N_y = -N_y;
     }
     if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
-      object_inverse_normal_transform(kg, sd, &N);
-      object_inverse_normal_transform(kg, sd, &N_x);
-      object_inverse_normal_transform(kg, sd, &N_y);
+      object_inverse_normal_transform(kg, sd, N);
+      object_inverse_normal_transform(kg, sd, N_x);
+      object_inverse_normal_transform(kg, sd, N_y);
     }
     return dual3(N, N_x - N, N_y - N);
   }
 
   /* Flat normal or non-triangle: no derivative. */
   float3 N = sd.N;
-  object_inverse_normal_transform(kg, sd, &N);
+  object_inverse_normal_transform(kg, sd, N);
   return dual3(N);
 }
 
@@ -107,7 +107,7 @@ ccl_device_noinline Float3Type svm_node_tex_coord_eval(KernelGlobals kg,
       }
       else {
         data = sd.N;
-        object_inverse_normal_transform(kg, sd, &data);
+        object_inverse_normal_transform(kg, sd, *&data);
       }
       break;
     }
@@ -280,7 +280,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
         normal = -normal;
       }
 
-      object_inverse_normal_transform(kg, sd, &normal);
+      object_inverse_normal_transform(kg, sd, normal);
     }
     /* Apply strength in the tangent case. */
     if (!linear_interpolate_strength) {

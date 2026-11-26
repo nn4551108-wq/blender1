@@ -39,7 +39,7 @@ ccl_device_noinline void svm_node_set_bump(KernelGlobals kg,
     }
 
     if (node.use_object_space) {
-      object_inverse_normal_transform(kg, sd, &normal_in);
+      object_inverse_normal_transform(kg, sd, normal_in);
       object_inverse_dir_transform(kg, sd, dP.dx);
       object_inverse_dir_transform(kg, sd, dP.dy);
     }
@@ -125,7 +125,7 @@ ccl_device_noinline void svm_node_displacement(KernelGlobals kg,
 
     if (node.space == NODE_NORMAL_MAP_OBJECT) {
       /* Object space. */
-      object_inverse_normal_transform(kg, sd, &dP);
+      object_inverse_normal_transform(kg, sd, dP);
       dP *= (height - midlevel) * scale;
       object_dir_transform(kg, sd, dP);
     }
@@ -157,7 +157,7 @@ ccl_device_noinline void svm_node_vector_displacement(
     if (node.space == NODE_NORMAL_MAP_TANGENT) {
       /* Tangent space. */
       float3 normal = sd.N;
-      object_inverse_normal_transform(kg, sd, &normal);
+      object_inverse_normal_transform(kg, sd, normal);
 
       const AttributeDescriptor attr = find_attribute(kg, &sd, node.attr);
       float3 tangent;

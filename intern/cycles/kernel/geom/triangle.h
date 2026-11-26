@@ -230,9 +230,9 @@ ccl_device_inline float3 triangle_smooth_normal_unnormalized_object_space(
   attribute_data_fetch_normals(kg, normal_offset, i0, i1, i2, n);
 
   if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
-    object_inverse_normal_transform(kg, sd, &n[0]);
-    object_inverse_normal_transform(kg, sd, &n[1]);
-    object_inverse_normal_transform(kg, sd, &n[2]);
+    object_inverse_normal_transform(kg, sd, n[0]);
+    object_inverse_normal_transform(kg, sd, n[1]);
+    object_inverse_normal_transform(kg, sd, n[2]);
   }
 
   const float3 N = safe_normalize(triangle_interpolate(sd.u, sd.v, n[0], n[1], n[2]));

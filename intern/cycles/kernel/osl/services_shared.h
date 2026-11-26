@@ -568,7 +568,7 @@ ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
 
   /* Fallback when the smooth normal is zero. */
   float3 Ng = backfacing ? -sd.Ng : sd.Ng;
-  object_inverse_normal_transform(kg, sd, &Ng);
+  object_inverse_normal_transform(kg, sd, Ng);
 
   if (sd.type == PRIMITIVE_TRIANGLE) {
     f.val = triangle_smooth_normal(
@@ -582,9 +582,9 @@ ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
 
   if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
     /* Transform to local space. */
-    object_inverse_normal_transform(kg, sd, &f.val);
-    object_inverse_normal_transform(kg, sd, &f.dx);
-    object_inverse_normal_transform(kg, sd, &f.dy);
+    object_inverse_normal_transform(kg, sd, f.val);
+    object_inverse_normal_transform(kg, sd, f.dx);
+    object_inverse_normal_transform(kg, sd, f.dy);
   }
 
   if (backfacing) {

@@ -92,7 +92,7 @@ ccl_device_noinline void svm_node_tex_image_box(KernelGlobals kg,
   /* get object space normal */
   float3 N = sd.N;
 
-  object_inverse_normal_transform(kg, sd, &N);
+  object_inverse_normal_transform(kg, sd, N);
 
   /* project from direction vector to barycentric coordinates in triangles */
   const float3 signed_N = N;
