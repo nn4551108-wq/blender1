@@ -1785,7 +1785,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * right before compiling.
        */
       if (!preview) {
-        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(scene); });
+        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(*scene); });
         /* NOTE: Update shaders out of the threads since those routines
          * are accessing and writing to a global context.
          */

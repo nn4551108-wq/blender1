@@ -362,11 +362,11 @@ void ShaderGraph::relink(ShaderNode &node, const ShaderOutput &from, ShaderOutpu
   }
 }
 
-void ShaderGraph::simplify(Scene *scene)
+void ShaderGraph::simplify(Scene &scene)
 {
   if (!simplified) {
     expand();
-    default_inputs(scene->shader_manager->use_osl());
+    default_inputs(scene.shader_manager->use_osl());
     clean(scene);
     refine_bump_nodes();
 
@@ -374,7 +374,7 @@ void ShaderGraph::simplify(Scene *scene)
   }
 }
 
-void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space)
+void ShaderGraph::finalize(Scene &scene, bool do_bump, bool bump_in_object_space)
 {
   /* before compiling, the shader graph may undergo a number of modifications.
    * currently we set default geometry shader inputs, and create automatic bump
@@ -533,7 +533,7 @@ void ShaderGraph::remove_proxy_nodes()
  * Try to constant fold some nodes, and pipe result directly to
  * the input socket of connected nodes.
  */
-void ShaderGraph::constant_fold(Scene *scene)
+void ShaderGraph::constant_fold(Scene &scene)
 {
   ShaderNodeSet done;
   ShaderNodeSet scheduled;
@@ -801,13 +801,13 @@ void ShaderGraph::compute_displacement_hash()
   displacement_hash = md5.get_hex();
 }
 
-void ShaderGraph::clean(Scene *scene)
+void ShaderGraph::clean(Scene &scene)
 {
   /* Graph simplification */
 
   /* NOTE: Remove proxy nodes was already done. */
   constant_fold(scene);
-  simplify_settings(scene);
+  simplify_settings(&scene);
   deduplicate_nodes();
   optimize_volume_output();
 

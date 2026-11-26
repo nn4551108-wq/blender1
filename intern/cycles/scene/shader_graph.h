@@ -361,8 +361,8 @@ class ShaderGraph : public NodeOwner {
 
   void remove_proxy_nodes();
   void compute_displacement_hash();
-  void simplify(Scene *scene);
-  void finalize(Scene *scene, bool do_bump = false, bool bump_in_object_space = false);
+  void simplify(Scene &scene);
+  void finalize(Scene &scene, bool do_bump = false, bool bump_in_object_space = false);
   bool has_volume_connected();
 
   int get_num_closures();
@@ -414,8 +414,8 @@ class ShaderGraph : public NodeOwner {
   void transform_multi_closure(ShaderNode &node, ShaderOutput *weight_out, bool volume);
 
   /* Graph simplification routines. */
-  void clean(Scene *scene);
-  void constant_fold(Scene *scene);
+  void clean(Scene &scene);
+  void constant_fold(Scene &scene);
   void simplify_settings(Scene *scene);
   void deduplicate_nodes();
   void optimize_volume_output();
