@@ -1,0 +1,5 @@
+diff --git a/ref-refactor/tests/test_interface_function.cpp b/ref-refactor/tests/test_interface_function.cpp
+--- a/ref-refactor/tests/test_interface_function.cpp
++++ b/ref-refactor/tests/test_interface_function.cpp
+-void foo(int *x);
++void foo(int &x);

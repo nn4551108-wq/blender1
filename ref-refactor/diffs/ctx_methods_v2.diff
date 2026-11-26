@@ -1,0 +1,1106 @@
+diff --git a/ref-refactor/diffs/ctx_methods_v2.diff b/ref-refactor/diffs/ctx_methods_v2.diff
+index 6f37d91fa2c..e69de29bb2d 100644
+--- a/ref-refactor/diffs/ctx_methods_v2.diff
++++ b/ref-refactor/diffs/ctx_methods_v2.diff
+@@ -1,450 +0,0 @@
+-diff --git a/source/blender/blenkernel/BKE_node.hh b/source/blender/blenkernel/BKE_node.hh
+-index 6d0c56a694f..ff9d5508b2b 100644
+---- a/source/blender/blenkernel/BKE_node.hh
+-+++ b/source/blender/blenkernel/BKE_node.hh
+-@@ -166,17 +166,17 @@ struct bNodeSocketType {
+-   /** Sub-type label. */
+-   std::string subtype_label;
+- 
+--  void (*draw)(bContext *C,
+-+  void (*draw)(bContext &C,
+-                ui::Layout *layout,
+-                PointerRNA *ptr,
+-                PointerRNA *node_ptr,
+-                StringRef text) = nullptr;
+--  void (*draw_color)(bContext *C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color) = nullptr;
+-+  void (*draw_color)(bContext &C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color) = nullptr;
+-   void (*draw_color_simple)(const bNodeSocketType *socket_type, float *r_color) = nullptr;
+- 
+-   void (*interface_draw)(ID *id,
+-                          bNodeTreeInterfaceSocket *socket,
+--                         bContext *C,
+-+                         bContext &C,
+-                          ui::Layout *layout) = nullptr;
+-   void (*interface_init_socket)(ID *id,
+-                                 const bNodeTreeInterfaceSocket *interface_socket,
+-diff --git a/source/blender/blenkernel/BKE_screen.hh b/source/blender/blenkernel/BKE_screen.hh
+-index 5e82092bdc1..ae02c56b513 100644
+---- a/source/blender/blenkernel/BKE_screen.hh
+-+++ b/source/blender/blenkernel/BKE_screen.hh
+-@@ -152,7 +152,7 @@ struct SpaceType {
+- 
+-   int (*space_subtype_get)(ScrArea *area);
+-   void (*space_subtype_set)(ScrArea *area, int value);
+--  void (*space_subtype_item_extend)(bContext *C, EnumPropertyItem **item, int *totitem);
+-+  void (*space_subtype_item_extend)(bContext &C, EnumPropertyItem **item, int *totitem);
+- 
+-   /** Return a custom name, based on subtype or other reason. */
+-   blender::StringRefNull (*space_name_get)(const ScrArea *area);
+-@@ -255,7 +255,7 @@ struct ARegionType {
+-    */
+-   bool (*poll)(const RegionPollParams *params);
+-   /** Draw entirely, view changes should be handled here. */
+--  void (*draw)(const bContext *C, ARegion *region);
+-+  void (*draw)(const bContext &C, ARegion *region);
+-   /**
+-    * Handler to draw overlays. This handler is called every draw loop.
+-    *
+-@@ -263,9 +263,9 @@ struct ARegionType {
+-    * (check with #CTX_wm_interface_locked) to avoid accessing scene data
+-    * that another thread may be modifying
+-    */
+--  void (*draw_overlay)(const bContext *C, ARegion *region);
+-+  void (*draw_overlay)(const bContext &C, ARegion *region);
+-   /** Optional, compute button layout before drawing for dynamic size. */
+--  void (*layout)(const bContext *C, ARegion *region);
+-+  void (*layout)(const bContext &C, ARegion *region);
+-   /** Snap the size of the region (can be NULL for no snapping). */
+-   int (*snap_size)(const ARegion *region, int size, int axis);
+-   /** Contextual changes should be handled here. */
+-@@ -377,13 +377,13 @@ struct PanelType {
+-   int flag;
+- 
+-   /** Verify if the panel should draw or not. */
+--  bool (*poll)(const bContext *C, PanelType *pt);
+-+  bool (*poll)(const bContext &C, PanelType *pt);
+-   /** Draw header (optional) */
+--  void (*draw_header)(const bContext *C, Panel *panel);
+-+  void (*draw_header)(const bContext &C, Panel *panel);
+-   /** Draw header preset (optional) */
+--  void (*draw_header_preset)(const bContext *C, Panel *panel);
+-+  void (*draw_header_preset)(const bContext &C, Panel *panel);
+-   /** Draw entirely, view changes should be handled here. */
+--  void (*draw)(const bContext *C, Panel *panel);
+-+  void (*draw)(const bContext &C, Panel *panel);
+-   /**
+-    * Listener to redraw the region this is contained in on changes. Only used for panels displayed
+-    * in popover regions.
+-@@ -393,21 +393,21 @@ struct PanelType {
+-   /* For instanced panels corresponding to a list: */
+- 
+-   /** Reorder function, called when drag and drop finishes. */
+--  void (*reorder)(bContext *C, Panel *pa, int new_index);
+-+  void (*reorder)(bContext &C, Panel *pa, int new_index);
+-   /**
+-    * Get the panel and sub-panel's expansion state from the expansion flag in the corresponding
+-    * data item. Called on draw updates.
+-    * \note Sub-panels are indexed in depth first order,
+-    * the visual order you would see if all panels were expanded.
+-    */
+--  short (*get_list_data_expand_flag)(const bContext *C, Panel *pa);
+-+  short (*get_list_data_expand_flag)(const bContext &C, Panel *pa);
+-   /**
+-    * Set the expansion bit-field from the closed / open state of this panel and its sub-panels.
+-    * Called when the expansion state of the panel changes with user input.
+-    * \note Sub-panels are indexed in depth first order,
+-    * the visual order you would see if all panels were expanded.
+-    */
+--  void (*set_list_data_expand_flag)(const bContext *C, Panel *pa, short expand_flag);
+-+  void (*set_list_data_expand_flag)(const bContext &C, Panel *pa, short expand_flag);
+- 
+-   /** Sub panels. */
+-   PanelType *parent;
+-@@ -564,7 +564,7 @@ struct ARegionRuntime {
+- 
+- /** Draw an item in the `ui_list`. */
+- using uiListDrawItemFunc = void (*)(uiList *ui_list,
+--                                    const bContext *C,
+-+                                    const bContext &C,
+-                                     blender::ui::Layout &layout,
+-                                     PointerRNA *dataptr,
+-                                     PointerRNA *itemptr,
+-@@ -576,12 +576,12 @@ using uiListDrawItemFunc = void (*)(uiList *ui_list,
+- 
+- /** Draw the filtering part of an uiList. */
+- using uiListDrawFilterFunc = void (*)(uiList *ui_list,
+--                                      const bContext *C,
+-+                                      const bContext &C,
+-                                       blender::ui::Layout &layout);
+- 
+- /** Filter items of an uiList. */
+- using uiListFilterItemsFunc = void (*)(uiList *ui_list,
+--                                       const bContext *C,
+-+                                       const bContext &C,
+-                                        PointerRNA *,
+-                                        const char *propname);
+- 
+-diff --git a/source/blender/blenkernel/BKE_undo_system.hh b/source/blender/blenkernel/BKE_undo_system.hh
+-index db7c4e04d4d..4dd5bba8c7f 100644
+---- a/source/blender/blenkernel/BKE_undo_system.hh
+-+++ b/source/blender/blenkernel/BKE_undo_system.hh
+-@@ -117,7 +117,7 @@ struct UndoType {
+-    * This is needed when tools operate on data which isn't the primary mode
+-    * (eg, paint-curve in sculpt mode).
+-    */
+--  bool (*poll)(bContext *C);
+-+  bool (*poll)(bContext &C);
+- 
+-   /**
+-    * None of these callbacks manage list add/removal.
+-diff --git a/source/blender/editors/interface/interface_intern.hh b/source/blender/editors/interface/interface_intern.hh
+-index 2dde1260f70..96f50fb2b3e 100644
+---- a/source/blender/editors/interface/interface_intern.hh
+-+++ b/source/blender/editors/interface/interface_intern.hh
+-@@ -907,7 +907,7 @@ struct KeyNavLock {
+-   int2 event_xy = int2(0);
+- };
+- 
+--using BlockHandleCreateFunc = Block *(*)(bContext * C, PopupBlockHandle *handle, void *arg1);
+-+using BlockHandleCreateFunc = Block *(*)(bContext & C, PopupBlockHandle *handle, void *arg1);
+- 
+- struct PopupBlockCreate {
+-   BlockCreateFunc create_func = nullptr;
+-@@ -932,8 +932,8 @@ struct PopupBlockHandle {
+-   bool dotowards = false;
+- 
+-   bool popup = false;
+--  void (*popup_func)(bContext *C, void *arg, int event) = nullptr;
+--  void (*cancel_func)(bContext *C, void *arg) = nullptr;
+-+  void (*popup_func)(bContext &C, void *arg, int event) = nullptr;
+-+  void (*cancel_func)(bContext &C, void *arg) = nullptr;
+-   void *popup_arg = nullptr;
+- 
+-   /** Store data for refreshing popups. */
+-diff --git a/source/blender/editors/space_node/drawnode.cc b/source/blender/editors/space_node/drawnode.cc
+-index fc63eeeff92..f20e2d44e6c 100644
+---- a/source/blender/editors/space_node/drawnode.cc
+-+++ b/source/blender/editors/space_node/drawnode.cc
+-@@ -1010,7 +1010,7 @@ void std_node_socket_colors_get(int socket_type, float *r_color)
+- 
+- /* Callback for colors that does not depend on the socket pointer argument to get the type. */
+- template<int socket_type>
+--void std_node_socket_color_fn(bContext * /*C*/,
+-+void std_node_socket_color_fn(bContext & /*C*/,
+-                               PointerRNA * /*ptr*/,
+-                               PointerRNA * /*node_ptr*/,
+-                               float *r_color)
+-@@ -1022,7 +1022,7 @@ static void std_node_socket_color_simple_fn(const bke::bNodeSocketType *type, fl
+-   copy_v4_v4(r_color, std_node_socket_colors[type->type]);
+- };
+- 
+--using SocketColorFn = void (*)(bContext *C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color);
+-+using SocketColorFn = void (*)(bContext &C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color);
+- /* Callbacks for all built-in socket types. */
+- static const SocketColorFn std_node_socket_color_funcs[] = {
+-     std_node_socket_color_fn<SOCK_FLOAT>,    std_node_socket_color_fn<SOCK_VECTOR>,
+-diff --git a/source/blender/editors/space_view3d/view3d_navigate.hh b/source/blender/editors/space_view3d/view3d_navigate.hh
+-index ac3f6a489dc..527e2bb4add 100644
+---- a/source/blender/editors/space_view3d/view3d_navigate.hh
+-+++ b/source/blender/editors/space_view3d/view3d_navigate.hh
+-@@ -95,11 +95,11 @@ struct ViewOpsType {
+-   eViewOpsFlag flag;
+-   const char *idname;
+-   bool (*poll_fn)(bContext &C);
+--  wmOperatorStatus (*init_fn)(bContext *C,
+-+  wmOperatorStatus (*init_fn)(bContext &C,
+-                               ViewOpsData *vod,
+-                               const wmEvent *event,
+-                               PointerRNA *ptr);
+--  wmOperatorStatus (*apply_fn)(bContext *C,
+-+  wmOperatorStatus (*apply_fn)(bContext &C,
+-                                ViewOpsData *vod,
+-                                const eV3D_OpEvent event_code,
+-                                const int xy[2]);
+-diff --git a/source/blender/editors/transform/transform_convert.hh b/source/blender/editors/transform/transform_convert.hh
+-index 5e095f73554..db3724ef894 100644
+---- a/source/blender/editors/transform/transform_convert.hh
+-+++ b/source/blender/editors/transform/transform_convert.hh
+-@@ -43,7 +43,7 @@ struct TransConvertTypeInfo {
+-   /**
+-    * Allocate and initialize `t->data`.
+-    */
+--  void (*create_trans_data)(bContext *C, TransInfo *t);
+-+  void (*create_trans_data)(bContext &C, TransInfo *t);
+- 
+-   /**
+-    * Force recalculation of data during transformation.
+-@@ -53,7 +53,7 @@ struct TransConvertTypeInfo {
+-   /**
+-    * Called when the operation is finished.
+-    */
+--  void (*special_aftertrans_update)(bContext *C, TransInfo *t);
+-+  void (*special_aftertrans_update)(bContext &C, TransInfo *t);
+- };
+- 
+- /**
+-diff --git a/source/blender/windowmanager/WM_api.hh b/source/blender/windowmanager/WM_api.hh
+-index e411c50152f..4f89b74786d 100644
+---- a/source/blender/windowmanager/WM_api.hh
+-+++ b/source/blender/windowmanager/WM_api.hh
+-@@ -712,8 +712,8 @@ wmKeyMapItem *WM_event_match_keymap_item_from_handlers(bContext *C,
+- 
+- bool WM_event_match(const wmEvent *winevent, const wmKeyMapItem *kmi);
+- 
+--using wmUIHandlerFunc = int (*)(bContext *C, const wmEvent *event, void *userdata);
+--using wmUIHandlerRemoveFunc = void (*)(bContext *C, void *userdata);
+-+using wmUIHandlerFunc = int (*)(bContext &C, const wmEvent *event, void *userdata);
+-+using wmUIHandlerRemoveFunc = void (*)(bContext &C, void *userdata);
+- 
+- wmEventHandler_UI *WM_event_add_ui_handler(const bContext *C,
+-                                            ListBaseT<wmEventHandler> *handlers,
+-@@ -1676,8 +1676,8 @@ void WM_drag_data_free(eWM_DragDataType dragtype, void *poin);
+- void WM_drag_free_list(ListBaseT<wmDrag> *lb);
+- wmDropBox *WM_dropbox_add(ListBaseT<wmDropBox> *lb,
+-                           const char *idname,
+--                          bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event),
+--                          void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop),
+-+                          bool (*poll)(bContext &C, wmDrag *drag, const wmEvent *event),
+-+                          void (*copy)(bContext &C, wmDrag *drag, wmDropBox *drop),
+-                           void (*cancel)(Main *bmain, wmDrag *drag, wmDropBox *drop),
+-                           WMDropboxTooltipFunc tooltip);
+- /**
+-@@ -2173,7 +2173,7 @@ bool WM_event_is_ime_switch(const wmEvent *event);
+- 
+- /* `wm_tooltip.cc` */
+- 
+--using wmTooltipInitFn = ARegion *(*)(bContext * C,
+-+using wmTooltipInitFn = ARegion *(*)(bContext & C,
+-                                      ARegion *region,
+-                                      int *pass,
+-                                      double *r_pass_delay,
+-diff --git a/source/blender/windowmanager/WM_types.hh b/source/blender/windowmanager/WM_types.hh
+-index 33e27ab4a01..9d99de32b7f 100644
+---- a/source/blender/windowmanager/WM_types.hh
+-+++ b/source/blender/windowmanager/WM_types.hh
+-@@ -144,7 +144,7 @@ struct wmGenericUserData {
+-   bool use_free;
+- };
+- 
+--using wmGenericCallbackFn = void (*)(bContext *C, void *user_data);
+-+using wmGenericCallbackFn = void (*)(bContext &C, void *user_data);
+- 
+- struct wmGenericCallback {
+-   wmGenericCallbackFn exec;
+-@@ -1213,7 +1213,7 @@ struct wmIMEData {
+- 
+- /* **************** Paint Cursor ******************* */
+- 
+--using wmPaintCursorDraw = void (*)(bContext *C,
+-+using wmPaintCursorDraw = void (*)(bContext &C,
+-                                    const blender::int2 &xy,
+-                                    const blender::float2 &tilt,
+-                                    void *customdata);
+-@@ -1304,7 +1304,7 @@ struct wmDragGreasePencilLayer {
+-   GreasePencilLayerTreeNode *node;
+- };
+- 
+--using WMDropboxTooltipFunc = std::string (*)(bContext *C,
+-+using WMDropboxTooltipFunc = std::string (*)(bContext &C,
+-                                              wmDrag *drag,
+-                                              const int xy[2],
+-                                              wmDropBox *drop);
+-@@ -1382,12 +1382,12 @@ struct wmDropBox {
+-   wmDropBox *next, *prev;
+- 
+-   /** Test if the dropbox is active. */
+--  bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event);
+-+  bool (*poll)(bContext &C, wmDrag *drag, const wmEvent *event);
+- 
+-   /** Called when the drag action starts. Can be used to prefetch data for previews.
+-    * \note The dropbox that will be called eventually is not known yet when starting the drag.
+-    * So this callback is called on every dropbox that is registered in the current screen. */
+--  void (*on_drag_start)(bContext *C, wmDrag *drag);
+-+  void (*on_drag_start)(bContext &C, wmDrag *drag);
+- 
+-   /** Called when poll returns true the first time. Typically used to setup some drawing data. */
+-   void (*on_enter)(wmDropBox *drop, wmDrag *drag);
+-@@ -1397,7 +1397,7 @@ struct wmDropBox {
+-   void (*on_exit)(wmDropBox *drop, wmDrag *drag);
+- 
+-   /** Before exec, this copies drag info to #wmDrop properties. */
+--  void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop);
+-+  void (*copy)(bContext &C, wmDrag *drag, wmDropBox *drop);
+- 
+-   /**
+-    * If the operator is canceled (returns `OPERATOR_CANCELLED`), this can be used for cleanup of
+-@@ -1410,7 +1410,7 @@ struct wmDropBox {
+-    * Can be used to draw text or thumbnails. IE a tool-tip for drag and drop.
+-    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
+-    */
+--  void (*draw_droptip)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
+-+  void (*draw_droptip)(bContext &C, wmWindow *win, wmDrag *drag, const int xy[2]);
+- 
+-   /**
+-    * Called with the draw buffer (#GPUViewport) set up for drawing into the region's view.
+-@@ -1418,7 +1418,7 @@ struct wmDropBox {
+-    * The callback has to do that itself, with for example #view2d_view_ortho.
+-    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
+-    */
+--  void (*draw_in_view)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
+-+  void (*draw_in_view)(bContext &C, wmWindow *win, wmDrag *drag, const int xy[2]);
+- 
+-   /** Custom data for drawing. */
+-   void *draw_data;
+-@@ -1457,7 +1457,7 @@ struct wmTooltipState {
+-   ARegion *region;
+-   /** Create the tool-tip region (assign to 'region'). */
+-   ARegion *(*init)(
+--      bContext *C, ARegion *region, int *pass, double *pass_delay, bool *r_exit_on_event);
+-+      bContext &C, ARegion *region, int *pass, double *pass_delay, bool *r_exit_on_event);
+-   /** Exit on any event, not needed for buttons since their highlight state is used. */
+-   bool exit_on_event;
+-   /** Cursor location at the point of tool-tip creation. */
+-diff --git a/source/blender/windowmanager/intern/wm_dragdrop.cc b/source/blender/windowmanager/intern/wm_dragdrop.cc
+-index 745dd8a5c47..55320ce5a5b 100644
+---- a/source/blender/windowmanager/intern/wm_dragdrop.cc
+-+++ b/source/blender/windowmanager/intern/wm_dragdrop.cc
+-@@ -113,8 +113,8 @@ ListBaseT<wmDropBox> *WM_dropboxmap_find(const char *idname, int spaceid, int re
+- 
+- wmDropBox *WM_dropbox_add(ListBaseT<wmDropBox> *lb,
+-                           const char *idname,
+--                          bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event),
+--                          void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop),
+-+                          bool (*poll)(bContext &C, wmDrag *drag, const wmEvent *event),
+-+                          void (*copy)(bContext &C, wmDrag *drag, wmDropBox *drop),
+-                           void (*cancel)(Main *bmain, wmDrag *drag, wmDropBox *drop),
+-                           WMDropboxTooltipFunc tooltip)
+- {
+-diff --git a/source/blender/windowmanager/wm.hh b/source/blender/windowmanager/wm.hh
+-index 0309a3e0b25..1f49492d606 100644
+---- a/source/blender/windowmanager/wm.hh
+-+++ b/source/blender/windowmanager/wm.hh
+-@@ -27,7 +27,7 @@ struct wmPaintCursor {
+-   void *customdata;
+- 
+-   bool (*poll)(bContext &C);
+--  void (*draw)(bContext *C,
+-+  void (*draw)(bContext &C,
+-                const blender::int2 &xy,
+-                const blender::float2 &tilt,
+-                void *customdata);
+-diff --git a/source/blender/windowmanager/wm_surface.hh b/source/blender/windowmanager/wm_surface.hh
+-index d6e08bc4a7f..362bd0b39e0 100644
+---- a/source/blender/windowmanager/wm_surface.hh
+-+++ b/source/blender/windowmanager/wm_surface.hh
+-@@ -25,9 +25,9 @@ struct wmSurface {
+- 
+-   void *customdata;
+- 
+--  void (*draw)(bContext *);
+-+  void (*draw)(bContext &);
+-   /** To evaluate the surface's depsgraph. Called as part of the main loop. */
+--  void (*do_depsgraph)(bContext *C);
+-+  void (*do_depsgraph)(bContext &C);
+-   /** Free customdata, not the surface itself (done by wm_surface API). */
+-   void (*free_data)(wmSurface *);
+- 
+-diff --git a/ref-refactor/run.sh b/ref-refactor/run.sh
+-index 2084eacb92e..d625344635f 100755
+---- a/ref-refactor/run.sh
+-+++ b/ref-refactor/run.sh
+-@@ -7,5 +7,5 @@ rm -f ref-refactor/tmp/*
+- ./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_methods_v2.diff source
+- #./ref-refactor/analyze.py --types=bContext source
+- #./ref-refactor/analyze.py source
+--#./ref-refactor/refactor.py source intern/cycles/blender intern/ghost intern/mantaflow intern/opensubdiv
+--#make format
+-+./ref-refactor/refactor.py source intern/cycles/blender intern/ghost intern/mantaflow intern/opensubdiv
+-+make format
+-diff --git a/source/blender/editors/animation/fmodifier_ui.cc b/source/blender/editors/animation/fmodifier_ui.cc
+-index 83a28e75ca8..8ed4f017ba9 100644
+---- a/source/blender/editors/animation/fmodifier_ui.cc
+-+++ b/source/blender/editors/animation/fmodifier_ui.cc
+-@@ -46,7 +46,7 @@
+- 
+- #include "DEG_depsgraph.hh"
+- 
+--using PanelDrawFn = void (*)(const bContext *, Panel *);
+-+using PanelDrawFn = void (*)(const bContext &, Panel *);
+- static void fmodifier_panel_header(const bContext *C, Panel *panel);
+- 
+- /* -------------------------------------------------------------------- */
+-diff --git a/source/blender/modifiers/intern/MOD_ui_common.hh b/source/blender/modifiers/intern/MOD_ui_common.hh
+-index 4a97e5983b0..5562d69a93f 100644
+---- a/source/blender/modifiers/intern/MOD_ui_common.hh
+-+++ b/source/blender/modifiers/intern/MOD_ui_common.hh
+-@@ -27,7 +27,7 @@ namespace blender::ui {
+- struct Layout;
+- }  // namespace blender::ui
+- 
+--using PanelDrawFn = void (*)(const bContext *, Panel *);
+-+using PanelDrawFn = void (*)(const bContext &, Panel *);
+- 
+- /**
+-  * Helper function for modifier layouts to draw vertex group settings.
+-diff --git a/source/blender/sequencer/intern/modifiers/modifier.hh b/source/blender/sequencer/intern/modifiers/modifier.hh
+-index d7fdd195b1d..27bf2cf0918 100644
+---- a/source/blender/sequencer/intern/modifiers/modifier.hh
+-+++ b/source/blender/sequencer/intern/modifiers/modifier.hh
+-@@ -70,7 +70,7 @@ void draw_mask_input_type_settings(const bContext &C, ui::Layout &layout, Pointe
+- 
+- bool modifier_ui_poll(const bContext &C, PanelType *pt);
+- 
+--using PanelDrawFn = void (*)(const bContext *, Panel *);
+-+using PanelDrawFn = void (*)(const bContext &, Panel *);
+- 
+- PanelType *modifier_panel_register(ARegionType *region_type,
+-                                    const eStripModifierType type,
+-diff --git a/source/blender/shader_fx/intern/FX_ui_common.hh b/source/blender/shader_fx/intern/FX_ui_common.hh
+-index fe7e4bf7c85..ce39d6c15e6 100644
+---- a/source/blender/shader_fx/intern/FX_ui_common.hh
+-+++ b/source/blender/shader_fx/intern/FX_ui_common.hh
+-@@ -20,7 +20,7 @@ namespace blender::ui {
+- struct Layout;
+- }  // namespace blender::ui
+- 
+--using PanelDrawFn = void (*)(const bContext *, Panel *);
+-+using PanelDrawFn = void (*)(const bContext &, Panel *);
+- 
+- /**
+-  * Draw shaderfx error message.
+diff --git a/source/blender/blenkernel/BKE_screen.hh b/source/blender/blenkernel/BKE_screen.hh
+index 6901b54e9b3..ae02c56b513 100644
+--- a/source/blender/blenkernel/BKE_screen.hh
++++ b/source/blender/blenkernel/BKE_screen.hh
+@@ -152,7 +152,7 @@ struct SpaceType {
+ 
+   int (*space_subtype_get)(ScrArea *area);
+   void (*space_subtype_set)(ScrArea *area, int value);
+-  void (*space_subtype_item_extend)(bContext *C, EnumPropertyItem **item, int *totitem);
++  void (*space_subtype_item_extend)(bContext &C, EnumPropertyItem **item, int *totitem);
+ 
+   /** Return a custom name, based on subtype or other reason. */
+   blender::StringRefNull (*space_name_get)(const ScrArea *area);
+@@ -255,7 +255,7 @@ struct ARegionType {
+    */
+   bool (*poll)(const RegionPollParams *params);
+   /** Draw entirely, view changes should be handled here. */
+-  void (*draw)(const bContext *C, ARegion *region);
++  void (*draw)(const bContext &C, ARegion *region);
+   /**
+    * Handler to draw overlays. This handler is called every draw loop.
+    *
+@@ -263,9 +263,9 @@ struct ARegionType {
+    * (check with #CTX_wm_interface_locked) to avoid accessing scene data
+    * that another thread may be modifying
+    */
+-  void (*draw_overlay)(const bContext *C, ARegion *region);
++  void (*draw_overlay)(const bContext &C, ARegion *region);
+   /** Optional, compute button layout before drawing for dynamic size. */
+-  void (*layout)(const bContext *C, ARegion *region);
++  void (*layout)(const bContext &C, ARegion *region);
+   /** Snap the size of the region (can be NULL for no snapping). */
+   int (*snap_size)(const ARegion *region, int size, int axis);
+   /** Contextual changes should be handled here. */
+@@ -377,13 +377,13 @@ struct PanelType {
+   int flag;
+ 
+   /** Verify if the panel should draw or not. */
+-  bool (*poll)(const bContext *C, PanelType *pt);
++  bool (*poll)(const bContext &C, PanelType *pt);
+   /** Draw header (optional) */
+-  void (*draw_header)(const bContext *C, Panel *panel);
++  void (*draw_header)(const bContext &C, Panel *panel);
+   /** Draw header preset (optional) */
+-  void (*draw_header_preset)(const bContext *C, Panel *panel);
++  void (*draw_header_preset)(const bContext &C, Panel *panel);
+   /** Draw entirely, view changes should be handled here. */
+-  void (*draw)(const bContext *C, Panel *panel);
++  void (*draw)(const bContext &C, Panel *panel);
+   /**
+    * Listener to redraw the region this is contained in on changes. Only used for panels displayed
+    * in popover regions.
+@@ -393,21 +393,21 @@ struct PanelType {
+   /* For instanced panels corresponding to a list: */
+ 
+   /** Reorder function, called when drag and drop finishes. */
+-  void (*reorder)(bContext *C, Panel *pa, int new_index);
++  void (*reorder)(bContext &C, Panel *pa, int new_index);
+   /**
+    * Get the panel and sub-panel's expansion state from the expansion flag in the corresponding
+    * data item. Called on draw updates.
+    * \note Sub-panels are indexed in depth first order,
+    * the visual order you would see if all panels were expanded.
+    */
+-  short (*get_list_data_expand_flag)(const bContext *C, Panel *pa);
++  short (*get_list_data_expand_flag)(const bContext &C, Panel *pa);
+   /**
+    * Set the expansion bit-field from the closed / open state of this panel and its sub-panels.
+    * Called when the expansion state of the panel changes with user input.
+    * \note Sub-panels are indexed in depth first order,
+    * the visual order you would see if all panels were expanded.
+    */
+-  void (*set_list_data_expand_flag)(const bContext *C, Panel *pa, short expand_flag);
++  void (*set_list_data_expand_flag)(const bContext &C, Panel *pa, short expand_flag);
+ 
+   /** Sub panels. */
+   PanelType *parent;
+@@ -564,7 +564,7 @@ struct ARegionRuntime {
+ 
+ /** Draw an item in the `ui_list`. */
+ using uiListDrawItemFunc = void (*)(uiList *ui_list,
+-                                    const bContext *C,
++                                    const bContext &C,
+                                     blender::ui::Layout &layout,
+                                     PointerRNA *dataptr,
+                                     PointerRNA *itemptr,
+@@ -576,12 +576,12 @@ using uiListDrawItemFunc = void (*)(uiList *ui_list,
+ 
+ /** Draw the filtering part of an uiList. */
+ using uiListDrawFilterFunc = void (*)(uiList *ui_list,
+-                                      const bContext *C,
++                                      const bContext &C,
+                                       blender::ui::Layout &layout);
+ 
+ /** Filter items of an uiList. */
+ using uiListFilterItemsFunc = void (*)(uiList *ui_list,
+-                                       const bContext *C,
++                                       const bContext &C,
+                                        PointerRNA *,
+                                        const char *propname);
+ 
+diff --git a/source/blender/blenkernel/BKE_undo_system.hh b/source/blender/blenkernel/BKE_undo_system.hh
+index db7c4e04d4d..949d133abf0 100644
+--- a/source/blender/blenkernel/BKE_undo_system.hh
++++ b/source/blender/blenkernel/BKE_undo_system.hh
+@@ -117,7 +117,7 @@ struct UndoType {
+    * This is needed when tools operate on data which isn't the primary mode
+    * (eg, paint-curve in sculpt mode).
+    */
+-  bool (*poll)(bContext *C);
++  bool (*poll)(bContext &C);
+ 
+   /**
+    * None of these callbacks manage list add/removal.
+diff --git a/source/blender/editors/animation/fmodifier_ui.cc b/source/blender/editors/animation/fmodifier_ui.cc
+index 83a28e75ca8..8ed4f017ba9 100644
+--- a/source/blender/editors/animation/fmodifier_ui.cc
++++ b/source/blender/editors/animation/fmodifier_ui.cc
+@@ -46,7 +46,7 @@
+ 
+ #include "DEG_depsgraph.hh"
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ static void fmodifier_panel_header(const bContext *C, Panel *panel);
+ 
+ /* -------------------------------------------------------------------- */
+diff --git a/source/blender/editors/include/ED_anim_api.hh b/source/blender/editors/include/ED_anim_api.hh
+index 216dc690fe1..b298a301575 100644
+--- a/source/blender/editors/include/ED_anim_api.hh
++++ b/source/blender/editors/include/ED_anim_api.hh
+@@ -935,7 +935,7 @@ NlaStrip *ANIM_nla_context_strip(const bContext &C);
+ FCurve *ANIM_graph_context_fcurve(const bContext &C);
+ 
+ /** Needed for abstraction between the graph editor and the NLA editor. */
+-using PanelTypePollFn = bool (*)(const bContext *C, PanelType *pt);
++using PanelTypePollFn = bool (*)(const bContext &C, PanelType *pt);
+ /** Avoid including `UI_interface.hh` here. */
+ using uiListPanelIDFromDataFunc = void (*)(void *data_link, char *r_idname);
+ 
+diff --git a/source/blender/editors/include/UI_interface_c.hh b/source/blender/editors/include/UI_interface_c.hh
+index 9244a9daf5e..9e4b26c09ff 100644
+--- a/source/blender/editors/include/UI_interface_c.hh
++++ b/source/blender/editors/include/UI_interface_c.hh
+@@ -615,11 +615,11 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
+ 
+ struct SearchItems;
+ 
+-using ButtonHandleFunc = void (*)(bContext *C, void *arg1, void *arg2);
+-using ButtonHandleRenameFunc = void (*)(bContext *C, void *arg, char *origstr);
+-using ButtonHandleNFunc = void (*)(bContext *C, void *argN, void *arg2);
+-using ButtonHandleHoldFunc = void (*)(bContext *C, ARegion *butregion, Button *but);
+-using ButtonCompleteFunc = int (*)(bContext *C, char *str, void *arg);
++using ButtonHandleFunc = void (*)(bContext &C, void *arg1, void *arg2);
++using ButtonHandleRenameFunc = void (*)(bContext &C, void *arg, char *origstr);
++using ButtonHandleNFunc = void (*)(bContext &C, void *argN, void *arg2);
++using ButtonHandleHoldFunc = void (*)(bContext &C, ARegion *butregion, Button *but);
++using ButtonCompleteFunc = int (*)(bContext &C, char *str, void *arg);
+ 
+ /**
+  * Signatures of callbacks used to free or copy some 'owned' void pointer data (like e.g.
+@@ -635,7 +635,7 @@ using ButtonArgNCopy = void *(*)(const void *argN);
+ using ButtonIdentityCompareFunc = bool (*)(const Button *a, const Button *b);
+ 
+ /* Search types. */
+-using ButtonSearchCreateFn = ARegion *(*)(bContext * C,
++using ButtonSearchCreateFn = ARegion *(*)(bContext & C,
+                                           ARegion *butregion,
+                                           ButtonSearch *search_but);
+ /**
+@@ -644,16 +644,16 @@ using ButtonSearchCreateFn = ARegion *(*)(bContext * C,
+  * (for every call except the first).
+  */
+ using ButtonSearchUpdateFn =
+-    void (*)(const bContext *C, void *arg, const char *str, SearchItems *items, bool is_first);
+-using ButtonSearchContextMenuFn = bool (*)(bContext *C,
++    void (*)(const bContext &C, void *arg, const char *str, SearchItems *items, bool is_first);
++using ButtonSearchContextMenuFn = bool (*)(bContext &C,
+                                            void *arg,
+                                            void *active,
+                                            const wmEvent *event);
+ using ButtonSearchTooltipFn =
+-    ARegion *(*)(bContext * C, ARegion *region, const rcti *item_rect, void *arg, void *active);
++    ARegion *(*)(bContext & C, ARegion *region, const rcti *item_rect, void *arg, void *active);
+ using ButtonSearchListenFn = void (*)(const wmRegionListenerParams *params, void *arg);
+ 
+-using BlockHandleFunc = void (*)(bContext *C, void *arg, int event);
++using BlockHandleFunc = void (*)(bContext &C, void *arg, int event);
+ 
+ /* -------------------------------------------------------------------- */
+ /** \name Custom Interaction
+@@ -680,14 +680,14 @@ struct BlockInteraction_Params {
+ };
+ 
+ /** Returns 'user_data', freed by #uiBlockInteractionEndFn. */
+-using BlockInteractionBeginFn = void *(*)(bContext * C,
++using BlockInteractionBeginFn = void *(*)(bContext & C,
+                                           const BlockInteraction_Params *params,
+                                           void *arg1);
+-using BlockInteractionEndFn = void (*)(bContext *C,
++using BlockInteractionEndFn = void (*)(bContext &C,
+                                        const BlockInteraction_Params *params,
+                                        void *arg1,
+                                        void *user_data);
+-using BlockInteractionUpdateFn = void (*)(bContext *C,
++using BlockInteractionUpdateFn = void (*)(bContext &C,
+                                           const BlockInteraction_Params *params,
+                                           void *arg1,
+                                           void *user_data);
+@@ -829,8 +829,8 @@ Layout *pie_menu_layout(PieMenu *pie);
+  *
+  * Functions used to create popup blocks. These are like popup menus
+  * but allow using all button types and creating their own layout. */
+-using BlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
+-using BlockCancelFunc = void (*)(bContext *C, void *arg1);
++using BlockCreateFunc = Block *(*)(bContext & C, ARegion *region, void *arg1);
++using BlockCancelFunc = void (*)(bContext &C, void *arg1);
+ 
+ void popup_block_invoke(bContext &C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free);
+ /**
+diff --git a/source/blender/editors/include/UI_interface_types.hh b/source/blender/editors/include/UI_interface_types.hh
+index b11d920f9ef..b645630293e 100644
+--- a/source/blender/editors/include/UI_interface_types.hh
++++ b/source/blender/editors/include/UI_interface_types.hh
+@@ -23,8 +23,8 @@ struct TooltipData;
+ 
+ /* Menu Callbacks */
+ 
+-using MenuCreateFunc = void (*)(bContext *C, Layout *layout, void *arg1);
+-using MenuHandleFunc = void (*)(bContext *C, void *arg, int event);
++using MenuCreateFunc = void (*)(bContext &C, Layout *layout, void *arg1);
++using MenuHandleFunc = void (*)(bContext &C, void *arg, int event);
+ 
+ /**
+  * Used for cycling menu values without opening the menu (Ctrl-Wheel).
+@@ -32,13 +32,13 @@ using MenuHandleFunc = void (*)(bContext *C, void *arg, int event);
+  * \param arg1: `Button.poin` (as with #MenuCreateFunc).
+  * \return true when the button was changed.
+  */
+-using MenuStepFunc = bool (*)(bContext *C, int direction, void *arg1);
++using MenuStepFunc = bool (*)(bContext &C, int direction, void *arg1);
+ 
+ using CopyArgFunc = void *(*)(const void *arg);
+ using FreeArgFunc = void (*)(void *arg);
+ 
+ /** Must return an allocated string. */
+-using ButtonToolTipFunc = std::string (*)(bContext *C, void *argN, StringRef tip);
++using ButtonToolTipFunc = std::string (*)(bContext &C, void *argN, StringRef tip);
+ 
+ /**
+  * \param data: The tooltip data to be filled.
+diff --git a/source/blender/editors/interface/interface_intern.hh b/source/blender/editors/interface/interface_intern.hh
+index 2dde1260f70..96f50fb2b3e 100644
+--- a/source/blender/editors/interface/interface_intern.hh
++++ b/source/blender/editors/interface/interface_intern.hh
+@@ -907,7 +907,7 @@ struct KeyNavLock {
+   int2 event_xy = int2(0);
+ };
+ 
+-using BlockHandleCreateFunc = Block *(*)(bContext * C, PopupBlockHandle *handle, void *arg1);
++using BlockHandleCreateFunc = Block *(*)(bContext & C, PopupBlockHandle *handle, void *arg1);
+ 
+ struct PopupBlockCreate {
+   BlockCreateFunc create_func = nullptr;
+@@ -932,8 +932,8 @@ struct PopupBlockHandle {
+   bool dotowards = false;
+ 
+   bool popup = false;
+-  void (*popup_func)(bContext *C, void *arg, int event) = nullptr;
+-  void (*cancel_func)(bContext *C, void *arg) = nullptr;
++  void (*popup_func)(bContext &C, void *arg, int event) = nullptr;
++  void (*cancel_func)(bContext &C, void *arg) = nullptr;
+   void *popup_arg = nullptr;
+ 
+   /** Store data for refreshing popups. */
+diff --git a/source/blender/editors/space_node/drawnode.cc b/source/blender/editors/space_node/drawnode.cc
+index fc63eeeff92..f20e2d44e6c 100644
+--- a/source/blender/editors/space_node/drawnode.cc
++++ b/source/blender/editors/space_node/drawnode.cc
+@@ -1010,7 +1010,7 @@ void std_node_socket_colors_get(int socket_type, float *r_color)
+ 
+ /* Callback for colors that does not depend on the socket pointer argument to get the type. */
+ template<int socket_type>
+-void std_node_socket_color_fn(bContext * /*C*/,
++void std_node_socket_color_fn(bContext & /*C*/,
+                               PointerRNA * /*ptr*/,
+                               PointerRNA * /*node_ptr*/,
+                               float *r_color)
+@@ -1022,7 +1022,7 @@ static void std_node_socket_color_simple_fn(const bke::bNodeSocketType *type, fl
+   copy_v4_v4(r_color, std_node_socket_colors[type->type]);
+ };
+ 
+-using SocketColorFn = void (*)(bContext *C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color);
++using SocketColorFn = void (*)(bContext &C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color);
+ /* Callbacks for all built-in socket types. */
+ static const SocketColorFn std_node_socket_color_funcs[] = {
+     std_node_socket_color_fn<SOCK_FLOAT>,    std_node_socket_color_fn<SOCK_VECTOR>,
+diff --git a/source/blender/editors/space_view3d/view3d_navigate.hh b/source/blender/editors/space_view3d/view3d_navigate.hh
+index ac3f6a489dc..527e2bb4add 100644
+--- a/source/blender/editors/space_view3d/view3d_navigate.hh
++++ b/source/blender/editors/space_view3d/view3d_navigate.hh
+@@ -95,11 +95,11 @@ struct ViewOpsType {
+   eViewOpsFlag flag;
+   const char *idname;
+   bool (*poll_fn)(bContext &C);
+-  wmOperatorStatus (*init_fn)(bContext *C,
++  wmOperatorStatus (*init_fn)(bContext &C,
+                               ViewOpsData *vod,
+                               const wmEvent *event,
+                               PointerRNA *ptr);
+-  wmOperatorStatus (*apply_fn)(bContext *C,
++  wmOperatorStatus (*apply_fn)(bContext &C,
+                                ViewOpsData *vod,
+                                const eV3D_OpEvent event_code,
+                                const int xy[2]);
+diff --git a/source/blender/editors/transform/transform_convert.hh b/source/blender/editors/transform/transform_convert.hh
+index 5e095f73554..db3724ef894 100644
+--- a/source/blender/editors/transform/transform_convert.hh
++++ b/source/blender/editors/transform/transform_convert.hh
+@@ -43,7 +43,7 @@ struct TransConvertTypeInfo {
+   /**
+    * Allocate and initialize `t->data`.
+    */
+-  void (*create_trans_data)(bContext *C, TransInfo *t);
++  void (*create_trans_data)(bContext &C, TransInfo *t);
+ 
+   /**
+    * Force recalculation of data during transformation.
+@@ -53,7 +53,7 @@ struct TransConvertTypeInfo {
+   /**
+    * Called when the operation is finished.
+    */
+-  void (*special_aftertrans_update)(bContext *C, TransInfo *t);
++  void (*special_aftertrans_update)(bContext &C, TransInfo *t);
+ };
+ 
+ /**
+diff --git a/source/blender/modifiers/intern/MOD_ui_common.hh b/source/blender/modifiers/intern/MOD_ui_common.hh
+index 4a97e5983b0..5562d69a93f 100644
+--- a/source/blender/modifiers/intern/MOD_ui_common.hh
++++ b/source/blender/modifiers/intern/MOD_ui_common.hh
+@@ -27,7 +27,7 @@ namespace blender::ui {
+ struct Layout;
+ }  // namespace blender::ui
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ /**
+  * Helper function for modifier layouts to draw vertex group settings.
+diff --git a/source/blender/nodes/NOD_node_declaration.hh b/source/blender/nodes/NOD_node_declaration.hh
+index a8a6ccc492e..089903548db 100644
+--- a/source/blender/nodes/NOD_node_declaration.hh
++++ b/source/blender/nodes/NOD_node_declaration.hh
+@@ -516,7 +516,7 @@ class SocketDeclarationBuilder : public BaseSocketDeclarationBuilder {
+ 
+ using SocketDeclarationPtr = std::unique_ptr<SocketDeclaration>;
+ 
+-using DrawNodeLayoutFn = void(ui::Layout &, bContext *, PointerRNA *);
++using DrawNodeLayoutFn = void(ui::Layout &, bContext &, PointerRNA *);
+ 
+ class SeparatorDeclaration : public ItemDeclaration {};
+ 
+diff --git a/source/blender/sequencer/intern/modifiers/modifier.hh b/source/blender/sequencer/intern/modifiers/modifier.hh
+index d7fdd195b1d..27bf2cf0918 100644
+--- a/source/blender/sequencer/intern/modifiers/modifier.hh
++++ b/source/blender/sequencer/intern/modifiers/modifier.hh
+@@ -70,7 +70,7 @@ void draw_mask_input_type_settings(const bContext &C, ui::Layout &layout, Pointe
+ 
+ bool modifier_ui_poll(const bContext &C, PanelType *pt);
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ PanelType *modifier_panel_register(ARegionType *region_type,
+                                    const eStripModifierType type,
+diff --git a/source/blender/shader_fx/intern/FX_ui_common.hh b/source/blender/shader_fx/intern/FX_ui_common.hh
+index fe7e4bf7c85..ce39d6c15e6 100644
+--- a/source/blender/shader_fx/intern/FX_ui_common.hh
++++ b/source/blender/shader_fx/intern/FX_ui_common.hh
+@@ -20,7 +20,7 @@ namespace blender::ui {
+ struct Layout;
+ }  // namespace blender::ui
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ /**
+  * Draw shaderfx error message.
+diff --git a/source/blender/windowmanager/WM_api.hh b/source/blender/windowmanager/WM_api.hh
+index 12c31791509..4f89b74786d 100644
+--- a/source/blender/windowmanager/WM_api.hh
++++ b/source/blender/windowmanager/WM_api.hh
+@@ -712,8 +712,8 @@ wmKeyMapItem *WM_event_match_keymap_item_from_handlers(bContext *C,
+ 
+ bool WM_event_match(const wmEvent *winevent, const wmKeyMapItem *kmi);
+ 
+-using wmUIHandlerFunc = int (*)(bContext *C, const wmEvent *event, void *userdata);
+-using wmUIHandlerRemoveFunc = void (*)(bContext *C, void *userdata);
++using wmUIHandlerFunc = int (*)(bContext &C, const wmEvent *event, void *userdata);
++using wmUIHandlerRemoveFunc = void (*)(bContext &C, void *userdata);
+ 
+ wmEventHandler_UI *WM_event_add_ui_handler(const bContext *C,
+                                            ListBaseT<wmEventHandler> *handlers,
+@@ -1676,8 +1676,8 @@ void WM_drag_data_free(eWM_DragDataType dragtype, void *poin);
+ void WM_drag_free_list(ListBaseT<wmDrag> *lb);
+ wmDropBox *WM_dropbox_add(ListBaseT<wmDropBox> *lb,
+                           const char *idname,
+-                          bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event),
+-                          void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop),
++                          bool (*poll)(bContext &C, wmDrag *drag, const wmEvent *event),
++                          void (*copy)(bContext &C, wmDrag *drag, wmDropBox *drop),
+                           void (*cancel)(Main *bmain, wmDrag *drag, wmDropBox *drop),
+                           WMDropboxTooltipFunc tooltip);
+ /**
+@@ -2173,7 +2173,7 @@ bool WM_event_is_ime_switch(const wmEvent *event);
+ 
+ /* `wm_tooltip.cc` */
+ 
+-using wmTooltipInitFn = ARegion *(*)(bContext * C,
++using wmTooltipInitFn = ARegion *(*)(bContext & C,
+                                      ARegion *region,
+                                      int *pass,
+                                      double *r_pass_delay,
+diff --git a/source/blender/windowmanager/WM_types.hh b/source/blender/windowmanager/WM_types.hh
+index 74ee86efd5a..9d99de32b7f 100644
+--- a/source/blender/windowmanager/WM_types.hh
++++ b/source/blender/windowmanager/WM_types.hh
+@@ -144,7 +144,7 @@ struct wmGenericUserData {
+   bool use_free;
+ };
+ 
+-using wmGenericCallbackFn = void (*)(bContext *C, void *user_data);
++using wmGenericCallbackFn = void (*)(bContext &C, void *user_data);
+ 
+ struct wmGenericCallback {
+   wmGenericCallbackFn exec;
+@@ -1213,7 +1213,7 @@ struct wmIMEData {
+ 
+ /* **************** Paint Cursor ******************* */
+ 
+-using wmPaintCursorDraw = void (*)(bContext *C,
++using wmPaintCursorDraw = void (*)(bContext &C,
+                                    const blender::int2 &xy,
+                                    const blender::float2 &tilt,
+                                    void *customdata);
+@@ -1304,7 +1304,7 @@ struct wmDragGreasePencilLayer {
+   GreasePencilLayerTreeNode *node;
+ };
+ 
+-using WMDropboxTooltipFunc = std::string (*)(bContext *C,
++using WMDropboxTooltipFunc = std::string (*)(bContext &C,
+                                              wmDrag *drag,
+                                              const int xy[2],
+                                              wmDropBox *drop);
+@@ -1382,12 +1382,12 @@ struct wmDropBox {
+   wmDropBox *next, *prev;
+ 
+   /** Test if the dropbox is active. */
+-  bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event);
++  bool (*poll)(bContext &C, wmDrag *drag, const wmEvent *event);
+ 
+   /** Called when the drag action starts. Can be used to prefetch data for previews.
+    * \note The dropbox that will be called eventually is not known yet when starting the drag.
+    * So this callback is called on every dropbox that is registered in the current screen. */
+-  void (*on_drag_start)(bContext *C, wmDrag *drag);
++  void (*on_drag_start)(bContext &C, wmDrag *drag);
+ 
+   /** Called when poll returns true the first time. Typically used to setup some drawing data. */
+   void (*on_enter)(wmDropBox *drop, wmDrag *drag);
+@@ -1397,7 +1397,7 @@ struct wmDropBox {
+   void (*on_exit)(wmDropBox *drop, wmDrag *drag);
+ 
+   /** Before exec, this copies drag info to #wmDrop properties. */
+-  void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop);
++  void (*copy)(bContext &C, wmDrag *drag, wmDropBox *drop);
+ 
+   /**
+    * If the operator is canceled (returns `OPERATOR_CANCELLED`), this can be used for cleanup of
+@@ -1410,7 +1410,7 @@ struct wmDropBox {
+    * Can be used to draw text or thumbnails. IE a tool-tip for drag and drop.
+    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
+    */
+-  void (*draw_droptip)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
++  void (*draw_droptip)(bContext &C, wmWindow *win, wmDrag *drag, const int xy[2]);
+ 
+   /**
+    * Called with the draw buffer (#GPUViewport) set up for drawing into the region's view.
+@@ -1418,7 +1418,7 @@ struct wmDropBox {
+    * The callback has to do that itself, with for example #view2d_view_ortho.
+    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
+    */
+-  void (*draw_in_view)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
++  void (*draw_in_view)(bContext &C, wmWindow *win, wmDrag *drag, const int xy[2]);
+ 
+   /** Custom data for drawing. */
+   void *draw_data;
+@@ -1457,7 +1457,7 @@ struct wmTooltipState {
+   ARegion *region;
+   /** Create the tool-tip region (assign to 'region'). */
+   ARegion *(*init)(
+-      bContext *C, ARegion *region, int *pass, double *pass_delay, bool *r_exit_on_event);
++      bContext &C, ARegion *region, int *pass, double *pass_delay, bool *r_exit_on_event);
+   /** Exit on any event, not needed for buttons since their highlight state is used. */
+   bool exit_on_event;
+   /** Cursor location at the point of tool-tip creation. */
+diff --git a/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh b/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
+index da815fa5fef..92c799eb14e 100644
+--- a/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
++++ b/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
+@@ -24,34 +24,34 @@ struct wmKeyMap;
+ struct wmMsgBus;
+ 
+ /* #wmGizmoGroup. */
+-using wmGizmoGroupFnPoll = bool (*)(const bContext *, wmGizmoGroupType *);
+-using wmGizmoGroupFnInit = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnRefresh = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnDrawPrepare = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnInvokePrepare = void (*)(const bContext *,
++using wmGizmoGroupFnPoll = bool (*)(const bContext &, wmGizmoGroupType *);
++using wmGizmoGroupFnInit = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnRefresh = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnDrawPrepare = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnInvokePrepare = void (*)(const bContext &,
+                                              wmGizmoGroup *,
+                                              wmGizmo *,
+                                              const wmEvent *);
+ using wmGizmoGroupFnSetupKeymap = wmKeyMap *(*)(const wmGizmoGroupType *, wmKeyConfig *);
+-using wmGizmoGroupFnMsgBusSubscribe = void (*)(const bContext *, wmGizmoGroup *, wmMsgBus *);
++using wmGizmoGroupFnMsgBusSubscribe = void (*)(const bContext &, wmGizmoGroup *, wmMsgBus *);
+ 
+ /* #wmGizmo. */
+ /* See: wmGizmoType for docs on each type. */
+ 
+ using wmGizmoFnSetup = void (*)(wmGizmo *);
+-using wmGizmoFnDraw = void (*)(const bContext *, wmGizmo *);
+-using wmGizmoFnDrawSelect = void (*)(const bContext *, wmGizmo *, int);
+-using wmGizmoFnTestSelect = int (*)(bContext *, wmGizmo *, const int mval[2]);
+-using wmGizmoFnModal = wmOperatorStatus (*)(bContext *,
++using wmGizmoFnDraw = void (*)(const bContext &, wmGizmo *);
++using wmGizmoFnDrawSelect = void (*)(const bContext &, wmGizmo *, int);
++using wmGizmoFnTestSelect = int (*)(bContext &, wmGizmo *, const int mval[2]);
++using wmGizmoFnModal = wmOperatorStatus (*)(bContext &,
+                                             wmGizmo *,
+                                             const wmEvent *,
+                                             eWM_GizmoFlagTweak);
+ using wmGizmoFnPropertyUpdate = void (*)(wmGizmo *, wmGizmoProperty *);
+ using wmGizmoFnMatrixBasisGet = void (*)(const wmGizmo *, float[4][4]);
+-using wmGizmoFnInvoke = wmOperatorStatus (*)(bContext *, wmGizmo *, const wmEvent *);
+-using wmGizmoFnExit = void (*)(bContext *, wmGizmo *, const bool);
++using wmGizmoFnInvoke = wmOperatorStatus (*)(bContext &, wmGizmo *, const wmEvent *);
++using wmGizmoFnExit = void (*)(bContext &, wmGizmo *, const bool);
+ using wmGizmoFnCursorGet = int (*)(wmGizmo *);
+-using wmGizmoFnScreenBoundsGet = bool (*)(bContext *, wmGizmo *, rcti *r_bounding_box);
++using wmGizmoFnScreenBoundsGet = bool (*)(bContext &, wmGizmo *, rcti *r_bounding_box);
+ using wmGizmoFnSelectRefresh = void (*)(wmGizmo *);
+ using wmGizmoFnFree = void (*)(wmGizmo *);
+ 
+diff --git a/source/blender/windowmanager/wm.hh b/source/blender/windowmanager/wm.hh
+index 0309a3e0b25..1f49492d606 100644
+--- a/source/blender/windowmanager/wm.hh
++++ b/source/blender/windowmanager/wm.hh
+@@ -27,7 +27,7 @@ struct wmPaintCursor {
+   void *customdata;
+ 
+   bool (*poll)(bContext &C);
+-  void (*draw)(bContext *C,
++  void (*draw)(bContext &C,
+                const blender::int2 &xy,
+                const blender::float2 &tilt,
+                void *customdata);
+diff --git a/source/blender/windowmanager/wm_surface.hh b/source/blender/windowmanager/wm_surface.hh
+index d6e08bc4a7f..362bd0b39e0 100644
+--- a/source/blender/windowmanager/wm_surface.hh
++++ b/source/blender/windowmanager/wm_surface.hh
+@@ -25,9 +25,9 @@ struct wmSurface {
+ 
+   void *customdata;
+ 
+-  void (*draw)(bContext *);
++  void (*draw)(bContext &);
+   /** To evaluate the surface's depsgraph. Called as part of the main loop. */
+-  void (*do_depsgraph)(bContext *C);
++  void (*do_depsgraph)(bContext &C);
+   /** Free customdata, not the surface itself (done by wm_surface API). */
+   void (*free_data)(wmSurface *);
+ 
+diff --git a/ref-refactor/run.sh b/ref-refactor/run.sh
+index 2084eacb92e..d625344635f 100755
+--- a/ref-refactor/run.sh
++++ b/ref-refactor/run.sh
+@@ -7,5 +7,5 @@ rm -f ref-refactor/tmp/*
+ ./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_methods_v2.diff source
+ #./ref-refactor/analyze.py --types=bContext source
+ #./ref-refactor/analyze.py source
+-#./ref-refactor/refactor.py source intern/cycles/blender intern/ghost intern/mantaflow intern/opensubdiv
+-#make format
++./ref-refactor/refactor.py source intern/cycles/blender intern/ghost intern/mantaflow intern/opensubdiv
++make format
+diff --git a/source/blender/editors/animation/fmodifier_ui.cc b/source/blender/editors/animation/fmodifier_ui.cc
+index 83a28e75ca8..8ed4f017ba9 100644
+--- a/source/blender/editors/animation/fmodifier_ui.cc
++++ b/source/blender/editors/animation/fmodifier_ui.cc
+@@ -46,7 +46,7 @@
+ 
+ #include "DEG_depsgraph.hh"
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ static void fmodifier_panel_header(const bContext *C, Panel *panel);
+ 
+ /* -------------------------------------------------------------------- */
+diff --git a/source/blender/modifiers/intern/MOD_ui_common.hh b/source/blender/modifiers/intern/MOD_ui_common.hh
+index 4a97e5983b0..5562d69a93f 100644
+--- a/source/blender/modifiers/intern/MOD_ui_common.hh
++++ b/source/blender/modifiers/intern/MOD_ui_common.hh
+@@ -27,7 +27,7 @@ namespace blender::ui {
+ struct Layout;
+ }  // namespace blender::ui
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ /**
+  * Helper function for modifier layouts to draw vertex group settings.
+diff --git a/source/blender/sequencer/intern/modifiers/modifier.hh b/source/blender/sequencer/intern/modifiers/modifier.hh
+index d7fdd195b1d..27bf2cf0918 100644
+--- a/source/blender/sequencer/intern/modifiers/modifier.hh
++++ b/source/blender/sequencer/intern/modifiers/modifier.hh
+@@ -70,7 +70,7 @@ void draw_mask_input_type_settings(const bContext &C, ui::Layout &layout, Pointe
+ 
+ bool modifier_ui_poll(const bContext &C, PanelType *pt);
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ PanelType *modifier_panel_register(ARegionType *region_type,
+                                    const eStripModifierType type,
+diff --git a/source/blender/shader_fx/intern/FX_ui_common.hh b/source/blender/shader_fx/intern/FX_ui_common.hh
+index fe7e4bf7c85..ce39d6c15e6 100644
+--- a/source/blender/shader_fx/intern/FX_ui_common.hh
++++ b/source/blender/shader_fx/intern/FX_ui_common.hh
+@@ -20,7 +20,7 @@ namespace blender::ui {
+ struct Layout;
+ }  // namespace blender::ui
+ 
+-using PanelDrawFn = void (*)(const bContext *, Panel *);
++using PanelDrawFn = void (*)(const bContext &, Panel *);
+ 
+ /**
+  * Draw shaderfx error message.

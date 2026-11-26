@@ -1,0 +1,8 @@
+diff --git a/ref-refactor/tests/test_complex_expr.cpp b/ref-refactor/tests/test_complex_expr.cpp
+--- a/ref-refactor/tests/test_complex_expr.cpp
++++ b/ref-refactor/tests/test_complex_expr.cpp
+@@ -5,2 +5,2 @@
+-Scene *CTX_data_scene(bContext *C);
+-ToolSettings *CTX_data_tool_settings(bContext *C);
++Scene *CTX_data_scene(bContext &C);
++ToolSettings *CTX_data_tool_settings(bContext &C);

@@ -1,0 +1,20 @@
+diff --git a/source/blender/windowmanager/WM_api.hh b/source/blender/windowmanager/WM_api.hh
+index d7848727f3e..a6712a36e38 100644
+--- a/source/blender/windowmanager/WM_api.hh
++++ b/source/blender/windowmanager/WM_api.hh
+@@ -1382,10 +1382,11 @@ std::optional<std::string> WM_context_path_resolve_full(bContext *C, const Point
+ 
+ wmOperatorType *WM_operatortype_find(const char *idname, bool quiet);
+ blender::Span<wmOperatorType *> WM_operatortypes_registered_get();
+-using OpFunc = void (*)(wmOperatorType *ot);
++using OpFunc = void (*)(wmOperatorType &ot);
+-void WM_operatortype_append(void (*opfunc)(wmOperatorType *ot));
+-void WM_operatortype_append_ptr(void (*opfunc)(wmOperatorType *ot, void *userdata),
++void WM_operatortype_append(void (*opfunc)(wmOperatorType &ot));
++void WM_operatortype_append_ptr(void (*opfunc)(wmOperatorType &ot, void *userdata),
+                                 void *userdata);
+-void WM_operatortype_append_macro_ptr(void (*opfunc)(wmOperatorType *ot, void *userdata),
++void WM_operatortype_append_macro_ptr(void (*opfunc)(wmOperatorType &ot, void *userdata),
+                                       void *userdata);
+ /**
+  * Called on initialize WM_exit().

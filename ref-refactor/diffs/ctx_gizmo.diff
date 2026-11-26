@@ -1,0 +1,66 @@
+diff --git a/ref-refactor/run.sh b/ref-refactor/run.sh
+index d625344635f..396e850e81b 100755
+--- a/ref-refactor/run.sh
++++ b/ref-refactor/run.sh
+@@ -4,8 +4,8 @@ rm -f ref-refactor/tmp/*
+ #./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_api.diff source
+ #./ref-refactor/analyze.py --diff ref-refactor/diffs/operator_methods.diff source
+ #./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_api_v2.diff source
+-./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_methods_v2.diff source
+-#./ref-refactor/analyze.py --types=bContext source
++#./ref-refactor/analyze.py --diff ref-refactor/diffs/ctx_methods_v2.diff source
++./ref-refactor/analyze.py --types=bContext source
+ #./ref-refactor/analyze.py source
+ ./ref-refactor/refactor.py source intern/cycles/blender intern/ghost intern/mantaflow intern/opensubdiv
+ make format
+diff --git a/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh b/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
+index da815fa5fef..92c799eb14e 100644
+--- a/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
++++ b/source/blender/windowmanager/gizmo/wm_gizmo_fn.hh
+@@ -24,34 +24,34 @@
+ 
+ /* #wmGizmoGroup. */
+-using wmGizmoGroupFnPoll = bool (*)(const bContext *, wmGizmoGroupType *);
+-using wmGizmoGroupFnInit = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnRefresh = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnDrawPrepare = void (*)(const bContext *, wmGizmoGroup *);
+-using wmGizmoGroupFnInvokePrepare = void (*)(const bContext *,
++using wmGizmoGroupFnPoll = bool (*)(const bContext &, wmGizmoGroupType *);
++using wmGizmoGroupFnInit = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnRefresh = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnDrawPrepare = void (*)(const bContext &, wmGizmoGroup *);
++using wmGizmoGroupFnInvokePrepare = void (*)(const bContext &,
+                                              wmGizmoGroup *,
+                                              wmGizmo *,
+                                              const wmEvent *);
+ using wmGizmoGroupFnSetupKeymap = wmKeyMap *(*)(const wmGizmoGroupType *, wmKeyConfig *);
+-using wmGizmoGroupFnMsgBusSubscribe = void (*)(const bContext *, wmGizmoGroup *, wmMsgBus *);
++using wmGizmoGroupFnMsgBusSubscribe = void (*)(const bContext &, wmGizmoGroup *, wmMsgBus *);
+ 
+ /* #wmGizmo. */
+ /* See: wmGizmoType for docs on each type. */
+ 
+ using wmGizmoFnSetup = void (*)(wmGizmo *);
+-using wmGizmoFnDraw = void (*)(const bContext *, wmGizmo *);
+-using wmGizmoFnDrawSelect = void (*)(const bContext *, wmGizmo *, int);
+-using wmGizmoFnTestSelect = int (*)(bContext *, wmGizmo *, const int mval[2]);
+-using wmGizmoFnModal = wmOperatorStatus (*)(bContext *,
++using wmGizmoFnDraw = void (*)(const bContext &, wmGizmo *);
++using wmGizmoFnDrawSelect = void (*)(const bContext &, wmGizmo *, int);
++using wmGizmoFnTestSelect = int (*)(bContext &, wmGizmo *, const int mval[2]);
++using wmGizmoFnModal = wmOperatorStatus (*)(bContext &,
+                                             wmGizmo *,
+                                             const wmEvent *,
+                                             eWM_GizmoFlagTweak);
+ using wmGizmoFnPropertyUpdate = void (*)(wmGizmo *, wmGizmoProperty *);
+ using wmGizmoFnMatrixBasisGet = void (*)(const wmGizmo *, float[4][4]);
+-using wmGizmoFnInvoke = wmOperatorStatus (*)(bContext *, wmGizmo *, const wmEvent *);
+-using wmGizmoFnExit = void (*)(bContext *, wmGizmo *, const bool);
++using wmGizmoFnInvoke = wmOperatorStatus (*)(bContext &, wmGizmo *, const wmEvent *);
++using wmGizmoFnExit = void (*)(bContext &, wmGizmo *, const bool);
+ using wmGizmoFnCursorGet = int (*)(wmGizmo *);
+-using wmGizmoFnScreenBoundsGet = bool (*)(bContext *, wmGizmo *, rcti *r_bounding_box);
++using wmGizmoFnScreenBoundsGet = bool (*)(bContext &, wmGizmo *, rcti *r_bounding_box);
+ using wmGizmoFnSelectRefresh = void (*)(wmGizmo *);
+ using wmGizmoFnFree = void (*)(wmGizmo *);
+ 

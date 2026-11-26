@@ -1,0 +1,8 @@
+diff --git a/ref-refactor/tests/test_interface_member.cpp b/ref-refactor/tests/test_interface_member.cpp
+--- a/ref-refactor/tests/test_interface_member.cpp
++++ b/ref-refactor/tests/test_interface_member.cpp
+@@ -1,4 +1,4 @@
+ struct S {
+-  void method(int *x);
++  void method(int &x);
+ };

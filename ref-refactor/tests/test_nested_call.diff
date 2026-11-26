@@ -1,0 +1,5 @@
+diff --git a/ref-refactor/tests/test_nested_call.cpp b/ref-refactor/tests/test_nested_call.cpp
+--- a/ref-refactor/tests/test_nested_call.cpp
++++ b/ref-refactor/tests/test_nested_call.cpp
+-ReportList *CTX_wm_reports(bContext *C);
++ReportList *CTX_wm_reports(bContext &C);
