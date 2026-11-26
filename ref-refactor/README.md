@@ -1,104 +1,93 @@
-# Ref-Refactor
+# ref-refactor
 
-A Clang-based tool to automatically refactor C++ code by converting pointers to references where they are unconditionally dereferenced or proven safe by call-site analysis.
+Clang based tool that adds `const` to pointer and reference parameters and
+locals, and converts pointer parameters and return values to references, where
+it can prove this is correct. See `DESIGN.md` for the design.
 
 ## Building
 
-This tool requires Clang and LLVM development libraries (e.g., `libclang-dev`, `llvm-dev`).
+Requires Clang and LLVM development libraries.
 
 ```bash
-mkdir build
-cd build
-cmake ..
-make
-```
-
-## Running Tests
-
-Tests are managed using CTest. To run the test suite:
-
-```bash
-cd build
-ctest --output-on-failure
+cd ref-refactor
+mkdir build && cd build
+cmake -G Ninja .. && ninja
+ctest -j8
 ```
 
 ## Usage
 
-Use the provided Python script `ref-refactor/analyze.py` to analyze your codebase and generate a refactoring plan.
-
-### 1. Interface-Based Analysis
-
-This mode generates a plan based on a git diff that changes pointers to references in function declarations or struct members.
+Run from the Blender source root:
 
 ```bash
-./ref-refactor/analyze.py source --revision <git_revision> -p <build_dir>
+ref-refactor/build/ref_refactor <command> -p ../build_linux --target intern/cycles [options]
 ```
 
-Example:
-```bash
-# Assuming you have a commit HEAD~1 that changes 'void foo(int*)' to 'void foo(int&)'
-./ref-refactor/analyze.py source/blender --revision HEAD~1 -p build_linux
+Commands:
+
+- `solve`: analyze and print a summary, without editing.
+- `apply`: analyze and edit files in the target paths.
+- `explain <name>`: decisions and reasons for `qualname`, `qualname:param`
+  (name, index or `return`) or `file:line`.
+- `near-misses`: conversions blocked by exactly one reason, ordered by how many
+  other conversions depend on them.
+- `json`: all decisions and reasons for target files.
+
+Options:
+
+- `--target <path>`: files that may be edited. Repeatable.
+- `--scan <path>`: translation units to analyze, defaults to the targets. All
+  code calling or overriding target functions must be scanned. Unscanned
+  callers are not updated.
+- `--mode const|ref|const,ref`: which conversions to make.
+- `--type <name>`: only convert pointers to this type. Repeatable.
+- `--hints <file>`: hints, see below.
+- `--cache <dir>`: fact cache. Unchanged translation units are not parsed again.
+- `--stale-cache`: use cached facts even if sources changed, to explain or
+  list near misses after `apply`.
+
+Run `make format` after `apply`.
+
+## Agent workflow
+
+The tool only converts what it can prove. The rest needs judgement:
+
+1. `apply`, build, run tests, commit.
+2. `near-misses`: each entry has a single blocking reason with a location.
+3. For each entry, read the code and decide:
+   - Pointer is never null, but the tool can't prove it: add a `nonnull` hint.
+   - Dead null check (`if (!p) return;` where callers never pass null):
+     remove it.
+   - Callee that should be const: make it const, or add a `convert` hint.
+   - Genuinely nullable or mutated: add a `skip` hint, so it no longer shows up.
+4. Repeat from 1.
+
+Use `explain` to see the full chain of reasons for a single parameter.
+
+## Hints
+
+One hint per line, `#` starts a comment. Always give the reason.
+
+```
+nonnull  ccl::svm_node_closure:sd      # every caller passes &sd from the integrator
+convert  ccl::Scene::update:progress const  # force; the tool still makes all edits
+convert  ccl::Scene::update:progress ref
+skip     ccl::Object::apply_transform      # pointer stored for later use
+skip     ccl::foo:bar ref
 ```
 
-This will:
-1.  Extract the diff from `<git_revision>`.
-2.  Identify modified interfaces.
-3.  Analyze usages and generate `ref-refactor/tmp/refactor_plan.txt`.
+A `convert` hint skips the safety checks but not editability: the tool refuses
+edits in macro bodies or files outside the targets.
 
-### 2. Automatic Full-Codebase Analysis
+## What blocks a conversion
 
-This mode scans the specified directory for safe pointer-to-reference refactoring opportunities.
-
-```bash
-./ref-refactor/analyze.py source --types bContext,Main -p <build_dir>
-```
-
-This will:
-1.  Scan for address-taken functions (to ignore them) and analyze all call sites for safety.
-2.  Analyze all functions in `source` for unconditional dereferences or safe external usage of the specified types.
-3.  Generate `ref-refactor/tmp/refactor_plan.txt`.
-
-**Filtering by Type:**
-Use the `--types` flag to restrict analysis to specific pointer types (e.g., `--types bContext,Main`). If omitted, the tool will attempt to analyze all refactorable pointers, which may be very slow on large codebases.
-
-### Performing the Refactoring
-
-After generating the plan (`refactor_plan.txt`), you can apply the changes using `ref-refactor/refactor.py`:
-
-```bash
-./ref-refactor/refactor.py source -p <build_dir>
-```
-
-This will:
-1.  Read `ref-refactor/tmp/refactor_plan.txt`.
-2.  Update the source code in the specified directory.
-3.  Run `make format` to fix indentation (if available).
-
-**Note:** Always verify changes and run tests after refactoring.
-
-**Filtering Candidates:**
-The tool automatically filters out functions matching patterns in `ref-refactor/ignore_functions.txt`. This file supports basic glob patterns (e.g., `*name*`, `prefix*`, `*suffix`).
-
-## Compile Commands
-
-A `compile_commands.json` file is required for the tool to correctly resolve includes and types. In Blender, this can be generated by passing `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` to CMake. Use the `-p` flag to specify the directory containing this file if it's not in a standard location.
-
-## Features
-
-- **Parameter Refactoring**: Converts pointer parameters to references if they are unconditionally dereferenced in the function body OR if all call sites pass a dereferenceable object (address-of local, member, `this`, etc.).
-- **Return Type Refactoring**: Converts pointer return types to references if all return statements return a dereferenceable object (e.g., address-of a local or member).
-- **Local Variable Refactoring**: Converts local pointer variables to references when they are initialized and their usage is safe.
-- **Call-site Updates**: Automatically updates all call sites, adding `&` where necessary or removing `*` / `->` when the variable type changes.
-- **Declaration Sync**: Ensures both declarations (in headers) and definitions (in source files) are updated consistently across the codebase.
-- **Const Correctness**: Automatically adds `const` to pointers and references (parameters and local variables) if the pointee is never mutated. Follows the convention `const Type *`.
-- **Unconditional Dereference Detection**: Uses Clang's Control Flow Graph (CFG) and Post-Dominator Tree to prove a pointer is always dereferenced before the function returns.
-- **Call-site Safety Analysis**: Scans the entire codebase during the "scan" phase to prove that a function parameter is never passed a null value.
-- **Safety Analysis**: Verifies that the pointer is not subject to pointer arithmetic, reassignment, or other operations invalid for a reference. Null checks are allowed for parameters if unconditional dereference or external safety is proven.
-- **Interface-Driven Refactoring**: Supports refactoring functions that implement a specific function pointer interface (e.g. callbacks in a struct) based on a diff of that struct definition.
-
-## Known Limitations
-
-- **Function Pointers**: Detection of address-taken functions is heuristic and might miss some cases.
-- **C Linkage**: Functions with `extern "C"` are processed but may break compatibility if called from pure C code.
-- **Complex Macros**: Refactoring inside complex macros or functions heavily using macros might lead to incorrect code.
-- **Templates**: Template specializations might require manual fixes if only some instances are refactored.
+- Uses that are not understood, which block rather than guess.
+- Code that is not compiled in this configuration: a function or parameter name
+  appearing in inactive `#if` blocks, or in source files no translation unit
+  includes (GPU kernels, other platforms).
+- Macros with other definitions in inactive code that the variable is passed to.
+- Edits needed inside macro definitions or outside the target paths.
+- Address taken (function pointers), overloads with similar signatures,
+  virtual methods overriding code outside the scanned paths.
+- References: null checks, pointer arithmetic, arrays, reassignment, values
+  not proven non-null, nonnull attributes.

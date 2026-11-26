@@ -64,6 +64,13 @@ static cl::opt<unsigned> jobs("j", cl::desc("Parallel jobs"), cl::init(0), cl::c
 static cl::opt<int> count("n", cl::desc("Number of near misses to list"), cl::init(50),
                           cl::cat(category));
 static cl::opt<bool> verbose("verbose", cl::desc("Verbose output"), cl::cat(category));
+static cl::opt<bool> stale_cache(
+    "stale-cache",
+    cl::desc("Use cached facts even if sources changed, e.g. to explain after apply"),
+    cl::cat(category));
+static cl::opt<bool> allow_errors("allow-errors",
+                                  cl::desc("Apply edits even if some translation units failed"),
+                                  cl::cat(category));
 
 /** Bump when the fact format or extraction changes. */
 static const char *fact_version = "rr-facts-1";
@@ -137,7 +144,10 @@ static bool read_cache(const std::string &path, const std::string &stamp, CacheE
       break;
     }
     const auto fields = rr::split_fields(line);
-    if (fields.size() != 2 || file_stamp(std::string(fields[0])) != fields[1]) {
+    if (fields.size() != 2) {
+      return false;
+    }
+    if (!stale_cache && file_stamp(std::string(fields[0])) != fields[1]) {
       return false;
     }
     r_entry.dependencies.emplace_back(fields[0]);
@@ -177,7 +187,8 @@ static std::string clang_resource_dir()
 /** Extract facts for all translation units in the scan paths, using the cache. */
 static std::vector<std::string> extract_all(const clang::tooling::CompilationDatabase &db,
                                             const std::vector<std::string> &scan,
-                                            const std::string &stamp)
+                                            const std::string &stamp,
+                                            int &r_failed)
 {
   std::vector<std::string> files;
   for (const std::string &file : db.getAllFiles()) {
@@ -221,10 +232,15 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
       }
       entries[i] = {};
       rr::TUResult result = rr::extract_translation_unit(db, file, extra_args);
-      if (!result.parsed) {
+      if (!result.parsed || !result.errors.empty()) {
+        /* Facts would be incomplete, which is unsafe. Not cached so the
+         * error is reported again. */
         failed++;
         std::lock_guard<std::mutex> lock(output_mutex);
         llvm::errs() << "Failed to parse " << file << "\n";
+        for (const std::string &error : result.errors) {
+          llvm::errs() << "  " << error << "\n";
+        }
         return;
       }
       entries[i].facts = std::move(result.facts);
@@ -271,6 +287,7 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
     }
   }
   llvm::errs() << "Unparsed source files: " << unparsed << "\n";
+  r_failed = failed;
   return facts;
 }
 
@@ -315,7 +332,17 @@ int main(int argc, const char **argv)
   options.enable_const = mode.find("const") != std::string::npos;
   options.enable_ref = mode.find("ref") != std::string::npos;
 
-  const std::vector<std::string> facts = extract_all(*db, scan, tool_stamp(argv[0]));
+  int failed = 0;
+  const std::vector<std::string> facts = extract_all(*db, scan, tool_stamp(argv[0]), failed);
+  if (stale_cache && command == "apply") {
+    llvm::errs() << "Not applying edits from stale facts\n";
+    return 1;
+  }
+  if (failed && command == "apply" && !allow_errors) {
+    llvm::errs() << "Not applying edits: uses in failed translation units are unknown. "
+                    "Use --allow-errors to apply anyway.\n";
+    return 1;
+  }
 
   rr::Solver solver(options);
   solver.add_facts(facts);

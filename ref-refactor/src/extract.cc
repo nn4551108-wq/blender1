@@ -303,6 +303,9 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
     return false;
   }
 
+  /** Block references for functions called from code only seen in template instantiations. */
+  void scan_instantiations(TranslationUnitDecl *tu);
+
   bool VisitFunctionDecl(FunctionDecl *fd);
   bool VisitVarDecl(VarDecl *vd);
   bool VisitDeclRefExpr(DeclRefExpr *dre);
@@ -356,6 +359,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void declare_function(const FunctionDecl *fd);
   void declare_redecl(const FunctionDecl *fd);
   void declare_pointee_const_edit(TypeLoc tl, const std::string &key, SourceLocation fallback);
+  void declare_location(const std::string &key, SourceLocation loc);
   void analyze_body(const FunctionDecl *fd);
   void check_skipped_use(const std::string &key,
                          const std::string &name,
@@ -402,7 +406,8 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
     std::string text; /* reason or dep key */
     SourceLocation loc;
   };
-  ConstResult const_walk(const Expr *start, Level level);
+  ConstResult const_walk(const Expr *start, Level level, unsigned parent_index);
+  std::vector<ConstResult> extra_const_results_;
   ConstResult const_param_use(const FunctionDecl *callee,
                               unsigned param,
                               Level level,
@@ -422,6 +427,8 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::unordered_map<const FunctionDecl *, std::string> function_keys_;
   std::unordered_map<const VarDecl *, VarInfo> var_infos_;
   std::set<const FunctionDecl *> declared_functions_;
+  /** Calls seen in non-instantiated code, as callee and location. */
+  std::set<std::pair<const FunctionDecl *, unsigned>> pattern_calls_;
 };
 
 /* -------------------------------------------------------------------- */
@@ -763,6 +770,16 @@ void Extractor::declare_function(const FunctionDecl *fd)
   if (sf->isDeleted()) {
     fact({"FB", fkey, "deleted function", loc_str(sf->getLocation())});
   }
+  switch (sf->getOverloadedOperator()) {
+    case OO_New:
+    case OO_Delete:
+    case OO_Array_New:
+    case OO_Array_Delete:
+      fact({"FB", fkey, "operator new or delete", loc_str(sf->getLocation())});
+      break;
+    default:
+      break;
+  }
   if (sf->getTemplateSpecializationKind() == TSK_ExplicitSpecialization) {
     fact({"FB", fkey, "explicit template specialization", loc_str(sf->getLocation())});
   }
@@ -812,6 +829,7 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
     if (const TypeSourceInfo *tsi = pvd->getTypeSourceInfo()) {
       tl = tsi->getTypeLoc();
     }
+    declare_location(key, pvd->getLocation());
 
     if (const_cand) {
       declare_pointee_const_edit(tl, key, pvd->getLocation());
@@ -870,6 +888,7 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
 
   if (is_ref_candidate_type(fd->getReturnType()) && cplusplus) {
     const std::string key = return_key(sf);
+    declare_location(key, fd->getLocation());
     PointerTypeLoc ptl;
     if (FunctionTypeLoc ftl = fd->getFunctionTypeLoc()) {
       ptl = skip_type_sugar(ftl.getReturnLoc()).getAs<PointerTypeLoc>();
@@ -883,6 +902,20 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
     else {
       edit(ptl.getSigilLoc(), 1, "&", {"R:" + key});
     }
+  }
+}
+
+/**
+ * Source text shared by multiple functions (a header included several times
+ * with different macros) must be decided together, record where slots are
+ * declared.
+ */
+void Extractor::declare_location(const std::string &key, SourceLocation loc)
+{
+  std::string file;
+  unsigned offset = 0;
+  if (resolve_edit_loc(loc, false, file, offset)) {
+    fact({"DL", key, file + ":" + std::to_string(offset)});
   }
 }
 
@@ -1179,6 +1212,7 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
   if (callee == nullptr || !is_slot_function(callee)) {
     return true;
   }
+  pattern_calls_.insert({slot_function(callee), ce->getBeginLoc().getRawEncoding()});
   unsigned offset = 0;
   const auto *md = dyn_cast<CXXMethodDecl>(callee);
   if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
@@ -1199,8 +1233,77 @@ bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
   if (ctor == nullptr || !is_slot_function(ctor)) {
     return true;
   }
+  pattern_calls_.insert({slot_function(ctor), ce->getBeginLoc().getRawEncoding()});
   call_args(ctor, 0, ce->getNumArgs(), ce->getArgs());
   return true;
+}
+
+void Extractor::scan_instantiations(TranslationUnitDecl *tu)
+{
+  /* Calls in instantiations that are dependent in the template, e.g. a
+   * constructor called from std::vector::emplace_back. Their arguments can not
+   * be edited for a single instantiation. */
+  struct Visitor : public RecursiveASTVisitor<Visitor> {
+    Extractor &ex;
+    int depth = 0;
+
+    explicit Visitor(Extractor &ex) : ex(ex) {}
+    bool shouldVisitTemplateInstantiations() const
+    {
+      return true;
+    }
+
+    bool TraverseDecl(Decl *d)
+    {
+      const auto *fd = dyn_cast_or_null<FunctionDecl>(d);
+      const bool instantiation = fd && fd->isTemplateInstantiation();
+      depth += instantiation;
+      const bool result = RecursiveASTVisitor<Visitor>::TraverseDecl(d);
+      depth -= instantiation;
+      return result;
+    }
+
+    void call(const FunctionDecl *callee, const Expr *e)
+    {
+      if (depth == 0 || callee == nullptr || !ex.is_slot_function(callee)) {
+        return;
+      }
+      const FunctionDecl *sf = slot_function(callee);
+      if (ex.pattern_calls_.count({sf, e->getBeginLoc().getRawEncoding()})) {
+        return;
+      }
+      for (unsigned i = 0; i < sf->getNumParams(); i++) {
+        const std::string slot = ex.param_slot(sf, i, true);
+        if (!slot.empty()) {
+          ex.block_ref(slot, "called from template instantiation", e->getBeginLoc());
+        }
+      }
+      const std::string ret = ex.return_slot(sf);
+      if (!ret.empty()) {
+        ex.block_ref(ret, "called from template instantiation", e->getBeginLoc());
+      }
+    }
+
+    bool VisitCallExpr(CallExpr *ce)
+    {
+      call(ce->getDirectCallee(), ce);
+      return true;
+    }
+    bool VisitCXXConstructExpr(CXXConstructExpr *ce)
+    {
+      call(ce->getConstructor(), ce);
+      return true;
+    }
+    bool VisitDeclRefExpr(DeclRefExpr *dre)
+    {
+      const auto *fd = dyn_cast<FunctionDecl>(dre->getDecl());
+      if (depth > 0 && fd && ex.is_slot_function(fd) && !ex.in_callee_position(dre)) {
+        ex.fact({"FB", ex.function_key(fd), "address taken", ex.loc_str(dre->getLocation())});
+      }
+      return true;
+    }
+  } visitor(*this);
+  visitor.TraverseDecl(tu);
 }
 
 void Extractor::call_args(const FunctionDecl *callee,
@@ -1319,12 +1422,16 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
 void Extractor::const_use(const DeclRefExpr *dre, const VarInfo &vi)
 {
   const Level level = dre->getDecl()->getType()->isPointerType() ? Level::Ptr : Level::Obj;
-  const ConstResult result = const_walk(dre, level);
-  if (result.kind == ConstResult::Block) {
-    block_const(vi.key, result.text, result.loc.isValid() ? result.loc : dre->getLocation());
-  }
-  else if (result.kind == ConstResult::Dep && result.text != vi.key) {
-    fact({"CD", vi.key, result.text, loc_str(dre->getLocation())});
+  extra_const_results_.clear();
+  std::vector<ConstResult> results = {const_walk(dre, level, 0)};
+  results.insert(results.end(), extra_const_results_.begin(), extra_const_results_.end());
+  for (const ConstResult &result : results) {
+    if (result.kind == ConstResult::Block) {
+      block_const(vi.key, result.text, result.loc.isValid() ? result.loc : dre->getLocation());
+    }
+    else if (result.kind == ConstResult::Dep && result.text != vi.key) {
+      fact({"CD", vi.key, result.text, loc_str(dre->getLocation())});
+    }
   }
 }
 
@@ -1439,8 +1546,10 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
       r_level = Level::Ptr;
       return {};
     }
-    if (!rt->isRecordType() && !rt->isReferenceType() && !rt->isPointerType()) {
-      return {};
+    if (!rt->isReferenceType() && !rt->isPointerType() &&
+        ctx_.hasSameType(rt, md->getReturnType()))
+    {
+      return {}; /* Same value type, e.g. size(). */
     }
     return {ConstResult::Block,
             "const overload of " + md->getNameAsString() + " returns different type",
@@ -1471,11 +1580,15 @@ Extractor::ConstResult Extractor::const_range_for(const CXXForRangeStmt *frs, Le
     if (begin == nullptr) {
       return {ConstResult::Block, "range-for without begin() method", loc};
     }
-    const Expr *next = nullptr;
-    Level next_level;
-    ConstResult result = const_method(begin, frs->getRangeInit(), next, next_level);
-    if (result.kind != ConstResult::Ok) {
-      return result;
+    /* Any const begin() works, element access goes through the loop variable
+     * which is checked below. */
+    bool has_const_begin = begin->isConst();
+    for (const NamedDecl *nd : begin->getParent()->lookup(begin->getDeclName())) {
+      const auto *other = dyn_cast<CXXMethodDecl>(nd);
+      has_const_begin |= other && other->isConst() && other->getNumParams() == 0;
+    }
+    if (!has_const_begin) {
+      return {ConstResult::Block, "range-for without const begin()", loc};
     }
   }
   const VarDecl *loop_var = frs->getLoopVariable();
@@ -1490,7 +1603,12 @@ Extractor::ConstResult Extractor::const_range_for(const CXXForRangeStmt *frs, Le
   return {};
 }
 
-Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level)
+/**
+ * Walk up from an expression. Nodes reused by template instantiations have
+ * multiple parents, all of them are followed: results for parents other than
+ * the first go to #extra_const_results_.
+ */
+Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, unsigned parent_index)
 {
   const Stmt *cur = start;
   auto block = [&](const std::string &reason, SourceLocation loc) {
@@ -1498,7 +1616,17 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level)
   };
 
   for (int depth = 0; depth < 200; depth++) {
-    const DynTypedNode pnode = parent(DynTypedNode::create(*cur));
+    const auto parents = ctx_.getParents(DynTypedNode::create(*cur));
+    DynTypedNode pnode;
+    if (depth == 0 && parent_index > 0) {
+      pnode = parents[parent_index];
+    }
+    else if (!parents.empty()) {
+      pnode = parents[0];
+      for (unsigned k = 1; k < parents.size(); k++) {
+        extra_const_results_.push_back(const_walk(cast<Expr>(cur), level, k));
+      }
+    }
     const SourceLocation cur_loc = cast<Expr>(cur)->getExprLoc();
 
     /* Variable initialization. */
@@ -1718,7 +1846,11 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level)
     }
 
     if (const auto *ase = dyn_cast<ArraySubscriptExpr>(p)) {
-      if (ase->getBase() != cur) {
+      /* getBase() is unreliable with a dependent index type. */
+      const bool is_base = ase->getBase() == cur ||
+                           (ase->getLHS() == cur &&
+                            !cast<Expr>(cur)->getType()->isIntegralOrEnumerationType());
+      if (!is_base) {
         return {};
       }
       level = Level::Obj;
@@ -2216,12 +2348,13 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
 {
   const std::string r = "R:" + vi.key;
 
-  /* Climb through parens and loads. */
+  /* Climb through parens, loads and conversions to other pointer types,
+   * e.g. derived to base for "p->base_method()". */
   const Expr *cur = dre;
   const Stmt *p = parent_stmt(cur);
   while (p && (isa<ParenExpr>(p) || (isa<ImplicitCastExpr>(p) &&
                                      (cast<ImplicitCastExpr>(p)->getCastKind() == CK_LValueToRValue ||
-                                      cast<ImplicitCastExpr>(p)->getCastKind() == CK_NoOp))))
+                                      cast<ImplicitCastExpr>(p)->getType()->isPointerType()))))
   {
     cur = cast<Expr>(p);
     p = parent_stmt(cur);
@@ -2260,6 +2393,13 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
   }
 
   const SourceLocation loc = dre->getLocation();
+  if (ctx_.getParents(*dre).size() > 1 ||
+      ctx_.getParents(*static_cast<const Stmt *>(cur)).size() > 1)
+  {
+    /* Node shared with a template instantiation, uses may differ. */
+    block_ref(vi.key, "used in template instantiation", loc);
+    return;
+  }
   const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(cur)));
 
   if (const auto *vd = pnode.get<VarDecl>()) {
@@ -2417,7 +2557,7 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
   const Expr *cur = ce;
   const Stmt *p = parent_stmt(cur);
   while (p && (isa<ParenExpr>(p) || (isa<ImplicitCastExpr>(p) &&
-                                     cast<ImplicitCastExpr>(p)->getCastKind() == CK_NoOp)))
+                                     cast<ImplicitCastExpr>(p)->getType()->isPointerType())))
   {
     cur = cast<Expr>(p);
     p = parent_stmt(cur);
@@ -2504,6 +2644,7 @@ class ExtractConsumer : public ASTConsumer {
     std::set<std::string> facts;
     Extractor extractor(ctx, skipped_, facts);
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
+    extractor.scan_instantiations(ctx.getTranslationUnitDecl());
 
     for (const SkippedRange &range : skipped_) {
       for (const std::string &name : range.identifiers) {
@@ -2571,12 +2712,30 @@ TUResult extract_translation_unit(const tooling::CompilationDatabase &db,
       tooling::getInsertArgumentAdjuster(extra_args, tooling::ArgumentInsertPosition::END));
   tool.setPrintErrorMessage(false);
 
-  /* Silence diagnostics, parse errors are reported by the caller. */
-  class NullConsumer : public DiagnosticConsumer {} diag;
+  /* Collect errors instead of printing all diagnostics. Facts from a
+   * translation unit with errors may be incomplete. */
+  class ErrorConsumer : public DiagnosticConsumer {
+   public:
+    std::vector<std::string> errors;
+    void HandleDiagnostic(DiagnosticsEngine::Level level, const Diagnostic &info) override
+    {
+      DiagnosticConsumer::HandleDiagnostic(level, info);
+      if (level >= DiagnosticsEngine::Error && errors.size() < 5) {
+        llvm::SmallString<256> message;
+        info.FormatDiagnostic(message);
+        std::string loc;
+        if (info.hasSourceManager() && info.getLocation().isValid()) {
+          loc = info.getLocation().printToString(info.getSourceManager()) + ": ";
+        }
+        errors.push_back(loc + std::string(message));
+      }
+    }
+  } diag;
   tool.setDiagnosticConsumer(&diag);
 
   ExtractActionFactory factory(result);
   tool.run(&factory);
+  result.errors = diag.errors;
   return result;
 }
 

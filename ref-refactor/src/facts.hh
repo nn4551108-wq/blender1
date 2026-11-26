@@ -23,6 +23,7 @@
  *   F   key kind loc [src]        value flowing into slot
  *         kind: nonnull, null, unknown, slot (src = slot key)
  *   G   key1 key2                 slots must be decided together (overrides)
+ *   DL  key file:offset           declaration location, shared locations are grouped
  *   FB  fkey reason loc           block all slots of function
  *   E   file offset length text loc lit...
  *         edit, active when all literals hold: C:key, R:key, !R:key.

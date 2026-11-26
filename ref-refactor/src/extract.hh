@@ -14,6 +14,8 @@ struct TUResult {
   std::vector<std::string> facts;
   /** Absolute paths of all files read while parsing, for cache invalidation. */
   std::vector<std::string> dependencies;
+  /** First few compile errors, facts may be incomplete when not empty. */
+  std::vector<std::string> errors;
   bool parsed = false;
 };
 

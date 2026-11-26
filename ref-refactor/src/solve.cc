@@ -126,6 +126,7 @@ struct Solver::Impl {
   std::unordered_set<std::string> skipped_defines;
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
+  std::unordered_map<std::string, int> declaration_locations;
 
   /* Per group root. */
   std::vector<int> parent;
@@ -287,6 +288,14 @@ void Solver::Impl::add_line(const std::string &line)
   }
   else if (type == "G") {
     links.emplace_back(slot(str(1)), slot(str(2)));
+  }
+  else if (type == "DL") {
+    /* Slots declared at the same location share source text. */
+    const int s = slot(str(1));
+    auto [it, inserted] = declaration_locations.emplace(str(2), s);
+    if (!inserted && it->second != s) {
+      links.emplace_back(it->second, s);
+    }
   }
   else if (type == "FB") {
     function_blocks[str(1)].push_back({str(2), str(3)});
@@ -453,13 +462,11 @@ void Solver::Impl::parse_hints()
       if (action == "nonnull") {
         s.assume_nonnull = true;
       }
-      else if (action == "convert") {
-        if (arg == "const" || arg.empty()) {
-          s.force_const = arg == "const";
-        }
-        if (arg == "ref") {
-          s.force_ref = true;
-        }
+      else if (action == "convert" && arg == "const") {
+        s.force_const = true;
+      }
+      else if (action == "convert" && arg == "ref") {
+        s.force_ref = true;
       }
       else if (action == "skip") {
         s.skip_const |= arg.empty() || arg == "const";
