@@ -666,8 +666,8 @@ void Attribute::get_uv_tiles(Geometry &geom,
 
 /* Attribute Set */
 
-AttributeSet::AttributeSet(Geometry *geometry, AttributePrimitive prim)
-    : modified_flag(~0u), geometry(geometry), prim(prim)
+AttributeSet::AttributeSet(Geometry &geometry, AttributePrimitive prim)
+    : modified_flag(~0u), geometry(&geometry), prim(prim)
 {
 }
 

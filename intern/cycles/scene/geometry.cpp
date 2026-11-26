@@ -47,7 +47,7 @@ NODE_ABSTRACT_DEFINE(Geometry)
 }
 
 Geometry::Geometry(const NodeType *node_type, const Type type)
-    : Node(node_type), geometry_type(type), attributes(this, ATTR_PRIM_GEOMETRY)
+    : Node(node_type), geometry_type(type), attributes(*this, ATTR_PRIM_GEOMETRY)
 {
   need_update_rebuild = false;
   need_update_bvh_for_offset = false;

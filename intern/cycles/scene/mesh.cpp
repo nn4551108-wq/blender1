@@ -331,7 +331,7 @@ bool Mesh::need_tessellation() const
 }
 
 Mesh::Mesh(const NodeType *node_type, Type geom_type_)
-    : Geometry(node_type, geom_type_), subd_attributes(this, ATTR_PRIM_SUBD)
+    : Geometry(node_type, geom_type_), subd_attributes(*this, ATTR_PRIM_SUBD)
 {
   face_offset = 0;
   corner_offset = 0;

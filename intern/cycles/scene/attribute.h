@@ -212,7 +212,7 @@ class AttributeSet {
   AttributePrimitive prim;
   list<Attribute> attributes;
 
-  AttributeSet(Geometry *geometry, AttributePrimitive prim);
+  AttributeSet(Geometry &geometry, AttributePrimitive prim);
   AttributeSet(AttributeSet &&) = default;
   ~AttributeSet();
 

@@ -646,7 +646,7 @@ void GeometryManager::device_update_attributes(Device &device,
 
     assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == geom);
 
-    object_attribute_values.push_back(AttributeSet(geom, ATTR_PRIM_GEOMETRY));
+    object_attribute_values.push_back(AttributeSet(*geom, ATTR_PRIM_GEOMETRY));
 
     const AttributeRequestSet &geom_requests = geom_attributes[geom_idx];
     AttributeRequestSet &attributes = object_attributes[i];
