@@ -827,7 +827,7 @@ static void parent_set_vert_find(const KDTree<float3> &tree,
   const float3 co_find = child->object_to_world().location();
   if (is_tri) {
     std::array<KDTree<float3>::Nearest, 3> nearest;
-    const int tot = tree.find_nearest_n(co_find, nearest);
+    const int tot = tree.find_nearest_n(co_find, std::numeric_limits<float>::max(), nearest);
     BLI_assert(tot == 3);
     UNUSED_VARS_NDEBUG(tot);
 
@@ -3149,9 +3149,7 @@ static bool check_geometry_node_group_sockets(wmOperator *op, const bNodeTree *t
       BKE_report(op->reports, RPT_ERROR, "The node group must have a geometry output socket");
       return false;
     }
-    const bke::bNodeSocketType *typeinfo = first_output->socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-    if (type != SOCK_GEOMETRY) {
+    if (first_output->socket_typeinfo().type != SOCK_GEOMETRY) {
       BKE_report(op->reports, RPT_ERROR, "The first output must be a geometry socket");
       return false;
     }

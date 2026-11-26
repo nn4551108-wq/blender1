@@ -23,12 +23,10 @@
 #include "DNA_screen_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_array_utils_c.hh"
 #include "BLI_linklist.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_rect.hh"
-#include "BLI_sort_utils.hh"
 #include "BLI_string.hh"
 #include "BLI_string_cursor_utf8.hh"
 #include "BLI_string_utf8.hh"
@@ -257,7 +255,9 @@ enum MenuScrollType {
 
 struct BlockInteraction_Handle {
   BlockInteraction_Params params;
-  void *user_data;
+  /** Owns the data referenced by #BlockInteraction_Params::unique_retval_ids. */
+  Vector<int> unique_retval_ids;
+  void *user_data = nullptr;
   /**
    * This is shared between #HandleButtonData and #uiAfterFunc,
    * the last user runs the end callback and frees the data.
@@ -265,7 +265,7 @@ struct BlockInteraction_Handle {
    * This is needed as the order of freeing changes depending on
    * accepting/canceling the operation.
    */
-  int user_count;
+  int user_count = 0;
 };
 
 #ifdef USE_ALLSELECT
@@ -2804,7 +2804,7 @@ static void but_paste_text(bContext *C, Button *but, HandleButtonData *data, cha
 static void but_copy_colorband(Button *but)
 {
   if (but->poin != nullptr) {
-    memcpy(&but_copypaste_coba, but->poin, sizeof(ColorBand));
+    BKE_colorband_copy_data(&but_copypaste_coba, reinterpret_cast<const ColorBand *>(but->poin));
   }
 }
 
@@ -2812,7 +2812,7 @@ static void but_paste_colorband(bContext *C, Button *but, HandleButtonData *data
 {
   if (but_copypaste_coba.tot != 0 && but->poin != nullptr) {
     button_activate_state(C, but, BUTTON_STATE_NUM_EDITING);
-    memcpy(data->coba, &but_copypaste_coba, sizeof(ColorBand));
+    BKE_colorband_copy_data(data->coba, &but_copypaste_coba);
     button_activate_state(C, but, BUTTON_STATE_EXIT);
   }
 }
@@ -3261,8 +3261,10 @@ static void textedit_string_ensure_max_length(Button *but, TextEdit &text_edit, 
   BLI_assert(text_edit.edit_string == but->editstr);
 
   if (str_maxncpy > text_edit.max_string_size) {
-    text_edit.edit_string = but->editstr = static_cast<char *>(
-        MEM_realloc_uninitialized(text_edit.edit_string, sizeof(char) * str_maxncpy));
+    char *new_string = MEM_new_array_uninitialized<char>(str_maxncpy, __func__);
+    std::copy_n(text_edit.edit_string, text_edit.max_string_size, new_string);
+    MEM_delete(text_edit.edit_string);
+    text_edit.edit_string = but->editstr = new_string;
     text_edit.max_string_size = str_maxncpy;
   }
 }
@@ -8106,7 +8108,8 @@ static int do_but_HSVCIRCLE(
   return WM_UI_HANDLER_CONTINUE;
 }
 
-static bool numedit_but_COLORBAND(Button *but, HandleButtonData *data, int mx, bool shift)
+static bool numedit_but_COLORBAND(
+    Button *but, HandleButtonData *data, int mx, bool shift, const eSnapType snap)
 {
   bool changed = false;
 
@@ -8119,7 +8122,8 @@ static bool numedit_but_COLORBAND(Button *but, HandleButtonData *data, int mx, b
   }
 
   const float dx = float(mx - data->draglastx) / BLI_rctf_size_x(&but->rect);
-  data->dragcbd->pos += dx * mouse_scale_warp_factor(shift);
+  data->value += dx * mouse_scale_warp_factor(shift);
+  data->dragcbd->pos = numedit_apply_snapf(but, data->value, 0.0f, 1.0f, snap);
   CLAMP(data->dragcbd->pos, 0.0f, 1.0f);
 
   BKE_colorband_update_sort(data->coba);
@@ -8183,6 +8187,7 @@ static int do_but_COLORBAND(
 
         data->dragcbd = coba->data + coba->cur;
         data->dragfstart = data->dragcbd->pos;
+        data->value = data->dragfstart;
         button_activate_state(C, but, BUTTON_STATE_NUM_EDITING);
       }
 
@@ -8192,7 +8197,9 @@ static int do_but_COLORBAND(
   else if (data->state == BUTTON_STATE_NUM_EDITING) {
     if (event->type == MOUSEMOVE) {
       if (mx != data->draglastx || my != data->draglasty) {
-        if (numedit_but_COLORBAND(but, data, mx, (event->modifier & KM_SHIFT))) {
+        if (numedit_but_COLORBAND(
+                but, data, mx, (event->modifier & KM_SHIFT), event_to_snap(event)))
+        {
           numedit_apply(C, block, but, data);
         }
       }
@@ -9475,6 +9482,7 @@ static void button_tooltip_timer_reset(bContext *C, Button *but)
 static bool button_modal_state(HandleButtonState state)
 {
   return ELEM(state,
+              BUTTON_STATE_WAIT_DRAG,
               BUTTON_STATE_WAIT_RELEASE,
               BUTTON_STATE_WAIT_KEY_EVENT,
               BUTTON_STATE_NUM_EDITING,
@@ -9584,13 +9592,7 @@ static void button_activate_state(bContext *C, Button *but, HandleButtonState st
       }
       WorkspaceStatus status(C);
       status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
-      if (but->type != ButtonType::ColorBand) {
-#if defined(__APPLE__)
-        status.item(IFACE_("Snap"), ICON_KEY_COMMAND);
-#else
-        status.item(IFACE_("Snap"), ICON_EVENT_CTRL);
-#endif
-      }
+      status.item(IFACE_("Snap"), ICON_EVENT_CTRL);
       if (button_is_float(but) || but->type == ButtonType::ColorBand) {
         status.item(IFACE_("Precision"), ICON_EVENT_SHIFT);
       }
@@ -13715,34 +13717,20 @@ static BlockInteraction_Handle *block_interaction_begin(bContext *C,
                                                         const bool is_click)
 {
   BLI_assert(block->custom_interaction_callbacks.begin_fn != nullptr);
-  BlockInteraction_Handle *interaction = MEM_new_zeroed<BlockInteraction_Handle>(__func__);
+  BlockInteraction_Handle *interaction = MEM_new<BlockInteraction_Handle>(__func__);
 
-  int unique_retval_ids_len = 0;
+  Vector<int> &unique_retval_ids = interaction->unique_retval_ids;
   for (const Button &but : block->buttons()) {
     if (but.active || (but.flag & BUT_DRAG_MULTI)) {
-      unique_retval_ids_len++;
+      unique_retval_ids.append(but.retval);
     }
   }
-
-  int *unique_retval_ids = MEM_new_array_uninitialized<int>(unique_retval_ids_len, __func__);
-  unique_retval_ids_len = 0;
-  for (const Button &but : block->buttons()) {
-    if (but.active || (but.flag & BUT_DRAG_MULTI)) {
-      unique_retval_ids[unique_retval_ids_len++] = but.retval;
-    }
-  }
-
-  if (unique_retval_ids_len > 1) {
-    qsort(unique_retval_ids, unique_retval_ids_len, sizeof(int), BLI_sortutil_cmp_int);
-    unique_retval_ids_len = BLI_array_deduplicate_ordered(unique_retval_ids,
-                                                          unique_retval_ids_len);
-    unique_retval_ids = static_cast<int *>(MEM_realloc_uninitialized(
-        unique_retval_ids, sizeof(*unique_retval_ids) * unique_retval_ids_len));
-  }
+  std::sort(unique_retval_ids.begin(), unique_retval_ids.end());
+  unique_retval_ids.resize(std::unique(unique_retval_ids.begin(), unique_retval_ids.end()) -
+                           unique_retval_ids.begin());
 
   interaction->params.is_click = is_click;
   interaction->params.unique_retval_ids = unique_retval_ids;
-  interaction->params.unique_retval_ids_len = unique_retval_ids_len;
 
   interaction->user_data = block->custom_interaction_callbacks.begin_fn(
       C, &interaction->params, block->custom_interaction_callbacks.arg1);
@@ -13755,7 +13743,6 @@ static void block_interaction_end(bContext *C,
 {
   BLI_assert(callbacks->end_fn != nullptr);
   callbacks->end_fn(C, &interaction->params, callbacks->arg1, interaction->user_data);
-  MEM_delete(interaction->params.unique_retval_ids);
   MEM_delete(interaction);
 }
 

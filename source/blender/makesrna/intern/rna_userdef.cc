@@ -33,6 +33,8 @@
 
 #include "GPU_platform.hh"
 
+#include "IMB_imbuf.hh"
+
 #include "rna_internal.hh"
 
 #include "UI_interface_c.hh"
@@ -1158,6 +1160,7 @@ static void rna_Userdef_memcache_update(Main * /*bmain*/, Scene * /*scene*/, Poi
   const int64_t new_limit = int64_t(U.memcachelimit) * 1024 * 1024;
   MEM_CacheLimiter_set_maximum(new_limit);
   memory_cache::set_approximate_size_limit(new_limit);
+  IMB_pixel_pool_set_limit(size_t(new_limit / 6));
   USERDEF_TAG_DIRTY;
 }
 
@@ -8098,6 +8101,13 @@ static void rna_def_userdef_experimental(BlenderRNA *brna)
       prop,
       "Extensions Debug",
       "Extra debugging information & developer support utilities for extensions");
+  RNA_def_property_update(prop, 0, "rna_userdef_update");
+
+  prop = RNA_def_property(srna, "use_new_datablock_id_selector", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(prop,
+                           "Use New Data-Block ID Selector",
+                           "Uses the new data-block ID selector that has a dropdown menu with "
+                           "extended options, but removes quick access buttons");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "use_recompute_usercount_on_save_debug", PROP_BOOLEAN, PROP_NONE);
