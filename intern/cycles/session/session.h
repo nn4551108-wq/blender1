@@ -215,9 +215,9 @@ class Session {
   int2 get_effective_tile_size() const;
 
   /* Get device used for denoising, may be the same as render device. */
-  Device *denoise_device()
+  Device &denoise_device()
   {
-    return (denoise_device_) ? denoise_device_.get() : device.get();
+    return *((denoise_device_) ? denoise_device_.get() : device.get());
   }
 
   /* Session thread that performs rendering tasks decoupled from the thread

@@ -1,2 +1,3 @@
 nonnull HdCycles::HdCyclesRenderPass::HdCyclesRenderPass:renderParam  # only caller render_delegate.cpp:209 passes _renderParam.get(), always set in ctor render_delegate.cpp:128; dereferenced unconditionally render_pass.cpp:32
 nonnull HdCycles::HdCyclesMaterial::UpdateConnections:shaderGraph  # sole caller material.cpp:530 passes graph.get() of make_unique at material.cpp:466
+nonnull ccl::Session::denoise_device:return  # returns denoise_device_.get() if set, else device.get(); device always created in Session ctor
