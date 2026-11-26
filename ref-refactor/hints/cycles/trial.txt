@@ -23,3 +23,11 @@ nonnull ccl::BVHBuild::thread_build_spatial_split_node:inner  # only callers pas
 nonnull ccl::Denoiser::denoise_buffer:render_buffers  # callers pass get_render_buffers() result (path_trace.cpp:690, 700, 703) or &full_frame_buffers (path_trace.cpp:1194)
 nonnull ccl::BlenderSync::get_buffer_params:cam  # all callers pass scene->camera of the live session scene (blender/session.cpp:151, 242, 355, 829, 963)
 nonnull ccl::BlenderSync::sync_dupli_particle:object  # only caller passes object already dereferenced (blender/object.cpp:258, 363)
+nonnull ccl::ImageManager::device_load_builtin:device  # only caller passes session->device.get() (blender/image.cpp:258-259)
+nonnull ccl::Scene::default_surface  # set in ShaderManager::add_default (shader.cpp:788) at end of constructor (scene.cpp:82) and in reset (scene.cpp:505), never set to null
+nonnull ccl::Scene::default_volume  # set in ShaderManager::add_default (shader.cpp:803) at end of constructor (scene.cpp:82), never set to null
+nonnull ccl::Scene::default_gsplat  # set in ShaderManager::add_default (shader.cpp:866) at end of constructor (scene.cpp:82), never set to null
+nonnull ccl::AttributeSet::geometry  # only set in constructor (attribute.cpp:670); constructed with owning Geometry `this` (geometry.cpp:50, mesh.cpp:335) or dereferenced geom (geometry_attributes.cpp:643-648)
+nonnull ccl::Attribute::Attribute:geom  # only constructed via emplace_back with AttributeSet::geometry (attribute.cpp:690)
+nonnull ccl::AttributeTableBuilder::reserve:geom  # callers pass scene->geometry[i] or object->geometry, already dereferenced (geometry_attributes.cpp:643, 697, 705)
+nonnull ccl::AttributeTableBuilder::add:geom  # callers pass scene->geometry[i] or object->geometry, already dereferenced (geometry_attributes.cpp:643, 747, 778)

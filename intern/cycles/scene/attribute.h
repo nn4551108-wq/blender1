@@ -123,8 +123,8 @@ class Attribute {
                               ImplicitSharingInfo sharing_info);
 
   size_t data_sizeof() const;
-  static size_t element_size(Geometry *geom, AttributeElement element, AttributePrimitive prim);
-  size_t buffer_size(Geometry *geom, AttributePrimitive prim) const;
+  static size_t element_size(Geometry &geom, AttributeElement element, AttributePrimitive prim);
+  size_t buffer_size(Geometry &geom, AttributePrimitive prim) const;
 
   /* Typed data access. */
   template<typename T = void> const T *data(const int step = 0) const
@@ -197,7 +197,7 @@ class Attribute {
 
   static AttrKernelDataType kernel_type(const Attribute &attr);
 
-  void get_uv_tiles(Geometry *geom, AttributePrimitive prim, unordered_set<int> &tiles) const;
+  void get_uv_tiles(Geometry &geom, AttributePrimitive prim, unordered_set<int> &tiles) const;
 };
 
 /* Attribute Set

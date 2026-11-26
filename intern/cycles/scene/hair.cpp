@@ -303,7 +303,7 @@ void Hair::get_uv_tiles(ustring map, unordered_set<int> &tiles)
   }
 
   if (attr) {
-    attr->get_uv_tiles(this, ATTR_PRIM_GEOMETRY, tiles);
+    attr->get_uv_tiles(*this, ATTR_PRIM_GEOMETRY, tiles);
   }
 }
 

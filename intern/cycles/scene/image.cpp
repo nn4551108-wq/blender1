@@ -470,7 +470,7 @@ void ImageManager::device_copy_image_textures(Device &device, Scene &scene)
       });
 }
 
-void ImageManager::device_load_image(Device *device,
+void ImageManager::device_load_image(Device &device,
                                      Scene &scene,
                                      const size_t image_texture_id,
                                      Progress &progress)
@@ -521,7 +521,7 @@ void ImageManager::device_load_image(Device *device,
       texture_resolution = std::min(texture_resolution, float(texture_limit) / float(max_dim));
     }
     img->vdb_memory = image_cache.load_image_full(
-        *device, *img->loader, img->metadata, texture_resolution, tex);
+        device, *img->loader, img->metadata, texture_resolution, tex);
   }
 
   /* Update image texture device data. */
@@ -674,7 +674,7 @@ void ImageManager::device_update(Device &device, Scene &scene, Progress &progres
     }
     else if (img && img->need_load) {
       pool.push([this, &device, &scene, image_texture_id, &progress] {
-        device_load_image(&device, scene, image_texture_id, progress);
+        device_load_image(device, scene, image_texture_id, progress);
       });
     }
   }
@@ -718,7 +718,7 @@ void ImageManager::device_load_images(Device &device,
         device_free_image(scene, img->image_texture_id);
       }
       else if (img->need_load) {
-        device_load_image(&device, scene, img->image_texture_id, progress);
+        device_load_image(device, scene, img->image_texture_id, progress);
       }
     });
   }
@@ -730,7 +730,7 @@ void ImageManager::device_load_images(Device &device,
   device_copy_image_textures(device, scene);
 }
 
-void ImageManager::device_load_builtin(Device *device, Scene &scene, Progress &progress)
+void ImageManager::device_load_builtin(Device &device, Scene &scene, Progress &progress)
 {
   /* Load only builtin images, Blender needs this to load evaluated
    * scene data from depsgraph before it is freed. */
@@ -743,7 +743,7 @@ void ImageManager::device_load_builtin(Device *device, Scene &scene, Progress &p
   TaskPool pool;
   for (auto [image_texture_id, img] : images.enumerate()) {
     if (img && img->need_load && img->builtin) {
-      pool.push([this, device, &scene, image_texture_id, &progress] {
+      pool.push([this, &device, &scene, image_texture_id, &progress] {
         device_load_image(device, scene, image_texture_id, progress);
       });
     }
