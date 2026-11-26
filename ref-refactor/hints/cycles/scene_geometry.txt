@@ -1,2 +1,3 @@
 nonnull ccl::AttributeSet::add_from:return  # attribute.cpp:716-731: returns either attr (inside `if (attr)`, line 718-722) or &attributes.back() (line 730); never null
 nonnull ccl::GeometryManager::device_update_attributes:geom  # all 4 locals: three iterate scene.geometry (geometry_attributes.cpp:598,679,726; elements dereferenced unconditionally), one is object->geometry (644) dereferenced unconditionally at 647 (geom->index) before use
+nonnull ccl::XMLReadState::scene  # only assigned once at cycles_xml.cpp:872 (&scene reference) right after construction and copied into substates (812-854); no reads before that

@@ -373,7 +373,7 @@ static void xml_read_background(XMLReadState &state, const xml_node node)
 
 /* Mesh */
 
-static Mesh *xml_add_mesh(Scene *scene, const Transform &tfm, Object *object)
+static Mesh *xml_add_mesh(Scene &scene, const Transform &tfm, Object *object)
 {
   if (object && object->get_geometry()->is_mesh()) {
     /* Use existing object and mesh */
@@ -383,10 +383,10 @@ static Mesh *xml_add_mesh(Scene *scene, const Transform &tfm, Object *object)
   }
 
   /* Create mesh */
-  Mesh *mesh = scene->create_node<Mesh>();
+  Mesh *mesh = scene.create_node<Mesh>();
 
   /* Create object. */
-  object = scene->create_node<Object>();
+  object = scene.create_node<Object>();
   object->set_geometry(mesh);
   object->set_tfm(tfm);
 
@@ -396,7 +396,7 @@ static Mesh *xml_add_mesh(Scene *scene, const Transform &tfm, Object *object)
 static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 {
   /* add mesh */
-  Mesh *mesh = xml_add_mesh(state.scene, state.tfm, state.object);
+  Mesh *mesh = xml_add_mesh(*state.scene, state.tfm, state.object);
   array<Node *> used_shaders = mesh->get_used_shaders();
   used_shaders.push_back_slow(state.shader);
   mesh->set_used_shaders(used_shaders);
