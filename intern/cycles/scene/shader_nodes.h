@@ -1816,7 +1816,7 @@ class SetNormalNode : public ShaderNode {
 
 class OSLNode final : public ShaderNode {
  public:
-  static OSLNode *create(ShaderGraph *graph,
+  static OSLNode &create(ShaderGraph *graph,
                          const size_t num_inputs,
                          const OSLNode *from = nullptr);
   ~OSLNode() override;

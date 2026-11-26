@@ -845,7 +845,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
   }
 
   /* create node */
-  OSLNode *node = OSLNode::create(graph, num_inputs);
+  OSLNode *node = &OSLNode::create(graph, num_inputs);
 
   /* add new sockets from parameters */
   const set<void *> used_sockets;
@@ -1011,7 +1011,7 @@ OSLCompiler::OSLCompiler(OSL::ShadingSystem *ss, Scene *scene, Progress &progres
   background = false;
 }
 
-string OSLCompiler::id(const ShaderNode *node) const
+string OSLCompiler::id(const ShaderNode &node) const
 {
   /* assign layer unique name based on pointer address + bump mode */
   std::stringstream stream;
@@ -1020,7 +1020,7 @@ string OSLCompiler::id(const ShaderNode *node) const
    * are added to the pointer string. */
   stream.imbue(std::locale("C"));
 
-  stream << "node_" << node->type->name << "_" << node;
+  stream << "node_" << node.type->name << "_" << &node;
 
   return stream.str();
 }
@@ -1189,7 +1189,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
 
   /* Create shader of the appropriate type. OSL only distinguishes between "surface"
    * and "displacement" at the moment. */
-  ss->Shader(*current_group, get_shader_usage(), name, id(node));
+  ss->Shader(*current_group, get_shader_usage(), name, id(*node));
 
   /* link inputs to other nodes */
   for (const ShaderInput *input : node->inputs) {
@@ -1200,8 +1200,8 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
 
       /* connect shaders */
       const LayerParam layer_param_from = get_output_layer_param(
-          id(input->link->parent), compatible_name(*input->link->parent, *input->link));
-      const string id_to = id(node);
+          id(*input->link->parent), compatible_name(*input->link->parent, *input->link));
+      const string id_to = id(*node);
       const string param_to = compatible_name(*node, *input);
 
       ss->ConnectShaders(
@@ -1251,7 +1251,7 @@ void OSLCompiler::add_output_converter(const ShaderNode *node,
                                        string_view converter_output_parameter,
                                        string_view shader_output_parameter)
 {
-  const string node_id = id(node);
+  const string node_id = id(*node);
   const string converter_id = node_id + "_" + string(shader_output_parameter);
 
   ss->Shader(*current_group, get_shader_usage(), converter_name, converter_id);

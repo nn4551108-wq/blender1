@@ -540,7 +540,7 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
     /* If no shaders with shadow transparency, remove attribute. */
     const Attribute *attr = attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
     if (attr) {
-      attributes.remove(attr);
+      attributes.remove(*attr);
       return true;
     }
     return false;
@@ -588,7 +588,7 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
       });
 
   if (is_fully_opaque) {
-    attributes.remove(attr);
+    attributes.remove(*attr);
     return attribute_exists;
   }
 

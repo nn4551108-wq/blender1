@@ -27,10 +27,10 @@ namespace nanovdb {
 /* Utilities */
 
 template<typename DstT, typename SrcT>
-const ccl_device ccl_global DstT *PtrAdd(const ccl_global SrcT *p, int64_t offset)
+const ccl_device ccl_global DstT &PtrAdd(const ccl_global SrcT *p, int64_t offset)
 {
-  return reinterpret_cast<const ccl_global DstT *>(reinterpret_cast<const ccl_global char *>(p) +
-                                                   offset);
+  return *reinterpret_cast<const ccl_global DstT *>(reinterpret_cast<const ccl_global char *>(p) +
+                                                    offset);
 }
 
 /* Coord */
@@ -93,7 +93,7 @@ template<typename RootT> struct alignas(NANOVDB_DATA_ALIGNMENT) Tree {
   const ccl_device_inline_method ccl_global RootT &root() const ccl_global
   {
     return *reinterpret_cast<const ccl_global RootT *>(
-        mNodeOffset[3] ? PtrAdd<uint8_t>(this, mNodeOffset[3]) : nullptr);
+        mNodeOffset[3] ? &PtrAdd<uint8_t>(this, mNodeOffset[3]) : nullptr);
   }
 };
 
@@ -150,7 +150,7 @@ template<typename ChildT> struct alignas(NANOVDB_DATA_ALIGNMENT) RootNode {
   const ccl_device_inline_method ccl_global ChildT *getChild(const ccl_global Tile *tile) const
       ccl_global
   {
-    return PtrAdd<ChildT>(this, tile->child);
+    return &PtrAdd<ChildT>(this, tile->child);
   }
 
   ccl_static_constexpr uint32_t LEVEL = 1 + ChildT::LEVEL;
@@ -182,7 +182,7 @@ struct alignas(NANOVDB_DATA_ALIGNMENT) InternalNode {
 
   const ccl_device_inline_method ccl_global ChildT *getChild(const uint32_t n) const ccl_global
   {
-    return PtrAdd<ChildT>(this, mTable[n].child);
+    return &PtrAdd<ChildT>(this, mTable[n].child);
   }
 
   ccl_static_constexpr uint32_t LOG2DIM = Log2Dim;

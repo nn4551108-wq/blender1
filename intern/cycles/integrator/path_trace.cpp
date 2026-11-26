@@ -621,7 +621,7 @@ void PathTrace::set_denoiser_params(const DenoiseParams &params)
 
   if (need_to_recreate_denoiser) {
     denoiser_ = Denoiser::create(
-        effective_denoise_device, cpu_fallback_device, effective_denoise_params, interop_device);
+        *effective_denoise_device, cpu_fallback_device, effective_denoise_params, interop_device);
 
     if (denoiser_) {
       /* Only take into account the "immediate" cancel to have interactive rendering responding to

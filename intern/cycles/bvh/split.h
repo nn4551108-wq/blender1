@@ -71,7 +71,7 @@ class BVHSpatialSplit {
                   const BVHUnaligned *unaligned_heuristic = nullptr,
                   const Transform *aligned_space = nullptr);
 
-  void split(const BVHBuild *builder, BVHRange &left, BVHRange &right, const BVHRange &range);
+  void split(const BVHBuild &builder, BVHRange &left, BVHRange &right, const BVHRange &range);
 
   void split_reference(const BVHBuild &builder,
                        BVHReference &left,
@@ -217,12 +217,12 @@ class BVHMixedSplit {
     no_split = (minSAH == leafSAH && builder.range_within_max_leaf_size(range, references));
   }
 
-  __forceinline void split(const BVHBuild *builder,
+  __forceinline void split(const BVHBuild &builder,
                            BVHRange &left,
                            BVHRange &right,
                            const BVHRange &range)
   {
-    if (builder->params.use_spatial_split && minSAH == spatial.sah) {
+    if (builder.params.use_spatial_split && minSAH == spatial.sah) {
       spatial.split(builder, left, right, range);
     }
     if (!left.size() || !right.size()) {

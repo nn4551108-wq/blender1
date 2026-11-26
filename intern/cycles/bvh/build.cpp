@@ -841,10 +841,10 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   BVHRange left;
   BVHRange right;
   if (do_unalinged_split) {
-    unaligned_split.split(this, left, right, range);
+    unaligned_split.split(*this, left, right, range);
   }
   else {
-    split.split(this, left, right, range);
+    split.split(*this, left, right, range);
   }
 
   progress_total += left.size() + right.size() - range.size();

@@ -46,7 +46,7 @@ void ProceduralManager::update(Scene *scene, Progress &progress)
       return;
     }
 
-    procedural->generate(scene, progress);
+    procedural->generate(*scene, progress);
   }
 
   if (progress.get_cancel()) {

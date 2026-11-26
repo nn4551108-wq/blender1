@@ -50,7 +50,7 @@ class Denoiser {
    * - If Denoiser from params is not supported by provided denoise device, then Blender will
    *   fallback on the OIDN CPU denoising and use provided cpu_fallback_device.
    * - Specifying the graphics interop device helps pick a more efficient denoising device.*/
-  static unique_ptr<Denoiser> create(Device *denoiser_device,
+  static unique_ptr<Denoiser> create(Device &denoiser_device,
                                      Device *cpu_fallback_device,
                                      const DenoiseParams &params,
                                      const GraphicsInteropDevice &interop_device);

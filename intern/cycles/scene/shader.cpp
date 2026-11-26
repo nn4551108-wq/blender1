@@ -547,7 +547,7 @@ void ShaderManager::device_update_pre(const Device * /*device*/,
                                            output->input("Displacement")->link;
       shader->has_bssrdf_bump = shader->has_bump_from_displacement;
 
-      shader->graph->finalize(&scene,
+      shader->graph->finalize(scene,
                               shader->has_bump_from_displacement,
                               shader->get_displacement_method() == DISPLACE_BOTH);
 

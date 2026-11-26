@@ -241,7 +241,7 @@ class AttributeSet {
   Attribute *find(const AttributeRequest &req) const;
   Attribute *find_matching(const Attribute &other);
 
-  void remove(const Attribute *attribute);
+  void remove(const Attribute &attribute);
 
   void remove(list<Attribute>::iterator it);
 

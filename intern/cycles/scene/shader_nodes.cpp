@@ -8305,7 +8305,7 @@ OSLNode::~OSLNode()
 
 ShaderNode *OSLNode::clone(ShaderGraph *graph) const
 {
-  return OSLNode::create(graph, this->inputs.size(), this);
+  return &OSLNode::create(graph, this->inputs.size(), this);
 }
 
 void OSLNode::attributes(Shader *shader, AttributeRequestSet *attributes)
@@ -8328,7 +8328,7 @@ void OSLNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-OSLNode *OSLNode::create(ShaderGraph *graph, const size_t num_inputs, const OSLNode *from)
+OSLNode &OSLNode::create(ShaderGraph *graph, const size_t num_inputs, const OSLNode *from)
 {
   /* allocate space for the node itself and parameters, aligned to 16 bytes
    * assuming that's the most parameter types need */
@@ -8339,14 +8339,14 @@ OSLNode *OSLNode::create(ShaderGraph *graph, const size_t num_inputs, const OSLN
   memset(node_memory, 0, node_size + inputs_size);
 
   if (!from) {
-    return &graph->create_osl_node<OSLNode>(node_memory);
+    return graph->create_osl_node<OSLNode>(node_memory);
   }
   /* copy input default values and node type for cloning */
   memcpy(node_memory + node_size, (char *)from + node_size, inputs_size);
 
   OSLNode *node = &graph->create_osl_node<OSLNode>(node_memory, *from);
   node->type = new NodeType(*(from->type));
-  return node;
+  return *node;
 }
 
 char *OSLNode::input_default_value()

@@ -652,7 +652,7 @@ DenoiserPipeline::DenoiserPipeline(const DeviceInfo &denoiser_device_info,
   device_cpu_info(cpu_devices);
   cpu_device = device_cpu_create(cpu_devices[0], device->stats, device->profiler, true);
 
-  denoiser = Denoiser::create(device.get(), cpu_device.get(), params, GraphicsInteropDevice());
+  denoiser = Denoiser::create(*device.get(), cpu_device.get(), params, GraphicsInteropDevice());
   if (denoiser) {
     denoiser->load_kernels(nullptr);
   }

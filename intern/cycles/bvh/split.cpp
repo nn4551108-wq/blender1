@@ -230,7 +230,7 @@ BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
   }
 }
 
-void BVHSpatialSplit::split(const BVHBuild *builder,
+void BVHSpatialSplit::split(const BVHBuild &builder,
                             BVHRange &left,
                             BVHRange &right,
                             const BVHRange &range)
@@ -279,7 +279,7 @@ void BVHSpatialSplit::split(const BVHBuild *builder,
                                 refs[left_end].prim_type());
     BVHReference lref;
     BVHReference rref;
-    split_reference(*builder, lref, rref, curr_ref, this->dim, this->pos);
+    split_reference(builder, lref, rref, curr_ref, this->dim, this->pos);
 
     /* compute SAH for duplicate/unsplit candidates. */
     BoundBox lub = left_bounds;   // Unsplit to left:     new left-hand bounds.
@@ -292,10 +292,10 @@ void BVHSpatialSplit::split(const BVHBuild *builder,
     ldb.grow(lref.bounds());
     rdb.grow(rref.bounds());
 
-    const float lac = builder->params.primitive_cost(left_end - left_start);
-    const float rac = builder->params.primitive_cost(right_end - right_start);
-    const float lbc = builder->params.primitive_cost(left_end - left_start + 1);
-    const float rbc = builder->params.primitive_cost(right_end - right_start + 1);
+    const float lac = builder.params.primitive_cost(left_end - left_start);
+    const float rac = builder.params.primitive_cost(right_end - right_start);
+    const float lbc = builder.params.primitive_cost(left_end - left_start + 1);
+    const float rbc = builder.params.primitive_cost(right_end - right_start + 1);
 
     const float unsplitLeftSAH = lub.safe_area() * lbc + right_bounds.safe_area() * rac;
     const float unsplitRightSAH = left_bounds.safe_area() * lac + rub.safe_area() * rbc;

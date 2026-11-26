@@ -210,7 +210,7 @@ class OSLCompiler {
     friend auto operator<=>(const LayerParam &lhs, const LayerParam &rhs) = default;
   };
 
-  string id(const ShaderNode *node) const;
+  string id(const ShaderNode &node) const;
   string_view get_shader_usage() const;
   LayerParam get_output_layer_param(string_view layer, string_view param) const;
   OSL::ShaderGroupRef compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);

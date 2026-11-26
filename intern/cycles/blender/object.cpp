@@ -189,7 +189,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
       return nullptr;
     }
   }
-  else if (culling.test(scene, b_ob, tfm)) {
+  else if (culling.test(*scene, b_ob, tfm)) {
     return nullptr;
   }
 

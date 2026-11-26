@@ -1098,13 +1098,13 @@ Attribute *AttributeSet::find(const AttributeRequest &req) const
   return nullptr;
 }
 
-void AttributeSet::remove(const Attribute *attribute)
+void AttributeSet::remove(const Attribute &attribute)
 {
-  if (attribute->std == ATTR_STD_NONE) {
-    remove(attribute->name);
+  if (attribute.std == ATTR_STD_NONE) {
+    remove(attribute.name);
   }
   else {
-    remove(attribute->std);
+    remove(attribute.std);
   }
 }
 

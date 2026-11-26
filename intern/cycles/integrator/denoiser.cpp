@@ -160,7 +160,7 @@ DenoiseParams get_effective_denoise_params(Device &denoiser_device,
   return effective_denoise_params;
 }
 
-unique_ptr<Denoiser> Denoiser::create(Device *denoiser_device,
+unique_ptr<Denoiser> Denoiser::create(Device &denoiser_device,
                                       Device *cpu_fallback_device,
                                       const DenoiseParams &params,
                                       const GraphicsInteropDevice &interop_device)
@@ -168,7 +168,7 @@ unique_ptr<Denoiser> Denoiser::create(Device *denoiser_device,
 
   Device *single_denoiser_device;
   const DenoiseParams effective_denoiser_params = get_effective_denoise_params(
-      *denoiser_device, cpu_fallback_device, params, interop_device, single_denoiser_device);
+      denoiser_device, cpu_fallback_device, params, interop_device, single_denoiser_device);
 
   const bool is_cpu_denoiser_device = single_denoiser_device->info.type == DEVICE_CPU;
   if (is_cpu_denoiser_device == false) {

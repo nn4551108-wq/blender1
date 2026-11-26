@@ -61,7 +61,7 @@ void BlenderObjectCulling::init_object(Scene &scene, blender::Object &b_ob)
   }
 }
 
-bool BlenderObjectCulling::test(const Scene *scene,
+bool BlenderObjectCulling::test(const Scene &scene,
                                 const blender::Object &b_ob,
                                 const Transform &tfm) const
 {
@@ -85,8 +85,8 @@ bool BlenderObjectCulling::test(const Scene *scene,
     bb[i] = transform_point(&tfm, p);
   }
 
-  const bool camera_culled = use_camera_cull_ && test_camera(*scene, bb);
-  const bool distance_culled = use_distance_cull_ && test_distance(*scene, bb);
+  const bool camera_culled = use_camera_cull_ && test_camera(scene, bb);
+  const bool distance_culled = use_distance_cull_ && test_distance(scene, bb);
 
   return ((camera_culled && distance_culled) || (camera_culled && !use_distance_cull_) ||
           (distance_culled && !use_camera_cull_));

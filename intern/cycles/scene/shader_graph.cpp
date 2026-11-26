@@ -374,7 +374,7 @@ void ShaderGraph::simplify(Scene &scene)
   }
 }
 
-void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space)
+void ShaderGraph::finalize(Scene &scene, bool do_bump, bool bump_in_object_space)
 {
   /* before compiling, the shader graph may undergo a number of modifications.
    * currently we set default geometry shader inputs, and create automatic bump
@@ -382,7 +382,7 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
    * modified afterwards. */
 
   if (!finalized) {
-    simplify(*scene);
+    simplify(scene);
 
     if (do_bump) {
       bump_from_displacement(bump_in_object_space);
