@@ -15,7 +15,7 @@ class HdCyclesRenderPass final : public PXR_NS::HdRenderPass {
  public:
   HdCyclesRenderPass(PXR_NS::HdRenderIndex *index,
                      const PXR_NS::HdRprimCollection &collection,
-                     HdCyclesSession *renderParam);
+                     HdCyclesSession &renderParam);
   ~HdCyclesRenderPass() override;
 
   bool IsConverged() const override;

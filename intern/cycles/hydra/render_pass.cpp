@@ -26,8 +26,8 @@ HDCYCLES_NAMESPACE_OPEN_SCOPE
 
 HdCyclesRenderPass::HdCyclesRenderPass(HdRenderIndex *index,
                                        const HdRprimCollection &collection,
-                                       HdCyclesSession *renderParam)
-    : HdRenderPass(index, collection), _renderParam(renderParam)
+                                       HdCyclesSession &renderParam)
+    : HdRenderPass(index, collection), _renderParam(&renderParam)
 {
   Session *const session = _renderParam->session;
   // Reset cancel state so session thread can continue rendering

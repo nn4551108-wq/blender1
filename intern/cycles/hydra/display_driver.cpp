@@ -20,8 +20,8 @@
 
 HDCYCLES_NAMESPACE_OPEN_SCOPE
 
-HdCyclesDisplayDriver::HdCyclesDisplayDriver(HdCyclesSession *renderParam, Hgi *hgi)
-    : _renderParam(renderParam), _hgi(hgi)
+HdCyclesDisplayDriver::HdCyclesDisplayDriver(HdCyclesSession &renderParam, Hgi *hgi)
+    : _renderParam(&renderParam), _hgi(hgi)
 {
 }
 
