@@ -1,0 +1,59 @@
+struct Scene {
+  int value;
+};
+
+struct Geometry {
+  void tag_update(Scene *scene, bool rebuild);
+};
+
+void Geometry::tag_update(Scene *scene, bool rebuild)
+{
+  scene->value = rebuild;
+}
+
+/* Same name as the dependent call, but not called by any instantiation. */
+struct Integrator {
+  void tag_update(Scene *scene, bool rebuild);
+};
+
+void Integrator::tag_update(Scene *scene, bool rebuild)
+{
+  scene->value = rebuild;
+}
+
+/* Never instantiated, can call any function with this name. */
+struct Light {
+  void sync(Scene *scene);
+};
+
+void Light::sync(Scene *scene)
+{
+  scene->value = 1;
+}
+
+template<typename T> void tag_all(T *geom, Scene *scene)
+{
+  geom->tag_update(scene, true);
+}
+
+template<typename T> void sync_all(T *light, Scene *scene)
+{
+  light->sync(scene);
+}
+
+void update(Geometry *geom, Integrator *integrator, Scene *scene)
+{
+  tag_all(geom, scene);
+  integrator->tag_update(scene, false);
+}
+
+int main()
+{
+  Scene scene;
+  Geometry geom;
+  Integrator integrator;
+  Light light;
+  update(&geom, &integrator, &scene);
+  light.sync(&scene);
+  return 0;
+}

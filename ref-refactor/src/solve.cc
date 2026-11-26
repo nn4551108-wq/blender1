@@ -12,6 +12,7 @@
 #include "llvm/Support/raw_ostream.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -180,7 +181,11 @@ struct Solver::Impl {
   std::vector<EditFact> edits;
 
   std::unordered_map<std::string, std::vector<Reason>> function_blocks;
-  std::unordered_set<std::string> dependent_names;
+  /** Dependent call names with their template pattern and location. */
+  std::vector<std::array<std::string, 3>> dependent_calls;
+  std::unordered_set<std::string> instantiated_patterns;
+  /** Dependent call names that can't be resolved through instantiations, with location. */
+  std::unordered_map<std::string, std::string> dependent_names;
   std::vector<std::unordered_set<std::string>> skipped_regions;
   std::unordered_map<std::string, std::vector<int>> skipped_name_regions;
   std::unordered_set<std::string> skipped_defines;
@@ -425,8 +430,11 @@ void Solver::Impl::add_line(const std::string &line)
     const std::string loc = str(2);
     const std::string file = loc.substr(0, loc.find(':'));
     if (loc.empty() || file == "?" || in_targets(file)) {
-      dependent_names.insert(str(1));
+      dependent_calls.push_back({str(1), loc, f.size() > 3 ? str(3) : std::string()});
     }
+  }
+  else if (type == "DI") {
+    instantiated_patterns.insert(str(1));
   }
   else if (type == "SKR") {
     /* Identifiers of an inactive region, indexed by name. */
@@ -475,6 +483,14 @@ bool Solver::Impl::in_inactive_code(const Slot &s) const
 
 void Solver::Impl::prepare()
 {
+  /* Dependent calls in instantiated templates block the resolved callees
+   * through the instantiation scan. Others could call any function by name. */
+  for (const auto &[name, loc, pattern] : dependent_calls) {
+    if (pattern.empty() || !instantiated_patterns.count(pattern)) {
+      dependent_names.emplace(name, relative_path(loc));
+    }
+  }
+
   /* Groups. */
   parent.resize(slots.size());
   for (size_t i = 0; i < slots.size(); i++) {
@@ -540,9 +556,8 @@ void Solver::Impl::prepare()
         s.ref_blocks.push_back({"name referenced outside scanned code (add --scan paths)",
                                 relative_path(s.file) + ":" + std::to_string(s.line)});
       }
-      if (dependent_names.count(s.fname)) {
-        s.ref_blocks.push_back({"function name used in dependent call",
-                                relative_path(s.file) + ":" + std::to_string(s.line)});
+      if (auto it = dependent_names.find(s.fname); it != dependent_names.end()) {
+        s.ref_blocks.push_back({"function name used in dependent call", it->second});
       }
     }
     /* Fields assigned in code that is not analyzed. */

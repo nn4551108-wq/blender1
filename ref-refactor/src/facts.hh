@@ -33,7 +33,9 @@
  *   MU  key macro                 slot used as argument of macro
  *   MUC key macro                 dereferenced within a macro argument, affects const only
  *   O   qualname arity fkey       overload information
- *   DN  name loc                  name used in dependent call
+ *   DN  name loc pattern          name used in dependent call, in the template
+ *                                 pattern (empty when not known)
+ *   DI  pattern                   template pattern instantiated with a body
  *   SKR id names                  identifiers (space separated) in an inactive
  *                                 preprocessor region or unparsed file
  *   SKD name                      macro defined in inactive preprocessor code

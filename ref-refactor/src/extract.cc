@@ -490,6 +490,8 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
 
  private:
   const CXXMethodDecl *current_method();
+  std::string pattern_key(const FunctionDecl *fd);
+  std::string dependent_pattern();
   void block_implicit_this(bool implicit, SourceLocation loc);
   std::vector<const FunctionDecl *> function_stack_;
   std::string this_slot(const CXXMethodDecl *md);
@@ -1607,13 +1609,13 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
       return true;
     }
   }
-  fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc())});
+  fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc()), dependent_pattern()});
   return true;
 }
 
 bool Extractor::VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e)
 {
-  fact({"DN", e->getMemberName().getAsString(), loc_str(e->getMemberLoc())});
+  fact({"DN", e->getMemberName().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern()});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
@@ -1629,7 +1631,7 @@ void Extractor::block_implicit_this(bool implicit, SourceLocation loc)
 
 bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 {
-  fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc())});
+  fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern()});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
@@ -1699,6 +1701,11 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
         }
       }
       const bool instantiation = fd && fd->isTemplateInstantiation();
+      if (instantiation && fd->doesThisDeclarationHaveABody()) {
+        if (const FunctionDecl *pattern = fd->getTemplateInstantiationPattern()) {
+          ex.fact({"DI", ex.pattern_key(pattern)});
+        }
+      }
       depth += instantiation;
       const bool result = RecursiveASTVisitor<Visitor>::TraverseDecl(d);
       depth -= instantiation;
@@ -2372,6 +2379,23 @@ std::string Extractor::this_slot(const CXXMethodDecl *md)
 const CXXMethodDecl *Extractor::current_method()
 {
   return function_stack_.empty() ? nullptr : dyn_cast<CXXMethodDecl>(function_stack_.back());
+}
+
+/** Identifies a template pattern, shared by declarations and instantiations. */
+std::string Extractor::pattern_key(const FunctionDecl *fd)
+{
+  return loc_str(fd->getCanonicalDecl()->getLocation());
+}
+
+/** Outermost templated function being traversed, empty if none. */
+std::string Extractor::dependent_pattern()
+{
+  for (const FunctionDecl *fd : function_stack_) {
+    if (fd->isDependentContext()) {
+      return pattern_key(fd);
+    }
+  }
+  return "";
 }
 
 bool Extractor::TraverseDecl(Decl *d)
