@@ -1,75 +1,106 @@
-import sys
+#!/usr/bin/env python3
+"""
+Run one ref_refactor test in an isolated temporary directory.
+
+A test <name>.cpp is refactored and compared against <name>.expected.cpp.
+Optional companion files:
+  <name>.h / <name>.expected.h   header included by the test
+  <name>.hints                   hints file
+  <name>.args                    extra command line arguments
+The refactored code must also still compile.
+"""
+
+import difflib
+import json
+import os
 import shutil
 import subprocess
-import os
-import difflib
+import sys
+import tempfile
 
-if len(sys.argv) < 5:
-    print("Usage: run_test.py <tool_path> <test_file> <expected_file> <include_dir> [config_file]")
-    sys.exit(1)
 
-tool_path = sys.argv[1]
-test_file = sys.argv[2]
-expected_file = sys.argv[3]
-include_dir = sys.argv[4]
-config_file = sys.argv[5] if len(sys.argv) > 5 else None
+def main():
+    tool, test_dir, name = sys.argv[1:4]
+    update = os.environ.get("RR_TEST_UPDATE") == "1"
 
-# Extra arguments for analyze.py from environment
-extra_analyze_args = os.environ.get("ANALYZE_ARGS", "").split()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = os.path.realpath(tmp)
+        files = [name + ".cpp"]
+        if os.path.exists(os.path.join(test_dir, name + ".h")):
+            files.append(name + ".h")
+        for f in files:
+            shutil.copy(os.path.join(test_dir, f), os.path.join(tmp, f))
+        # Shared helper headers included by the test, not compared.
+        with open(os.path.join(test_dir, name + ".cpp")) as fh:
+            source = fh.read()
+        for f in os.listdir(test_dir):
+            if f.endswith(".h") and f not in files and '#include "' + f + '"' in source:
+                shutil.copy(os.path.join(test_dir, f), os.path.join(tmp, f))
 
-# Work in the binary directory to avoid polluting source
-temp_file = os.path.basename(test_file) + ".temp.cpp"
-shutil.copy(test_file, temp_file)
+        compile_command = ["clang++", "-std=c++17", "-fsyntax-only", "-I", tmp]
+        with open(os.path.join(tmp, "compile_commands.json"), "w") as f:
+            json.dump([{
+                "directory": tmp,
+                "arguments": compile_command + [name + ".cpp"],
+                "file": os.path.join(tmp, name + ".cpp"),
+            }], f)
 
-# Artifacts are now in ref-refactor/tmp/ relative to CWD
-tmp_dir = os.path.join("ref-refactor", "tmp")
-os.makedirs(tmp_dir, exist_ok=True)
+        cmd = [tool, "apply", "-p", tmp, "--cache", os.path.join(tmp, "cache")]
+        hints = os.path.join(test_dir, name + ".hints")
+        if os.path.exists(hints):
+            cmd += ["--hints", hints]
+        extra_args = []
+        args = os.path.join(test_dir, name + ".args")
+        if os.path.exists(args):
+            with open(args) as f:
+                extra_args = f.read().replace("{tmp}", tmp).split()
+        if not any(arg.startswith("--target") for arg in extra_args):
+            extra_args += ["--target", tmp]
+        if not any(arg.startswith("--scan") for arg in extra_args):
+            extra_args += ["--scan", tmp]
+        cmd += extra_args
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(result.stdout + result.stderr)
+            print("FAILED: tool returned", result.returncode)
+            return 1
 
-def cleanup_artifacts():
-    for f in ["refactor_plan.txt", "refactor_pointers.txt", "refactor_interfaces.txt", "refactor_const.txt"]:
-        p = os.path.join(tmp_dir, f)
-        if os.path.exists(p):
-            os.remove(p)
+        failed = False
+        for f in files:
+            base, ext = os.path.splitext(f)
+            expected_path = os.path.join(test_dir, base + ".expected" + ext)
+            with open(os.path.join(tmp, f)) as fh:
+                actual = fh.read()
+            if update:
+                with open(expected_path, "w") as fh:
+                    fh.write(actual)
+                continue
+            if not os.path.exists(expected_path):
+                print("FAILED: missing", expected_path)
+                failed = True
+                continue
+            with open(expected_path) as fh:
+                expected = fh.read()
+            if actual != expected:
+                failed = True
+                sys.stdout.writelines(difflib.unified_diff(
+                    expected.splitlines(True), actual.splitlines(True),
+                    "expected/" + f, "actual/" + f))
 
-cleanup_artifacts()
+        # Refactored code must compile.
+        result = subprocess.run(compile_command + [os.path.join(tmp, name + ".cpp")],
+                                capture_output=True, text=True, cwd=tmp)
+        if result.returncode != 0:
+            print(result.stderr)
+            print("FAILED: refactored code does not compile")
+            failed = True
 
-analyze_args = []
-if config_file:
-    if config_file.endswith(".diff"):
-        analyze_args = ["--diff", config_file]
-    else:
-        shutil.copy(config_file, os.path.join(tmp_dir, "refactor_interfaces.txt"))
+        if failed:
+            print("FAILED:", name)
+            return 1
+        print("PASSED:", name)
+        return 0
 
-try:
-    # Locate scripts
-    script_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    analyze_script = os.path.join(script_dir, "analyze.py")
-    refactor_script = os.path.join(script_dir, "refactor.py")
 
-    # Run Analyze (Scan + Analyze)
-    # Redirect output to silence it unless error
-    subprocess.check_call([sys.executable, analyze_script, temp_file] + analyze_args + extra_analyze_args + ["--", "-isystem", include_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    # Run Refactor
-    subprocess.check_call([sys.executable, refactor_script, temp_file, "--", "-isystem", include_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    # Compare
-    with open(temp_file, 'r') as f1:
-        actual = f1.readlines()
-    with open(expected_file, 'r') as f2:
-        expected = f2.readlines()
-
-    diff = difflib.unified_diff(expected, actual, fromfile="expected", tofile="actual")
-    diff_list = list(diff)
-
-    if diff_list:
-        print(f"Test failed: {test_file}")
-        for line in diff_list:
-            sys.stdout.write(line)
-        sys.exit(1)
-
-    print(f"Test passed: {test_file}")
-
-finally:
-    if os.path.exists(temp_file):
-        os.remove(temp_file)
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,80 @@
+/* Fact format shared by extraction and solving.
+ *
+ * Facts are text lines with tab separated fields, the first field being the
+ * fact type. Extraction writes one fact file per translation unit, the solver
+ * loads and deduplicates all of them.
+ *
+ * Slot keys identify a parameter, return value or local variable:
+ *   <function key>#<index>   parameter
+ *   <function key>#ret       return value
+ *   L@<file>:<offset>:<name> local variable or lambda parameter
+ *
+ * Fact types:
+ *   S   key kind fkey fname qualname pname file line flags pointee
+ *         kind: P param, R return, L local, A auto-deduced local (no edits)
+ *         flags: c const candidate, r ref candidate, v pure virtual
+ *   B   key                       definition analyzed
+ *   CB  key reason loc            const blocked
+ *   CD  key dep loc               const requires dep const
+ *   RB  key reason loc            ref blocked
+ *   RD  key                       unconditionally dereferenced (non-null proof)
+ *   RU  key                       dereferenced or member accessed
+ *   RP  key slot                  passed to parameter slot
+ *   F   key kind loc [src]        value flowing into slot
+ *         kind: nonnull, null, unknown, slot (src = slot key)
+ *   G   key1 key2                 slots must be decided together (overrides)
+ *   FB  fkey reason loc           block all slots of function
+ *   E   file offset length text loc lit...
+ *         edit, active when all literals hold: C:key, R:key, !R:key.
+ *         Empty file means the location is not editable (macro body).
+ *   MU  key macro                 slot used as argument of macro
+ *   O   qualname arity fkey       overload information
+ *   DN  name                      name used in dependent call
+ *   SK  name                      identifier in inactive preprocessor code
+ *   SKD name                      macro defined in inactive preprocessor code
+ */
+
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace rr {
+
+/** Split a fact line into tab separated fields. */
+inline std::vector<std::string_view> split_fields(std::string_view line)
+{
+  std::vector<std::string_view> fields;
+  size_t start = 0;
+  while (true) {
+    const size_t tab = line.find('\t', start);
+    if (tab == std::string_view::npos) {
+      fields.push_back(line.substr(start));
+      break;
+    }
+    fields.push_back(line.substr(start, tab - start));
+    start = tab + 1;
+  }
+  return fields;
+}
+
+/** Join fields into a fact line, replacing tabs and newlines in fields. */
+inline std::string join_fields(const std::vector<std::string> &fields)
+{
+  std::string line;
+  for (size_t i = 0; i < fields.size(); i++) {
+    if (i > 0) {
+      line += '\t';
+    }
+    for (const char c : fields[i]) {
+      line += (c == '\t' || c == '\n') ? ' ' : c;
+    }
+  }
+  return line;
+}
+
+/** Identifiers in source text, skipping comments, strings and characters. */
+std::vector<std::string> lex_identifiers(std::string_view text);
+
+}  // namespace rr

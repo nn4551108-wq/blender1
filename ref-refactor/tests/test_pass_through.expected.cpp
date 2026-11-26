@@ -8,10 +8,10 @@ void use_data(Data &d)
   d.value = 42;
 }
 
-/* Function that only passes the pointer through - should NOT be converted. */
-void pass_through(Data *d)
+/* Only passes the pointer to a parameter that becomes a reference - converted too. */
+void pass_through(Data &d)
 {
-  use_data(*d);
+  use_data(d);
 }
 
 /* Function that both dereferences and passes through - should be converted. */
@@ -37,7 +37,7 @@ void caller()
 {
   Data d;
   use_data(d);
-  pass_through(&d);
+  pass_through(d);
   mixed_use(d);
 
   float buf[16];

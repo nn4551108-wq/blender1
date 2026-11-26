@@ -1,8 +1,8 @@
 struct S { int x; };
 
-int redundant_ops(S& s) {
+int redundant_ops(const S& s) {
   // If tool runs again, it should NOT change these.
-  S& p = s;
+  const S& p = s;
   return p.x;
 }
 

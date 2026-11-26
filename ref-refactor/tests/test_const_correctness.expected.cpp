@@ -72,7 +72,7 @@ void member_write(Foo *f) {
 
 void lambda_test() {
 
-    auto l = [](int *p) {
+    auto l = [](const int *p) {
 
         int x = *p;
 

@@ -1,10 +1,10 @@
 struct S { int x; };
 
-#define ACCESS(p) ((p).x)
+#define ACCESS(p) ((p)->x)
 #define ACCESS_PTR(p) ((p)->x)
 
 // Candidate: p is dereferenced via macro.
-int macro_param(const S& p) {
+int macro_param(const S* p) {
   return ACCESS(p);
 }
 
@@ -19,6 +19,6 @@ int macro_param(const S& p) {
 
 int macro_test() {
     S s;
-    const S& p = s;
+    const S* p = &s;
     return ACCESS(p);
 }

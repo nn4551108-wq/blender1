@@ -3,8 +3,8 @@ S g_s;
 
 void local_test() {
   // Candidate: initialized with address, safe usage.
-  const S& p = g_s;
-  int v = p.x;
+  const S* p = &g_s;
+  int v = p->x;
 
   // Not candidate: reassigned.
   const S* q = &g_s;

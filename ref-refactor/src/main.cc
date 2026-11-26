@@ -1,0 +1,344 @@
+/* ref_refactor: make pointers const and convert them to references.
+ *
+ * Commands:
+ *   apply         Extract facts, solve and edit target files.
+ *   solve         Extract facts and solve, print a summary without editing.
+ *   explain X     Why a function parameter (qualname[:param]) or file:line
+ *                 was or was not converted.
+ *   near-misses   Slots blocked by a single reason, for manual follow-up.
+ *   json          All decisions and reasons for target files. */
+
+#include "extract.hh"
+#include "facts.hh"
+#include "solve.hh"
+
+#include "clang/Tooling/JSONCompilationDatabase.h"
+#include "llvm/Support/CommandLine.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/Program.h"
+#include "llvm/Support/SHA1.h"
+#include "llvm/Support/ThreadPool.h"
+#include "llvm/Support/Threading.h"
+#include "llvm/Support/raw_ostream.h"
+
+#include <atomic>
+#include <fstream>
+#include <mutex>
+#include <set>
+#include <sstream>
+
+namespace cl = llvm::cl;
+
+static cl::OptionCategory category("ref_refactor options");
+static cl::list<std::string> positional(cl::Positional,
+                                        cl::desc("<command> [argument]"),
+                                        cl::OneOrMore,
+                                        cl::cat(category));
+static cl::opt<std::string> build_path("p",
+                                       cl::desc("Build directory with compile_commands.json"),
+                                       cl::cat(category));
+static cl::list<std::string> targets("target",
+                                     cl::desc("Path whose files may be edited (repeatable)"),
+                                     cl::cat(category));
+static cl::list<std::string> scan_paths(
+    "scan",
+    cl::desc("Path whose translation units are analyzed (repeatable, default: targets)"),
+    cl::cat(category));
+static cl::opt<std::string> cache_dir("cache",
+                                      cl::desc("Fact cache directory"),
+                                      cl::init("ref-refactor-cache"),
+                                      cl::cat(category));
+static cl::opt<std::string> hints_file("hints",
+                                       cl::desc("Hints file written by an agent or human"),
+                                       cl::cat(category));
+static cl::opt<std::string> mode("mode",
+                                 cl::desc("Conversions: const, ref or const,ref"),
+                                 cl::init("const,ref"),
+                                 cl::cat(category));
+static cl::list<std::string> types("type",
+                                   cl::desc("Only convert pointers to this type (repeatable)"),
+                                   cl::cat(category));
+static cl::opt<unsigned> jobs("j", cl::desc("Parallel jobs"), cl::init(0), cl::cat(category));
+static cl::opt<int> count("n", cl::desc("Number of near misses to list"), cl::init(50),
+                          cl::cat(category));
+static cl::opt<bool> verbose("verbose", cl::desc("Verbose output"), cl::cat(category));
+
+/** Bump when the fact format or extraction changes. */
+static const char *fact_version = "rr-facts-1";
+
+static bool starts_with_path(const std::string &file, const std::string &prefix)
+{
+  if (file.compare(0, prefix.size(), prefix) != 0) {
+    return false;
+  }
+  return file.size() == prefix.size() || file[prefix.size()] == '/' || prefix.back() == '/';
+}
+
+static bool in_paths(const std::string &file, const std::vector<std::string> &paths)
+{
+  for (const std::string &path : paths) {
+    if (starts_with_path(file, path)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static std::string sha1_hex(const std::string &text)
+{
+  llvm::SHA1 sha;
+  sha.update(text);
+  const auto digest = sha.final();
+  std::string hex;
+  for (const uint8_t byte : digest) {
+    static const char *chars = "0123456789abcdef";
+    hex += chars[byte >> 4];
+    hex += chars[byte & 15];
+  }
+  return hex;
+}
+
+static std::string file_stamp(const std::string &path)
+{
+  llvm::sys::fs::file_status status;
+  if (llvm::sys::fs::status(path, status)) {
+    return "missing";
+  }
+  return std::to_string(status.getLastModificationTime().time_since_epoch().count()) + ":" +
+         std::to_string(status.getSize());
+}
+
+/** Identity of this tool build, so cached facts are invalidated when it changes. */
+static std::string tool_stamp(const char *argv0)
+{
+  const std::string path = llvm::sys::fs::getMainExecutable(argv0, (void *)&tool_stamp);
+  return std::string(fact_version) + ":" + file_stamp(path);
+}
+
+struct CacheEntry {
+  std::vector<std::string> facts;
+  std::vector<std::string> dependencies;
+};
+
+static bool read_cache(const std::string &path, const std::string &stamp, CacheEntry &r_entry)
+{
+  std::ifstream in(path);
+  if (!in) {
+    return false;
+  }
+  std::string line;
+  if (!std::getline(in, line) || line != stamp) {
+    return false;
+  }
+  while (std::getline(in, line)) {
+    if (line == "---") {
+      break;
+    }
+    const auto fields = rr::split_fields(line);
+    if (fields.size() != 2 || file_stamp(std::string(fields[0])) != fields[1]) {
+      return false;
+    }
+    r_entry.dependencies.emplace_back(fields[0]);
+  }
+  while (std::getline(in, line)) {
+    r_entry.facts.push_back(line);
+  }
+  return true;
+}
+
+static void write_cache(const std::string &path, const std::string &stamp, const CacheEntry &entry)
+{
+  const std::string tmp = path + ".tmp";
+  {
+    std::ofstream out(tmp);
+    out << stamp << "\n";
+    for (const std::string &dep : entry.dependencies) {
+      out << dep << "\t" << file_stamp(dep) << "\n";
+    }
+    out << "---\n";
+    for (const std::string &fact : entry.facts) {
+      out << fact << "\n";
+    }
+  }
+  llvm::sys::fs::rename(tmp, path);
+}
+
+static std::string clang_resource_dir()
+{
+#ifdef RR_CLANG_RESOURCE_DIR
+  return RR_CLANG_RESOURCE_DIR;
+#else
+  return "";
+#endif
+}
+
+/** Extract facts for all translation units in the scan paths, using the cache. */
+static std::vector<std::string> extract_all(const clang::tooling::CompilationDatabase &db,
+                                            const std::vector<std::string> &scan,
+                                            const std::string &stamp)
+{
+  std::vector<std::string> files;
+  for (const std::string &file : db.getAllFiles()) {
+    if (in_paths(rr::normalize_path(file), scan)) {
+      files.push_back(file);
+    }
+  }
+  std::sort(files.begin(), files.end());
+
+  llvm::sys::fs::create_directories(cache_dir);
+  std::vector<std::string> extra_args = {"-w",
+                                         "-Wno-unknown-warning-option",
+                                         "-ferror-limit=0",
+                                         "-Wno-error"};
+  const std::string resource_dir = clang_resource_dir();
+  if (!resource_dir.empty()) {
+    extra_args.push_back("-resource-dir=" + resource_dir);
+  }
+
+  std::vector<CacheEntry> entries(files.size());
+  std::atomic<int> extracted(0), cached(0), failed(0);
+  std::mutex output_mutex;
+
+  const unsigned threads = jobs ? unsigned(jobs) : llvm::hardware_concurrency().compute_thread_count();
+  llvm::DefaultThreadPool pool(llvm::hardware_concurrency(threads));
+  for (size_t i = 0; i < files.size(); i++) {
+    pool.async([&, i]() {
+      const std::string &file = files[i];
+      std::string command_text;
+      for (const auto &command : db.getCompileCommands(file)) {
+        for (const std::string &arg : command.CommandLine) {
+          command_text += arg + " ";
+        }
+      }
+      const std::string key = sha1_hex(file + "\n" + command_text);
+      const std::string cache_path = cache_dir + "/" + key + ".facts";
+
+      if (read_cache(cache_path, stamp, entries[i])) {
+        cached++;
+        return;
+      }
+      entries[i] = {};
+      rr::TUResult result = rr::extract_translation_unit(db, file, extra_args);
+      if (!result.parsed) {
+        failed++;
+        std::lock_guard<std::mutex> lock(output_mutex);
+        llvm::errs() << "Failed to parse " << file << "\n";
+        return;
+      }
+      entries[i].facts = std::move(result.facts);
+      entries[i].dependencies = std::move(result.dependencies);
+      write_cache(cache_path, stamp, entries[i]);
+      const int done = ++extracted;
+      if (verbose || done % 20 == 0) {
+        std::lock_guard<std::mutex> lock(output_mutex);
+        llvm::errs() << "[" << done << "] " << file << "\n";
+      }
+    });
+  }
+  pool.wait();
+  llvm::errs() << "Translation units: " << files.size() << " (" << extracted << " extracted, "
+               << cached << " cached, " << failed << " failed)\n";
+
+  std::vector<std::string> facts;
+  std::set<std::string> parsed_files;
+  for (CacheEntry &entry : entries) {
+    facts.insert(facts.end(), entry.facts.begin(), entry.facts.end());
+    parsed_files.insert(entry.dependencies.begin(), entry.dependencies.end());
+  }
+
+  /* Source files that no translation unit includes: GPU kernels, other
+   * platforms. Their identifiers block conversion of same-named functions. */
+  static const std::set<std::string> extensions = {
+      ".h", ".hh", ".hpp", ".c", ".cc", ".cpp", ".cxx", ".cu", ".cl", ".metal", ".mm", ".m", ".hip"};
+  int unparsed = 0;
+  for (const std::string &root : scan) {
+    std::error_code ec;
+    for (llvm::sys::fs::recursive_directory_iterator it(root, ec), end; it != end && !ec;
+         it.increment(ec))
+    {
+      const std::string path = rr::normalize_path(it->path());
+      if (!extensions.count(llvm::sys::path::extension(path).str()) || parsed_files.count(path)) {
+        continue;
+      }
+      const std::vector<std::string> file_facts = rr::extract_unparsed_file(path);
+      facts.insert(facts.end(), file_facts.begin(), file_facts.end());
+      unparsed++;
+      if (verbose) {
+        llvm::errs() << "Unparsed: " << path << "\n";
+      }
+    }
+  }
+  llvm::errs() << "Unparsed source files: " << unparsed << "\n";
+  return facts;
+}
+
+int main(int argc, const char **argv)
+{
+  cl::HideUnrelatedOptions(category);
+  cl::ParseCommandLineOptions(argc, argv, "Make pointers const and convert them to references\n");
+
+  const std::string command = positional[0];
+  const std::string argument = positional.size() > 1 ? positional[1] : "";
+  static const std::set<std::string> commands = {"apply", "solve", "explain", "near-misses", "json"};
+  if (!commands.count(command)) {
+    llvm::errs() << "Unknown command " << command << "\n";
+    return 1;
+  }
+  if (targets.empty()) {
+    llvm::errs() << "No --target paths specified\n";
+    return 1;
+  }
+  if (build_path.empty()) {
+    llvm::errs() << "No build directory (-p) specified\n";
+    return 1;
+  }
+
+  std::string error;
+  auto db = clang::tooling::JSONCompilationDatabase::loadFromDirectory(build_path, error);
+  if (!db) {
+    llvm::errs() << error << "\n";
+    return 1;
+  }
+
+  rr::SolveOptions options;
+  for (const std::string &target : targets) {
+    options.targets.push_back(rr::normalize_path(target));
+  }
+  std::vector<std::string> scan;
+  for (const std::string &path : (scan_paths.empty() ? targets : scan_paths)) {
+    scan.push_back(rr::normalize_path(path));
+  }
+  options.hints_file = hints_file;
+  options.types.assign(types.begin(), types.end());
+  options.enable_const = mode.find("const") != std::string::npos;
+  options.enable_ref = mode.find("ref") != std::string::npos;
+
+  const std::vector<std::string> facts = extract_all(*db, scan, tool_stamp(argv[0]));
+
+  rr::Solver solver(options);
+  solver.add_facts(facts);
+  solver.solve();
+
+  if (command == "explain") {
+    llvm::outs() << solver.explain(argument);
+    return 0;
+  }
+  if (command == "near-misses") {
+    llvm::outs() << solver.near_misses(count);
+    return 0;
+  }
+  if (command == "json") {
+    llvm::outs() << solver.json();
+    return 0;
+  }
+
+  llvm::outs() << solver.summary();
+  if (command == "apply") {
+    const std::vector<rr::Edit> edits = solver.edits();
+    const std::vector<std::string> modified = rr::apply_edits(edits);
+    llvm::outs() << edits.size() << " edits in " << modified.size() << " files\n";
+  }
+  return 0;
+}

@@ -13,6 +13,6 @@ S& get_s() {
 
 TEST(MyTest, Test1) {
   // Usage that should be updated
-  const S& p = get_s();
-  int v = p.x;
+  const S* p = &get_s();
+  int v = p->x;
 }

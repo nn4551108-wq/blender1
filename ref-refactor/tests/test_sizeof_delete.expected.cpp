@@ -6,7 +6,7 @@ int test_sizeof(const S *p) {
 }
 
 // Should NOT be refactored: delete implies ownership.
-void test_delete(const S *p) {
+void test_delete(S *p) {
   delete p;
 }
 

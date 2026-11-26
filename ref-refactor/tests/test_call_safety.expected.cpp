@@ -1,7 +1,7 @@
-void safe_func(int &p)
+void safe_func(int *p)
 {
-  if (&p) {
-    p = 1;
+  if (p) {
+    *p = 1;
   }
 }
 
@@ -15,7 +15,7 @@ void unsafe_func(int *p)
 void caller()
 {
   int x;
-  safe_func(x);
+  safe_func(&x);
 
   int *ptr = nullptr;
   unsafe_func(ptr);

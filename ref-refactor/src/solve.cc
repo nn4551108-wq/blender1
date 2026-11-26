@@ -1,0 +1,1177 @@
+/* Global solver: decides which slots become const or references.
+ *
+ * All decisions start out true and are falsified until a fixpoint is
+ * reached (greatest fixpoint). This handles dependency chains and cycles, for
+ * example recursive functions or functions passing a pointer to each other. */
+
+#include "solve.hh"
+#include "facts.hh"
+
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
+
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace rr {
+
+namespace {
+
+enum class FlowKind { NonNull, Null, Unknown, Slot };
+
+struct Reason {
+  std::string text;
+  std::string loc;
+};
+
+struct Flow {
+  FlowKind kind;
+  int src = -1;
+  std::string loc;
+};
+
+struct Dep {
+  int slot;
+  std::string loc;
+};
+
+struct Lit {
+  char var; /* 'C' or 'R'. */
+  bool neg;
+  int slot;
+};
+
+struct EditFact {
+  Edit edit;
+  std::string loc;
+  std::vector<Lit> lits;
+  bool editable = false;
+  std::string why;
+};
+
+struct Slot {
+  std::string key;
+  char kind = 0;
+  std::string fkey;
+  std::string fname;
+  std::string qualname;
+  std::string pname;
+  std::string file;
+  int line = 0;
+
+  bool known = false;
+  bool const_candidate = false;
+  bool ref_candidate = false;
+  bool pure_virtual = false;
+  bool has_body = false;
+  bool deref = false;
+  bool in_target = false;
+  std::string pointee;
+
+  /* Dereferenced or member accessed, so a reference is an improvement. */
+  bool direct_use = false;
+  /* Passed to these parameters, which also count as a use if they become references. */
+  std::vector<int> pass_to;
+
+  std::vector<Reason> const_blocks;
+  std::vector<Reason> ref_blocks;
+  std::vector<Dep> const_deps;
+  std::vector<Flow> flows;
+  std::vector<std::string> macros;
+
+  /* Hints. */
+  bool force_const = false;
+  bool force_ref = false;
+  bool assume_nonnull = false;
+  bool skip_const = false;
+  bool skip_ref = false;
+};
+
+std::string relative_path(const std::string &path)
+{
+  llvm::SmallString<256> cwd;
+  if (!llvm::sys::fs::current_path(cwd)) {
+    const std::string prefix = std::string(cwd) + "/";
+    if (path.compare(0, prefix.size(), prefix) == 0) {
+      return path.substr(prefix.size());
+    }
+  }
+  return path;
+}
+
+std::string relative_loc(const std::string &loc)
+{
+  return relative_path(loc);
+}
+
+}  // namespace
+
+struct Solver::Impl {
+  SolveOptions options;
+  std::unordered_set<std::string> seen;
+
+  std::vector<Slot> slots;
+  std::unordered_map<std::string, int> slot_index;
+  std::vector<EditFact> edits;
+
+  std::unordered_map<std::string, std::vector<Reason>> function_blocks;
+  std::unordered_set<std::string> dependent_names;
+  std::unordered_set<std::string> skipped_names;
+  std::unordered_set<std::string> skipped_defines;
+  std::map<std::string, std::set<std::string>> overloads;
+  std::vector<std::pair<int, int>> links;
+
+  /* Per group root. */
+  std::vector<int> parent;
+  std::vector<char> is_const;
+  std::vector<char> is_ref;
+  std::vector<char> is_nonnull;
+  std::vector<std::vector<Reason>> const_edit_reasons;
+  std::vector<std::vector<Reason>> ref_edit_reasons;
+  std::vector<std::vector<int>> members;
+
+  int slot(const std::string &key)
+  {
+    auto it = slot_index.find(key);
+    if (it != slot_index.end()) {
+      return it->second;
+    }
+    const int index = int(slots.size());
+    slots.emplace_back();
+    slots.back().key = key;
+    slot_index[key] = index;
+    return index;
+  }
+
+  int find(int i)
+  {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+  int find(int i) const
+  {
+    while (parent[i] != i) {
+      i = parent[i];
+    }
+    return i;
+  }
+
+  bool in_targets(const std::string &file) const
+  {
+    for (const std::string &target : options.targets) {
+      if (file.compare(0, target.size(), target) == 0 &&
+          (file.size() == target.size() || file[target.size()] == '/' || target.back() == '/'))
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  std::string display(int i) const
+  {
+    const Slot &s = slots[i];
+    if (!s.known) {
+      return s.key;
+    }
+    return s.qualname + ":" + s.pname;
+  }
+
+  std::string location(int i) const
+  {
+    const Slot &s = slots[i];
+    return relative_path(s.file) + ":" + std::to_string(s.line);
+  }
+
+  void add_line(const std::string &line);
+  void prepare();
+  void parse_hints();
+  void run();
+  bool lit_true(const Lit &lit) const;
+  bool edit_active(const EditFact &e) const;
+  void falsify(const EditFact &e, const std::string &reason);
+  bool check_conflicts();
+
+  bool type_selected(const Slot &s) const;
+  bool const_static_ok(const Slot &s) const;
+  bool ref_static_ok(const Slot &s) const;
+  bool ref_used(int root) const;
+  bool group_deref_proof(int root) const;
+
+  std::vector<Reason> const_reasons(int i) const;
+  std::vector<Reason> ref_reasons(int i) const;
+  std::vector<int> match(const std::string &pattern) const;
+  void explain_slot(int i, std::ostringstream &out) const;
+};
+
+/* -------------------------------------------------------------------- */
+/** Loading. */
+
+void Solver::Impl::add_line(const std::string &line)
+{
+  if (line.empty() || !seen.insert(line).second) {
+    return;
+  }
+  const std::vector<std::string_view> f = split_fields(line);
+  const std::string_view type = f[0];
+  auto str = [&](size_t i) { return i < f.size() ? std::string(f[i]) : std::string(); };
+
+  if (type == "S" && f.size() >= 10) {
+    Slot &s = slots[slot(str(1))];
+    if (!s.known) {
+      s.known = true;
+      s.kind = f[2].empty() ? 0 : f[2][0];
+      s.fkey = str(3);
+      s.fname = str(4);
+      s.qualname = str(5);
+      s.pname = str(6);
+      s.file = str(7);
+      s.line = std::atoi(str(8).c_str());
+    }
+    const std::string flags = str(9);
+    s.pointee = str(10);
+    s.const_candidate |= flags.find('c') != std::string::npos;
+    s.ref_candidate |= flags.find('r') != std::string::npos;
+    s.pure_virtual |= flags.find('v') != std::string::npos;
+  }
+  else if (type == "B") {
+    slots[slot(str(1))].has_body = true;
+  }
+  else if (type == "CB") {
+    slots[slot(str(1))].const_blocks.push_back({str(2), str(3)});
+  }
+  else if (type == "CD") {
+    const int dep = slot(str(2));
+    slots[slot(str(1))].const_deps.push_back({dep, str(3)});
+  }
+  else if (type == "RB") {
+    slots[slot(str(1))].ref_blocks.push_back({str(2), str(3)});
+  }
+  else if (type == "RD") {
+    slots[slot(str(1))].deref = true;
+  }
+  else if (type == "RU") {
+    slots[slot(str(1))].direct_use = true;
+  }
+  else if (type == "RP") {
+    const int to = slot(str(2));
+    slots[slot(str(1))].pass_to.push_back(to);
+  }
+  else if (type == "F") {
+    Flow flow;
+    const std::string kind = str(2);
+    flow.loc = str(3);
+    if (kind == "nonnull") {
+      flow.kind = FlowKind::NonNull;
+    }
+    else if (kind == "null") {
+      flow.kind = FlowKind::Null;
+    }
+    else if (kind == "slot") {
+      flow.kind = FlowKind::Slot;
+      flow.src = slot(str(4));
+    }
+    else {
+      flow.kind = FlowKind::Unknown;
+    }
+    slots[slot(str(1))].flows.push_back(flow);
+  }
+  else if (type == "G") {
+    links.emplace_back(slot(str(1)), slot(str(2)));
+  }
+  else if (type == "FB") {
+    function_blocks[str(1)].push_back({str(2), str(3)});
+  }
+  else if (type == "E" && f.size() >= 6) {
+    EditFact e;
+    e.edit.file = str(1);
+    e.edit.offset = unsigned(std::atoi(str(2).c_str()));
+    e.edit.length = unsigned(std::atoi(str(3).c_str()));
+    e.edit.text = str(4);
+    e.loc = str(5);
+    for (size_t i = 6; i < f.size(); i++) {
+      std::string_view lit = f[i];
+      Lit l;
+      l.neg = !lit.empty() && lit[0] == '!';
+      if (l.neg) {
+        lit.remove_prefix(1);
+      }
+      if (lit.size() < 3) {
+        continue;
+      }
+      l.var = lit[0];
+      l.slot = slot(std::string(lit.substr(2)));
+      e.lits.push_back(l);
+    }
+    edits.push_back(std::move(e));
+  }
+  else if (type == "MU") {
+    slots[slot(str(1))].macros.push_back(str(2));
+  }
+  else if (type == "O") {
+    overloads[str(1) + "\t" + str(2)].insert(str(3));
+  }
+  else if (type == "DN") {
+    dependent_names.insert(str(1));
+  }
+  else if (type == "SK") {
+    skipped_names.insert(str(1));
+  }
+  else if (type == "SKD") {
+    skipped_defines.insert(str(1));
+  }
+}
+
+void Solver::Impl::prepare()
+{
+  /* Groups. */
+  parent.resize(slots.size());
+  for (size_t i = 0; i < slots.size(); i++) {
+    parent[i] = int(i);
+  }
+  for (const auto &[a, b] : links) {
+    const int ra = find(a);
+    const int rb = find(b);
+    if (ra != rb) {
+      parent[ra] = rb;
+    }
+  }
+  members.assign(slots.size(), {});
+  for (size_t i = 0; i < slots.size(); i++) {
+    members[find(int(i))].push_back(int(i));
+  }
+
+  /* Function level blocks. */
+  std::unordered_map<std::string, std::vector<int>> function_slots;
+  for (size_t i = 0; i < slots.size(); i++) {
+    Slot &s = slots[i];
+    s.in_target = s.known && in_targets(s.file);
+    if (!s.fkey.empty()) {
+      function_slots[s.fkey].push_back(int(i));
+    }
+  }
+  for (const auto &[fkey, reasons] : function_blocks) {
+    for (const int i : function_slots[fkey]) {
+      for (const Reason &reason : reasons) {
+        slots[i].const_blocks.push_back(reason);
+        slots[i].ref_blocks.push_back(reason);
+      }
+    }
+  }
+  for (const auto &[signature, fkeys] : overloads) {
+    if (fkeys.size() < 2) {
+      continue;
+    }
+    for (const std::string &fkey : fkeys) {
+      for (const int i : function_slots[fkey]) {
+        const Reason reason{"overloaded with a similar signature", location(i)};
+        slots[i].const_blocks.push_back(reason);
+        slots[i].ref_blocks.push_back(reason);
+      }
+    }
+  }
+  for (Slot &s : slots) {
+    if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R')) {
+      if (skipped_names.count(s.fname)) {
+        const Reason reason{"function name appears in inactive preprocessor code or unparsed file",
+                            relative_path(s.file) + ":" + std::to_string(s.line)};
+        s.const_blocks.push_back(reason);
+        s.ref_blocks.push_back(reason);
+      }
+      if (dependent_names.count(s.fname)) {
+        s.ref_blocks.push_back({"function name used in dependent call",
+                                relative_path(s.file) + ":" + std::to_string(s.line)});
+      }
+    }
+    for (const std::string &macro : s.macros) {
+      if (skipped_defines.count(macro)) {
+        const Reason reason{"passed to macro " + macro + " which has other definitions",
+                            relative_path(s.file) + ":" + std::to_string(s.line)};
+        s.const_blocks.push_back(reason);
+        s.ref_blocks.push_back(reason);
+      }
+    }
+  }
+
+  /* Editability. */
+  for (EditFact &e : edits) {
+    if (e.edit.file.empty()) {
+      e.why = "inside macro definition or typedef";
+    }
+    else if (!in_targets(e.edit.file)) {
+      e.why = "outside target paths";
+    }
+    else {
+      e.editable = true;
+    }
+  }
+
+  parse_hints();
+}
+
+void Solver::Impl::parse_hints()
+{
+  if (options.hints_file.empty()) {
+    return;
+  }
+  std::ifstream file(options.hints_file);
+  if (!file) {
+    llvm::errs() << "Warning: could not read hints file " << options.hints_file << "\n";
+    return;
+  }
+  std::string line;
+  int line_number = 0;
+  while (std::getline(file, line)) {
+    line_number++;
+    const size_t comment = line.find('#');
+    if (comment != std::string::npos) {
+      line = line.substr(0, comment);
+    }
+    std::istringstream iss(line);
+    std::string action, target, arg;
+    if (!(iss >> action >> target)) {
+      continue;
+    }
+    iss >> arg;
+    const std::vector<int> matched = match(target);
+    if (matched.empty()) {
+      llvm::errs() << options.hints_file << ":" << line_number << ": no match for " << target
+                   << "\n";
+      continue;
+    }
+    for (const int i : matched) {
+      Slot &s = slots[i];
+      if (action == "nonnull") {
+        s.assume_nonnull = true;
+      }
+      else if (action == "convert") {
+        if (arg == "const" || arg.empty()) {
+          s.force_const = arg == "const";
+        }
+        if (arg == "ref") {
+          s.force_ref = true;
+        }
+      }
+      else if (action == "skip") {
+        s.skip_const |= arg.empty() || arg == "const";
+        s.skip_ref |= arg.empty() || arg == "ref";
+      }
+      else {
+        llvm::errs() << options.hints_file << ":" << line_number << ": unknown action " << action
+                     << "\n";
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------- */
+/** Fixpoint. */
+
+bool Solver::Impl::type_selected(const Slot &s) const
+{
+  if (options.types.empty()) {
+    return true;
+  }
+  return std::find(options.types.begin(), options.types.end(), s.pointee) != options.types.end();
+}
+
+bool Solver::Impl::const_static_ok(const Slot &s) const
+{
+  return options.enable_const && s.known && s.const_candidate && type_selected(s) &&
+         (s.has_body || s.pure_virtual) && s.const_blocks.empty() && !s.skip_const;
+}
+
+bool Solver::Impl::ref_static_ok(const Slot &s) const
+{
+  return options.enable_ref && s.known && s.ref_candidate && type_selected(s) &&
+         (s.kind == 'P' || s.kind == 'R') && (s.has_body || s.pure_virtual) &&
+         s.ref_blocks.empty() && !s.skip_ref;
+}
+
+bool Solver::Impl::ref_used(int root) const
+{
+  for (const int m : members[root]) {
+    const Slot &s = slots[m];
+    if (s.kind != 'P' || s.direct_use || !s.has_body) {
+      return true;
+    }
+    for (const int to : s.pass_to) {
+      if (is_ref[find(to)]) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+bool Solver::Impl::group_deref_proof(int root) const
+{
+  bool any_body = false;
+  for (const int m : members[root]) {
+    const Slot &s = slots[m];
+    if (!s.has_body) {
+      continue;
+    }
+    any_body = true;
+    if (!s.deref) {
+      return false;
+    }
+  }
+  return any_body;
+}
+
+bool Solver::Impl::lit_true(const Lit &lit) const
+{
+  const int root = find(lit.slot);
+  const bool value = lit.var == 'C' ? is_const[root] : is_ref[root];
+  return lit.neg ? !value : value;
+}
+
+bool Solver::Impl::edit_active(const EditFact &e) const
+{
+  for (const Lit &lit : e.lits) {
+    if (!lit_true(lit)) {
+      return false;
+    }
+  }
+  return !e.lits.empty();
+}
+
+void Solver::Impl::falsify(const EditFact &e, const std::string &reason)
+{
+  for (const Lit &lit : e.lits) {
+    if (lit.neg) {
+      continue;
+    }
+    const int root = find(lit.slot);
+    if (lit.var == 'C') {
+      is_const[root] = false;
+      const_edit_reasons[root].push_back({reason, e.loc});
+    }
+    else {
+      is_ref[root] = false;
+      ref_edit_reasons[root].push_back({reason, e.loc});
+    }
+    return;
+  }
+}
+
+bool Solver::Impl::check_conflicts()
+{
+  /* Active edits per file, identical edits merged. */
+  std::map<std::string, std::vector<const EditFact *>> by_file;
+  for (const EditFact &e : edits) {
+    if (e.editable && edit_active(e)) {
+      by_file[e.edit.file].push_back(&e);
+    }
+  }
+  bool found = false;
+  for (auto &[file, list] : by_file) {
+    std::sort(list.begin(), list.end(), [](const EditFact *a, const EditFact *b) {
+      if (a->edit.offset != b->edit.offset) {
+        return a->edit.offset < b->edit.offset;
+      }
+      if (a->edit.length != b->edit.length) {
+        return a->edit.length < b->edit.length;
+      }
+      return a->edit.text < b->edit.text;
+    });
+    for (size_t i = 1; i < list.size(); i++) {
+      const Edit &a = list[i - 1]->edit;
+      const Edit &b = list[i]->edit;
+      const bool same = a.offset == b.offset && a.length == b.length && a.text == b.text;
+      if (same) {
+        continue;
+      }
+      const bool overlap = (a.offset == b.offset && (a.length == 0) == (b.length == 0)) ||
+                           (a.offset + a.length > b.offset && a.length > 0);
+      if (overlap) {
+        falsify(*list[i], "conflicting edits");
+        found = true;
+      }
+    }
+  }
+  return found;
+}
+
+void Solver::Impl::run()
+{
+  const size_t n = slots.size();
+  is_const.assign(n, 1);
+  is_ref.assign(n, 1);
+  is_nonnull.assign(n, 1);
+  const_edit_reasons.assign(n, {});
+  ref_edit_reasons.assign(n, {});
+
+  /* Static checks and hints per group. */
+  std::vector<char> force_const(n, 0), force_ref(n, 0), assume_nonnull(n, 0);
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    force_const[root] |= slots[i].force_const;
+    force_ref[root] |= slots[i].force_ref;
+    assume_nonnull[root] |= slots[i].assume_nonnull || slots[i].force_ref;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    if (!force_const[root] && !const_static_ok(slots[i])) {
+      is_const[root] = 0;
+    }
+    if (!force_ref[root] && !ref_static_ok(slots[i])) {
+      is_ref[root] = 0;
+    }
+  }
+  std::vector<char> deref_proof(n, 0);
+  for (size_t i = 0; i < n; i++) {
+    if (find(int(i)) == int(i)) {
+      deref_proof[i] = group_deref_proof(int(i));
+    }
+  }
+
+  while (true) {
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (size_t i = 0; i < n; i++) {
+        const Slot &s = slots[i];
+        const int root = find(int(i));
+
+        if (is_const[root] && !force_const[root]) {
+          for (const Dep &dep : s.const_deps) {
+            if (!is_const[find(dep.slot)]) {
+              is_const[root] = 0;
+              changed = true;
+              break;
+            }
+          }
+        }
+
+        if (is_nonnull[root] && !assume_nonnull[root] && !deref_proof[root]) {
+          bool ok = true;
+          for (const Flow &flow : s.flows) {
+            if (flow.kind == FlowKind::NonNull) {
+              continue;
+            }
+            if (flow.kind == FlowKind::Slot && is_nonnull[find(flow.src)]) {
+              continue;
+            }
+            ok = false;
+            break;
+          }
+          if (ok) {
+            /* No values flowing in at all proves nothing. */
+            bool any_flow = false;
+            for (const int m : members[root]) {
+              any_flow |= !slots[m].flows.empty();
+            }
+            ok = any_flow;
+          }
+          if (!ok) {
+            is_nonnull[root] = 0;
+            changed = true;
+          }
+        }
+
+        if (is_ref[root] && !force_ref[root] && (!is_nonnull[root] || !ref_used(root))) {
+          is_ref[root] = 0;
+          changed = true;
+        }
+      }
+
+      for (const EditFact &e : edits) {
+        if (!e.editable && edit_active(e)) {
+          falsify(e, "edit not possible: " + e.why);
+          changed = true;
+        }
+      }
+    }
+    if (!check_conflicts()) {
+      break;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------- */
+/** Reporting. */
+
+std::vector<Reason> Solver::Impl::const_reasons(int i) const
+{
+  std::vector<Reason> reasons;
+  const int root = find(i);
+  for (const int m : members[root]) {
+    const Slot &s = slots[m];
+    const std::string via = (m == i) ? "" : " (in override " + display(m) + ")";
+    if (!options.enable_const) {
+      reasons.push_back({"const analysis disabled", ""});
+      return reasons;
+    }
+    if (!s.known) {
+      reasons.push_back({"declaration not analyzed" + via, ""});
+      continue;
+    }
+    if (!s.const_candidate) {
+      reasons.push_back({"type can not be made const" + via, location(m)});
+    }
+    if (!type_selected(s)) {
+      reasons.push_back({"type not selected" + via, location(m)});
+    }
+    if (!s.has_body && !s.pure_virtual) {
+      reasons.push_back({"definition not analyzed" + via, location(m)});
+    }
+    if (s.skip_const) {
+      reasons.push_back({"skipped by hint" + via, location(m)});
+    }
+    for (const Reason &r : s.const_blocks) {
+      reasons.push_back({r.text + via, r.loc});
+    }
+    for (const Dep &dep : s.const_deps) {
+      if (!is_const[find(dep.slot)]) {
+        reasons.push_back({"needs " + display(dep.slot) + " to be const" + via, dep.loc});
+      }
+    }
+  }
+  for (const Reason &r : const_edit_reasons[root]) {
+    reasons.push_back(r);
+  }
+  return reasons;
+}
+
+std::vector<Reason> Solver::Impl::ref_reasons(int i) const
+{
+  std::vector<Reason> reasons;
+  const int root = find(i);
+  if (!options.enable_ref) {
+    reasons.push_back({"reference analysis disabled", ""});
+    return reasons;
+  }
+  for (const int m : members[root]) {
+    const Slot &s = slots[m];
+    const std::string via = (m == i) ? "" : " (in override " + display(m) + ")";
+    if (!s.known) {
+      reasons.push_back({"declaration not analyzed" + via, ""});
+      continue;
+    }
+    if (!s.ref_candidate) {
+      reasons.push_back({"type can not be a reference" + via, location(m)});
+    }
+    if (!s.has_body && !s.pure_virtual) {
+      reasons.push_back({"definition not analyzed" + via, location(m)});
+    }
+    if (s.skip_ref) {
+      reasons.push_back({"skipped by hint" + via, location(m)});
+    }
+    for (const Reason &r : s.ref_blocks) {
+      reasons.push_back({r.text + via, r.loc});
+    }
+  }
+  if (!is_nonnull[root]) {
+    bool any_flow = false;
+    for (const int m : members[root]) {
+      for (const Flow &flow : slots[m].flows) {
+        any_flow = true;
+        switch (flow.kind) {
+          case FlowKind::NonNull:
+            break;
+          case FlowKind::Null:
+            reasons.push_back({"null passed", flow.loc});
+            break;
+          case FlowKind::Unknown:
+            reasons.push_back({"value not proven non-null", flow.loc});
+            break;
+          case FlowKind::Slot:
+            if (!is_nonnull[find(flow.src)]) {
+              reasons.push_back({"value from " + display(flow.src) + " not proven non-null",
+                                 flow.loc});
+            }
+            break;
+        }
+      }
+    }
+    if (!any_flow) {
+      reasons.push_back({"no callers found and not dereferenced unconditionally", location(i)});
+    }
+  }
+  if (!ref_used(root)) {
+    reasons.push_back({"only used as pointer value, never dereferenced", location(i)});
+  }
+  for (const int m : members[root]) {
+    if (!type_selected(slots[m])) {
+      reasons.push_back({"type not selected", location(m)});
+    }
+  }
+  for (const Reason &r : ref_edit_reasons[root]) {
+    reasons.push_back(r);
+  }
+  return reasons;
+}
+
+std::vector<int> Solver::Impl::match(const std::string &pattern) const
+{
+  std::vector<int> result;
+
+  /* file:line */
+  const size_t colon = pattern.rfind(':');
+  if (colon != std::string::npos && colon > 0 && pattern[colon - 1] != ':' &&
+      colon + 1 < pattern.size() && std::isdigit((unsigned char)pattern[colon + 1]) &&
+      pattern.find('/') != std::string::npos)
+  {
+    const std::string file = pattern.substr(0, colon);
+    const int line = std::atoi(pattern.c_str() + colon + 1);
+    for (size_t i = 0; i < slots.size(); i++) {
+      const Slot &s = slots[i];
+      if (s.known && s.line == line && s.file.size() >= file.size() &&
+          s.file.compare(s.file.size() - file.size(), file.size(), file) == 0)
+      {
+        result.push_back(int(i));
+      }
+    }
+    return result;
+  }
+
+  /* qualname[:param] */
+  std::string name = pattern;
+  std::string param;
+  if (colon != std::string::npos && colon > 0 && pattern[colon - 1] != ':' &&
+      colon + 1 < pattern.size())
+  {
+    name = pattern.substr(0, colon);
+    param = pattern.substr(colon + 1);
+  }
+  auto name_matches = [&](const std::string &qualname) {
+    if (qualname == name) {
+      return true;
+    }
+    return qualname.size() > name.size() + 2 &&
+           qualname.compare(qualname.size() - name.size() - 2, std::string::npos, "::" + name) ==
+               0;
+  };
+  for (size_t i = 0; i < slots.size(); i++) {
+    const Slot &s = slots[i];
+    if (!s.known || !name_matches(s.qualname)) {
+      continue;
+    }
+    if (!param.empty()) {
+      const size_t hash = s.key.rfind('#');
+      const std::string index = (s.kind == 'P' && hash != std::string::npos) ?
+                                    s.key.substr(hash + 1) :
+                                    "";
+      if (param != s.pname && param != index && !(param == "return" && s.kind == 'R')) {
+        continue;
+      }
+    }
+    result.push_back(int(i));
+  }
+  return result;
+}
+
+void Solver::Impl::explain_slot(int i, std::ostringstream &out) const
+{
+  const Slot &s = slots[i];
+  const int root = find(i);
+  const char *kind = s.kind == 'P' ? "parameter" :
+                     s.kind == 'R' ? "return value" :
+                                     "local";
+  out << display(i) << " (" << kind << ", " << location(i) << ")\n";
+
+  auto print_reasons = [&](const std::vector<Reason> &reasons) {
+    for (const Reason &r : reasons) {
+      out << "    - " << r.text;
+      if (!r.loc.empty()) {
+        out << " @ " << relative_loc(r.loc);
+      }
+      out << "\n";
+    }
+  };
+
+  if (s.const_candidate) {
+    out << "  const: " << (is_const[root] ? "yes" : "no") << "\n";
+    if (!is_const[root]) {
+      print_reasons(const_reasons(i));
+    }
+  }
+  if (s.ref_candidate) {
+    out << "  reference: " << (is_ref[root] ? "yes" : "no");
+    if (!is_ref[root]) {
+      out << (is_nonnull[root] ? " (non-null proven)" : " (non-null not proven)");
+    }
+    out << "\n";
+    if (!is_ref[root]) {
+      print_reasons(ref_reasons(i));
+    }
+  }
+}
+
+/* -------------------------------------------------------------------- */
+/** Public interface. */
+
+Solver::Solver(const SolveOptions &options) : impl_(std::make_unique<Impl>())
+{
+  impl_->options = options;
+  for (std::string &target : impl_->options.targets) {
+    while (target.size() > 1 && target.back() == '/') {
+      target.pop_back();
+    }
+  }
+}
+
+Solver::~Solver() = default;
+
+void Solver::add_facts(const std::vector<std::string> &lines)
+{
+  for (const std::string &line : lines) {
+    impl_->add_line(line);
+  }
+}
+
+void Solver::solve()
+{
+  impl_->seen.clear();
+  impl_->prepare();
+  impl_->run();
+}
+
+std::vector<Edit> Solver::edits() const
+{
+  std::vector<Edit> result;
+  for (const EditFact &e : impl_->edits) {
+    if (e.editable && impl_->edit_active(e)) {
+      result.push_back(e.edit);
+    }
+  }
+  std::sort(result.begin(), result.end(), [](const Edit &a, const Edit &b) {
+    if (a.file != b.file) {
+      return a.file < b.file;
+    }
+    if (a.offset != b.offset) {
+      return a.offset < b.offset;
+    }
+    if (a.length != b.length) {
+      return a.length < b.length;
+    }
+    return a.text < b.text;
+  });
+  result.erase(std::unique(result.begin(),
+                           result.end(),
+                           [](const Edit &a, const Edit &b) {
+                             return a.file == b.file && a.offset == b.offset &&
+                                    a.length == b.length && a.text == b.text;
+                           }),
+               result.end());
+  return result;
+}
+
+std::string Solver::summary() const
+{
+  const Impl &im = *impl_;
+  int const_params = 0, const_locals = 0, ref_params = 0, ref_returns = 0;
+  int const_cands = 0, ref_cands = 0;
+  for (size_t i = 0; i < im.slots.size(); i++) {
+    const Slot &s = im.slots[i];
+    if (!s.in_target) {
+      continue;
+    }
+    const int root = im.find(int(i));
+    if (s.const_candidate && s.kind != 'A') {
+      const_cands++;
+      if (im.is_const[root]) {
+        (s.kind == 'P' ? const_params : const_locals)++;
+      }
+    }
+    if (s.ref_candidate) {
+      ref_cands++;
+      if (im.is_ref[root]) {
+        (s.kind == 'R' ? ref_returns : ref_params)++;
+      }
+    }
+  }
+  std::ostringstream out;
+  out << "const:     " << const_params << " parameters, " << const_locals << " locals (of "
+      << const_cands << " candidates)\n";
+  out << "reference: " << ref_params << " parameters, " << ref_returns << " return values (of "
+      << ref_cands << " candidates)\n";
+  return out.str();
+}
+
+std::string Solver::explain(const std::string &pattern) const
+{
+  std::ostringstream out;
+  const std::vector<int> matched = impl_->match(pattern);
+  if (matched.empty()) {
+    out << "No slots match " << pattern << "\n";
+  }
+  for (const int i : matched) {
+    impl_->explain_slot(i, out);
+  }
+  return out.str();
+}
+
+std::string Solver::near_misses(int count) const
+{
+  const Impl &im = *impl_;
+  const size_t n = im.slots.size();
+
+  /* How many other slots wait on this one. */
+  std::vector<int> const_unlocks(n, 0), ref_unlocks(n, 0);
+  for (size_t i = 0; i < n; i++) {
+    for (const Dep &dep : im.slots[i].const_deps) {
+      if (!im.is_const[im.find(dep.slot)]) {
+        const_unlocks[im.find(dep.slot)]++;
+      }
+    }
+    for (const Flow &flow : im.slots[i].flows) {
+      if (flow.kind == FlowKind::Slot && !im.is_nonnull[im.find(flow.src)]) {
+        ref_unlocks[im.find(flow.src)]++;
+      }
+    }
+  }
+
+  struct Entry {
+    int unlocks;
+    std::string text;
+  };
+  std::vector<Entry> entries;
+  for (size_t i = 0; i < n; i++) {
+    const Slot &s = im.slots[i];
+    if (!s.in_target || s.kind == 'A') {
+      continue;
+    }
+    const int root = im.find(int(i));
+    if (s.const_candidate && !im.is_const[root] && im.options.enable_const) {
+      const std::vector<Reason> reasons = im.const_reasons(int(i));
+      if (reasons.size() == 1) {
+        entries.push_back({const_unlocks[root],
+                           "const " + im.display(int(i)) + " (" + im.location(int(i)) + "): " +
+                               reasons[0].text + " @ " + relative_loc(reasons[0].loc)});
+      }
+    }
+    if (s.ref_candidate && !im.is_ref[root] && im.options.enable_ref) {
+      const std::vector<Reason> reasons = im.ref_reasons(int(i));
+      if (reasons.size() == 1) {
+        entries.push_back({ref_unlocks[root],
+                           "ref   " + im.display(int(i)) + " (" + im.location(int(i)) + "): " +
+                               reasons[0].text + " @ " + relative_loc(reasons[0].loc)});
+      }
+    }
+  }
+  std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+    return a.unlocks > b.unlocks;
+  });
+  std::ostringstream out;
+  for (int i = 0; i < int(entries.size()) && i < count; i++) {
+    out << "[" << entries[i].unlocks << "] " << entries[i].text << "\n";
+  }
+  out << entries.size() << " near misses\n";
+  return out.str();
+}
+
+static std::string json_string(const std::string &s)
+{
+  std::string out = "\"";
+  for (const char c : s) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    }
+    else if ((unsigned char)c < 0x20) {
+      out += ' ';
+    }
+    else {
+      out += c;
+    }
+  }
+  return out + "\"";
+}
+
+std::string Solver::json() const
+{
+  const Impl &im = *impl_;
+  std::ostringstream out;
+  out << "[\n";
+  bool first = true;
+  auto reasons_json = [&](const std::vector<Reason> &reasons) {
+    std::string r = "[";
+    for (size_t k = 0; k < reasons.size(); k++) {
+      r += (k ? ", " : "") + std::string("{\"reason\": ") + json_string(reasons[k].text) +
+           ", \"loc\": " + json_string(relative_loc(reasons[k].loc)) + "}";
+    }
+    return r + "]";
+  };
+  for (size_t i = 0; i < im.slots.size(); i++) {
+    const Slot &s = im.slots[i];
+    if (!s.in_target || s.kind == 'A' || (!s.const_candidate && !s.ref_candidate)) {
+      continue;
+    }
+    const int root = im.find(int(i));
+    out << (first ? "" : ",\n") << "  {\"name\": " << json_string(im.display(int(i)))
+        << ", \"kind\": \"" << s.kind << "\", \"loc\": " << json_string(im.location(int(i)));
+    if (s.const_candidate) {
+      out << ", \"const\": " << (im.is_const[root] ? "true" : "false");
+      if (!im.is_const[root]) {
+        out << ", \"const_reasons\": " << reasons_json(im.const_reasons(int(i)));
+      }
+    }
+    if (s.ref_candidate) {
+      out << ", \"ref\": " << (im.is_ref[root] ? "true" : "false");
+      if (!im.is_ref[root]) {
+        out << ", \"ref_reasons\": " << reasons_json(im.ref_reasons(int(i)));
+      }
+    }
+    out << "}";
+    first = false;
+  }
+  out << "\n]\n";
+  return out.str();
+}
+
+std::vector<std::string> apply_edits(const std::vector<Edit> &edits)
+{
+  std::map<std::string, std::vector<const Edit *>> by_file;
+  for (const Edit &e : edits) {
+    by_file[e.file].push_back(&e);
+  }
+  std::vector<std::string> modified;
+  for (auto &[path, list] : by_file) {
+    auto buffer = llvm::MemoryBuffer::getFile(path);
+    if (!buffer) {
+      llvm::errs() << "Could not read " << path << "\n";
+      continue;
+    }
+    std::string text = std::string((*buffer)->getBuffer());
+    /* Apply from the end so offsets stay valid. Insertions at the same offset
+     * keep their sorted order. */
+    std::stable_sort(list.begin(), list.end(), [](const Edit *a, const Edit *b) {
+      return a->offset > b->offset;
+    });
+    bool ok = true;
+    for (const Edit *e : list) {
+      if (e->offset + e->length > text.size()) {
+        llvm::errs() << "Edit out of range in " << path << "\n";
+        ok = false;
+        break;
+      }
+      text.replace(e->offset, e->length, e->text);
+    }
+    if (!ok) {
+      continue;
+    }
+    std::error_code ec;
+    llvm::raw_fd_ostream os(path, ec);
+    if (ec) {
+      llvm::errs() << "Could not write " << path << ": " << ec.message() << "\n";
+      continue;
+    }
+    os << text;
+    modified.push_back(path);
+  }
+  return modified;
+}
+
+}  // namespace rr

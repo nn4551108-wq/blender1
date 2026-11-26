@@ -8,7 +8,7 @@ void use_data(Data *d)
   d->value = 42;
 }
 
-/* Function that only passes the pointer through - should NOT be converted. */
+/* Only passes the pointer to a parameter that becomes a reference - converted too. */
 void pass_through(Data *d)
 {
   use_data(d);

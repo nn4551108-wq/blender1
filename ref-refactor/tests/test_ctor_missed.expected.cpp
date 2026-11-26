@@ -7,7 +7,7 @@ struct WorkspaceStatus {
   }
 };
 
-void test_func(bContext &C)
+void test_func(const bContext &C)
 {
   bContext other = C;
   WorkspaceStatus status(C);

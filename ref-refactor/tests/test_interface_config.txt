@@ -1,2 +1,0 @@
-Interface::exec 0 1
-get_context 4294967295
