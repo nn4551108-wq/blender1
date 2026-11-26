@@ -2297,8 +2297,11 @@ std::string Extractor::hypothetical_slot(const FunctionDecl *fd, const VarDecl *
   }
   llvm::SmallString<256> usr;
   index::generateUSRForDecl(fd, usr);
+  /* Parameters expanded from a pack share name and location, add the index. */
+  const auto *pvd = dyn_cast<ParmVarDecl>(vd);
   const std::string key = "I@" + std::string(usr) + "@" + vd->getNameAsString() + "@" +
-                          std::to_string(vd->getLocation().getRawEncoding());
+                          std::to_string(vd->getLocation().getRawEncoding()) +
+                          (pvd ? "#" + std::to_string(pvd->getFunctionScopeIndex()) : "");
   hypothetical_keys_[vd] = key;
   hypothetical_queue_.push_back({fd, vd, key});
   return key;
