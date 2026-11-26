@@ -12,6 +12,7 @@
 #include "llvm/Support/raw_ostream.h"
 
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <set>
@@ -28,7 +29,51 @@ enum class FlowKind { NonNull, Null, Unknown, Slot };
 struct Reason {
   std::string text;
   std::string loc;
+  /* Slot this reason depends on, if any. */
+  int dep = -1;
 };
+
+/**
+ * Reasons that reflect what the code does (mutation, null, arithmetic), as
+ * opposed to what the tool can not prove. Hard reasons are not worth
+ * listing as near misses.
+ */
+bool is_hard_reason(const std::string &text)
+{
+  static const char *prefixes[] = {
+      "assigned",
+      "modified",
+      "calls non-const method",
+      "deleted",
+      "passed as non-const",
+      "passed by reference to pointer",
+      "address of pointer taken",
+      "type can not",
+      "definition not analyzed",
+      "declaration not analyzed",
+      "skipped by hint",
+      "null passed",
+      "pointer arithmetic",
+      "pointer comparison",
+      "array subscript",
+      "receives array",
+      "reassigned",
+      "only used as pointer value",
+      "sizeof of pointer",
+      "address taken",
+      "main function",
+      "operator new or delete",
+      "parameter pack",
+      "extern \"C\"",
+      "type not selected",
+  };
+  for (const char *prefix : prefixes) {
+    if (text.compare(0, strlen(prefix), prefix) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 struct Flow {
   FlowKind kind;
@@ -95,12 +140,18 @@ struct Slot {
 
 std::string relative_path(const std::string &path)
 {
-  llvm::SmallString<256> cwd;
-  if (!llvm::sys::fs::current_path(cwd)) {
-    const std::string prefix = std::string(cwd) + "/";
-    if (path.compare(0, prefix.size(), prefix) == 0) {
-      return path.substr(prefix.size());
+  static const std::string prefix = []() {
+    llvm::SmallString<256> cwd, real;
+    if (llvm::sys::fs::current_path(cwd)) {
+      return std::string();
     }
+    if (!llvm::sys::fs::real_path(cwd, real)) {
+      cwd = real;
+    }
+    return std::string(cwd) + "/";
+  }();
+  if (!prefix.empty() && path.compare(0, prefix.size(), prefix) == 0) {
+    return path.substr(prefix.size());
   }
   return path;
 }
@@ -183,6 +234,11 @@ struct Solver::Impl {
     const Slot &s = slots[i];
     if (!s.known) {
       return s.key;
+    }
+    if (s.pname.empty()) {
+      /* Unnamed parameter, use the index. */
+      const size_t hash = s.key.rfind('#');
+      return s.qualname + ":" + (hash != std::string::npos ? s.key.substr(hash + 1) : "?");
     }
     return s.qualname + ":" + s.pname;
   }
@@ -741,7 +797,10 @@ std::vector<Reason> Solver::Impl::const_reasons(int i) const
     }
     for (const Dep &dep : s.const_deps) {
       if (!is_const[find(dep.slot)]) {
-        reasons.push_back({"needs " + display(dep.slot) + " to be const" + via, dep.loc});
+        reasons.push_back(
+            {"needs " + display(dep.slot) + " (" + location(dep.slot) + ") to be const" + via,
+             dep.loc,
+             dep.slot});
       }
     }
   }
@@ -796,7 +855,8 @@ std::vector<Reason> Solver::Impl::ref_reasons(int i) const
           case FlowKind::Slot:
             if (!is_nonnull[find(flow.src)]) {
               reasons.push_back({"value from " + display(flow.src) + " not proven non-null",
-                                 flow.loc});
+                                 flow.loc,
+                                 flow.src});
             }
             break;
         }
@@ -1040,32 +1100,68 @@ std::string Solver::near_misses(int count) const
     }
   }
 
+  /* Slots that can never be converted: a hard reason, or depending on such a slot. */
+  std::vector<char> const_hopeless(n, 0), ref_hopeless(n, 0);
+  std::vector<std::vector<Reason>> const_reasons(n), ref_reasons(n);
+  for (size_t i = 0; i < n; i++) {
+    const int root = im.find(int(i));
+    if (!im.slots[i].known) {
+      const_hopeless[root] = ref_hopeless[root] = 1;
+      continue;
+    }
+    if (!im.is_const[root]) {
+      const_reasons[i] = im.const_reasons(int(i));
+    }
+    if (!im.is_ref[root]) {
+      ref_reasons[i] = im.ref_reasons(int(i));
+    }
+  }
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (size_t i = 0; i < n; i++) {
+      const int root = im.find(int(i));
+      auto update = [&](const std::vector<Reason> &reasons, std::vector<char> &hopeless) {
+        if (hopeless[root]) {
+          return;
+        }
+        for (const Reason &r : reasons) {
+          if (is_hard_reason(r.text) || (r.dep >= 0 && hopeless[im.find(r.dep)])) {
+            hopeless[root] = 1;
+            changed = true;
+            return;
+          }
+        }
+      };
+      update(const_reasons[i], const_hopeless);
+      update(ref_reasons[i], ref_hopeless);
+    }
+  }
+
   struct Entry {
     int unlocks;
     std::string text;
   };
   std::vector<Entry> entries;
+  auto add_entry = [&](int i, const char *kind, const std::vector<Reason> &reasons, int unlocks) {
+    entries.push_back({unlocks,
+                       std::string(kind) + im.display(i) + " (" + im.location(i) + "): " +
+                           reasons[0].text + " @ " + relative_loc(reasons[0].loc)});
+  };
   for (size_t i = 0; i < n; i++) {
     const Slot &s = im.slots[i];
     if (!s.in_target || s.kind == 'A') {
       continue;
     }
     const int root = im.find(int(i));
-    if (s.const_candidate && !im.is_const[root] && im.options.enable_const) {
-      const std::vector<Reason> reasons = im.const_reasons(int(i));
-      if (reasons.size() == 1) {
-        entries.push_back({const_unlocks[root],
-                           "const " + im.display(int(i)) + " (" + im.location(int(i)) + "): " +
-                               reasons[0].text + " @ " + relative_loc(reasons[0].loc)});
-      }
+    if (s.const_candidate && !im.is_const[root] && im.options.enable_const &&
+        !const_hopeless[root] && const_reasons[i].size() == 1)
+    {
+      add_entry(int(i), "const ", const_reasons[i], const_unlocks[root]);
     }
-    if (s.ref_candidate && !im.is_ref[root] && im.options.enable_ref) {
-      const std::vector<Reason> reasons = im.ref_reasons(int(i));
-      if (reasons.size() == 1) {
-        entries.push_back({ref_unlocks[root],
-                           "ref   " + im.display(int(i)) + " (" + im.location(int(i)) + "): " +
-                               reasons[0].text + " @ " + relative_loc(reasons[0].loc)});
-      }
+    if (s.ref_candidate && !im.is_ref[root] && im.options.enable_ref && !ref_hopeless[root] &&
+        ref_reasons[i].size() == 1)
+    {
+      add_entry(int(i), "ref   ", ref_reasons[i], ref_unlocks[root]);
     }
   }
   std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {

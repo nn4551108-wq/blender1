@@ -1582,13 +1582,42 @@ Extractor::ConstResult Extractor::const_range_for(const CXXForRangeStmt *frs, Le
     }
     /* Any const begin() works, element access goes through the loop variable
      * which is checked below. */
-    bool has_const_begin = begin->isConst();
+    const CXXMethodDecl *const_begin = begin->isConst() ? begin : nullptr;
     for (const NamedDecl *nd : begin->getParent()->lookup(begin->getDeclName())) {
       const auto *other = dyn_cast<CXXMethodDecl>(nd);
-      has_const_begin |= other && other->isConst() && other->getNumParams() == 0;
+      if (const_begin == nullptr && other && other->isConst() && other->getNumParams() == 0) {
+        const_begin = other;
+      }
     }
-    if (!has_const_begin) {
+    if (const_begin == nullptr) {
       return {ConstResult::Block, "range-for without const begin()", loc};
+    }
+
+    /* Containers may iterate const pointers when const, e.g. a vector of
+     * unique_ptr, which a non-const pointer loop variable can't receive. */
+    const QualType iterator = const_begin->getReturnType();
+    QualType element;
+    if (iterator->isPointerType()) {
+      element = iterator->getPointeeType();
+    }
+    else if (const CXXRecordDecl *rd = iterator->getAsCXXRecordDecl()) {
+      for (const NamedDecl *nd : rd->lookup(ctx_.DeclarationNames.getCXXOperatorName(OO_Star))) {
+        if (const auto *deref = dyn_cast<CXXMethodDecl>(nd)) {
+          element = deref->getReturnType().getNonReferenceType();
+        }
+      }
+    }
+    const QualType loop_type = frs->getLoopVariable()->getType();
+    if (loop_type->isPointerType() && !loop_type->getPointeeType().isConstQualified()) {
+      if (element.isNull() || (element->isPointerType() &&
+                               element->getPointeeType().isConstQualified()))
+      {
+        const VarInfo &vi = var_info(frs->getLoopVariable());
+        if (vi.tracked && vi.const_candidate) {
+          return {ConstResult::Dep, vi.key, loc};
+        }
+        return {ConstResult::Block, "const iteration yields const pointers", loc};
+      }
     }
   }
   const VarDecl *loop_var = frs->getLoopVariable();
@@ -1674,8 +1703,16 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       return {}; /* Copy. */
     }
 
-    /* Member initializer. */
-    if (const auto *init = pnode.get<CXXCtorInitializer>()) {
+    /* Member initializer, the parent is either the initializer or the constructor. */
+    const CXXCtorInitializer *init = pnode.get<CXXCtorInitializer>();
+    if (const auto *ctor = pnode.get<CXXConstructorDecl>()) {
+      for (const CXXCtorInitializer *ctor_init : ctor->inits()) {
+        if (ctor_init->getInit() == cur) {
+          init = ctor_init;
+        }
+      }
+    }
+    if (init) {
       const FieldDecl *member = init->getAnyMember();
       if (member == nullptr) {
         return block("used in base initializer", cur_loc);
@@ -2410,7 +2447,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     insert_before(dre, "&", {r});
     return;
   }
-  if (pnode.get<CXXCtorInitializer>()) {
+  if (pnode.get<CXXCtorInitializer>() || pnode.get<CXXConstructorDecl>()) {
     insert_before(dre, "&", {r});
     return;
   }
@@ -2565,7 +2602,9 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
   const SourceLocation loc = ce->getExprLoc();
   if (p == nullptr) {
     const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(cur)));
-    if (pnode.get<VarDecl>() || pnode.get<CXXCtorInitializer>()) {
+    if (pnode.get<VarDecl>() || pnode.get<CXXCtorInitializer>() ||
+        pnode.get<CXXConstructorDecl>())
+    {
       insert_before(ce, "&", {r});
       return;
     }
