@@ -449,7 +449,11 @@ int main(int argc, const char **argv)
     }
   }
   for (const std::string &only : only_paths) {
-    /* Prefix of a file name, normalize the directory part. */
+    /* A directory, or a prefix of a file name: normalize the directory part. */
+    if (!only.empty() && only.back() == '/') {
+      options.only.push_back(rr::normalize_path(only) + "/");
+      continue;
+    }
     const std::string dir = std::string(llvm::sys::path::parent_path(only));
     const std::string name = std::string(llvm::sys::path::filename(only));
     options.only.push_back(rr::normalize_path(dir.empty() ? "." : dir) + "/" + name);
