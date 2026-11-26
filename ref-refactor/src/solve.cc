@@ -276,6 +276,7 @@ struct Solver::Impl {
 
   std::vector<Reason> const_reasons(int i) const;
   std::vector<Reason> ref_reasons(int i) const;
+  std::vector<Reason> nonnull_reasons(int i) const;
   std::vector<int> match(const std::string &pattern) const;
   void explain_slot(int i, std::ostringstream &out) const;
 };
@@ -522,6 +523,13 @@ void Solver::Impl::prepare()
         s.ref_blocks.push_back({"function name used in dependent call",
                                 relative_path(s.file) + ":" + std::to_string(s.line)});
       }
+    }
+    /* Fields assigned in code that is not analyzed. */
+    if (s.kind == 'D' && ((options.external_names.count(s.fname) &&
+                           options.external_names.count(s.class_name)) ||
+                          in_inactive_code(s)))
+    {
+      s.flows.push_back({FlowKind::Unknown, -1, "outside analyzed code"});
     }
     for (const std::string &macro : s.macros) {
       if (skipped_defines.count(macro)) {
@@ -901,6 +909,42 @@ std::vector<Reason> Solver::Impl::const_reasons(int i) const
   return reasons;
 }
 
+/** Values flowing into the slot that are not proven non-null. */
+std::vector<Reason> Solver::Impl::nonnull_reasons(int i) const
+{
+  std::vector<Reason> reasons;
+  const int root = find(i);
+  bool any_flow = false;
+  for (const int m : members[root]) {
+    for (const Flow &flow : slots[m].flows) {
+      any_flow = true;
+      switch (flow.kind) {
+        case FlowKind::NonNull:
+          break;
+        case FlowKind::Null:
+          reasons.push_back({"null passed", flow.loc});
+          break;
+        case FlowKind::Unknown:
+          reasons.push_back({"value not proven non-null", flow.loc});
+          break;
+        case FlowKind::Slot:
+          if (!is_nonnull[find(flow.src)]) {
+            reasons.push_back(
+                {"value from " + display(flow.src) + " not proven non-null", flow.loc, flow.src});
+          }
+          break;
+      }
+    }
+  }
+  if (!any_flow) {
+    reasons.push_back({slots[i].kind == 'D' ? "never assigned" :
+                                              "no callers found and not dereferenced "
+                                              "unconditionally",
+                       location(i)});
+  }
+  return reasons;
+}
+
 std::vector<Reason> Solver::Impl::ref_reasons(int i) const
 {
   std::vector<Reason> reasons;
@@ -930,32 +974,8 @@ std::vector<Reason> Solver::Impl::ref_reasons(int i) const
     }
   }
   if (!is_nonnull[root]) {
-    bool any_flow = false;
-    for (const int m : members[root]) {
-      for (const Flow &flow : slots[m].flows) {
-        any_flow = true;
-        switch (flow.kind) {
-          case FlowKind::NonNull:
-            break;
-          case FlowKind::Null:
-            reasons.push_back({"null passed", flow.loc});
-            break;
-          case FlowKind::Unknown:
-            reasons.push_back({"value not proven non-null", flow.loc});
-            break;
-          case FlowKind::Slot:
-            if (!is_nonnull[find(flow.src)]) {
-              reasons.push_back({"value from " + display(flow.src) + " not proven non-null",
-                                 flow.loc,
-                                 flow.src});
-            }
-            break;
-        }
-      }
-    }
-    if (!any_flow) {
-      reasons.push_back({"no callers found and not dereferenced unconditionally", location(i)});
-    }
+    const std::vector<Reason> nn = nonnull_reasons(i);
+    reasons.insert(reasons.end(), nn.begin(), nn.end());
   }
   if (!ref_used(root)) {
     reasons.push_back({"only used as pointer value, never dereferenced", location(i)});
@@ -1037,6 +1057,7 @@ void Solver::Impl::explain_slot(int i, std::ostringstream &out) const
   const char *kind = s.kind == 'P' ? "parameter" :
                      s.kind == 'R' ? "return value" :
                      s.kind == 'T' ? "method" :
+                     s.kind == 'D' ? "field" :
                                      "local";
   out << display(i) << " (" << kind << ", " << location(i) << ")\n";
 
@@ -1054,6 +1075,12 @@ void Solver::Impl::explain_slot(int i, std::ostringstream &out) const
     out << "  const: " << (is_const[root] ? "yes" : "no") << "\n";
     if (!is_const[root]) {
       print_reasons(const_reasons(i));
+    }
+  }
+  if (s.kind == 'D') {
+    out << "  non-null: " << (is_nonnull[root] ? "yes" : "no") << "\n";
+    if (!is_nonnull[root]) {
+      print_reasons(nonnull_reasons(i));
     }
   }
   if (s.ref_candidate) {
@@ -1254,6 +1281,13 @@ std::string Solver::near_misses(int count) const
         ref_reasons[i].size() == 1)
     {
       add_entry(int(i), "ref   ", ref_reasons[i], ref_unlocks[root]);
+    }
+    /* Fields that would prove other slots non-null, candidates for nonnull hints. */
+    if (s.kind == 'D' && !im.is_nonnull[root] && ref_unlocks[root] > 0) {
+      const std::vector<Reason> reasons = im.nonnull_reasons(int(i));
+      if (reasons.size() == 1 && !is_hard_reason(reasons[0].text)) {
+        add_entry(int(i), "field ", reasons, ref_unlocks[root]);
+      }
     }
   }
   std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {

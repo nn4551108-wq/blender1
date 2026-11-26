@@ -355,6 +355,9 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitCXXConstructExpr(CXXConstructExpr *ce);
   bool VisitReturnStmt(ReturnStmt *rs);
   bool VisitBinaryOperator(BinaryOperator *bo);
+  bool VisitCXXRecordDecl(CXXRecordDecl *rd);
+  bool VisitInitListExpr(InitListExpr *ile);
+  bool VisitMemberExpr(MemberExpr *me);
   bool VisitLambdaExpr(LambdaExpr *le);
   bool VisitCXXThisExpr(CXXThisExpr *te);
   bool TraverseDecl(Decl *d);
@@ -394,6 +397,9 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
     return function_key(fd) + "#ret";
   }
   std::string local_key(const VarDecl *vd);
+  std::string field_slot(const FieldDecl *field);
+  void constructor_fields(const CXXConstructorDecl *ctor);
+  std::set<const FieldDecl *> declared_fields_;
 
   /* Slots. */
   bool is_slot_function(const FunctionDecl *fd);
@@ -660,6 +666,161 @@ std::string Extractor::local_key(const VarDecl *vd)
   const SourceLocation loc = sm_.getExpansionLoc(vd->getLocation());
   const auto [fid, offset] = sm_.getDecomposedLoc(loc);
   return "L@" + file_path(fid) + ":" + std::to_string(offset) + ":" + vd->getNameAsString();
+}
+
+/* -------------------------------------------------------------------- */
+/** Fields.
+ *
+ * Pointer fields are slots without edits, only to prove values read from them
+ * non-null: from constructors, in-class initializers and assignments. */
+
+std::string Extractor::field_slot(const FieldDecl *field)
+{
+  const RecordDecl *rd = field->getParent();
+  if (!is_ref_candidate_type(field->getType()) || rd->isDependentContext() ||
+      in_instantiation(field) || sm_.isInSystemHeader(field->getLocation()) || rd->isUnion() ||
+      rd->getIdentifier() == nullptr)
+  {
+    return "";
+  }
+  llvm::SmallString<256> usr;
+  if (index::generateUSRForDecl(field, usr)) {
+    return "";
+  }
+  const std::string key = "D@" + std::string(usr);
+  if (declared_fields_.insert(field).second) {
+    const SourceLocation loc = sm_.getExpansionLoc(field->getLocation());
+    fact({"S",
+          key,
+          "D",
+          "",
+          field->getNameAsString(),
+          field->getQualifiedNameAsString(),
+          field->getNameAsString(),
+          file_path(sm_.getFileID(loc)),
+          std::to_string(sm_.getExpansionLineNumber(loc)),
+          "",
+          pointee_name(field->getType()),
+          rd->getNameAsString()});
+    fact({"B", key});
+  }
+  return key;
+}
+
+/** Values given to pointer fields by a constructor. */
+void Extractor::constructor_fields(const CXXConstructorDecl *ctor)
+{
+  for (const FieldDecl *field : ctor->getParent()->fields()) {
+    const std::string key = field_slot(field);
+    if (key.empty()) {
+      continue;
+    }
+    const CXXCtorInitializer *found = nullptr;
+    for (const CXXCtorInitializer *init : ctor->inits()) {
+      if (init->getAnyMember() == field) {
+        found = init;
+      }
+    }
+    if (found == nullptr || found->getInit() == nullptr) {
+      if (!field->hasInClassInitializer()) {
+        fact({"F", key, "unknown", loc_str(ctor->getLocation())});
+      }
+      continue;
+    }
+    const Expr *init = found->getInit();
+    if (isa<CXXDefaultInitExpr>(init)) {
+      continue; /* In-class initializer, recorded with the class. */
+    }
+    if (isa<ImplicitValueInitExpr>(init)) {
+      fact({"F", key, "null", loc_str(ctor->getLocation())});
+      continue;
+    }
+    flow(key, init, found->getSourceLocation());
+  }
+}
+
+bool Extractor::VisitCXXRecordDecl(CXXRecordDecl *rd)
+{
+  if (!rd->isThisDeclarationADefinition() || rd->isDependentContext() || rd->isLambda()) {
+    return true;
+  }
+  for (const FieldDecl *field : rd->fields()) {
+    const std::string key = field_slot(field);
+    if (key.empty()) {
+      continue;
+    }
+    if (const Expr *init = field->getInClassInitializer()) {
+      flow(key, init, field->getLocation());
+    }
+    else if (!rd->hasUserDeclaredConstructor()) {
+      /* Default or aggregate initialization may leave it null. */
+      fact({"F", key, "unknown", loc_str(field->getLocation())});
+    }
+  }
+  return true;
+}
+
+bool Extractor::VisitInitListExpr(InitListExpr *ile)
+{
+  /* Aggregate initialization of a field. */
+  const auto *rd = ile->getType()->getAsRecordDecl();
+  if (rd == nullptr || !ile->isSemanticForm()) {
+    return true;
+  }
+  unsigned i = 0;
+  for (const FieldDecl *field : rd->fields()) {
+    if (i >= ile->getNumInits()) {
+      break;
+    }
+    const std::string key = field_slot(field);
+    if (!key.empty()) {
+      flow(key, ile->getInit(i), ile->getInit(i)->getExprLoc());
+    }
+    i++;
+  }
+  return true;
+}
+
+bool Extractor::VisitMemberExpr(MemberExpr *me)
+{
+  /* Escapes: the field could be modified through its address or a reference. */
+  const auto *field = dyn_cast<FieldDecl>(me->getMemberDecl());
+  if (field == nullptr) {
+    return true;
+  }
+  const std::string key = field_slot(field);
+  if (key.empty()) {
+    return true;
+  }
+  const Stmt *cur = me;
+  const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(cur)));
+  bool escapes = false;
+  if (const auto *uo = pnode.get<UnaryOperator>()) {
+    escapes = uo->getOpcode() == UO_AddrOf;
+  }
+  else if (const auto *vd = pnode.get<VarDecl>()) {
+    escapes = vd->getType()->isReferenceType() &&
+              !vd->getType()->getPointeeType().isConstQualified();
+  }
+  else if (const auto *ce = pnode.get<CallExpr>()) {
+    if (const FunctionDecl *callee = callee_of(ce)) {
+      for (unsigned i = 0; i < ce->getNumArgs() && i < callee->getNumParams(); i++) {
+        const QualType type = callee->getParamDecl(i)->getType();
+        if (ce->getArg(i) == me && type->isReferenceType() &&
+            !type->getPointeeType().isConstQualified())
+        {
+          escapes = true;
+        }
+      }
+    }
+    else {
+      escapes = true;
+    }
+  }
+  if (escapes) {
+    fact({"F", key, "unknown", loc_str(me->getExprLoc())});
+  }
+  return true;
 }
 
 /* -------------------------------------------------------------------- */
@@ -1091,6 +1252,11 @@ bool Extractor::VisitFunctionDecl(FunctionDecl *fd)
   declare_redecl(fd);
   if (fd->doesThisDeclarationHaveABody() && !fd->isDefaulted()) {
     analyze_body(fd);
+  }
+  if (const auto *ctor = dyn_cast<CXXConstructorDecl>(fd)) {
+    if (ctor->isThisDeclarationADefinition() && !ctor->getParent()->isDependentContext()) {
+      constructor_fields(ctor);
+    }
   }
   return true;
 }
@@ -1596,6 +1762,15 @@ bool Extractor::VisitReturnStmt(ReturnStmt *rs)
 bool Extractor::VisitBinaryOperator(BinaryOperator *bo)
 {
   if (bo->getOpcode() != BO_Assign) {
+    return true;
+  }
+  if (const auto *me = dyn_cast<MemberExpr>(bo->getLHS()->IgnoreParenImpCasts())) {
+    if (const auto *field = dyn_cast<FieldDecl>(me->getMemberDecl())) {
+      const std::string key = field_slot(field);
+      if (!key.empty()) {
+        flow(key, bo->getRHS(), bo->getOperatorLoc());
+      }
+    }
     return true;
   }
   const auto *dre = dyn_cast<DeclRefExpr>(bo->getLHS()->IgnoreParenImpCasts());
@@ -2895,6 +3070,15 @@ void Extractor::classify_source(const Expr *e, std::vector<Source> &r_sources)
     break;
   }
 
+  if (const auto *me = dyn_cast<MemberExpr>(e)) {
+    if (const auto *field = dyn_cast<FieldDecl>(me->getMemberDecl())) {
+      const std::string key = field_slot(field);
+      if (!key.empty()) {
+        r_sources.push_back({"slot", key});
+        return;
+      }
+    }
+  }
   if (const auto *dre = dyn_cast<DeclRefExpr>(e)) {
     if (const auto *vd = dyn_cast<VarDecl>(dre->getDecl())) {
       const VarInfo &vi = var_info(vd);
