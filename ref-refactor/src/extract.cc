@@ -509,6 +509,20 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::set<const FunctionDecl *> declared_functions_;
   /** Calls seen in non-instantiated code, as callee and location. */
   std::map<unsigned, const FunctionDecl *> pattern_calls_;
+
+  /** Parameter of a target function an argument is forwarded to, like std::make_unique. */
+  struct Forward {
+    const FunctionDecl *target = nullptr;
+    unsigned index = 0;
+    /** Calls in instantiated code that pass the argument on. */
+    std::vector<const Expr *> chain;
+  };
+  bool resolve_forward(const FunctionDecl *callee, unsigned index, Forward &r_forward, int depth = 0);
+  std::map<std::pair<const FunctionDecl *, unsigned>, std::optional<Forward>> forwards_;
+  /** Forwarding function specializations called from non-instantiated code, by location. */
+  std::map<unsigned, const FunctionDecl *> pattern_forward_calls_;
+  /** Calls in forwarding functions handled as calls from the original call site. */
+  std::set<const Expr *> forward_chain_;
 };
 
 /* -------------------------------------------------------------------- */
@@ -848,6 +862,10 @@ std::string Extractor::param_slot(const FunctionDecl *callee, unsigned index, bo
     return (vi.tracked && vi.const_candidate) ? vi.key : "";
   }
   if (!is_slot_function(callee)) {
+    Forward forward;
+    if (want_ref && callee && resolve_forward(callee, index, forward)) {
+      return param_slot(forward.target, forward.index, true);
+    }
     return "";
   }
   const FunctionDecl *sf = slot_function(callee);
@@ -1646,7 +1664,23 @@ bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 bool Extractor::VisitCallExpr(CallExpr *ce)
 {
   const FunctionDecl *callee = callee_of(ce);
-  if (callee == nullptr || !is_slot_function(callee)) {
+  if (callee && !is_slot_function(callee) && !isa<CXXOperatorCallExpr>(ce)) {
+    /* Arguments forwarded to a target function, like std::make_unique. */
+    bool any = false;
+    for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+      Forward forward;
+      if (resolve_forward(callee, i, forward)) {
+        forward_chain_.insert(forward.chain.begin(), forward.chain.end());
+        any = true;
+      }
+    }
+    if (any) {
+      pattern_forward_calls_[ce->getBeginLoc().getRawEncoding()] = callee->getCanonicalDecl();
+      call_args(callee, 0, ce->getNumArgs(), ce->getArgs(), ce->getCallee());
+    }
+    return true;
+  }
+  if (callee == nullptr) {
     return true;
   }
   pattern_calls_[ce->getBeginLoc().getRawEncoding()] = slot_function(callee);
@@ -1672,6 +1706,121 @@ bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
   }
   pattern_calls_[ce->getBeginLoc().getRawEncoding()] = slot_function(ctor);
   call_args(ctor, 0, ce->getNumArgs(), ce->getArgs(), nullptr);
+  return true;
+}
+
+/** std::forward(x) or std::move(x), returns x. */
+static const Expr *forwarded_expr(const Expr *e)
+{
+  const auto *ce = dyn_cast<CallExpr>(e->IgnoreImplicit()->IgnoreParens());
+  if (ce == nullptr || ce->getNumArgs() != 1) {
+    return nullptr;
+  }
+  const FunctionDecl *fd = ce->getDirectCallee();
+  if (fd == nullptr || !fd->isInStdNamespace() || !fd->getIdentifier() ||
+      (fd->getName() != "forward" && fd->getName() != "move"))
+  {
+    return nullptr;
+  }
+  return ce->getArg(0)->IgnoreParenImpCasts();
+}
+
+/**
+ * Argument of a function template instantiation outside the targets that is
+ * only forwarded to a parameter of a target function, possibly through more
+ * such functions. For example std::make_unique<T>(args...) to a constructor.
+ */
+bool Extractor::resolve_forward(const FunctionDecl *callee,
+                                const unsigned index,
+                                Forward &r_forward,
+                                const int depth)
+{
+  const auto key = std::make_pair(callee->getCanonicalDecl(), index);
+  if (auto it = forwards_.find(key); it != forwards_.end()) {
+    if (it->second) {
+      r_forward = *it->second;
+    }
+    return it->second.has_value();
+  }
+  /* Recursive templates are not forwarders. */
+  forwards_[key] = std::nullopt;
+
+  const FunctionDecl *def = nullptr;
+  if (depth > 8 || !callee->isTemplateInstantiation() || !callee->hasBody(def) ||
+      def == nullptr || index >= def->getNumParams())
+  {
+    return false;
+  }
+  const ParmVarDecl *param = def->getParamDecl(index);
+  /* Forwarding reference to a pointer. */
+  if (!param->getType()->isReferenceType() || !param->getType()->getPointeeType()->isPointerType())
+  {
+    return false;
+  }
+
+  /* All uses must be std::forward(param) passed to a call. */
+  struct Visitor : public RecursiveASTVisitor<Visitor> {
+    const ParmVarDecl *param;
+    int uses = 0;
+    std::vector<std::tuple<const Expr *, const FunctionDecl *, unsigned>> calls;
+
+    void arg(const Expr *call, const FunctionDecl *fd, const Expr *const *args, unsigned num)
+    {
+      for (unsigned i = 0; i < num; i++) {
+        const Expr *x = forwarded_expr(args[i]);
+        const auto *dre = dyn_cast_or_null<DeclRefExpr>(x);
+        if (dre && dre->getDecl() == param) {
+          calls.emplace_back(call, fd, i);
+        }
+      }
+    }
+    bool VisitDeclRefExpr(DeclRefExpr *dre)
+    {
+      uses += dre->getDecl() == param;
+      return true;
+    }
+    bool VisitCallExpr(CallExpr *ce)
+    {
+      if (!isa<CXXOperatorCallExpr>(ce)) {
+        arg(ce, ce->getDirectCallee(), ce->getArgs(), ce->getNumArgs());
+      }
+      return true;
+    }
+    bool VisitCXXConstructExpr(CXXConstructExpr *ce)
+    {
+      arg(ce, ce->getConstructor(), ce->getArgs(), ce->getNumArgs());
+      return true;
+    }
+  } visitor;
+  visitor.param = param;
+  visitor.TraverseStmt(def->getBody());
+  if (visitor.calls.empty() || int(visitor.calls.size()) != visitor.uses) {
+    return false;
+  }
+
+  Forward result;
+  for (const auto &[call, fd, i] : visitor.calls) {
+    if (fd == nullptr) {
+      return false;
+    }
+    Forward step;
+    if (is_slot_function(fd)) {
+      step.target = slot_function(fd);
+      step.index = i;
+    }
+    else if (!resolve_forward(fd, i, step, depth + 1)) {
+      return false;
+    }
+    if (result.target && (result.target != step.target || result.index != step.index)) {
+      return false;
+    }
+    result.target = step.target;
+    result.index = step.index;
+    result.chain.push_back(call);
+    result.chain.insert(result.chain.end(), step.chain.begin(), step.chain.end());
+  }
+  forwards_[key] = result;
+  r_forward = result;
   return true;
 }
 
@@ -1721,7 +1870,22 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
 
     void call(const FunctionDecl *callee, const Expr *e)
     {
-      if (depth == 0 || callee == nullptr || !ex.is_slot_function(callee)) {
+      if (depth == 0 || callee == nullptr || ex.forward_chain_.count(e)) {
+        return;
+      }
+      if (!ex.is_slot_function(callee)) {
+        /* Forwarding function called from an instantiation, its arguments
+         * can't be edited for the targets. */
+        auto it = ex.pattern_forward_calls_.find(e->getBeginLoc().getRawEncoding());
+        if (it != ex.pattern_forward_calls_.end() && it->second == callee->getCanonicalDecl()) {
+          return;
+        }
+        for (unsigned i = 0; i < callee->getNumParams(); i++) {
+          Forward forward;
+          if (ex.resolve_forward(callee, i, forward)) {
+            block(forward.target, e);
+          }
+        }
         return;
       }
       const FunctionDecl *sf = slot_function(callee);
