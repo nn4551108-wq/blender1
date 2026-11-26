@@ -30,7 +30,7 @@ class PathTraceWork {
    * possible. This could be, for example, request to cancel rendering on camera navigation in
    * viewport. */
   static unique_ptr<PathTraceWork> create(Device &device,
-                                          Film *film,
+                                          Film &film,
                                           DeviceScene *device_scene,
                                           const bool *cancel_requested_flag);
 
@@ -162,7 +162,7 @@ class PathTraceWork {
 
  protected:
   PathTraceWork(Device &device,
-                Film *film,
+                Film &film,
                 DeviceScene *device_scene,
                 const bool *cancel_requested_flag);
 

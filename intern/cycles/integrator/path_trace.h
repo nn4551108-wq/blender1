@@ -47,7 +47,7 @@ class PathTrace {
    * sample. */
   PathTrace(Device &device,
             Device *denoise_device,
-            Film *film,
+            Film &film,
             DeviceScene *device_scene,
             RenderScheduler &render_scheduler,
             TileManager &tile_manager);

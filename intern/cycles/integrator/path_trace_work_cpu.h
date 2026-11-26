@@ -29,7 +29,7 @@ class CPUKernels;
 class PathTraceWorkCPU : public PathTraceWork {
  public:
   PathTraceWorkCPU(Device &device,
-                   Film *film,
+                   Film &film,
                    DeviceScene *device_scene,
                    const bool *cancel_requested_flag);
 

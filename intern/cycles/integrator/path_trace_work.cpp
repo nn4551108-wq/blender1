@@ -19,7 +19,7 @@
 CCL_NAMESPACE_BEGIN
 
 unique_ptr<PathTraceWork> PathTraceWork::create(Device &device,
-                                                Film *film,
+                                                Film &film,
                                                 DeviceScene *device_scene,
                                                 const bool *cancel_requested_flag)
 {
@@ -35,11 +35,11 @@ unique_ptr<PathTraceWork> PathTraceWork::create(Device &device,
 }
 
 PathTraceWork::PathTraceWork(Device &device,
-                             Film *film,
+                             Film &film,
                              DeviceScene *device_scene,
                              const bool *cancel_requested_flag)
     : device_(&device),
-      film_(film),
+      film_(&film),
       device_scene_(device_scene),
       buffers_(make_unique<RenderBuffers>(&device)),
       effective_buffer_params_(buffers_->params),

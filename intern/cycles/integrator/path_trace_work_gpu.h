@@ -25,7 +25,7 @@ struct KernelWorkTile;
 class PathTraceWorkGPU : public PathTraceWork {
  public:
   PathTraceWorkGPU(Device &device,
-                   Film *film,
+                   Film &film,
                    DeviceScene *device_scene,
                    const bool *cancel_requested_flag);
 
