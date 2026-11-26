@@ -19,3 +19,4 @@ nonnull ccl::Scene::device  # constructor dereferences it (scene.cpp:60, 66); co
 nonnull ccl::ShaderGraph::finalize:scene  # callers pass ShaderManager scene (shader.cpp:550) or test fixture scene.get() created in SetUp (render_graph_finalize_test.cpp:225)
 nonnull ccl::primitive_surface_attribute:sd  # all callers dereference sd before the call (svm/attribute.h, svm/displace.h, osl/services.cpp:206, osl/closures.cpp:131)
 nonnull ccl::BVHBuild::thread_build_node:inner  # only callers pass inner.get() right after make_unique (bvh/build.cpp:764-770)
+nonnull ccl::BVHBuild::thread_build_spatial_split_node:inner  # only callers pass inner.get() of the created node (bvh/build.cpp:884-892)

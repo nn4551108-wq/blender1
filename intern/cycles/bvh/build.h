@@ -97,7 +97,7 @@ class BVHBuild {
                          const int child,
                          const BVHObjectBinning &range,
                          const int level);
-  void thread_build_spatial_split_node(InnerNode *inner,
+  void thread_build_spatial_split_node(InnerNode &inner,
                                        const int child,
                                        const BVHRange &range,
                                        vector<BVHReference> &references,
