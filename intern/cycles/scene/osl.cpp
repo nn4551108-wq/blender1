@@ -1096,7 +1096,7 @@ string OSLCompiler::compatible_name(const ShaderNode &node, const ShaderOutput &
   return sname;
 }
 
-bool OSLCompiler::node_skip_input(const ShaderNode *node, const ShaderInput &input) const
+bool OSLCompiler::node_skip_input(const ShaderNode &node, const ShaderInput &input) const
 {
   /* exception for output node, only one input is actually used
    * depending on the current shader type */
@@ -1105,7 +1105,7 @@ bool OSLCompiler::node_skip_input(const ShaderNode *node, const ShaderInput &inp
     return true;
   }
 
-  if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT) {
+  if (node.special_type == SHADER_SPECIAL_TYPE_OUTPUT) {
     if (input.name() == "Surface" && current_type != SHADER_TYPE_SURFACE) {
       return true;
     }
@@ -1119,7 +1119,7 @@ bool OSLCompiler::node_skip_input(const ShaderNode *node, const ShaderInput &inp
       return true;
     }
   }
-  else if (node->special_type == SHADER_SPECIAL_TYPE_BUMP) {
+  else if (node.special_type == SHADER_SPECIAL_TYPE_BUMP) {
     if (input.name() == "Height") {
       return true;
     }
@@ -1148,7 +1148,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   for (const ShaderInput *input : node->inputs) {
     if (!input->link) {
       /* checks to untangle graphs */
-      if (node_skip_input(node, *input)) {
+      if (node_skip_input(*node, *input)) {
         continue;
       }
       if ((input->flags() & SocketType::LINK_OSL_INITIALIZER) && !(input->constant_folded_in)) {
@@ -1194,7 +1194,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   /* link inputs to other nodes */
   for (const ShaderInput *input : node->inputs) {
     if (input->link) {
-      if (node_skip_input(node, *input)) {
+      if (node_skip_input(*node, *input)) {
         continue;
       }
 
@@ -1505,7 +1505,7 @@ void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, ShaderInput &in
 
   if (node != nullptr && !dependencies.contains(node)) {
     for (ShaderInput *in : node->inputs) {
-      if (!node_skip_input(node, *in)) {
+      if (!node_skip_input(*node, *in)) {
         find_dependencies(dependencies, *in);
       }
     }
@@ -1527,7 +1527,7 @@ void OSLCompiler::generate_nodes(const ShaderNodeSet &nodes)
         bool inputs_done = true;
 
         for (const ShaderInput *input : node->inputs) {
-          if (!node_skip_input(node, *input)) {
+          if (!node_skip_input(*node, *input)) {
             if (input->link && !done.contains(input->link->parent)) {
               inputs_done = false;
             }

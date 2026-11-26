@@ -214,7 +214,7 @@ class OSLCompiler {
   string_view get_shader_usage() const;
   LayerParam get_output_layer_param(string_view layer, string_view param) const;
   OSL::ShaderGroupRef compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);
-  bool node_skip_input(const ShaderNode *node, const ShaderInput &input) const;
+  bool node_skip_input(const ShaderNode &node, const ShaderInput &input) const;
   string compatible_name(const ShaderNode &node, const ShaderInput &input) const;
   string compatible_name(const ShaderNode &node, const ShaderOutput &output) const;
 
