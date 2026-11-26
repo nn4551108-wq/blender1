@@ -294,7 +294,7 @@ void ImageManager::load_image_metadata(ImageSingle &img, Progress &progress)
 
 ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
 {
-  ImageSingle *image = add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
+  ImageSingle *image = &add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
   return ImageHandle(image, this);
 }
 
@@ -318,12 +318,12 @@ ImageHandle ImageManager::add_image(const string &filename,
     const int v = ((tile - 1001) / 10);
     string_replace(tile_filename, "<UVTILE>", string_printf("u%d_v%d", u + 1, v + 1));
 
-    ImageSingle *image = add_image_texture(
+    ImageSingle *image = &add_image_texture(
         make_unique<OIIOImageLoader>(tile_filename), params, false);
     udim_tiles.emplace_back(tile, ImageHandle(image, this));
   }
 
-  ImageUDIM *udim = add_image_texture(std::move(udim_tiles));
+  ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
   return ImageHandle(udim, this);
 }
 
@@ -331,7 +331,7 @@ ImageHandle ImageManager::add_image(unique_ptr<ImageLoader> &&loader,
                                     const ImageParams &params,
                                     const bool builtin)
 {
-  ImageSingle *image = add_image_texture(std::move(loader), params, builtin);
+  ImageSingle *image = &add_image_texture(std::move(loader), params, builtin);
   return ImageHandle(image, this);
 }
 
@@ -343,17 +343,17 @@ ImageHandle ImageManager::add_image(vector<unique_ptr<ImageLoader>> &&loaders,
   for (unique_ptr<ImageLoader> &loader : loaders) {
     unique_ptr<ImageLoader> local_loader;
     std::swap(loader, local_loader);
-    ImageSingle *image = add_image_texture(std::move(local_loader), params, true);
+    ImageSingle *image = &add_image_texture(std::move(local_loader), params, true);
     udim_tiles.emplace_back(image->loader->get_tile_number(), ImageHandle(image, this));
   }
 
-  ImageUDIM *udim = add_image_texture(std::move(udim_tiles));
+  ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
   return ImageHandle(udim, this);
 }
 
 /* ImageManager */
 
-ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
+ImageSingle &ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
                                              const ImageParams &params,
                                              const bool builtin)
 {
@@ -364,7 +364,7 @@ ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
   for (image_texture_id = 0; image_texture_id < images.size(); image_texture_id++) {
     ImageSingle *img = images[image_texture_id];
     if (img && ImageLoader::equals(img->loader.get(), loader.get()) && img->params == params) {
-      return img;
+      return *img;
     }
   }
 
@@ -391,10 +391,10 @@ ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
 
   tag_update();
 
-  return images[image_texture_id];
+  return *images[image_texture_id];
 }
 
-ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles)
+ImageUDIM &ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles)
 {
   const thread_scoped_lock device_lock(images_mutex);
 
@@ -403,7 +403,7 @@ ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &
   for (image_texture_id = 0; image_texture_id < image_udims.size(); image_texture_id++) {
     ImageUDIM *udim = image_udims[image_texture_id];
     if (udim && udim->tiles == tiles) {
-      return udim;
+      return *udim;
     }
   }
 
@@ -430,7 +430,7 @@ ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &
 
   tag_update();
 
-  return image_udims[image_texture_id];
+  return *image_udims[image_texture_id];
 }
 
 void ImageManager::device_resize_image_textures(Scene &scene)

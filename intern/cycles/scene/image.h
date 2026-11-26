@@ -204,10 +204,10 @@ class ImageManager {
   std::atomic<int> load_failure_num = 0;
   std::atomic<int> tx_failure_num = 0;
 
-  ImageSingle *add_image_texture(unique_ptr<ImageLoader> &&loader,
+  ImageSingle &add_image_texture(unique_ptr<ImageLoader> &&loader,
                                  const ImageParams &params,
                                  const bool builtin);
-  ImageUDIM *add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles);
+  ImageUDIM &add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles);
 
   void load_image_metadata(ImageSingle &img, Progress &progress);
 
