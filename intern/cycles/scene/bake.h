@@ -16,7 +16,7 @@ class BakeManager {
   BakeManager() = default;
   ~BakeManager() = default;
 
-  void set_baking(Scene *scene, const bool use);
+  void set_baking(Scene &scene, const bool use);
   bool get_baking() const;
 
   void set_use_camera(bool use_camera);

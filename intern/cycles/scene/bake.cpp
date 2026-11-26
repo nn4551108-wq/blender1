@@ -17,7 +17,7 @@ bool BakeManager::get_baking() const
   return use_baking_;
 }
 
-void BakeManager::set_baking(Scene *scene, const bool use)
+void BakeManager::set_baking(Scene &scene, const bool use)
 {
   if (use_baking_ == use) {
     return;
@@ -26,8 +26,8 @@ void BakeManager::set_baking(Scene *scene, const bool use)
   use_baking_ = use;
 
   /* create device and update scene */
-  scene->film->tag_modified();
-  scene->integrator->tag_update(*scene, Integrator::UPDATE_ALL);
+  scene.film->tag_modified();
+  scene.integrator->tag_update(scene, Integrator::UPDATE_ALL);
 
   need_update_ = true;
 }

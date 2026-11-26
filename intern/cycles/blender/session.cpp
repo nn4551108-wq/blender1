@@ -679,7 +679,7 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
       b_engine, b_userpref, *b_scene, background, pixelsize);
 
   /* Initialize bake manager, before we load the baking kernels. */
-  scene->bake_manager->set_baking(scene, true);
+  scene->bake_manager->set_baking(*scene, true);
 
   session->set_display_driver(nullptr);
   session->set_output_driver(make_unique<BlenderOutputDriver>(b_engine));
