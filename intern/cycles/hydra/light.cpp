@@ -182,7 +182,7 @@ void HdCyclesLight::Sync(HdSceneDelegate *sceneDelegate,
   }
 
   if (_light->is_modified()) {
-    _light->tag_update(lock.scene);
+    _light->tag_update(*lock.scene);
   }
 
   *dirtyBits = DirtyBits::Clean;

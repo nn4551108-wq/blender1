@@ -98,7 +98,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
     }
 
     for (Node *shader : usedShaders) {
-      static_cast<Shader *>(shader)->tag_used(lock.scene);
+      static_cast<Shader *>(shader)->tag_used(*lock.scene);
     }
 
     _geom->set_used_shaders(usedShaders);

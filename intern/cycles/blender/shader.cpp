@@ -54,7 +54,7 @@ void BlenderSync::find_shader(const blender::ID *id,
   Shader *shader = (synced_shader) ? synced_shader : default_shader;
 
   used_shaders.push_back_slow(shader);
-  shader->tag_used(scene);
+  shader->tag_used(*scene);
 }
 
 /* RNA translation utilities */

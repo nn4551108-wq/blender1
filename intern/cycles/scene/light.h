@@ -45,7 +45,7 @@ class Light : public Geometry {
   /* Normalize power by the surface area of the light. */
   NODE_SOCKET_API(bool, normalize)
 
-  void tag_update(Scene *scene) const;
+  void tag_update(Scene &scene) const;
 
   /* Check whether the light has contribution the scene. */
   bool has_contribution(const Scene &scene, const Object *object);

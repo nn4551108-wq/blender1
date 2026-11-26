@@ -158,7 +158,7 @@ class Shader : public Node {
 
   void set_graph(unique_ptr<ShaderGraph> &&graph);
   void tag_update(Scene &scene);
-  void tag_used(Scene *scene);
+  void tag_used(Scene &scene);
 
   /* Return true when either of the surface or displacement socket of the output node is linked.
    * This should be used to ensure that surface attributes are also requested even when only the
@@ -225,7 +225,7 @@ class ShaderManager {
 
   string get_cryptomatte_materials(const Scene &scene) const;
 
-  void tag_update(const Scene *scene, const uint32_t flag);
+  void tag_update(const Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 

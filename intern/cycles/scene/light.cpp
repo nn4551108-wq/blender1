@@ -364,17 +364,17 @@ void BackgroundLight::copy_to_kernel(KernelLight *klight,
   Light::copy_to_kernel(*klight, scene, object, shader_flags);
 }
 
-void Light::tag_update(Scene *scene) const
+void Light::tag_update(Scene &scene) const
 {
   if (is_modified()) {
-    scene->light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
+    scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
   }
   else {
     for (const Node *node : get_used_shaders()) {
       if (node->is_modified()) {
         /* If the light shader is modified, the number of lights in the scene might change.
          * Tag light manager for update. */
-        scene->light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
+        scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
         break;
       }
     }

@@ -332,7 +332,7 @@ void Shader::tag_update(Scene &scene)
   /* update tag */
   tag_modified();
 
-  scene.shader_manager->tag_update(&scene, ShaderManager::SHADER_MODIFIED);
+  scene.shader_manager->tag_update(scene, ShaderManager::SHADER_MODIFIED);
 
   /* if the shader previously was emissive, update light distribution,
    * if the new shader is emissive, a light manager update tag will be
@@ -429,14 +429,14 @@ void Shader::tag_update(Scene &scene)
   }
 }
 
-void Shader::tag_used(Scene *scene)
+void Shader::tag_used(Scene &scene)
 {
   /* if an unused shader suddenly gets used somewhere, it needs to be
    * recompiled because it was skipped for compilation before */
   if (!reference_count()) {
     tag_modified();
     /* We do not reference here as the shader will be referenced when added to a socket. */
-    scene->shader_manager->tag_update(scene, ShaderManager::SHADER_MODIFIED);
+    scene.shader_manager->tag_update(scene, ShaderManager::SHADER_MODIFIED);
   }
 }
 
@@ -957,7 +957,7 @@ string ShaderManager::get_cryptomatte_materials(const Scene &scene) const
   return manifest;
 }
 
-void ShaderManager::tag_update(const Scene * /*scene*/, uint32_t /*flag*/)
+void ShaderManager::tag_update(const Scene & /*scene*/, uint32_t /*flag*/)
 {
   /* update everything for now */
   update_flags = ShaderManager::UPDATE_ALL;

@@ -973,7 +973,7 @@ template<> Shader *Scene::create_node<Shader>()
   Shader *node_ptr = node.get();
   node->set_owner(this);
   shaders.push_back(std::move(node));
-  shader_manager->tag_update(this, ShaderManager::SHADER_ADDED);
+  shader_manager->tag_update(*this, ShaderManager::SHADER_ADDED);
   return node_ptr;
 }
 
