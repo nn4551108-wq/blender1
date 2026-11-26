@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "BLI_compiler_compat.hh"
+#include "BLI_function_ref.hh"
 #include "BLI_span.hh"
 
 #include "BKE_node_socket_value_fwd.hh"
@@ -157,6 +158,12 @@ using SocketMakeNodesInputSrnaFunction = void (*)(const bNodeTree &tree,
                                                   StructRNA &srna,
                                                   const bNodeTreeInterfaceSocket &io_socket,
                                                   nodes::GeneratedTreeSrnaData &r_generated);
+struct UpdatePropsOnInterfaceChangeParams {
+  const bNodeTree &tree;
+  const bNodeTreeInterfaceSocket &io_socket;
+  PointerRNA &props;
+};
+using UpdatePropsOnInterfaceChangeFunction = void (*)(const UpdatePropsOnInterfaceChangeParams &p);
 struct GetSocketInferenceValueParams {
   const bNodeTree &tree;
   const bNodeTreeInterfaceSocket &io_socket;
@@ -245,6 +252,8 @@ struct bNodeSocketType {
   SocketMakeNodesInputSrnaFunction make_geometry_nodes_input_srna = nullptr;
   SocketMakeNodesInputSrnaFunction make_compositor_nodes_input_srna = nullptr;
   SocketMakeNodesInputSrnaFunction make_scene_compositor_effect_input_srna = nullptr;
+
+  UpdatePropsOnInterfaceChangeFunction update_props_on_interface_change__geometry_nodes = nullptr;
 };
 
 using NodeInitExecFunction = void *(*)(bNodeExecContext * context,
@@ -590,7 +599,8 @@ struct bNodeTreeType {
   bool (*validate_link)(eNodeSocketDatatype from, eNodeSocketDatatype to) = nullptr;
 
   /* Check if the socket type is valid for this tree type. */
-  bool (*valid_socket_type)(bNodeTreeType *ntreetype, bNodeSocketType *socket_type) = nullptr;
+  bool (*valid_socket_type)(bNodeTreeType *ntreetype,
+                            const bNodeSocketType *socket_type) = nullptr;
 
   /**
    * If true, then some UI elements related to building node groups will be hidden.
@@ -659,6 +669,13 @@ bNodeTree **node_tree_ptr_from_id(ID *id);
  * Returns the private NodeTree object of the data-block, if it has one.
  */
 bNodeTree *node_tree_from_id(ID *id);
+
+/**
+ * #IDTypeInfo.foreach_embedded_id for data-blocks that only embed a node tree.
+ */
+void node_tree_foreach_embedded_id(
+    ID *id,
+    FunctionRef<void(ID **embedded_id_p, ID_Type id_type, StringRefNull rna_identifier)> fn);
 
 /**
  * Check recursively if a node tree contains another.
@@ -1008,7 +1025,7 @@ void node_tree_node_flag_set(bNodeTree &ntree, eNode_Flag flag, bool enable);
 /**
  * \note `ntree` itself has been read!
  */
-void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree *ntree);
+void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree);
 
 bool node_is_static_socket_type(const bNodeSocketType &stype);
 
