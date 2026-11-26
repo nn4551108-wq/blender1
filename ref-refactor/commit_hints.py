@@ -29,13 +29,21 @@ def run(cmd, check=True, capture=False):
 def regenerate(args, tool):
     """Restore target code from the original revision and apply all hints."""
     run(["git", "restore", "--source=" + args.original, "--worktree", "--"] + args.target)
-    cmd = [tool, "apply", "-p", args.p, "--cache", args.cache, "--hints", args.hints_dir]
-    for target in args.target:
-        cmd += ["--target", target]
-    result = run(cmd, check=False, capture=True)
-    if result.returncode != 0:
-        print(result.stdout)
-        sys.exit("apply failed")
+
+    # Edits can expose more conversions, apply until nothing changes. Each pass
+    # has its own cache, as the cache holds one entry per translation unit.
+    for i in range(args.passes):
+        before = diff_hash(args)
+        cache = args.cache if i == 0 else f"{args.cache}_pass{i + 1}"
+        cmd = [tool, "apply", "-p", args.p, "--cache", cache, "--hints", args.hints_dir]
+        for target in args.target:
+            cmd += ["--target", target]
+        result = run(cmd, check=False, capture=True)
+        if result.returncode != 0:
+            print(result.stdout)
+            sys.exit("apply failed")
+        if diff_hash(args) == before:
+            break
     changed = run(["git", "diff", "--name-only", "--"] + args.target, capture=True).stdout.split()
     if changed:
         run(["make", "format", "PATHS=" + " ".join(changed)], capture=True)
@@ -56,6 +64,7 @@ def main():
     parser.add_argument("--hints-dir", required=True, help="Directory with committed hints")
     parser.add_argument("--group", required=True, help="Hints file name in the directory")
     parser.add_argument("--title-prefix", default="Cleanup")
+    parser.add_argument("--passes", type=int, default=2, help="Maximum apply passes")
     args = parser.parse_args()
 
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "ref_refactor")
