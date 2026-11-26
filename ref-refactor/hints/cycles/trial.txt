@@ -13,3 +13,4 @@ nonnull ccl::PathTraceWork::copy_to_display:display  # only callers pass display
 nonnull ccl::DenoiseImage::read_pixels:in  # only caller passes in.get() after null check (denoising.cpp:519-529)
 nonnull ccl::object_normal_transform:N  # all callers pass address of a local or member (e.g. tex_coord.h:423, shader_data.h:106)
 nonnull ccl::object_inverse_normal_transform:N  # all callers pass address of a local or member (e.g. tex_coord.h:119, triangle.h:233)
+nonnull ccl::svm_vector_math:value  # callers pass &local (svm/math.h:37, shader_nodes.cpp:7737)

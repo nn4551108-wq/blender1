@@ -34,7 +34,7 @@ ccl_device_noinline void svm_node_vector_math(
 
   FloatType value = make_zero<FloatType>();
   Float3Type vector = make_zero<Float3Type>();
-  svm_vector_math(&value, &vector, node.math_type, a, b, c, param1);
+  svm_vector_math(*&value, &vector, node.math_type, a, b, c, param1);
 
   if (stack_valid(node.value_offset)) {
     stack_store(stack, node.value_offset, value);

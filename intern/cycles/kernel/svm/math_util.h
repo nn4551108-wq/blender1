@@ -13,7 +13,7 @@
 CCL_NAMESPACE_BEGIN
 
 template<class Float3Type, class FloatType>
-ccl_device void svm_vector_math(ccl_private FloatType *value,
+ccl_device void svm_vector_math(ccl_private FloatType &value,
                                 ccl_private Float3Type *vector,
                                 NodeVectorMathType type,
                                 const Float3Type a,
@@ -53,13 +53,13 @@ ccl_device void svm_vector_math(ccl_private FloatType *value,
       *vector = a * b + c;
       break;
     case NODE_VECTOR_MATH_DOT_PRODUCT:
-      *value = dot(a, b);
+      value = dot(a, b);
       break;
     case NODE_VECTOR_MATH_DISTANCE:
-      *value = distance(a, b);
+      value = distance(a, b);
       break;
     case NODE_VECTOR_MATH_LENGTH:
-      *value = len(a);
+      value = len(a);
       break;
     case NODE_VECTOR_MATH_SCALE:
       *vector = a * param1;
@@ -117,7 +117,7 @@ ccl_device void svm_vector_math(ccl_private FloatType *value,
       break;
     default:
       *vector = Float3Type(zero_float3());
-      *value = FloatType(0.0f);
+      value = FloatType(0.0f);
   }
 }
 
