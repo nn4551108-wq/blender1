@@ -18,7 +18,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-ShaderEval::ShaderEval(Device &device, Progress &progress) : device_(&device), progress_(progress)
+ShaderEval::ShaderEval(Device *device, Progress &progress) : device_(device), progress_(progress)
 {
   DCHECK_NE(device_, nullptr);
 }

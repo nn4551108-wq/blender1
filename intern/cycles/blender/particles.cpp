@@ -22,7 +22,7 @@ CCL_NAMESPACE_BEGIN
 bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
                                       const blender::DEGObjectIterData &b_deg_iter_data,
                                       const blender::Object &b_ob,
-                                      Object &object)
+                                      Object *object)
 {
   /* Test if this dupli was generated from a particle system. */
   const blender::ParticleSystem *b_psys = b_deg_iter_data.dupli_object_current->particle_system;
@@ -30,10 +30,10 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
     return false;
   }
 
-  object.set_hide_on_missing_motion(true);
+  object->set_hide_on_missing_motion(true);
 
   /* test if we need particle data */
-  if (!object.get_geometry()->need_attribute(scene, ATTR_STD_PARTICLE)) {
+  if (!object->get_geometry()->need_attribute(scene, ATTR_STD_PARTICLE)) {
     return false;
   }
 
@@ -52,7 +52,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
   const bool need_update = particle_system_map.add_or_update(&psys, &b_parent.id, &b_ob.id, key);
 
   /* no update needed? */
-  if (!need_update && !object.get_geometry()->is_modified() &&
+  if (!need_update && !object->get_geometry()->is_modified() &&
       !scene->object_manager->need_update())
   {
     return true;
@@ -80,10 +80,10 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
 
   psys->particles.push_back_slow(pa);
 
-  object.set_particle_system(psys);
-  object.set_particle_index(psys->particles.size() - 1);
+  object->set_particle_system(psys);
+  object->set_particle_index(psys->particles.size() - 1);
 
-  if (object.particle_index_is_modified()) {
+  if (object->particle_index_is_modified()) {
     scene->object_manager->tag_update(scene, ObjectManager::PARTICLE_MODIFIED);
   }
 

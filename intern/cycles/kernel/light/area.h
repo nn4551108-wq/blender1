@@ -249,7 +249,7 @@ ccl_device_forceinline bool area_light_is_ellipse(const ccl_global KernelAreaLig
 template<bool in_volume_segment>
 ccl_device_forceinline bool area_light_eval(const ccl_global KernelLight *klight,
                                             const float3 ray_P,
-                                            ccl_private float3 &light_P,
+                                            ccl_private float3 *light_P,
                                             ccl_private LightSample &ccl_restrict ls,
                                             const float2 rand,
                                             bool sample_coord)
@@ -263,7 +263,7 @@ ccl_device_forceinline bool area_light_eval(const ccl_global KernelLight *klight
   const float invarea = fabsf(klight->area.invarea);
   bool sample_rectangle = (klight->area.invarea > 0.0f);
 
-  float3 light_P_new = light_P;
+  float3 light_P_new = *light_P;
 
   if (in_volume_segment) {
     light_P_new += sample_rectangle ?
@@ -305,8 +305,8 @@ ccl_device_forceinline bool area_light_eval(const ccl_global KernelLight *klight
   }
 
   if (sample_coord) {
-    light_P = light_P_new;
-    ls.D = safe_normalize_len(light_P - ray_P, ls.t);
+    *light_P = light_P_new;
+    ls.D = safe_normalize_len(*light_P - ray_P, ls.t);
   }
 
   /* Convert radiant flux to radiance. */
@@ -329,22 +329,22 @@ template<bool in_volume_segment>
 ccl_device_inline bool area_light_sample(const ccl_global KernelLight *klight,
                                          const float2 rand,
                                          const float3 P,
-                                         ccl_private LightSample &ls)
+                                         ccl_private LightSample *ls)
 {
-  ls.P = klight->co;
-  ls.Ng = klight->area.dir;
+  ls->P = klight->co;
+  ls->Ng = klight->area.dir;
 
   if (!in_volume_segment) {
-    if (dot(ls.P - P, ls.Ng) > 0.0f) {
+    if (dot(ls->P - P, ls->Ng) > 0.0f) {
       return false;
     }
   }
 
-  if (!area_light_eval<in_volume_segment>(klight, P, ls.P, ls, rand, true)) {
+  if (!area_light_eval<in_volume_segment>(klight, P, &ls->P, *ls, rand, true)) {
     return false;
   }
 
-  const float3 inplane = ls.P - klight->co;
+  const float3 inplane = ls->P - klight->co;
   float light_u = dot(inplane, klight->area.axis_u);
   float light_v = dot(inplane, klight->area.axis_v);
 
@@ -377,11 +377,11 @@ ccl_device_forceinline void area_light_mnee_sample_update(const ccl_global Kerne
 {
   if (klight->area.tan_half_spread == 0) {
     /* Update position on the light to keep the direction fixed. */
-    area_light_eval<false>(klight, P, ls.P, ls, zero_float2(), true);
+    area_light_eval<false>(klight, P, &ls.P, ls, zero_float2(), true);
   }
   else {
     ls.D = safe_normalize_len(ls.P - P, ls.t);
-    area_light_eval<false>(klight, P, ls.P, ls, zero_float2(), false);
+    area_light_eval<false>(klight, P, &ls.P, ls, zero_float2(), false);
     /* Convert pdf to be in area measure. */
     ls.pdf /= light_pdf_area_to_solid_angle(ls.Ng, -ls.D, ls.t);
   }
@@ -454,7 +454,7 @@ ccl_device_inline LightEval area_light_eval_from_intersection(const ccl_global K
   ls.Ng = klight->area.dir;
 
   float3 light_P = klight->co;
-  if (!area_light_eval<false>(klight, ray_P, light_P, ls, zero_float2(), false)) {
+  if (!area_light_eval<false>(klight, ray_P, &light_P, ls, zero_float2(), false)) {
     return LightEval{};
   }
 

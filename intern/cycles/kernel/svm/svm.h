@@ -270,7 +270,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
         const ccl_global auto &node = svm_node_get<SVMNodeAttr>(kg, offset);
         IF_KERNEL_NODES_FEATURE (VOLUME) {
 #ifdef __VOLUME__
-          svm_node_attr_volume(kg, sd, stack, node);
+          svm_node_attr_volume(kg, &sd, stack, node);
 #endif
         }
         else {

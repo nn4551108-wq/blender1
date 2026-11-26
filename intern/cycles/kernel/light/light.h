@@ -123,7 +123,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
   else if (type == LIGHT_BACKGROUND) {
     /* infinite area light (e.g. light dome or env light) */
-    const float3 D = -background_light_sample(kg, P, rand, ls->pdf);
+    const float3 D = -background_light_sample(kg, P, rand, &ls->pdf);
 
     ls->P = D;
     ls->Ng = D;
@@ -132,7 +132,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
     ls->eval_fac = 1.0f;
   }
   else if (type == LIGHT_SPOT) {
-    if (!spot_light_sample<in_volume_segment>(kg, klight, rand, P, N, runtime_flags, *ls)) {
+    if (!spot_light_sample<in_volume_segment>(kg, klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
@@ -143,7 +143,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
   else {
     /* area light */
-    if (!area_light_sample<in_volume_segment>(klight, rand, P, *ls)) {
+    if (!area_light_sample<in_volume_segment>(klight, rand, P, ls)) {
       return false;
     }
   }

@@ -35,26 +35,26 @@ SVMShaderManager::SVMShaderManager() = default;
 SVMShaderManager::~SVMShaderManager() = default;
 
 void SVMShaderManager::device_update_shader(Scene &scene,
-                                            Shader &shader,
+                                            Shader *shader,
                                             Progress &progress,
                                             array<int> &svm_nodes) const
 {
   if (progress.get_cancel()) {
     return;
   }
-  assert(shader.graph);
+  assert(shader->graph);
 
   SVMCompiler::Summary summary;
   SVMCompiler compiler(scene, progress);
-  compiler.background = (&shader == scene.background->get_shader(scene));
-  compiler.compile(shader, svm_nodes, 0, &summary);
+  compiler.background = (shader == scene.background->get_shader(&scene));
+  compiler.compile(*shader, svm_nodes, 0, &summary);
 
   LOG_DEBUG << "Compilation summary:\n"
-            << "Shader name: " << shader.name << "\n"
+            << "Shader name: " << shader->name << "\n"
             << summary.full_report();
 }
 
-void SVMShaderManager::device_update_specific(Device &device,
+void SVMShaderManager::device_update_specific(Device *device,
                                               DeviceScene &dscene,
                                               Scene &scene,
                                               Progress &progress)
@@ -83,7 +83,7 @@ void SVMShaderManager::device_update_specific(Device &device,
   vector<array<int>> shader_svm_nodes(num_shaders);
   for (int i = 0; i < num_shaders; i++) {
     task_pool.push([this, &scene, &progress, &shader_svm_nodes, i] {
-      device_update_shader(scene, *scene.shaders[i], progress, shader_svm_nodes[i]);
+      device_update_shader(scene, scene.shaders[i], progress, shader_svm_nodes[i]);
     });
   }
   task_pool.wait_work();
@@ -137,7 +137,7 @@ void SVMShaderManager::device_update_specific(Device &device,
     return;
   }
 
-  device_update_common(&device, dscene, scene, progress);
+  device_update_common(device, dscene, scene, progress);
 
   update_flags = UPDATE_NONE;
 
@@ -145,9 +145,9 @@ void SVMShaderManager::device_update_specific(Device &device,
            << " seconds.";
 }
 
-void SVMShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &scene)
+void SVMShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
 {
-  device_free_common(&device, dscene, scene);
+  device_free_common(device, dscene, scene);
 
   dscene.svm_nodes.free();
 }
@@ -1059,7 +1059,7 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
   current_graph = &graph;
 
   /* get input in output node */
-  ShaderNode *output = &graph.output();
+  ShaderNode *output = graph.output();
   ShaderInput *clin = nullptr;
 
   switch (type) {

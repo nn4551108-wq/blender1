@@ -197,11 +197,11 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
   }
 }
 
-void PathTraceWorkCPU::copy_to_display(PathTraceDisplay &display,
+void PathTraceWorkCPU::copy_to_display(PathTraceDisplay *display,
                                        PassMode pass_mode,
                                        const int num_samples)
 {
-  half4 *rgba_half = display.map_texture_buffer();
+  half4 *rgba_half = display->map_texture_buffer();
   if (!rgba_half) {
     /* TODO(sergey): Look into using copy_to_display() if mapping failed. Might be needed for
      * some implementations of PathTraceDisplay which can not map memory? */
@@ -221,7 +221,7 @@ void PathTraceWorkCPU::copy_to_display(PathTraceDisplay &display,
 
   const PassAccessorCPU pass_accessor(pass_access_info, kfilm.exposure, num_samples);
 
-  PassAccessor::Destination destination = get_display_destination_template(display, pass_mode);
+  PassAccessor::Destination destination = get_display_destination_template(*display, pass_mode);
   destination.pixels_half_rgba = rgba_half;
 
   tbb::task_arena local_arena = local_tbb_arena_create(*device_);
@@ -229,7 +229,7 @@ void PathTraceWorkCPU::copy_to_display(PathTraceDisplay &display,
     pass_accessor.get_render_tile_pixels(buffers_.get(), effective_buffer_params, destination);
   });
 
-  display.unmap_texture_buffer();
+  display->unmap_texture_buffer();
 }
 
 void PathTraceWorkCPU::destroy_gpu_resources(PathTraceDisplay * /*display*/) {}

@@ -365,7 +365,7 @@ class AttributeTableBuilder {
     type = mattr->type;
 
     /* Store attribute data in arrays, including possible motion steps. */
-    const size_t per_step = Attribute::element_size(*geom, mattr->element, prim);
+    const size_t per_step = Attribute::element_size(geom, mattr->element, prim);
     const int num_motion = mattr->motion.size();
 
     const AttributeElement &element = desc.element;
@@ -470,7 +470,7 @@ class AttributeTableBuilder {
     /* Must match the number of steps written by add(), which is derived from
      * the attribute's own stored motion steps rather than geom->get_motion_steps(). */
     const int steps = mattr->num_motion_steps();
-    const size_t size = Attribute::element_size(*geom, mattr->element, prim) * steps;
+    const size_t size = Attribute::element_size(geom, mattr->element, prim) * steps;
 
     if (mattr->element & ATTR_ELEMENT_VOXEL) {
       /* pass */

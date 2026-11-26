@@ -49,14 +49,14 @@ ccl_device_inline T curve_attribute_dfdy(const ccl_private differential &du,
 
 template<typename T>
 ccl_device T curve_attribute(KernelGlobals kg,
-                             const ccl_private ShaderData &sd,
+                             const ccl_private ShaderData *sd,
                              const AttributeDescriptor desc)
 {
   using BaseT = dual_base_t<T>;
 
   if (desc.element & ATTR_ELEMENT_CURVE_KEY) {
-    const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
-    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
+    const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
+    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
     const int k1 = k0 + 1;
 
     const BaseT f0 = attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + k0);
@@ -64,15 +64,15 @@ ccl_device T curve_attribute(KernelGlobals kg,
 
     if constexpr (is_dual_v<T>) {
       T result;
-      result.val = mix(f0, f1, sd.u);
+      result.val = mix(f0, f1, sd->u);
 #  ifdef __RAY_DIFFERENTIALS__
-      result.dx = curve_attribute_dfdx(sd.du, f0, f1);
-      result.dy = curve_attribute_dfdy(sd.du, f0, f1);
+      result.dx = curve_attribute_dfdx(sd->du, f0, f1);
+      result.dy = curve_attribute_dfdy(sd->du, f0, f1);
 #  endif
       return result;
     }
     else {
-      return mix(f0, f1, sd.u);
+      return mix(f0, f1, sd->u);
     }
   }
 
@@ -82,7 +82,7 @@ ccl_device T curve_attribute(KernelGlobals kg,
    * could be computed somehow? */
 
   if (desc.element & ATTR_ELEMENT_CURVE) {
-    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd.prim));
+    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd->prim));
   }
   return make_zero<T>();
 }
@@ -131,7 +131,7 @@ ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData &sd
 {
   if (sd.type & PRIMITIVE_CURVE) {
     const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_CURVE_RANDOM);
-    return is_attribute_found(desc) ? curve_attribute<float>(kg, sd, desc) : 0.0f;
+    return is_attribute_found(desc) ? curve_attribute<float>(kg, &sd, desc) : 0.0f;
   }
   return 0.0f;
 }

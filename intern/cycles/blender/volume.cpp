@@ -186,7 +186,7 @@ class BlenderSmokeLoader : public VDBImageLoader {
 };
 
 static void sync_smoke_volume(const blender::Scene &b_scene,
-                              Scene &scene,
+                              Scene *scene,
                               BObjectInfo &b_ob_info,
                               Volume &volume,
                               const float frame)
@@ -201,8 +201,8 @@ static void sync_smoke_volume(const blender::Scene &b_scene,
 
   float velocity_scale = b_domain->velocity_scale;
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-  const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
-  const float motion_scale = (need_motion) ? scene.motion_shutter_time() /
+  const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
+  const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
                                                  (b_scene.r.frs_sec / b_scene.r.frs_sec_base) :
                                              0.0f;
 
@@ -222,7 +222,7 @@ static void sync_smoke_volume(const blender::Scene &b_scene,
 
   for (int i = 0; attributes[i] != ATTR_STD_NONE; i++) {
     const AttributeStandard std = attributes[i];
-    if (!volume.need_attribute(&scene, std)) {
+    if (!volume.need_attribute(scene, std)) {
       continue;
     }
 
@@ -240,11 +240,11 @@ static void sync_smoke_volume(const blender::Scene &b_scene,
     ImageParams params;
     params.frame = frame;
 
-    attr->data_voxel_for_write() = scene.image_manager->add_image(std::move(loader), params);
+    attr->data_voxel_for_write() = scene->image_manager->add_image(std::move(loader), params);
   }
 
   /* Create a matrix to transform from object space to normalized texture space [0, 1]. */
-  if (volume.need_attribute(&scene, ATTR_STD_GENERATED_TRANSFORM)) {
+  if (volume.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
     const blender::Mesh &b_mesh = *blender::id_cast<const blender::Mesh *>(b_ob_info.object_data);
 
     float3 loc;
@@ -310,7 +310,7 @@ class BlenderVolumeLoader : public VDBImageLoader {
 static void sync_volume_object(blender::Main &b_data,
                                const blender::Scene &b_scene,
                                BObjectInfo &b_ob_info,
-                               Scene &scene,
+                               Scene *scene,
                                Volume &volume)
 {
   blender::Volume &b_volume = *blender::id_cast<blender::Volume *>(b_ob_info.object_data);
@@ -324,8 +324,8 @@ static void sync_volume_object(blender::Main &b_data,
   float velocity_scale = b_volume.velocity_scale;
   if (b_volume.velocity_unit == blender::CACHEFILE_VELOCITY_UNIT_SECOND) {
     /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-    const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
-    const float motion_scale = (need_motion) ? scene.motion_shutter_time() /
+    const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
+    const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
                                                    (b_scene.r.frs_sec / b_scene.r.frs_sec_base) :
                                                0.0f;
 
@@ -357,8 +357,8 @@ static void sync_volume_object(blender::Main &b_data,
       }
     }
 
-    const bool need_std = (std != ATTR_STD_NONE && volume.need_attribute(&scene, std));
-    const bool need_named = volume.need_attribute(&scene, name);
+    const bool need_std = (std != ATTR_STD_NONE && volume.need_attribute(scene, std));
+    const bool need_named = volume.need_attribute(scene, name);
 
     if (need_std || need_named) {
       Attribute *attr;
@@ -382,14 +382,14 @@ static void sync_volume_object(blender::Main &b_data,
       ImageParams params;
       params.frame = b_volume.runtime->frame;
 
-      attr->data_voxel_for_write() = scene.image_manager->add_image(
+      attr->data_voxel_for_write() = scene->image_manager->add_image(
           std::move(loader), params, false);
     }
   }
 #endif
 
   /* Create a matrix to transform from object space to normalized texture space [0, 1]. */
-  if (volume.need_attribute(&scene, ATTR_STD_GENERATED_TRANSFORM)) {
+  if (volume.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
     std::optional<const blender::Bounds<blender::float3>> bounds = BKE_volume_min_max(&b_volume);
 
     if (bounds.has_value()) {
@@ -412,11 +412,11 @@ void BlenderSync::sync_volume(BObjectInfo &b_ob_info, Volume &volume)
     if (b_ob_info.object_data->id_type() == blender::ID_VO) {
       /* Volume object. Create only attributes, bounding mesh will then
        * be automatically generated later. */
-      sync_volume_object(*b_data, *b_scene, b_ob_info, *scene, volume);
+      sync_volume_object(*b_data, *b_scene, b_ob_info, scene, volume);
     }
     else {
       /* Smoke domain. */
-      sync_smoke_volume(*b_scene, *scene, b_ob_info, volume, b_scene->r.cfra);
+      sync_smoke_volume(*b_scene, scene, b_ob_info, volume, b_scene->r.cfra);
     }
   }
 

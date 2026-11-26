@@ -2638,7 +2638,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
                                               phases,
                                               *svc,
                                               rand_phase,
-                                              phase_eval,
+                                              &phase_eval,
                                               phase_wo,
                                               phase_pdf,
                                               unguided_phase_pdf,

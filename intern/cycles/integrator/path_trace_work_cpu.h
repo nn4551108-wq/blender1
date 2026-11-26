@@ -41,7 +41,7 @@ class PathTraceWorkCPU : public PathTraceWork {
                       const int samples_num,
                       const int sample_offset) override;
 
-  void copy_to_display(PathTraceDisplay &display,
+  void copy_to_display(PathTraceDisplay *display,
                        PassMode pass_mode,
                        const int num_samples) override;
   void destroy_gpu_resources(PathTraceDisplay *display) override;

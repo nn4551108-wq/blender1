@@ -289,7 +289,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
                                                  const ccl_private ShaderVolumePhases &phases,
                                                  const ccl_private ShaderVolumeClosure &svc,
                                                  const float2 rand_phase,
-                                                 ccl_private BsdfEval &phase_eval,
+                                                 ccl_private BsdfEval *phase_eval,
                                                  ccl_private float3 &wo,
                                                  ccl_private float &phase_pdf,
                                                  ccl_private float &unguided_phase_pdf,
@@ -317,7 +317,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
   unguided_phase_pdf = 0.0f;
   float guide_pdf = 0.0f;
 
-  bsdf_eval_init(phase_eval, zero_spectrum());
+  bsdf_eval_init(*phase_eval, zero_spectrum());
 
   if (sample_guiding) {
     /* Sample guiding distribution. */
@@ -327,7 +327,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
 
     if (guide_pdf != 0.0f) {
       unguided_phase_pdf = _volume_shader_phase_eval_mis(
-          sd, phases, wo, nullptr, phase_eval, 0.0f, 0.0f);
+          sd, phases, wo, nullptr, *phase_eval, 0.0f, 0.0f);
       phase_pdf = (guiding_sampling_prob * guide_pdf) +
                   ((1.0f - guiding_sampling_prob) * (unguided_phase_pdf));
       label = LABEL_VOLUME_SCATTER;
@@ -337,7 +337,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
     /* Sample phase. */
     phase_pdf = 0.0f;
     label = volume_shader_phase_sample(
-        sd, phases, svc, rand_phase, phase_eval, wo, unguided_phase_pdf, sampled_roughness);
+        sd, phases, svc, rand_phase, *phase_eval, wo, unguided_phase_pdf, sampled_roughness);
 
     if (unguided_phase_pdf != 0.0f) {
       phase_pdf = unguided_phase_pdf;
@@ -347,13 +347,13 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
         phase_pdf += guiding_sampling_prob * guide_pdf;
       }
 
-      kernel_assert(reduce_min(bsdf_eval_sum(phase_eval)) >= 0.0f);
+      kernel_assert(reduce_min(bsdf_eval_sum(*phase_eval)) >= 0.0f);
     }
     else {
-      bsdf_eval_init(phase_eval, zero_spectrum());
+      bsdf_eval_init(*phase_eval, zero_spectrum());
     }
 
-    kernel_assert(reduce_min(bsdf_eval_sum(phase_eval)) >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(*phase_eval)) >= 0.0f);
   }
 
   return label;

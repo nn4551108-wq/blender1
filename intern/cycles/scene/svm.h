@@ -31,15 +31,15 @@ class SVMShaderManager : public ShaderManager {
   SVMShaderManager();
   ~SVMShaderManager() override;
 
-  void device_update_specific(Device &device,
+  void device_update_specific(Device *device,
                               DeviceScene &dscene,
                               Scene &scene,
                               Progress &progress) override;
-  void device_free(Device &device, DeviceScene &dscene, Scene &scene) override;
+  void device_free(Device *device, DeviceScene &dscene, Scene &scene) override;
 
  protected:
   void device_update_shader(Scene &scene,
-                            Shader &shader,
+                            Shader *shader,
                             Progress &progress,
                             array<int> &svm_nodes) const;
 };

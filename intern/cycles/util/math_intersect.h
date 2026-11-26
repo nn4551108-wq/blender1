@@ -18,8 +18,8 @@ ccl_device bool ray_sphere_intersect(const float3 ray_P,
                                      const float ray_tmax,
                                      const float3 sphere_P,
                                      const float sphere_radius,
-                                     ccl_private float3 &isect_P,
-                                     ccl_private float &isect_t)
+                                     ccl_private float3 *isect_P,
+                                     ccl_private float *isect_t)
 {
   const float3 d_vec = sphere_P - ray_P;
   const float r_sq = sphere_radius * sphere_radius;
@@ -42,8 +42,8 @@ ccl_device bool ray_sphere_intersect(const float3 ray_P,
   const float t = d_cos_theta - copysignf(sqrtf(r_sq - d_sin_theta_sq), d_sq - r_sq);
 
   if (t > ray_tmin && t < ray_tmax) {
-    isect_t = t;
-    isect_P = ray_P + ray_D * t;
+    *isect_t = t;
+    *isect_P = ray_P + ray_D * t;
     return true;
   }
 

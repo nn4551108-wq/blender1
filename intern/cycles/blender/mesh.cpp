@@ -274,7 +274,7 @@ static void attr_create_generic(const Scene *scene,
 
         const AttributeElement element = blender_domain_to_attr_element(b_attr.domain);
         if constexpr (Converter::layout_compatible) {
-          if (Attribute::element_size(mesh, element, attributes.prim) == src_varray.size()) {
+          if (Attribute::element_size(&mesh, element, attributes.prim) == src_varray.size()) {
             if (info.type == blender::CommonVArrayInfo::Type::Span && b_attr.sharing_info) {
               Attribute *attr = attributes.add_shared(name,
                                                       Converter::type_desc,

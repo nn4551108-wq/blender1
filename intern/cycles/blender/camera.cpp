@@ -1160,7 +1160,7 @@ void BlenderSync::sync_view(const blender::Depsgraph *b_depsgraph,
 
 BufferParams BlenderSync::get_buffer_params(const blender::View3D *b_v3d,
                                             const blender::RegionView3D *b_rv3d,
-                                            const Camera &cam,
+                                            const Camera *cam,
                                             const int width,
                                             const int height)
 {
@@ -1181,7 +1181,7 @@ BufferParams BlenderSync::get_buffer_params(const blender::View3D *b_v3d,
   if (use_border) {
     /* border render */
     /* the viewport may offset the border outside the view */
-    const BoundBox2D border = cam.border.clamp();
+    const BoundBox2D border = cam->border.clamp();
     params.full_x = (int)(border.left * (float)width);
     params.full_y = (int)(border.bottom * (float)height);
     params.width = (int)(border.right * (float)width) - params.full_x;

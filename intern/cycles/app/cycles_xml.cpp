@@ -206,7 +206,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
 
   /* local state, shader nodes can't link to nodes outside the shader graph */
   XMLReader graph_reader;
-  graph_reader.node_map[ustring("output")] = &graph->output();
+  graph_reader.node_map[ustring("output")] = graph->output();
 
   for (xml_node node = graph_node.first_child(); node; node = node.next_sibling()) {
     ustring node_name(node.name());

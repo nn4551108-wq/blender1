@@ -1275,7 +1275,7 @@ ccl_device
             /* Align ellipse major axis with the curve normal direction. */
             const AttributeDescriptor attr_descr_normal = find_attribute(
                 kg, &sd, hdata.attr_normal);
-            bsdf->N = curve_attribute<float3>(kg, sd, attr_descr_normal);
+            bsdf->N = curve_attribute<float3>(kg, &sd, attr_descr_normal);
           }
 
           bsdf->roughness = roughness;

@@ -199,7 +199,7 @@ class Scene : public NodeOwner {
   Scene(const SceneParams &params, Device *device);
   ~Scene() override;
 
-  void device_update(Device &device, Progress &progress);
+  void device_update(Device *device, Progress &progress);
 
   bool need_global_attribute(AttributeStandard std) const;
   void need_global_attributes(AttributeRequestSet &attributes) const;

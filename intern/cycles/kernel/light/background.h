@@ -28,7 +28,7 @@ ccl_device_forceinline float background_light_clamp_dD(KernelGlobals kg, const f
 
 ccl_device float3 background_map_sample(KernelGlobals kg,
                                         const float2 rand,
-                                        ccl_private float &pdf)
+                                        ccl_private float *pdf)
 {
   /* for the following, the CDF values are actually a pair of floats, with the
    * function value as X and the actual CDF as Y.  The last entry's function
@@ -102,10 +102,10 @@ ccl_device float3 background_map_sample(KernelGlobals kg,
   const float denom = (M_2PI_F * M_PI_F * sin_theta) * cdf_last_u.x * cdf_last_v.x;
 
   if (sin_theta == 0.0f || denom == 0.0f) {
-    pdf = 0.0f;
+    *pdf = 0.0f;
   }
   else {
-    pdf = (cdf_u.x * cdf_v.x) / denom;
+    *pdf = (cdf_u.x * cdf_v.x) / denom;
   }
 
   /* compute direction */
@@ -262,7 +262,7 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
                                            float2 rand,
                                            const int num_possible,
                                            ccl_private int &sampled_portal,
-                                           ccl_private float &pdf)
+                                           ccl_private float *pdf)
 {
   /* Pick a portal, then re-normalize rand.y. */
   rand.y *= num_possible;
@@ -295,14 +295,14 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
         lightpos += ellipse_sample(axis_u * len_u * 0.5f, axis_v * len_v * 0.5f, rand);
         float t;
         D = normalize_len(lightpos - P, t);
-        pdf = fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
+        *pdf = fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
       }
       else {
-        pdf = area_light_rect_sample(P, lightpos, axis_u, len_u, axis_v, len_v, rand, true);
+        *pdf = area_light_rect_sample(P, lightpos, axis_u, len_u, axis_v, len_v, rand, true);
         D = normalize(lightpos - P);
       }
 
-      pdf /= num_possible;
+      *pdf /= num_possible;
       sampled_portal = p;
       return D;
     }
@@ -315,7 +315,7 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
 
 ccl_device_inline float3 background_sun_sample(KernelGlobals kg,
                                                const float2 rand,
-                                               ccl_private float &pdf)
+                                               ccl_private float *pdf)
 {
   const float3 N = make_float3(kernel_data.background.sun);
   const float angle = kernel_data.background.sun.w;
@@ -333,7 +333,7 @@ ccl_device_inline float background_sun_pdf(KernelGlobals kg, const float3 D)
 ccl_device_inline float3 background_light_sample(KernelGlobals kg,
                                                  const float3 P,
                                                  float2 rand,
-                                                 ccl_private float &pdf)
+                                                 ccl_private float *pdf)
 {
   float portal_method_pdf = kernel_data.background.portal_weight;
   float sun_method_pdf = kernel_data.background.sun_weight;
@@ -351,7 +351,7 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
   float pdf_fac = (portal_method_pdf + sun_method_pdf + map_method_pdf);
   if (pdf_fac == 0.0f) {
     /* Use uniform as a fallback if we can't use any strategy. */
-    pdf = 1.0f / M_4PI_F;
+    *pdf = 1.0f / M_4PI_F;
     return sample_uniform_sphere(rand);
   }
 
@@ -380,14 +380,14 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
     D = background_portal_sample(kg, P, rand, num_portals, portal, pdf);
     if (num_portals > 1) {
       /* Ignore the chosen portal, its pdf is already included. */
-      pdf += background_portal_pdf(kg, P, D, portal, nullptr);
+      *pdf += background_portal_pdf(kg, P, D, portal, nullptr);
     }
 
     /* Skip MIS if this is the only method. */
     if (portal_method_pdf == 1.0f) {
       return D;
     }
-    pdf *= portal_method_pdf;
+    *pdf *= portal_method_pdf;
   }
   else if (rand.x < sun_method_cdf) {
     method = 1;
@@ -402,7 +402,7 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
     if (sun_method_pdf == 1.0f) {
       return D;
     }
-    pdf *= sun_method_pdf;
+    *pdf *= sun_method_pdf;
   }
   else {
     method = 2;
@@ -417,18 +417,18 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
     if (map_method_pdf == 1.0f) {
       return D;
     }
-    pdf *= map_method_pdf;
+    *pdf *= map_method_pdf;
   }
 
   /* MIS weighting. */
   if (method != 0 && portal_method_pdf != 0.0f) {
-    pdf += portal_method_pdf * background_portal_pdf(kg, P, D, -1, nullptr);
+    *pdf += portal_method_pdf * background_portal_pdf(kg, P, D, -1, nullptr);
   }
   if (method != 1 && sun_method_pdf != 0.0f) {
-    pdf += sun_method_pdf * background_sun_pdf(kg, D);
+    *pdf += sun_method_pdf * background_sun_pdf(kg, D);
   }
   if (method != 2 && map_method_pdf != 0.0f) {
-    pdf += map_method_pdf * background_map_pdf(kg, D);
+    *pdf += map_method_pdf * background_map_pdf(kg, D);
   }
   return D;
 }

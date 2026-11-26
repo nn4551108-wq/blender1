@@ -28,12 +28,12 @@ int DiagSplit::alloc_verts(int num)
   return index;
 }
 
-SubEdge &DiagSplit::alloc_edge(const int v0, const int v1, const int depth, bool &was_missing)
+SubEdge *DiagSplit::alloc_edge(const int v0, const int v1, const int depth, bool &was_missing)
 {
   const SubEdge edge(v0, v1, depth);
   const auto it = edges.find(edge);
   was_missing = (it == edges.end());
-  return *const_cast<SubEdge *>(was_missing ? &*(edges.emplace(edge).first) : &*it);
+  return const_cast<SubEdge *>(was_missing ? &*(edges.emplace(edge).first) : &*it);
 }
 
 void DiagSplit::alloc_edge(SubPatch::Edge &sub_edge,
@@ -44,8 +44,8 @@ void DiagSplit::alloc_edge(SubPatch::Edge &sub_edge,
                            const bool want_to_own_vertex)
 {
   bool was_missing;
-  sub_edge.edge = (v0 < v1) ? &alloc_edge(v0, v1, depth, was_missing) :
-                              &alloc_edge(v1, v0, depth, was_missing);
+  sub_edge.edge = (v0 < v1) ? alloc_edge(v0, v1, depth, was_missing) :
+                              alloc_edge(v1, v0, depth, was_missing);
   sub_edge.own_vertex = false;
   sub_edge.own_edge = was_missing && want_to_own_edge;
   sub_edge.reversed = sub_edge.edge->start_vert_index != v0;
@@ -258,9 +258,9 @@ float2 DiagSplit::split_edge(const Patch *patch,
       edge->mid_vert_index = alloc_verts(1);
 
       bool unused;
-      SubEdge *edge_a = &alloc_edge(
+      SubEdge *edge_a = alloc_edge(
           edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
-      SubEdge *edge_b = &alloc_edge(
+      SubEdge *edge_b = alloc_edge(
           edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
       assign_edge_factor(*edge_a, patch, uv_start, P);
       assign_edge_factor(*edge_b, patch, P, uv_end);
@@ -299,9 +299,9 @@ float2 DiagSplit::split_edge(const Patch *patch,
     edge->mid_vert_index = edge->second_vert_index - 1 + mid;
 
     bool unused;
-    SubEdge *edge_a = &alloc_edge(
+    SubEdge *edge_a = alloc_edge(
         edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
-    SubEdge *edge_b = &alloc_edge(
+    SubEdge *edge_b = alloc_edge(
         edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
     edge_a->T = mid;
     edge_b->T = edge->T - mid;

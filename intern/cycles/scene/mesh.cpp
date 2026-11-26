@@ -493,10 +493,10 @@ void Mesh::get_uv_tiles(ustring map, unordered_set<int> &tiles)
   }
 
   if (attr) {
-    attr->get_uv_tiles(*this, ATTR_PRIM_GEOMETRY, tiles);
+    attr->get_uv_tiles(this, ATTR_PRIM_GEOMETRY, tiles);
   }
   if (subd_attr) {
-    subd_attr->get_uv_tiles(*this, ATTR_PRIM_SUBD, tiles);
+    subd_attr->get_uv_tiles(this, ATTR_PRIM_SUBD, tiles);
   }
 }
 
@@ -586,7 +586,7 @@ void Mesh::apply_transform(const Transform &tfm, const bool apply_to_motion)
   Attribute *attr_uN = attributes.find(ATTR_STD_NORMAL_UNDISPLACED);
   if (attr_uN) {
     const Transform ntfm = transform_normal;
-    const size_t size = attr_uN->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
+    const size_t size = attr_uN->buffer_size(this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
     packed_normal *uN = attr_uN->data_for_write<packed_normal>();
 
     for (size_t i = 0; i < size; i++) {
@@ -766,7 +766,7 @@ void Mesh::add_undisplaced(const Scene *scene)
     /* Copy position to attribute. */
     Attribute *attr = attributes.add(ATTR_STD_POSITION_UNDISPLACED);
 
-    size_t size = attr->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_float3);
+    size_t size = attr->buffer_size(this, ATTR_PRIM_GEOMETRY) / sizeof(packed_float3);
     std::copy_n(get_position(), size, attr->data_for_write<packed_float3>());
   }
 
@@ -786,7 +786,7 @@ void Mesh::add_undisplaced(const Scene *scene)
           attr_N->element);
       attr->std = ATTR_STD_NORMAL_UNDISPLACED;
 
-      size_t size = attr->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
+      size_t size = attr->buffer_size(this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
       std::copy_n(attr_N->data<packed_normal>(), size, attr->data_for_write<packed_normal>());
     }
   }
