@@ -12,7 +12,7 @@
 CCL_NAMESPACE_BEGIN
 
 ccl_device_noinline void svm_node_ies(KernelGlobals kg,
-                                      ccl_private ShaderData * /*sd*/,
+                                      ccl_private const ShaderData * /*sd*/,
                                       ccl_private float *stack,
                                       const ccl_global SVMNodeIES &ccl_restrict node)
 {

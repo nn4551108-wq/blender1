@@ -63,7 +63,7 @@ static float shaperadius(const float shape, const float root, const float tip, c
 
 /* curve functions */
 
-static bool ObtainCacheParticleData(Hair *hair,
+static bool ObtainCacheParticleData(const Hair *hair,
                                     const blender::Mesh *b_mesh,
                                     const blender::Object *b_ob,
                                     ParticleCurveData *CData,
@@ -85,8 +85,8 @@ static bool ObtainCacheParticleData(Hair *hair,
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
       const auto *psmd = reinterpret_cast<const blender::ParticleSystemModifierData *>(&b_mod);
-      blender::ParticleSystem *b_psys = psmd->psys;
-      blender::ParticleSettings *b_part = b_psys->part;
+      const blender::ParticleSystem *b_psys = psmd->psys;
+      const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
         const int shader = clamp(b_part->omat - 1, 0, hair->get_used_shaders().size() - 1);
@@ -168,7 +168,7 @@ static bool ObtainCacheParticleData(Hair *hair,
   return true;
 }
 
-static bool ObtainCacheParticleUV(Hair *hair,
+static bool ObtainCacheParticleUV(const Hair *hair,
                                   const blender::Mesh *b_mesh,
                                   const blender::Object *b_ob,
                                   ParticleCurveData *CData,
@@ -188,7 +188,7 @@ static bool ObtainCacheParticleUV(Hair *hair,
     {
       auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
       blender::ParticleSystem *b_psys = psmd->psys;
-      blender::ParticleSettings *b_part = b_psys->part;
+      const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
         const int totparts = b_psys->totpart;
@@ -233,7 +233,7 @@ static bool ObtainCacheParticleUV(Hair *hair,
   return true;
 }
 
-static bool ObtainCacheParticleVcol(Hair *hair,
+static bool ObtainCacheParticleVcol(const Hair *hair,
                                     const blender::Mesh *b_mesh,
                                     const blender::Object *b_ob,
                                     ParticleCurveData *CData,
@@ -253,7 +253,7 @@ static bool ObtainCacheParticleVcol(Hair *hair,
     {
       auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
       blender::ParticleSystem *b_psys = psmd->psys;
-      blender::ParticleSettings *b_part = b_psys->part;
+      const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
         const int totparts = b_psys->totpart;
@@ -298,75 +298,75 @@ static bool ObtainCacheParticleVcol(Hair *hair,
   return true;
 }
 
-static void ExportCurveSegments(Scene *scene, Hair *hair, ParticleCurveData *CData)
+static void ExportCurveSegments(const Scene *scene, Hair &hair, const ParticleCurveData &CData)
 {
   int num_keys = 0;
   int num_curves = 0;
 
-  if (hair->num_curves()) {
+  if (hair.num_curves()) {
     return;
   }
 
   /* compute and reserve size of arrays */
-  for (int sys = 0; sys < CData->psys_firstcurve.size(); sys++) {
-    for (int curve = CData->psys_firstcurve[sys];
-         curve < CData->psys_firstcurve[sys] + CData->psys_curvenum[sys];
+  for (int sys = 0; sys < CData.psys_firstcurve.size(); sys++) {
+    for (int curve = CData.psys_firstcurve[sys];
+         curve < CData.psys_firstcurve[sys] + CData.psys_curvenum[sys];
          curve++)
     {
-      num_keys += CData->curve_keynum[curve];
+      num_keys += CData.curve_keynum[curve];
       num_curves++;
     }
   }
 
-  hair->resize_curves(hair->num_curves() + num_curves, hair->num_keys() + num_keys);
+  hair.resize_curves(hair.num_curves() + num_curves, hair.num_keys() + num_keys);
 
   packed_normal *attr_normal = nullptr;
   float *attr_intercept = nullptr;
   float *attr_length = nullptr;
   float *attr_random = nullptr;
 
-  if (hair->need_attribute(scene, ATTR_STD_VERTEX_NORMAL)) {
-    attr_normal = hair->attributes.add(ATTR_STD_VERTEX_NORMAL)->data_for_write<packed_normal>();
+  if (hair.need_attribute(scene, ATTR_STD_VERTEX_NORMAL)) {
+    attr_normal = hair.attributes.add(ATTR_STD_VERTEX_NORMAL)->data_for_write<packed_normal>();
   }
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_INTERCEPT)) {
-    attr_intercept = hair->attributes.add(ATTR_STD_CURVE_INTERCEPT)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_INTERCEPT)) {
+    attr_intercept = hair.attributes.add(ATTR_STD_CURVE_INTERCEPT)->data_for_write<float>();
   }
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_LENGTH)) {
-    attr_length = hair->attributes.add(ATTR_STD_CURVE_LENGTH)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_LENGTH)) {
+    attr_length = hair.attributes.add(ATTR_STD_CURVE_LENGTH)->data_for_write<float>();
   }
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_RANDOM)) {
-    attr_random = hair->attributes.add(ATTR_STD_CURVE_RANDOM)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_RANDOM)) {
+    attr_random = hair.attributes.add(ATTR_STD_CURVE_RANDOM)->data_for_write<float>();
   }
 
-  int *curve_first_key = hair->get_curve_first_key().data();
-  int *curve_shader = hair->get_curve_shader().data();
+  int *curve_first_key = hair.get_curve_first_key().data();
+  int *curve_shader = hair.get_curve_shader().data();
 
-  packed_float3 *curve_keys = hair->get_position_for_write();
-  float *curve_radius = hair->get_radius_for_write();
+  packed_float3 *curve_keys = hair.get_position_for_write();
+  float *curve_radius = hair.get_radius_for_write();
 
   num_keys = 0;
   num_curves = 0;
 
   /* actually export */
-  for (int sys = 0; sys < CData->psys_firstcurve.size(); sys++) {
-    for (int curve = CData->psys_firstcurve[sys];
-         curve < CData->psys_firstcurve[sys] + CData->psys_curvenum[sys];
+  for (int sys = 0; sys < CData.psys_firstcurve.size(); sys++) {
+    for (int curve = CData.psys_firstcurve[sys];
+         curve < CData.psys_firstcurve[sys] + CData.psys_curvenum[sys];
          curve++)
     {
       curve_first_key[num_curves] = num_keys;
 
-      for (int curvekey = CData->curve_firstkey[curve];
-           curvekey < CData->curve_firstkey[curve] + CData->curve_keynum[curve];
+      for (int curvekey = CData.curve_firstkey[curve];
+           curvekey < CData.curve_firstkey[curve] + CData.curve_keynum[curve];
            curvekey++)
       {
-        const float3 ickey_loc = CData->curvekey_co[curvekey];
-        const float curve_time = CData->curvekey_time[curvekey];
-        const float curve_length = CData->curve_length[curve];
+        const float3 ickey_loc = CData.curvekey_co[curvekey];
+        const float curve_time = CData.curvekey_time[curvekey];
+        const float curve_length = CData.curve_length[curve];
         const float time = (curve_length > 0.0f) ? curve_time / curve_length : 0.0f;
         float radius = shaperadius(
-            CData->psys_shape[sys], CData->psys_rootradius[sys], CData->psys_tipradius[sys], time);
-        if (CData->psys_closetip[sys] &&
-            (curvekey == CData->curve_firstkey[curve] + CData->curve_keynum[curve] - 1))
+            CData.psys_shape[sys], CData.psys_rootradius[sys], CData.psys_tipradius[sys], time);
+        if (CData.psys_closetip[sys] &&
+            (curvekey == CData.curve_firstkey[curve] + CData.curve_keynum[curve] - 1))
         {
           radius = 0.0f;
         }
@@ -386,45 +386,45 @@ static void ExportCurveSegments(Scene *scene, Hair *hair, ParticleCurveData *CDa
       }
 
       if (attr_length != nullptr) {
-        attr_length[num_curves] = CData->curve_length[curve];
+        attr_length[num_curves] = CData.curve_length[curve];
       }
 
       if (attr_random != nullptr) {
         attr_random[num_curves] = hash_uint2_to_float(num_curves, 0);
       }
 
-      curve_shader[num_curves] = CData->psys_shader[sys];
+      curve_shader[num_curves] = CData.psys_shader[sys];
 
       num_curves++;
     }
   }
 
-  hair->tag_position_modified();
-  hair->tag_radius_modified();
-  hair->tag_curve_first_key_modified();
-  hair->tag_curve_shader_modified();
+  hair.tag_position_modified();
+  hair.tag_radius_modified();
+  hair.tag_curve_first_key_modified();
+  hair.tag_curve_shader_modified();
 
   /* check allocation */
-  if ((hair->num_keys() != num_keys) || (hair->num_curves() != num_curves)) {
+  if ((hair.num_keys() != num_keys) || (hair.num_curves() != num_curves)) {
     LOG_ERROR << "Hair memory allocation failed, clearing data.";
-    hair->clear(true);
+    hair.clear(true);
   }
 }
 
-static float4 CurveSegmentMotionCV(ParticleCurveData *CData,
+static float4 CurveSegmentMotionCV(const ParticleCurveData &CData,
                                    const int sys,
                                    const int curve,
                                    const int curvekey)
 {
-  const float3 ickey_loc = CData->curvekey_co[curvekey];
-  const float curve_time = CData->curvekey_time[curvekey];
-  const float curve_length = CData->curve_length[curve];
+  const float3 ickey_loc = CData.curvekey_co[curvekey];
+  const float curve_time = CData.curvekey_time[curvekey];
+  const float curve_length = CData.curve_length[curve];
   const float time = (curve_length > 0.0f) ? curve_time / curve_length : 0.0f;
   float radius = shaperadius(
-      CData->psys_shape[sys], CData->psys_rootradius[sys], CData->psys_tipradius[sys], time);
+      CData.psys_shape[sys], CData.psys_rootradius[sys], CData.psys_tipradius[sys], time);
 
-  if (CData->psys_closetip[sys] &&
-      (curvekey == CData->curve_firstkey[curve] + CData->curve_keynum[curve] - 1))
+  if (CData.psys_closetip[sys] &&
+      (curvekey == CData.curve_firstkey[curve] + CData.curve_keynum[curve] - 1))
   {
     radius = 0.0f;
   }
@@ -435,23 +435,23 @@ static float4 CurveSegmentMotionCV(ParticleCurveData *CData,
   return mP;
 }
 
-static float4 LerpCurveSegmentMotionCV(ParticleCurveData *CData,
+static float4 LerpCurveSegmentMotionCV(const ParticleCurveData &CData,
                                        const int sys,
                                        const int curve,
                                        const float step)
 {
   assert(step >= 0.0f);
   assert(step <= 1.0f);
-  const int first_curve_key = CData->curve_firstkey[curve];
-  const float curve_key_f = step * (CData->curve_keynum[curve] - 1);
+  const int first_curve_key = CData.curve_firstkey[curve];
+  const float curve_key_f = step * (CData.curve_keynum[curve] - 1);
   int curvekey = (int)floorf(curve_key_f);
   const float remainder = curve_key_f - curvekey;
   if (remainder == 0.0f) {
     return CurveSegmentMotionCV(CData, sys, curve, first_curve_key + curvekey);
   }
   int curvekey2 = curvekey + 1;
-  if (curvekey2 >= (CData->curve_keynum[curve] - 1)) {
-    curvekey2 = (CData->curve_keynum[curve] - 1);
+  if (curvekey2 >= (CData.curve_keynum[curve] - 1)) {
+    curvekey2 = (CData.curve_keynum[curve] - 1);
     curvekey = curvekey2 - 1;
   }
   const float4 mP = CurveSegmentMotionCV(CData, sys, curve, first_curve_key + curvekey);
@@ -459,14 +459,14 @@ static float4 LerpCurveSegmentMotionCV(ParticleCurveData *CData,
   return mix(mP, mP2, remainder);
 }
 
-static void export_hair_motion_validate_attribute(Hair *hair,
+static void export_hair_motion_validate_attribute(const Hair &hair,
                                                   const int motion_step,
                                                   const int num_motion_keys,
                                                   bool have_motion)
 {
-  Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
-  Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
-  const int num_keys = hair->num_keys();
+  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
+  const int num_keys = hair.num_keys();
 
   if (num_motion_keys != num_keys || !have_motion) {
     /* No motion or hair "topology" changed, remove motion steps. */
@@ -481,19 +481,21 @@ static void export_hair_motion_validate_attribute(Hair *hair,
      * they had no motion, but we need them anyway now. */
     for (int step = 1; step <= motion_step; step++) {
       packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
-      std::copy_n(hair->get_position(), num_keys, mP);
+      std::copy_n(hair.get_position(), num_keys, mP);
 
       float *mR = attr_R->data_for_write<float>(step);
-      std::copy_n(hair->get_radius(), num_keys, mR);
+      std::copy_n(hair.get_radius(), num_keys, mR);
     }
   }
 }
 
-static void ExportCurveSegmentsMotion(Hair *hair, ParticleCurveData *CData, const int motion_step)
+static void ExportCurveSegmentsMotion(const Hair &hair,
+                                      const ParticleCurveData &CData,
+                                      const int motion_step)
 {
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
-  Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
+  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
   bool new_attribute = false;
 
   if (!attr_P->has_motion()) {
@@ -509,23 +511,23 @@ static void ExportCurveSegmentsMotion(Hair *hair, ParticleCurveData *CData, cons
   bool have_motion = false;
   int i = 0;
   int num_curves = 0;
-  const int num_keys = hair->num_keys();
+  const int num_keys = hair.num_keys();
 
-  for (int sys = 0; sys < CData->psys_firstcurve.size(); sys++) {
-    for (int curve = CData->psys_firstcurve[sys];
-         curve < CData->psys_firstcurve[sys] + CData->psys_curvenum[sys];
+  for (int sys = 0; sys < CData.psys_firstcurve.size(); sys++) {
+    for (int curve = CData.psys_firstcurve[sys];
+         curve < CData.psys_firstcurve[sys] + CData.psys_curvenum[sys];
          curve++)
     {
       /* Curve lengths may not match! Curves can be clipped. */
-      const int curve_key_end = (num_curves + 1 < (int)hair->get_curve_first_key().size() ?
-                                     hair->get_curve_first_key()[num_curves + 1] :
+      const int curve_key_end = (num_curves + 1 < (int)hair.get_curve_first_key().size() ?
+                                     hair.get_curve_first_key()[num_curves + 1] :
                                      num_keys);
-      const int num_center_curve_keys = curve_key_end - hair->get_curve_first_key()[num_curves];
-      const int is_num_keys_different = CData->curve_keynum[curve] - num_center_curve_keys;
+      const int num_center_curve_keys = curve_key_end - hair.get_curve_first_key()[num_curves];
+      const int is_num_keys_different = CData.curve_keynum[curve] - num_center_curve_keys;
 
       if (!is_num_keys_different) {
-        for (int curvekey = CData->curve_firstkey[curve];
-             curvekey < CData->curve_firstkey[curve] + CData->curve_keynum[curve];
+        for (int curvekey = CData.curve_firstkey[curve];
+             curvekey < CData.curve_firstkey[curve] + CData.curve_keynum[curve];
              curvekey++)
         {
           if (i < num_keys) {
@@ -536,8 +538,8 @@ static void ExportCurveSegmentsMotion(Hair *hair, ParticleCurveData *CData, cons
               /* unlike mesh coordinates, these tend to be slightly different
                * between frames due to particle transforms into/out of object
                * space, so we use an epsilon to detect actual changes */
-              float4 curve_key = make_float4(hair->get_position()[i]);
-              curve_key.w = hair->get_radius()[i];
+              float4 curve_key = make_float4(hair.get_position()[i]);
+              curve_key.w = hair.get_radius()[i];
               if (len_squared(cv - curve_key) > 1e-5f * 1e-5f) {
                 have_motion = true;
               }
@@ -566,8 +568,8 @@ static void ExportCurveSegmentsMotion(Hair *hair, ParticleCurveData *CData, cons
 
   /* Keys without a matching curve keep the center position. */
   if (i < num_keys) {
-    std::copy_n(hair->get_position() + i, num_keys - i, mP + i);
-    std::copy_n(hair->get_radius() + i, num_keys - i, mR + i);
+    std::copy_n(hair.get_position() + i, num_keys - i, mP + i);
+    std::copy_n(hair.get_radius() + i, num_keys - i, mR + i);
   }
 
   /* In case of new attribute, we verify if there really was any motion. */
@@ -578,17 +580,17 @@ static void ExportCurveSegmentsMotion(Hair *hair, ParticleCurveData *CData, cons
 
 /* Hair Curve Sync */
 
-bool BlenderSync::object_has_particle_hair(blender::Object *b_ob)
+bool BlenderSync::object_has_particle_hair(blender::Object &b_ob)
 {
   /* Test if the object has a particle modifier with hair. */
-  for (blender::ModifierData &b_mod : b_ob->modifiers) {
+  for (blender::ModifierData &b_mod : b_ob.modifiers) {
     if ((b_mod.type == blender::eModifierType_ParticleSystem) &&
         (preview ? ((b_mod.mode & blender::eModifierMode_Realtime) != 0) :
                    ((b_mod.mode & blender::eModifierMode_Render) != 0)))
     {
-      auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
-      blender::ParticleSystem *b_psys = psmd->psys;
-      blender::ParticleSettings *b_part = b_psys->part;
+      const auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
+      const blender::ParticleSystem *b_psys = psmd->psys;
+      const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
         return true;
@@ -600,9 +602,9 @@ bool BlenderSync::object_has_particle_hair(blender::Object *b_ob)
 }
 
 /* Old particle hair. */
-void BlenderSync::sync_particle_hair(Hair *hair,
+void BlenderSync::sync_particle_hair(Hair &hair,
                                      const blender::Mesh &b_mesh,
-                                     BObjectInfo &b_ob_info,
+                                     const BObjectInfo &b_ob_info,
                                      bool motion,
                                      const int motion_step)
 {
@@ -620,29 +622,29 @@ void BlenderSync::sync_particle_hair(Hair *hair,
 
   ParticleCurveData CData;
 
-  ObtainCacheParticleData(hair, &b_mesh, &b_ob, &CData, !preview);
+  ObtainCacheParticleData(&hair, &b_mesh, &b_ob, &CData, !preview);
 
   /* add hair geometry */
   if (motion) {
-    ExportCurveSegmentsMotion(hair, &CData, motion_step);
+    ExportCurveSegmentsMotion(hair, CData, motion_step);
   }
   else {
-    ExportCurveSegments(scene, hair, &CData);
+    ExportCurveSegments(scene, hair, CData);
   }
 
   /* generated coordinates from first key. we should ideally get this from
    * blender to handle deforming objects */
   if (!motion) {
-    if (hair->need_attribute(scene, ATTR_STD_GENERATED)) {
+    if (hair.need_attribute(scene, ATTR_STD_GENERATED)) {
       float3 loc;
       float3 size;
       mesh_texture_space(b_mesh, loc, size);
 
-      Attribute *attr_generated = hair->attributes.add(ATTR_STD_GENERATED);
+      Attribute *attr_generated = hair.attributes.add(ATTR_STD_GENERATED);
       packed_float3 *generated = attr_generated->data_for_write<packed_float3>();
 
-      for (size_t i = 0; i < hair->num_curves(); i++) {
-        const float3 co = hair->get_position()[hair->get_curve(i).first_key];
+      for (size_t i = 0; i < hair.num_curves(); i++) {
+        const float3 co = hair.get_position()[hair.get_curve(i).first_key];
         generated[i] = co * size - loc;
       }
     }
@@ -663,13 +665,13 @@ void BlenderSync::sync_particle_hair(Hair *hair,
 
     for (const int vcol_num : vcol_names.index_range()) {
       const ustring name = ustring(std::string_view(vcol_names[vcol_num]));
-      if (!hair->need_attribute(scene, name)) {
+      if (!hair.need_attribute(scene, name)) {
         continue;
       }
 
-      ObtainCacheParticleVcol(hair, &b_mesh, &b_ob, &CData, !preview, vcol_num);
+      ObtainCacheParticleVcol(&hair, &b_mesh, &b_ob, &CData, !preview, vcol_num);
 
-      Attribute *attr_vcol = hair->attributes.add(name, TypeRGBA, ATTR_ELEMENT_CURVE);
+      Attribute *attr_vcol = hair.attributes.add(name, TypeRGBA, ATTR_ELEMENT_CURVE);
 
       float4 *fdata = attr_vcol->data_for_write<float4>();
 
@@ -694,16 +696,16 @@ void BlenderSync::sync_particle_hair(Hair *hair,
       const AttributeStandard std = (active_render) ? ATTR_STD_UV : ATTR_STD_NONE;
 
       /* UV map */
-      if (hair->need_attribute(scene, name) || hair->need_attribute(scene, std)) {
+      if (hair.need_attribute(scene, name) || hair.need_attribute(scene, std)) {
         Attribute *attr_uv;
 
-        ObtainCacheParticleUV(hair, &b_mesh, &b_ob, &CData, !preview, uv_num);
+        ObtainCacheParticleUV(&hair, &b_mesh, &b_ob, &CData, !preview, uv_num);
 
         if (active_render) {
-          attr_uv = hair->attributes.add(std, name);
+          attr_uv = hair.attributes.add(std, name);
         }
         else {
-          attr_uv = hair->attributes.add(name, TypeFloat2, ATTR_ELEMENT_CURVE);
+          attr_uv = hair.attributes.add(name, TypeFloat2, ATTR_ELEMENT_CURVE);
         }
 
         float2 *uv = attr_uv->data_for_write<float2>();
@@ -719,23 +721,23 @@ void BlenderSync::sync_particle_hair(Hair *hair,
     }
   }
 
-  hair->curve_shape = scene->params.hair_shape;
+  hair.curve_shape = scene->params.hair_shape;
 }
 
-static void attr_create_motion_from_velocity(Hair *hair,
+static void attr_create_motion_from_velocity(Hair &hair,
                                              const blender::Span<blender::float3> src,
                                              const float motion_scale)
 {
-  const int num_curve_keys = hair->num_keys();
+  const int num_curve_keys = hair.num_keys();
 
   /* Override motion steps to fixed number. */
-  hair->set_motion_steps(3);
+  hair.set_motion_steps(3);
 
   /* Set motion steps on position attribute. Radius doesn't change for
    * velocity-based motion. */
-  Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
   attr_P->add_motion(hair);
-  const packed_float3 *P = hair->get_position();
+  const packed_float3 *P = hair.get_position();
 
   /* Only export previous and next frame, we don't have any in between data. */
   const float motion_times[2] = {-1.0f, 1.0f};
@@ -765,16 +767,16 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
 }
 
 static void attr_create_generic(Scene *scene,
-                                Hair *hair,
+                                Hair &hair,
                                 const blender::bke::CurvesGeometry &b_curves,
                                 const bool need_motion,
                                 const float motion_scale)
 {
   const blender::bke::AttributeAccessor b_attributes = b_curves.attributes();
 
-  AttributeSet &attributes = hair->attributes;
+  AttributeSet &attributes = hair.attributes;
   static const ustring u_velocity("velocity");
-  const bool need_uv = hair->need_attribute(scene, ATTR_STD_UV);
+  const bool need_uv = hair.need_attribute(scene, ATTR_STD_UV);
   bool have_uv = false;
 
   b_attributes.foreach_attribute([&](const blender::bke::AttributeIter &iter) {
@@ -805,7 +807,7 @@ static void attr_create_generic(Scene *scene,
       return;
     }
 
-    if (!hair->need_attribute(scene, name)) {
+    if (!hair.need_attribute(scene, name)) {
       return;
     }
     if (attributes.find(name)) {
@@ -880,7 +882,7 @@ static float4 interpolate_curve_points(const blender::Span<blender::float3> b_po
 }
 
 static void export_hair_curves(Scene *scene,
-                               Hair *hair,
+                               Hair &hair,
                                const blender::bke::CurvesGeometry &b_curves,
                                const bool need_motion,
                                const float motion_scale)
@@ -889,41 +891,41 @@ static void export_hair_curves(Scene *scene,
   const blender::OffsetIndices points_by_curve = b_curves.points_by_curve();
   const blender::bke::AttributeAccessor b_attributes = b_curves.attributes();
 
-  hair->resize_curves(points_by_curve.size(), positions.size());
+  hair.resize_curves(points_by_curve.size(), positions.size());
 
   /* Sync positions, sharing with Blender when possible. */
   sync_attribute_from_blender(
-      hair->attributes,
+      hair.attributes,
       ATTR_STD_POSITION,
       b_attributes.lookup<blender::float3>("position", blender::bke::AttrDomain::Point),
       positions.size());
-  hair->tag_position_modified();
+  hair.tag_position_modified();
 
   /* Sync radius, sharing with Blender when possible, or filling default. */
   if (sync_attribute_from_blender(
-          hair->attributes,
+          hair.attributes,
           ATTR_STD_RADIUS,
           b_attributes.lookup<float>("radius", blender::bke::AttrDomain::Point),
           positions.size()))
   {
-    hair->tag_radius_modified();
+    hair.tag_radius_modified();
   }
   else {
-    float *curve_radius = hair->get_radius_for_write();
+    float *curve_radius = hair.get_radius_for_write();
     std::fill(curve_radius, curve_radius + positions.size(), 0.005f);
   }
 
-  int *curve_first_key = hair->get_curve_first_key().data();
-  int *curve_shader = hair->get_curve_shader().data();
+  int *curve_first_key = hair.get_curve_first_key().data();
+  int *curve_shader = hair.get_curve_shader().data();
 
   /* Add requested attributes. */
   float *attr_intercept = nullptr;
   float *attr_length = nullptr;
 
-  if (hair->need_attribute(scene, ATTR_STD_VERTEX_NORMAL)) {
+  if (hair.need_attribute(scene, ATTR_STD_VERTEX_NORMAL)) {
     /* Get geometry normals. */
     packed_normal *attr_normal =
-        hair->attributes.add(ATTR_STD_VERTEX_NORMAL)->data_for_write<packed_normal>();
+        hair.attributes.add(ATTR_STD_VERTEX_NORMAL)->data_for_write<packed_normal>();
     vector<blender::float3> point_normals(positions.size());
     blender::bke::curves_normals_point_domain_calc(
         b_curves, {point_normals.data(), int64_t(point_normals.size())});
@@ -933,14 +935,14 @@ static void export_hair_curves(Scene *scene,
     }
   }
 
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_INTERCEPT)) {
-    attr_intercept = hair->attributes.add(ATTR_STD_CURVE_INTERCEPT)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_INTERCEPT)) {
+    attr_intercept = hair.attributes.add(ATTR_STD_CURVE_INTERCEPT)->data_for_write<float>();
   }
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_LENGTH)) {
-    attr_length = hair->attributes.add(ATTR_STD_CURVE_LENGTH)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_LENGTH)) {
+    attr_length = hair.attributes.add(ATTR_STD_CURVE_LENGTH)->data_for_write<float>();
   }
-  if (hair->need_attribute(scene, ATTR_STD_CURVE_RANDOM)) {
-    float *attr_random = hair->attributes.add(ATTR_STD_CURVE_RANDOM)->data_for_write<float>();
+  if (hair.need_attribute(scene, ATTR_STD_CURVE_RANDOM)) {
+    float *attr_random = hair.attributes.add(ATTR_STD_CURVE_RANDOM)->data_for_write<float>();
     for (const int i : points_by_curve.index_range()) {
       attr_random[i] = hash_uint2_to_float(i, 0);
     }
@@ -990,29 +992,29 @@ static void export_hair_curves(Scene *scene,
   attr_create_generic(scene, hair, b_curves, need_motion, motion_scale);
 }
 
-static bool hair_topology_matches(const Hair *hair, const blender::bke::CurvesGeometry &b_curves)
+static bool hair_topology_matches(const Hair &hair, const blender::bke::CurvesGeometry &b_curves)
 {
   const blender::OffsetIndices points_by_curve = b_curves.points_by_curve();
-  if (size_t(b_curves.points_num()) != hair->num_keys() ||
-      size_t(points_by_curve.size()) != hair->num_curves())
+  if (size_t(b_curves.points_num()) != hair.num_keys() ||
+      size_t(points_by_curve.size()) != hair.num_curves())
   {
     return false;
   }
   for (const int i : points_by_curve.index_range()) {
-    if (points_by_curve[i].size() != hair->get_curve(i).num_keys) {
+    if (points_by_curve[i].size() != hair.get_curve(i).num_keys) {
       return false;
     }
   }
   return true;
 }
 
-static void export_hair_curves_motion(Hair *hair,
+static void export_hair_curves_motion(Hair &hair,
                                       const blender::bke::CurvesGeometry &b_curves,
                                       const int motion_step)
 {
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
-  Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
+  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
   bool new_attribute = false;
 
   if (!attr_P->has_motion()) {
@@ -1021,7 +1023,7 @@ static void export_hair_curves_motion(Hair *hair,
     new_attribute = true;
   }
 
-  const size_t num_keys = hair->num_keys();
+  const size_t num_keys = hair.num_keys();
   const int attr_step = motion_step + 1;
   const blender::bke::AttributeAccessor b_attributes = b_curves.attributes();
 
@@ -1047,9 +1049,9 @@ static void export_hair_curves_motion(Hair *hair,
     /* If a buffer is shared from Blender and unchanged across frames, the
      * pointer matches the center step's, so the memcmp is skipped. */
     const packed_float3 *motion_P = attr_P->data<packed_float3>(attr_step);
-    const packed_float3 *center_P = hair->get_position();
+    const packed_float3 *center_P = hair.get_position();
     const float *motion_R = attr_R->data<float>(attr_step);
-    const float *center_R = hair->get_radius();
+    const float *center_R = hair.get_radius();
     have_motion = (motion_P != center_P &&
                    std::memcmp(motion_P, center_P, num_keys * sizeof(packed_float3)) != 0) ||
                   (motion_R != center_R &&
@@ -1059,9 +1061,9 @@ static void export_hair_curves_motion(Hair *hair,
   else {
     /* Slow path: topology has changed, copy with per-curve interpolation.
      * Keys without a matching curve keep the center position. */
-    hair->copy_center_to_motion_step(motion_step);
+    hair.copy_center_to_motion_step(motion_step);
 
-    const size_t num_curves = hair->num_curves();
+    const size_t num_curves = hair.num_curves();
     packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
     float *mR = attr_R->data_for_write<float>(attr_step);
     int curve_index = 0;
@@ -1077,7 +1079,7 @@ static void export_hair_curves_motion(Hair *hair,
         break;
       }
 
-      const Hair::Curve curve = hair->get_curve(curve_index);
+      const Hair::Curve curve = hair.get_curve(curve_index);
       curve_index++;
 
       if (points.size() == curve.num_keys) {
@@ -1091,8 +1093,8 @@ static void export_hair_curves_motion(Hair *hair,
             mR[num_motion_keys] = cv.w;
 
             if (!have_motion) {
-              float4 curve_key = make_float4(hair->get_position()[num_motion_keys]);
-              curve_key.w = hair->get_radius()[num_motion_keys];
+              float4 curve_key = make_float4(hair.get_position()[num_motion_keys]);
+              curve_key.w = hair.get_radius()[num_motion_keys];
               have_motion = !(cv == curve_key);
             }
             num_motion_keys++;
@@ -1123,10 +1125,10 @@ static void export_hair_curves_motion(Hair *hair,
 }
 
 /* Hair object. */
-void BlenderSync::sync_hair(Hair *hair, BObjectInfo &b_ob_info, bool motion, const int motion_step)
+void BlenderSync::sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step)
 {
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-  const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
+  const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
   const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
                                                  (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
                                              0.0f;
@@ -1144,18 +1146,18 @@ void BlenderSync::sync_hair(Hair *hair, BObjectInfo &b_ob_info, bool motion, con
   const blender::VArray<int8_t> b_types = b_curves.curve_types();
   /* This does not handle cases where the curve type is not the same across all curves */
   if (!b_types.is_empty() && b_types[0] == blender::CURVE_TYPE_POLY) {
-    hair->curve_shape = CURVE_THICK_LINEAR;
+    hair.curve_shape = CURVE_THICK_LINEAR;
   }
   else {
-    hair->curve_shape = scene->params.hair_shape;
+    hair.curve_shape = scene->params.hair_shape;
   }
 }
 
-void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair *hair)
+void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
 {
   /* make a copy of the shaders as the caller in the main thread still need them for syncing the
    * attributes */
-  array<Node *> used_shaders = hair->get_used_shaders();
+  array<Node *> used_shaders = hair.get_used_shaders();
 
   Hair new_hair;
   new_hair.set_used_shaders(used_shaders);
@@ -1163,30 +1165,30 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair *hair)
   if (view_layer.use_hair) {
     if (b_ob_info.object_data->id_type() == blender::ID_CV) {
       /* Hair object. */
-      sync_hair(&new_hair, b_ob_info, false);
+      sync_hair(new_hair, b_ob_info, false);
     }
     else {
       /* Particle hair. */
       blender::Mesh *b_mesh = object_to_mesh(b_ob_info);
 
       if (b_mesh) {
-        sync_particle_hair(&new_hair, *b_mesh, b_ob_info, false);
+        sync_particle_hair(new_hair, *b_mesh, b_ob_info, false);
         free_object_to_mesh(b_ob_info, *b_mesh);
       }
     }
 
     if (scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
-        hair->num_keys() == new_hair.num_keys())
+        hair.num_keys() == new_hair.num_keys())
     {
       new_hair.set_motion_steps(2);
 
-      Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
+      Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
       Attribute *new_attr_P = new_hair.attributes.find(ATTR_STD_POSITION);
       if (attr_P->has_motion()) {
         new_attr_P->take_motion_from(*attr_P);
       }
       else {
-        new_attr_P->add_motion(&new_hair);
+        new_attr_P->add_motion(new_hair);
         new_hair.copy_center_to_motion_step(0);
       }
     }
@@ -1199,26 +1201,26 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair *hair)
     if (socket.name == "use_motion_blur" || socket.name == "used_shaders") {
       continue;
     }
-    hair->set_value(socket, new_hair, socket);
+    hair.set_value(socket, new_hair, socket);
   }
 
-  hair->attributes.update(std::move(new_hair.attributes));
+  hair.attributes.update(std::move(new_hair.attributes));
 
-  hair->curve_shape = new_hair.curve_shape;
+  hair.curve_shape = new_hair.curve_shape;
 
   /* tag update */
 
   /* Compares curve_keys rather than strands in order to handle quick hair
    * adjustments in dynamic BVH - other methods could probably do this better. */
-  const bool rebuild = (hair->position_is_modified() || hair->radius_is_modified());
+  const bool rebuild = (hair.position_is_modified() || hair.radius_is_modified());
 
-  hair->tag_update(scene, rebuild);
+  hair.tag_update(scene, rebuild);
 }
 
-void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair *hair, const int motion_step)
+void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, const int motion_step)
 {
   /* Skip if nothing exported. */
-  if (hair->num_keys() == 0) {
+  if (hair.num_keys() == 0) {
     return;
   }
 
@@ -1240,7 +1242,7 @@ void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair *hair, const int
   }
 
   /* No deformation on this frame, copy coordinates if other frames did have it. */
-  hair->copy_center_to_motion_step(motion_step);
+  hair.copy_center_to_motion_step(motion_step);
 }
 
 CCL_NAMESPACE_END

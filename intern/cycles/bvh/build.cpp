@@ -56,16 +56,16 @@ BVHBuild::~BVHBuild() = default;
 
 void BVHBuild::add_reference_triangles(BoundBox &root,
                                        BoundBox &center,
-                                       Mesh *mesh,
+                                       const Mesh &mesh,
                                        const int object_index)
 {
-  const PrimitiveType primitive_type = mesh->primitive_type();
-  const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
-  const bool has_motion = mesh->has_motion_blur() && attr_P->has_motion();
-  const size_t num_triangles = mesh->num_triangles();
+  const PrimitiveType primitive_type = mesh.primitive_type();
+  const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  const bool has_motion = mesh.has_motion_blur() && attr_P->has_motion();
+  const size_t num_triangles = mesh.num_triangles();
   for (uint j = 0; j < num_triangles; j++) {
-    const Mesh::Triangle t = mesh->get_triangle(j);
-    const packed_float3 *verts = mesh->get_position();
+    const Mesh::Triangle t = mesh.get_triangle(j);
+    const packed_float3 *verts = mesh.get_position();
     if (!has_motion) {
       BoundBox bounds = BoundBox::empty;
       t.bounds_grow(verts, bounds);
@@ -98,7 +98,7 @@ void BVHBuild::add_reference_triangles(BoundBox &root,
        */
       const int num_bvh_steps = params.num_motion_triangle_steps * 2 + 1;
       const float num_bvh_steps_inv_1 = 1.0f / (num_bvh_steps - 1);
-      const size_t num_steps = mesh->get_motion_steps();
+      const size_t num_steps = mesh.get_motion_steps();
       /* Calculate bounding box of the previous time step.
        * Will be reused later to avoid duplicated work on
        * calculating BVH time step boundbox.
@@ -138,24 +138,24 @@ void BVHBuild::add_reference_triangles(BoundBox &root,
 
 void BVHBuild::add_reference_curves(BoundBox &root,
                                     BoundBox &center,
-                                    Hair *hair,
+                                    const Hair &hair,
                                     const int object_index)
 {
-  const Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
-  const Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
-  const bool has_motion = hair->has_motion_blur() && attr_P->has_motion();
+  const Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
+  const bool has_motion = hair.has_motion_blur() && attr_P->has_motion();
 
-  const PrimitiveType primitive_type = hair->primitive_type();
+  const PrimitiveType primitive_type = hair.primitive_type();
 
-  const size_t num_curves = hair->num_curves();
+  const size_t num_curves = hair.num_curves();
   for (uint j = 0; j < num_curves; j++) {
-    const Hair::Curve curve = hair->get_curve(j);
-    const float *curve_radius = hair->get_radius();
+    const Hair::Curve curve = hair.get_curve(j);
+    const float *curve_radius = hair.get_radius();
     for (int k = 0; k < curve.num_keys - 1; k++) {
       if (!has_motion) {
         /* Really simple logic for static hair. */
         BoundBox bounds = BoundBox::empty;
-        curve.bounds_grow(k, hair->get_position(), curve_radius, bounds);
+        curve.bounds_grow(k, hair.get_position(), curve_radius, bounds);
         if (bounds.valid()) {
           const int packed_type = PRIMITIVE_PACK_SEGMENT(primitive_type, k);
           references.push_back(BVHReference(bounds, j, object_index, packed_type));
@@ -188,7 +188,7 @@ void BVHBuild::add_reference_curves(BoundBox &root,
          */
         const int num_bvh_steps = params.num_motion_curve_steps * 2 + 1;
         const float num_bvh_steps_inv_1 = 1.0f / (num_bvh_steps - 1);
-        const size_t num_steps = hair->get_motion_steps();
+        const size_t num_steps = hair.get_motion_steps();
         /* Calculate bounding box of the previous time step.
          * Will be reused later to avoid duplicated work on
          * calculating BVH time step boundbox.
@@ -228,23 +228,23 @@ void BVHBuild::add_reference_curves(BoundBox &root,
 
 void BVHBuild::add_reference_points(BoundBox &root,
                                     BoundBox &center,
-                                    PointCloud *pointcloud,
+                                    const PointCloud &pointcloud,
                                     const int i)
 {
-  const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
-  const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
-  const bool has_motion = pointcloud->has_motion_blur() && attr_P->has_motion();
+  const Attribute *attr_P = pointcloud.attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
+  const bool has_motion = pointcloud.has_motion_blur() && attr_P->has_motion();
 
-  const packed_float3 *points_data = pointcloud->get_position();
-  const float *radius_data = pointcloud->get_radius();
-  const size_t num_points = pointcloud->num_points();
-  const size_t num_steps = pointcloud->get_motion_steps();
+  const packed_float3 *points_data = pointcloud.get_position();
+  const float *radius_data = pointcloud.get_radius();
+  const size_t num_points = pointcloud.num_points();
+  const size_t num_steps = pointcloud.get_motion_steps();
 
   if (!has_motion) {
     /* Really simple logic for static points. */
-    const PrimitiveType primitive_type = pointcloud->primitive_type();
+    const PrimitiveType primitive_type = pointcloud.primitive_type();
     for (uint j = 0; j < num_points; j++) {
-      const PointCloud::Point point = pointcloud->get_point(j);
+      const PointCloud::Point point = pointcloud.get_point(j);
       BoundBox bounds = BoundBox::empty;
       point.bounds_grow(points_data, radius_data, bounds);
       if (bounds.valid()) {
@@ -260,9 +260,9 @@ void BVHBuild::add_reference_points(BoundBox &root,
      * rendering.
      */
     /* TODO(sergey): Support motion steps for spatially split BVH. */
-    const PrimitiveType primitive_type = pointcloud->primitive_type();
+    const PrimitiveType primitive_type = pointcloud.primitive_type();
     for (uint j = 0; j < num_points; j++) {
-      const PointCloud::Point point = pointcloud->get_point(j);
+      const PointCloud::Point point = pointcloud.get_point(j);
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
         const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
@@ -284,10 +284,10 @@ void BVHBuild::add_reference_points(BoundBox &root,
     const int num_bvh_steps = params.num_motion_point_steps * 2 + 1;
     const float num_bvh_steps_inv_1 = 1.0f / (num_bvh_steps - 1);
     const Attribute *attr_R_motion = attr_R->has_motion() ? attr_R : nullptr;
-    const PrimitiveType primitive_type = pointcloud->primitive_type();
+    const PrimitiveType primitive_type = pointcloud.primitive_type();
 
     for (uint j = 0; j < num_points; j++) {
-      const PointCloud::Point point = pointcloud->get_point(j);
+      const PointCloud::Point point = pointcloud.get_point(j);
 
       /* Calculate bounding box of the previous time step.
        * Will be reused later to avoid duplicated work on
@@ -323,54 +323,57 @@ void BVHBuild::add_reference_points(BoundBox &root,
 
 void BVHBuild::add_reference_geometry(BoundBox &root,
                                       BoundBox &center,
-                                      Geometry *geom,
+                                      Geometry &geom,
                                       const int object_index)
 {
-  if (geom->is_mesh() || geom->is_volume()) {
-    Mesh *mesh = static_cast<Mesh *>(geom);
-    add_reference_triangles(root, center, mesh, object_index);
+  if (geom.is_mesh() || geom.is_volume()) {
+    const Mesh *mesh = static_cast<Mesh *>(&geom);
+    add_reference_triangles(root, center, *mesh, object_index);
   }
-  else if (geom->is_hair()) {
-    Hair *hair = static_cast<Hair *>(geom);
-    add_reference_curves(root, center, hair, object_index);
+  else if (geom.is_hair()) {
+    const Hair *hair = static_cast<Hair *>(&geom);
+    add_reference_curves(root, center, *hair, object_index);
   }
-  else if (geom->is_pointcloud()) {
-    PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-    add_reference_points(root, center, pointcloud, object_index);
+  else if (geom.is_pointcloud()) {
+    const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
+    add_reference_points(root, center, *pointcloud, object_index);
   }
 }
 
-void BVHBuild::add_reference_object(BoundBox &root, BoundBox &center, Object *ob, const int i)
+void BVHBuild::add_reference_object(BoundBox &root,
+                                    BoundBox &center,
+                                    const Object &ob,
+                                    const int i)
 {
-  references.push_back(BVHReference(ob->bounds, -1, i, 0));
-  root.grow(ob->bounds);
-  center.grow(ob->bounds.center2());
+  references.push_back(BVHReference(ob.bounds, -1, i, 0));
+  root.grow(ob.bounds);
+  center.grow(ob.bounds.center2());
 }
 
-static size_t count_curve_segments(Hair *hair)
+static size_t count_curve_segments(const Hair &hair)
 {
   size_t num = 0;
-  const size_t num_curves = hair->num_curves();
+  const size_t num_curves = hair.num_curves();
 
   for (size_t i = 0; i < num_curves; i++) {
-    num += hair->get_curve(i).num_keys - 1;
+    num += hair.get_curve(i).num_keys - 1;
   }
 
   return num;
 }
 
-static size_t count_primitives(Geometry *geom)
+static size_t count_primitives(Geometry &geom)
 {
-  if (geom->is_mesh() || geom->is_volume()) {
-    Mesh *mesh = static_cast<Mesh *>(geom);
+  if (geom.is_mesh() || geom.is_volume()) {
+    const Mesh *mesh = static_cast<Mesh *>(&geom);
     return mesh->num_triangles();
   }
-  if (geom->is_hair()) {
-    Hair *hair = static_cast<Hair *>(geom);
-    return count_curve_segments(hair);
+  if (geom.is_hair()) {
+    const Hair *hair = static_cast<Hair *>(&geom);
+    return count_curve_segments(*hair);
   }
-  if (geom->is_pointcloud()) {
-    PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+  if (geom.is_pointcloud()) {
+    const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
     return pointcloud->num_points();
   }
 
@@ -382,20 +385,20 @@ void BVHBuild::add_references(BVHRange &root)
   /* reserve space for references */
   size_t num_alloc_references = 0;
 
-  for (Object *ob : objects) {
+  for (const Object *ob : objects) {
     if (params.top_level) {
       if (!ob->is_traceable()) {
         continue;
       }
       if (!ob->get_geometry()->is_instanced()) {
-        num_alloc_references += count_primitives(ob->get_geometry());
+        num_alloc_references += count_primitives(*ob->get_geometry());
       }
       else {
         num_alloc_references++;
       }
     }
     else {
-      num_alloc_references += count_primitives(ob->get_geometry());
+      num_alloc_references += count_primitives(*ob->get_geometry());
     }
   }
 
@@ -406,21 +409,21 @@ void BVHBuild::add_references(BVHRange &root)
   BoundBox center = BoundBox::empty;
   int i = 0;
 
-  for (Object *ob : objects) {
+  for (const Object *ob : objects) {
     if (params.top_level) {
       if (!ob->is_traceable()) {
         ++i;
         continue;
       }
       if (!ob->get_geometry()->is_instanced()) {
-        add_reference_geometry(bounds, center, ob->get_geometry(), i);
+        add_reference_geometry(bounds, center, *ob->get_geometry(), i);
       }
       else {
-        add_reference_object(bounds, center, ob, i);
+        add_reference_object(bounds, center, *ob, i);
       }
     }
     else {
-      add_reference_geometry(bounds, center, ob->get_geometry(), i);
+      add_reference_geometry(bounds, center, *ob->get_geometry(), i);
     }
 
     i++;
@@ -518,7 +521,7 @@ unique_ptr<BVHNode> BVHBuild::run()
   if (params.use_spatial_split) {
     /* Perform multithreaded spatial split build. */
     BVHSpatialStorage *local_storage = &spatial_storage.local();
-    rootnode = build_node(root, references, 0, local_storage);
+    rootnode = build_node(root, references, 0, *local_storage);
     task_pool.wait_work();
   }
   else {
@@ -626,7 +629,7 @@ void BVHBuild::thread_build_spatial_split_node(InnerNode *inner,
   BVHSpatialStorage *local_storage = &spatial_storage.local();
 
   /* build nodes */
-  unique_ptr<BVHNode> node = build_node(range, references, level, local_storage);
+  unique_ptr<BVHNode> node = build_node(range, references, level, *local_storage);
 
   /* set child in inner node */
   inner->children[child] = std::move(node);
@@ -781,7 +784,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHObjectBinning &range, const in
 unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
                                          vector<BVHReference> &references,
                                          const int level,
-                                         BVHSpatialStorage *storage)
+                                         BVHSpatialStorage &storage)
 {
   /* Update progress.
    *
@@ -803,7 +806,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   }
 
   /* Perform splitting test. */
-  BVHMixedSplit split(this, storage, range, references, level);
+  BVHMixedSplit split(*this, &storage, range, references, level);
 
   if (!(range.size() > 0 && params.top_level && level == 0)) {
     if (split.no_split) {
@@ -823,7 +826,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   if (params.use_unaligned_nodes && splitSAH > params.unaligned_split_threshold * leafSAH) {
     aligned_space = unaligned_heuristic.compute_aligned_space(range, &references.at(0));
     unaligned_split = BVHMixedSplit(
-        this, storage, range, references, level, &unaligned_heuristic, &aligned_space);
+        *this, &storage, range, references, level, &unaligned_heuristic, &aligned_space);
     // unalignedLeafSAH = params.sah_primitive_cost * split.leafSAH;
     unalignedSplitSAH = params.sah_node_cost * unaligned_split.bounds.half_area() +
                         params.sah_primitive_cost * unaligned_split.nodeSAH;
@@ -1042,7 +1045,7 @@ unique_ptr<BVHNode> BVHBuild::create_leaf_node(const BVHRange &range,
           local_prim_time[index] = p_time[i][j];
         }
         if (params.use_unaligned_nodes && !alignment_found) {
-          alignment_found = unaligned_heuristic.compute_aligned_space(p_ref[i][j], &aligned_space);
+          alignment_found = unaligned_heuristic.compute_aligned_space(p_ref[i][j], aligned_space);
         }
       }
       unique_ptr<LeafNode> leaf_node = make_unique<LeafNode>(
@@ -1249,7 +1252,7 @@ void BVHBuild::rotate(BVHNode *node, const int max_depth)
       continue;
     }
 
-    InnerNode *child = (InnerNode *)parent->children[c].get();
+    const InnerNode *child = (InnerNode *)parent->children[c].get();
     const BoundBox &other = (c == 0) ? bounds1 : bounds0;
 
     /* transpose child bounds */

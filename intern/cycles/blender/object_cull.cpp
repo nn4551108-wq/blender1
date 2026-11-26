@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-BlenderObjectCulling::BlenderObjectCulling(Scene *scene, blender::Scene &b_scene)
+BlenderObjectCulling::BlenderObjectCulling(const Scene *scene, blender::Scene &b_scene)
     : use_scene_camera_cull_(false),
       use_camera_cull_(false),
       camera_cull_margin_(0.0f),
@@ -83,8 +83,8 @@ bool BlenderObjectCulling::test(Scene *scene, blender::Object &b_ob, const Trans
     bb[i] = transform_point(&tfm, p);
   }
 
-  const bool camera_culled = use_camera_cull_ && test_camera(scene, bb);
-  const bool distance_culled = use_distance_cull_ && test_distance(scene, bb);
+  const bool camera_culled = use_camera_cull_ && test_camera(*scene, bb);
+  const bool distance_culled = use_distance_cull_ && test_distance(*scene, bb);
 
   return ((camera_culled && distance_culled) || (camera_culled && !use_distance_cull_) ||
           (distance_culled && !use_camera_cull_));
@@ -93,9 +93,9 @@ bool BlenderObjectCulling::test(Scene *scene, blender::Object &b_ob, const Trans
 /* TODO(sergey): Not really optimal, consider approaches based on k-DOP in order
  * to reduce number of objects which are wrongly considered visible.
  */
-bool BlenderObjectCulling::test_camera(Scene *scene, const float3 bb[8])
+bool BlenderObjectCulling::test_camera(const Scene &scene, const float3 bb[8])
 {
-  Camera *cam = scene->camera;
+  const Camera *cam = scene.camera;
   const ProjectionTransform &worldtondc = cam->worldtondc;
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);
   float3 bb_max = make_float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
@@ -123,9 +123,9 @@ bool BlenderObjectCulling::test_camera(Scene *scene, const float3 bb[8])
           bb_max.x <= -camera_cull_margin_ || bb_max.y <= -camera_cull_margin_);
 }
 
-bool BlenderObjectCulling::test_distance(Scene *scene, const float3 bb[8])
+bool BlenderObjectCulling::test_distance(const Scene &scene, const float3 bb[8])
 {
-  const float3 camera_position = transform_get_column(&scene->camera->get_matrix(), 3);
+  const float3 camera_position = transform_get_column(scene.camera->get_matrix(), 3);
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);
   float3 bb_max = make_float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
 

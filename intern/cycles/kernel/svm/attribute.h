@@ -20,16 +20,16 @@ CCL_NAMESPACE_BEGIN
 /* Attribute Node */
 
 ccl_device AttributeDescriptor svm_node_attr_init(KernelGlobals kg,
-                                                  ccl_private ShaderData *sd,
+                                                  ccl_private const ShaderData &sd,
                                                   const ccl_global SVMNodeAttr &ccl_restrict node,
-                                                  ccl_private NodeAttributeOutputType *type)
+                                                  ccl_private NodeAttributeOutputType &type)
 {
-  *type = node.output_type;
+  type = node.output_type;
 
   AttributeDescriptor desc;
 
-  if (sd->object != OBJECT_NONE) {
-    desc = find_attribute(kg, sd, node.attr);
+  if (sd.object != OBJECT_NONE) {
+    desc = find_attribute(kg, &sd, node.attr);
     if (!is_attribute_found(desc)) {
       desc = attribute_not_found();
       desc.type = (NodeAttributeType)node.output_type;
@@ -69,7 +69,7 @@ template<typename Float3Type>
 ccl_device_inline Float3Type
 svm_node_attr_surface_eval(KernelGlobals kg,
                            ccl_private ShaderData *sd,
-                           ccl_private float *ccl_restrict stack,
+                           ccl_private const float *ccl_restrict stack,
                            const ccl_global SVMNodeAttr &ccl_restrict node,
                            const NodeAttributeOutputType type,
                            const AttributeDescriptor desc)
@@ -218,7 +218,7 @@ ccl_device_noinline void svm_node_attr_surface(KernelGlobals kg,
                                                const ccl_global SVMNodeAttr &ccl_restrict node)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, *sd, node, type);
 
   float3 data = svm_node_attr_surface_eval<float3>(kg, sd, stack, node, type, desc);
   svm_node_attr_store(type, stack, node.out_offset, data);
@@ -233,7 +233,7 @@ ccl_device_noinline void svm_node_attr_derivative(KernelGlobals kg,
                                                   const ccl_global SVMNodeAttr &ccl_restrict node)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, *sd, node, type);
 
   dual3 data = svm_node_attr_surface_eval<dual3>(kg, sd, stack, node, type, desc);
   if (node.bump_offset == NODE_BUMP_OFFSET_DX) {
@@ -258,10 +258,10 @@ ccl_device_noinline void svm_node_attr_volume(KernelGlobals kg,
                                               ccl_private float *ccl_restrict stack,
                                               const ccl_global SVMNodeAttr &ccl_restrict node)
 {
-  kernel_assert(primitive_is_volume_attribute(sd));
+  kernel_assert(primitive_is_volume_attribute(*sd));
 
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, *sd, node, type);
   if (!is_attribute_found(desc)) {
     if (type == NODE_ATTR_OUTPUT_FLOAT) {
       const float3 missing = stack_load(stack, node.missing);

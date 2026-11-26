@@ -20,7 +20,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
                                           const float3 P,
                                           const float3 N,
                                           const int runtime_flags,
-                                          ccl_private LightSample *ls)
+                                          ccl_private LightSample &ls)
 {
   const float r_sq = sqr(klight->spot.radius);
 
@@ -29,7 +29,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
   const float d = sqrtf(d_sq);
   lightN /= d;
 
-  ls->eval_fac = klight->spot.eval_fac;
+  ls.eval_fac = klight->spot.eval_fac;
 
   if (klight->spot.is_sphere) {
     /* Spherical light geometry. */
@@ -37,43 +37,42 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
     if (d_sq > r_sq) {
       /* Outside sphere. */
       const float one_minus_cos = sin_sqr_to_one_minus_cos(r_sq / d_sq);
-      ls->D = sample_uniform_cone(-lightN, one_minus_cos, rand, &cos_theta, &ls->pdf);
+      ls.D = sample_uniform_cone(-lightN, one_minus_cos, rand, cos_theta, &ls.pdf);
     }
     else {
       /* Inside sphere. */
       const bool has_transmission = (runtime_flags & SR_BSDF_HAS_TRANSMISSION);
       if (has_transmission) {
-        ls->D = sample_uniform_sphere(rand);
-        ls->pdf = M_1_2PI_F * 0.5f;
+        ls.D = sample_uniform_sphere(rand);
+        ls.pdf = M_1_2PI_F * 0.5f;
       }
       else {
-        sample_cos_hemisphere(N, rand, &ls->D, &ls->pdf);
+        sample_cos_hemisphere(N, rand, ls.D, ls.pdf);
       }
-      cos_theta = -dot(ls->D, lightN);
+      cos_theta = -dot(ls.D, lightN);
     }
 
     /* Law of cosines. */
-    ls->t = d * cos_theta -
-            copysignf(safe_sqrtf(r_sq - d_sq + d_sq * sqr(cos_theta)), d_sq - r_sq);
+    ls.t = d * cos_theta - copysignf(safe_sqrtf(r_sq - d_sq + d_sq * sqr(cos_theta)), d_sq - r_sq);
 
     /* Remap sampled point onto the sphere to prevent precision issues with small radius. */
-    ls->P = P + ls->D * ls->t;
-    ls->Ng = normalize(ls->P - klight->co);
-    ls->P = ls->Ng * klight->spot.radius + klight->co;
+    ls.P = P + ls.D * ls.t;
+    ls.Ng = normalize(ls.P - klight->co);
+    ls.P = ls.Ng * klight->spot.radius + klight->co;
   }
   else {
     /* Point light with ad-hoc radius based on oriented disk. */
-    ls->P = klight->co;
+    ls.P = klight->co;
     if (r_sq > 0.0f) {
-      ls->P += disk_light_sample(lightN, rand) * klight->spot.radius;
+      ls.P += disk_light_sample(lightN, rand) * klight->spot.radius;
     }
 
-    ls->D = safe_normalize_len(ls->P - P, &ls->t);
-    ls->Ng = -ls->D;
+    ls.D = safe_normalize_len(ls.P - P, ls.t);
+    ls.Ng = -ls.D;
 
     /* PDF. */
     const float invarea = (r_sq > 0.0f) ? 1.0f / (r_sq * M_PI_F) : 1.0f;
-    ls->pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ls->D, ls->t);
+    ls.pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ls.D, ls.t);
   }
 
   return true;
@@ -91,7 +90,7 @@ ccl_device_forceinline float sphere_light_pdf(
 }
 
 ccl_device_forceinline float2 point_light_uv(KernelGlobals kg,
-                                             const ccl_global KernelLight *klight,
+                                             const ccl_global KernelLight &klight,
                                              const float3 Ng)
 {
   /* Texture coordinates. */
@@ -102,38 +101,38 @@ ccl_device_forceinline float2 point_light_uv(KernelGlobals kg,
 }
 
 ccl_device_forceinline void point_light_mnee_sample_update(const ccl_global KernelLight *klight,
-                                                           ccl_private LightSample *ls,
+                                                           ccl_private LightSample &ls,
                                                            const float3 P,
                                                            const float3 N,
                                                            const uint32_t path_flag)
 {
-  ls->D = safe_normalize_len(ls->P - P, &ls->t);
+  ls.D = safe_normalize_len(ls.P - P, ls.t);
 
   const float radius = klight->spot.radius;
 
   if (klight->spot.is_sphere) {
     const float d_sq = len_squared(P - klight->co);
     const float r_sq = sqr(radius);
-    const float t_sq = sqr(ls->t);
+    const float t_sq = sqr(ls.t);
 
     /* NOTE : preserve pdf in area measure. */
     const float jacobian_solid_angle_to_area = 0.5f * fabsf(d_sq - r_sq - t_sq) /
-                                               (radius * ls->t * t_sq);
-    ls->pdf = sphere_light_pdf(d_sq, r_sq, N, ls->D, path_flag) * jacobian_solid_angle_to_area;
+                                               (radius * ls.t * t_sq);
+    ls.pdf = sphere_light_pdf(d_sq, r_sq, N, ls.D, path_flag) * jacobian_solid_angle_to_area;
 
-    ls->Ng = normalize(ls->P - klight->co);
+    ls.Ng = normalize(ls.P - klight->co);
   }
   else {
     /* NOTE : preserve pdf in area measure. */
-    ls->pdf = ls->eval_fac * 4.0f * M_PI_F;
+    ls.pdf = ls.eval_fac * 4.0f * M_PI_F;
 
-    ls->Ng = -ls->D;
+    ls.Ng = -ls.D;
   }
 }
 
 ccl_device_inline bool point_light_intersect(const ccl_global KernelLight *klight,
-                                             const ccl_private Ray *ccl_restrict ray,
-                                             ccl_private float *t)
+                                             const ccl_private Ray &ccl_restrict ray,
+                                             ccl_private float &t)
 {
   const float radius = klight->spot.radius;
   if (radius == 0.0f) {
@@ -142,13 +141,12 @@ ccl_device_inline bool point_light_intersect(const ccl_global KernelLight *kligh
 
   if (klight->spot.is_sphere) {
     float3 P;
-    return ray_sphere_intersect(ray->P, ray->D, ray->tmin, ray->tmax, klight->co, radius, &P, t);
+    return ray_sphere_intersect(ray.P, ray.D, ray.tmin, ray.tmax, klight->co, radius, &P, &t);
   }
 
   float3 P;
-  const float3 diskN = normalize(ray->P - klight->co);
-  return ray_disk_intersect(
-      ray->P, ray->D, ray->tmin, ray->tmax, klight->co, diskN, radius, &P, t);
+  const float3 diskN = normalize(ray.P - klight->co);
+  return ray_disk_intersect(ray.P, ray.D, ray.tmin, ray.tmax, klight->co, diskN, radius, P, t);
 }
 
 ccl_device_inline LightEval
@@ -187,7 +185,7 @@ ccl_device_forceinline bool point_light_tree_parameters(const ccl_global KernelL
                                                         ccl_private float3 &point_to_centroid)
 {
   float min_distance;
-  point_to_centroid = safe_normalize_len(centroid - P, &min_distance);
+  point_to_centroid = safe_normalize_len(centroid - P, min_distance);
   distance = min_distance * one_float2();
 
   if (in_volume_segment) {

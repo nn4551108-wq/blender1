@@ -40,8 +40,8 @@ NODE_DEFINE(BufferPass)
 {
   NodeType *type = NodeType::add("buffer_pass", create);
 
-  const NodeEnum *pass_type_enum = Pass::get_type_enum();
-  const NodeEnum *pass_mode_enum = Pass::get_mode_enum();
+  const NodeEnum *pass_type_enum = &Pass::get_type_enum();
+  const NodeEnum *pass_mode_enum = &Pass::get_mode_enum();
 
   SOCKET_ENUM(type, "Type", *pass_type_enum, PASS_COMBINED);
   SOCKET_ENUM(mode, "Mode", *pass_mode_enum, static_cast<int>(PassMode::DENOISED));
@@ -301,9 +301,9 @@ void RenderBuffers::copy_to_device()
   buffer.copy_to_device();
 }
 
-void render_buffers_host_copy_denoised(RenderBuffers *dst,
+void render_buffers_host_copy_denoised(RenderBuffers &dst,
                                        const BufferParams &dst_params,
-                                       const RenderBuffers *src,
+                                       const RenderBuffers &src,
                                        const BufferParams &src_params,
                                        const size_t src_offset)
 {
@@ -353,8 +353,8 @@ void render_buffers_host_copy_denoised(RenderBuffers *dst,
   const int64_t src_pass_stride = src_params.pass_stride;
   const int64_t src_offset_in_floats = src_offset * src_pass_stride;
 
-  const float *src_pixel = src->buffer.data() + src_offset_in_floats;
-  float *dst_pixel = dst->buffer.data();
+  const float *src_pixel = src.buffer.data() + src_offset_in_floats;
+  float *dst_pixel = dst.buffer.data();
 
   for (int i = 0; i < dst_num_pixels;
        ++i, src_pixel += src_pass_stride, dst_pixel += dst_pass_stride)

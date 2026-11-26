@@ -13,17 +13,17 @@
 
 CCL_NAMESPACE_BEGIN
 
-void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light)
+void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light &light)
 {
   blender::Light &b_light = *blender::id_cast<blender::Light *>(b_ob_info.object_data);
 
-  light->name = b_light.id.name + 2;
+  light.name = b_light.id.name + 2;
 
-  if (PointLight *point_light = dynamic_cast<PointLight *>(light)) {
+  if (PointLight *point_light = dynamic_cast<PointLight *>(&light)) {
     point_light->set_radius(b_light.radius);
     point_light->set_is_sphere(!(b_light.mode & blender::LA_USE_SOFT_FALLOFF));
   }
-  else if (AreaLight *area_light = dynamic_cast<AreaLight *>(light)) {
+  else if (AreaLight *area_light = dynamic_cast<AreaLight *>(&light)) {
     area_light->set_sizeu(b_light.area_size);
     area_light->set_spread(b_light.area_spread);
     if (b_light.area_shape == blender::LA_AREA_SQUARE ||
@@ -37,10 +37,10 @@ void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light)
     area_light->set_ellipse(b_light.area_shape == blender::LA_AREA_DISK ||
                             b_light.area_shape == blender::LA_AREA_ELLIPSE);
   }
-  else if (SunLight *sun_light = dynamic_cast<SunLight *>(light)) {
+  else if (SunLight *sun_light = dynamic_cast<SunLight *>(&light)) {
     sun_light->set_angle(b_light.sun_angle);
   }
-  if (SpotLight *spot_light = dynamic_cast<SpotLight *>(light)) {
+  if (SpotLight *spot_light = dynamic_cast<SpotLight *>(&light)) {
     spot_light->set_angle(b_light.spotsize);
     spot_light->set_smooth(b_light.spotblend);
   }
@@ -56,27 +56,27 @@ void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light)
   }
 
   const float3 strength = light_color * b_light.energy * exp2f(b_light.exposure);
-  light->set_strength(strength);
+  light.set_strength(strength);
 
   /* normalize */
-  light->set_normalize(!(b_light.mode & blender::LA_UNNORMALIZED));
+  light.set_normalize(!(b_light.mode & blender::LA_UNNORMALIZED));
 
   /* shadow */
   blender::PointerRNA clight = RNA_pointer_get(&light_rna_ptr, "cycles");
-  light->set_cast_shadow(b_light.mode & blender::LA_SHADOW);
-  light->set_use_mis(get_boolean(clight, "use_multiple_importance_sampling"));
+  light.set_cast_shadow(b_light.mode & blender::LA_SHADOW);
+  light.set_use_mis(get_boolean(clight, "use_multiple_importance_sampling"));
 
   /* caustics light */
-  light->set_use_caustics(get_boolean(clight, "is_caustics_light"));
+  light.set_use_caustics(get_boolean(clight, "is_caustics_light"));
 
-  light->set_max_bounces(get_int(clight, "max_bounces"));
+  light.set_max_bounces(get_int(clight, "max_bounces"));
 
-  if (AreaLight *area_light = dynamic_cast<AreaLight *>(light)) {
+  if (AreaLight *area_light = dynamic_cast<AreaLight *>(&light)) {
     area_light->set_is_portal(get_boolean(clight, "is_portal"));
   }
 
   /* tag */
-  light->tag_update(scene);
+  light.tag_update(scene);
 }
 
 void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::View3D *b_v3d)

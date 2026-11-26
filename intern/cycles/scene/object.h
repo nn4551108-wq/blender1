@@ -167,18 +167,18 @@ class ObjectManager {
   ObjectManager();
   ~ObjectManager();
 
-  void update_interactive_motion(Scene *scene);
+  void update_interactive_motion(Scene &scene);
 
-  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_update_transforms(DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_update_prim_offsets(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
+  void device_update_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress);
+  void device_update_prim_offsets(const Device *device, DeviceScene *dscene, Scene *scene);
 
-  void device_update_flags(Device *device,
-                           DeviceScene *dscene,
+  void device_update_flags(const Device *device,
+                           DeviceScene &dscene,
                            Scene *scene,
-                           Progress &progress,
+                           const Progress &progress,
                            bool bounds_valid = true);
-  void device_update_geom_offsets(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update_geom_offsets(const Device *device, DeviceScene &dscene, const Scene &scene);
 
   void device_free(Device *device, DeviceScene *dscene, bool force_free);
 
@@ -186,16 +186,16 @@ class ObjectManager {
 
   bool need_update() const;
 
-  void apply_static_transforms(DeviceScene *dscene, Scene *scene, Progress &progress);
+  void apply_static_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress);
 
-  string get_cryptomatte_objects(Scene *scene);
-  string get_cryptomatte_assets(Scene *scene);
+  string get_cryptomatte_objects(const Scene &scene);
+  string get_cryptomatte_assets(const Scene &scene);
 
  protected:
-  void device_update_object_transform(UpdateObjectTransformState *state,
-                                      Object *ob,
+  void device_update_object_transform(UpdateObjectTransformState &state,
+                                      Object &ob,
                                       bool update_all,
-                                      const Scene *scene);
+                                      const Scene &scene);
   void device_update_object_transform_task(UpdateObjectTransformState *state);
   bool device_update_object_transform_pop_work(UpdateObjectTransformState *state,
                                                int *start_index,

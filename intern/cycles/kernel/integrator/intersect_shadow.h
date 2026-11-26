@@ -120,7 +120,7 @@ ccl_device bool integrate_intersect_shadow_transparent(KernelGlobals kg,
   uint num_hits = 0;
   float3 throughput = one_float3();
   scene_intersect_shadow_all(
-      kg, state, ray, visibility, max_transparent_hits, &num_hits, &throughput);
+      kg, state, ray, visibility, max_transparent_hits, num_hits, throughput);
 
   const bool opaque_hit = is_zero(throughput);
 
@@ -155,8 +155,8 @@ ccl_device void integrator_intersect_shadow(KernelGlobals kg, IntegratorShadowSt
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, &ray);
-  integrator_state_read_shadow_ray_self(state, &ray);
+  integrator_state_read_shadow_ray(state, ray);
+  integrator_state_read_shadow_ray_self(state, ray);
   /* Compute visibility. */
   const uint visibility = integrate_intersect_shadow_visibility(state);
 

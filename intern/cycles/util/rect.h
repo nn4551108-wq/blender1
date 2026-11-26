@@ -44,13 +44,13 @@ ccl_device_inline int coord_to_local_index(const int4 rect, const int x, int y)
  * and returns whether the pixel is inside it. */
 ccl_device_inline bool local_index_to_coord(const int4 rect,
                                             const int idx,
-                                            ccl_private int *x,
-                                            ccl_private int *y)
+                                            ccl_private int &x,
+                                            ccl_private int &y)
 {
   const int w = rect.z - rect.x;
-  *x = (idx % w) + rect.x;
-  *y = (idx / w) + rect.y;
-  return (*y < rect.w);
+  x = (idx % w) + rect.x;
+  y = (idx / w) + rect.y;
+  return (y < rect.w);
 }
 
 ccl_device_inline int rect_size(const int4 rect)

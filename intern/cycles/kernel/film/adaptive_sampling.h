@@ -18,7 +18,7 @@ ccl_device_forceinline bool film_need_sample_pixel(KernelGlobals kg,
     return true;
   }
 
-  ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
+  ccl_global const float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
 
   const uint aux_w_offset = kernel_data.film.pass_adaptive_aux_buffer + 3;
   return buffer[aux_w_offset] == 0.0f;

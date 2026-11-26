@@ -97,7 +97,7 @@ float BVHNode::computeSubtreeSAHCost(const BVHParams &p, const float probability
   float SAH = probability * p.cost(num_children(), num_triangles());
 
   for (int i = 0; i < num_children(); i++) {
-    BVHNode *child = get_child(i);
+    const BVHNode *child = get_child(i);
     SAH += child->computeSubtreeSAHCost(
         p, probability * child->bounds.safe_area() / bounds.safe_area());
   }
@@ -108,7 +108,7 @@ float BVHNode::computeSubtreeSAHCost(const BVHParams &p, const float probability
 uint BVHNode::update_visibility()
 {
   if (!is_leaf() && visibility == 0) {
-    InnerNode *inner = (InnerNode *)this;
+    const InnerNode *inner = (InnerNode *)this;
     BVHNode *child0 = inner->children[0].get();
     BVHNode *child1 = inner->children[1].get();
 
@@ -121,7 +121,7 @@ uint BVHNode::update_visibility()
 void BVHNode::update_time()
 {
   if (!is_leaf()) {
-    InnerNode *inner = (InnerNode *)this;
+    const InnerNode *inner = (InnerNode *)this;
     BVHNode *child0 = inner->children[0].get();
     BVHNode *child1 = inner->children[1].get();
     child0->update_time();
@@ -140,28 +140,28 @@ struct DumpTraversalContext {
   int id;
 };
 
-void dump_subtree(DumpTraversalContext *context,
-                  const BVHNode *node,
+void dump_subtree(DumpTraversalContext &context,
+                  const BVHNode &node,
                   const BVHNode *parent = nullptr)
 {
-  if (node->is_leaf()) {
-    fprintf(context->stream,
+  if (node.is_leaf()) {
+    fprintf(context.stream,
             "  node_%p [label=\"%d\",fillcolor=\"#ccccee\",style=filled]\n",
-            node,
-            context->id);
+            &node,
+            context.id);
   }
   else {
-    fprintf(context->stream,
+    fprintf(context.stream,
             "  node_%p [label=\"%d\",fillcolor=\"#cceecc\",style=filled]\n",
-            node,
-            context->id);
+            &node,
+            context.id);
   }
   if (parent != nullptr) {
-    fprintf(context->stream, "  node_%p -> node_%p;\n", parent, node);
+    fprintf(context.stream, "  node_%p -> node_%p;\n", parent, &node);
   }
-  context->id += 1;
-  for (int i = 0; i < node->num_children(); ++i) {
-    dump_subtree(context, node->get_child(i), node);
+  context.id += 1;
+  for (int i = 0; i < node.num_children(); ++i) {
+    dump_subtree(context, *node.get_child(i), &node);
   }
 }
 
@@ -176,7 +176,7 @@ void BVHNode::dump_graph(const char *filename)
   }
   context.id = 0;
   fprintf(context.stream, "digraph BVH {\n");
-  dump_subtree(&context, this);
+  dump_subtree(context, *this);
   fprintf(context.stream, "}\n");
   fclose(context.stream);
 }

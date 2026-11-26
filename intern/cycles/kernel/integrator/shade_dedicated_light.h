@@ -54,28 +54,28 @@ ccl_device_inline float shadow_linking_light_sample_mis_weight(
  * intersection corresponds to a point on an emitter. */
 ccl_device void shadow_linking_setup_ray_from_intersection(
     IntegratorState state,
-    ccl_private Ray *ccl_restrict ray,
-    const ccl_private Intersection *ccl_restrict isect)
+    ccl_private Ray &ccl_restrict ray,
+    const ccl_private Intersection &ccl_restrict isect)
 {
   /* The ray->tmin follows the value configured at the surface bounce.
    * it is the same for the continued main path and for this shadow ray. There is no need to push
    * it forward here. */
 
-  ray->tmax = isect->t;
+  ray.tmax = isect.t;
 
   /* Use the same self intersection primitives as the main path.
    * Those are copied to the dedicated storage from the main intersection after the surface bounce,
    * but before the main intersection is re-used to find light to trace a ray to. */
-  ray->self.object = INTEGRATOR_STATE(state, shadow_link, last_isect_object);
-  ray->self.prim = INTEGRATOR_STATE(state, shadow_link, last_isect_prim);
+  ray.self.object = INTEGRATOR_STATE(state, shadow_link, last_isect_object);
+  ray.self.prim = INTEGRATOR_STATE(state, shadow_link, last_isect_prim);
 
-  ray->self.light_object = isect->object;
-  ray->self.light_prim = isect->prim;
+  ray.self.light_object = isect.object;
+  ray.self.light_prim = isect.prim;
 }
 
 ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
                                            IntegratorState state,
-                                           ccl_private Ray &ccl_restrict ray,
+                                           ccl_private const Ray &ccl_restrict ray,
                                            ccl_private Intersection &ccl_restrict isect,
                                            ccl_private float &ccl_restrict light_weight,
                                            ccl_private float &mis_weight,
@@ -123,7 +123,7 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
 
-  integrate_surface_shader_setup(kg, state, emission_sd);
+  integrate_surface_shader_setup(kg, state, *emission_sd);
 
 #  ifdef __VOLUME__
   if (emission_sd->shader_flag & SD_HAS_ONLY_VOLUME) {
@@ -181,11 +181,11 @@ ccl_device void shadow_linking_shade(KernelGlobals kg, IntegratorState state)
     return;
   }
 
-  shadow_linking_setup_ray_from_intersection(state, &ray, &isect);
+  shadow_linking_setup_ray_from_intersection(state, ray, isect);
 
   /* Branch off shadow kernel. */
   IntegratorShadowState shadow_state = integrate_direct_light_shadow_init_common(
-      kg, state, &ray, light_eval, light_group, 0, is_constant_light_shader);
+      kg, state, ray, light_eval, light_group, 0, is_constant_light_shader);
 
   if (!is_constant_light_shader) {
     integrator_state_write_shadow_light_isect(shadow_state, &isect);

@@ -182,7 +182,7 @@ void Object::compute_bounds(bool motion_blur)
     for (float t = 0.0f; t < 1.0f; t += (1.0f / 128.0f)) {
       Transform ttfm;
 
-      transform_motion_array_interpolate(&ttfm, decomp.data(), motion.size(), t);
+      transform_motion_array_interpolate(ttfm, decomp.data(), motion.size(), t);
       bounds.grow(mbounds.transformed(&ttfm));
     }
   }
@@ -250,7 +250,7 @@ void Object::tag_update(Scene *scene)
     }
 
     for (Node *node : geometry->get_used_shaders()) {
-      Shader *shader = static_cast<Shader *>(node);
+      const Shader *shader = static_cast<Shader *>(node);
       if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
         scene->light_manager->tag_update(scene, LightManager::EMISSIVE_MESH_MODIFIED);
       }
@@ -323,7 +323,7 @@ float Object::compute_volume_step_size(Progress &progress) const
     return FLT_MAX;
   }
 
-  Mesh *mesh = static_cast<Mesh *>(geometry);
+  const Mesh *mesh = static_cast<Mesh *>(geometry);
 
   if (!mesh->has_volume) {
     return FLT_MAX;
@@ -333,7 +333,7 @@ float Object::compute_volume_step_size(Progress &progress) const
   float step_rate = FLT_MAX;
 
   for (Node *node : mesh->get_used_shaders()) {
-    Shader *shader = static_cast<Shader *>(node);
+    const Shader *shader = static_cast<Shader *>(node);
     if (shader->has_volume) {
       if (shader->has_volume_spatial_varying || shader->has_volume_attribute_dependency) {
         step_rate = fminf(shader->get_volume_step_rate(), step_rate);
@@ -402,7 +402,7 @@ int Object::get_device_index() const
 
 bool Object::usable_as_light() const
 {
-  Geometry *geom = get_geometry();
+  const Geometry *geom = get_geometry();
   if (!geom->is_mesh() && !geom->is_volume()) {
     return false;
   }
@@ -422,7 +422,7 @@ bool Object::usable_as_light() const
    * triangle area.
    */
   for (Node *node : geom->get_used_shaders()) {
-    Shader *shader = static_cast<Shader *>(node);
+    const Shader *shader = static_cast<Shader *>(node);
     if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
       return true;
     }
@@ -506,14 +506,14 @@ ObjectManager::ObjectManager()
 
 ObjectManager::~ObjectManager() = default;
 
-void ObjectManager::update_interactive_motion(Scene *scene)
+void ObjectManager::update_interactive_motion(Scene &scene)
 {
   bool update = false;
 
-  parallel_for(blocked_range<size_t>(0, scene->objects.size(), 32),
+  parallel_for(blocked_range<size_t>(0, scene.objects.size(), 32),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
-                   Object *ob = scene->objects[i];
+                   Object *ob = scene.objects[i];
 
                    const bool use_motion = ob->use_motion();
 
@@ -536,15 +536,15 @@ void ObjectManager::update_interactive_motion(Scene *scene)
                });
 
   if (update) {
-    tag_update(scene, TRANSFORM_MODIFIED);
+    tag_update(&scene, TRANSFORM_MODIFIED);
   }
 }
 
-static float object_volume_density(const Transform &tfm, Geometry *geom)
+static float object_volume_density(const Transform &tfm, Geometry &geom)
 {
-  if (geom->is_volume()) {
+  if (geom.is_volume()) {
     /* Volume density automatically adjust to object scale. */
-    if (static_cast<Volume *>(geom)->get_object_space()) {
+    if (static_cast<Volume *>(&geom)->get_object_space()) {
       const float3 unit = normalize(one_float3());
       return 1.0f / len(transform_direction(&tfm, unit));
     }
@@ -553,34 +553,34 @@ static float object_volume_density(const Transform &tfm, Geometry *geom)
   return 1.0f;
 }
 
-static int object_num_motion_verts(Geometry *geom)
+static int object_num_motion_verts(Geometry &geom)
 {
-  return (geom->is_mesh() || geom->is_volume()) ? static_cast<Mesh *>(geom)->num_verts() :
-         geom->is_hair()                        ? static_cast<Hair *>(geom)->num_keys() :
-         geom->is_pointcloud()                  ? static_cast<PointCloud *>(geom)->num_points() :
-                                                  0;
+  return (geom.is_mesh() || geom.is_volume()) ? static_cast<Mesh *>(&geom)->num_verts() :
+         geom.is_hair()                       ? static_cast<Hair *>(&geom)->num_keys() :
+         geom.is_pointcloud()                 ? static_cast<PointCloud *>(&geom)->num_points() :
+                                                0;
 }
 
-void ObjectManager::device_update_object_transform(UpdateObjectTransformState *state,
-                                                   Object *ob,
+void ObjectManager::device_update_object_transform(UpdateObjectTransformState &state,
+                                                   Object &ob,
                                                    bool update_all,
-                                                   const Scene *scene)
+                                                   const Scene &scene)
 {
-  KernelObject &kobject = state->objects[ob->index];
-  Transform *object_motion_pass = state->object_motion_pass;
+  KernelObject &kobject = state.objects[ob.index];
+  Transform *object_motion_pass = state.object_motion_pass;
 
-  Geometry *geom = ob->geometry;
+  Geometry *geom = ob.geometry;
   uint flag = 0;
 
   /* Compute transformations. */
-  const Transform tfm = ob->tfm;
+  const Transform tfm = ob.tfm;
   const Transform itfm = transform_inverse(tfm);
 
-  const float3 color = ob->color;
-  const float pass_id = ob->pass_id;
-  const float random_number = (float)ob->random_id * (1.0f / (float)0xFFFFFFFF);
-  const int particle_index = (ob->particle_system) ?
-                                 ob->particle_index + state->particle_offset[ob->particle_system] :
+  const float3 color = ob.color;
+  const float pass_id = ob.pass_id;
+  const float random_number = (float)ob.random_id * (1.0f / (float)0xFFFFFFFF);
+  const int particle_index = (ob.particle_system) ?
+                                 ob.particle_index + state.particle_offset[ob.particle_system] :
                                  0;
 
   kobject.tfm = tfm;
@@ -588,24 +588,22 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
   kobject.color[0] = color.x;
   kobject.color[1] = color.y;
   kobject.color[2] = color.z;
-  kobject.alpha = ob->alpha;
+  kobject.alpha = ob.alpha;
   kobject.pass_id = pass_id;
   kobject.random_number = random_number;
   kobject.particle_index = particle_index;
   kobject.motion_offset = 0;
   kobject.position_offset = ATTR_STD_NOT_FOUND;
-  kobject.ao_distance = ob->ao_distance;
-  kobject.receiver_light_set = ob->receiver_light_set >= LIGHT_LINK_SET_MAX ?
-                                   0 :
-                                   ob->receiver_light_set;
-  kobject.light_set_membership = ob->light_set_membership;
-  kobject.blocker_shadow_set = ob->blocker_shadow_set >= LIGHT_LINK_SET_MAX ?
-                                   0 :
-                                   ob->blocker_shadow_set;
-  kobject.shadow_set_membership = ob->shadow_set_membership;
+  kobject.ao_distance = ob.ao_distance;
+  kobject.receiver_light_set = ob.receiver_light_set >= LIGHT_LINK_SET_MAX ? 0 :
+                                                                             ob.receiver_light_set;
+  kobject.light_set_membership = ob.light_set_membership;
+  kobject.blocker_shadow_set = ob.blocker_shadow_set >= LIGHT_LINK_SET_MAX ? 0 :
+                                                                             ob.blocker_shadow_set;
+  kobject.shadow_set_membership = ob.shadow_set_membership;
 
   if (geom->get_use_motion_blur()) {
-    state->have_motion = true;
+    state.have_motion = true;
   }
 
   if (transform_negative_scale(tfm)) {
@@ -636,7 +634,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
     }
   }
   else if (geom->is_volume()) {
-    Volume *volume = static_cast<Volume *>(geom);
+    const Volume *volume = static_cast<Volume *>(geom);
     if (volume->attributes.find(ATTR_STD_VOLUME_VELOCITY) && volume->get_velocity_scale() != 0.0f)
     {
       flag |= SD_OBJECT_HAS_VOLUME_MOTION;
@@ -644,7 +642,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
     }
   }
   else if (geom->is_mesh()) {
-    Mesh *mesh = static_cast<Mesh *>(geom);
+    const Mesh *mesh = static_cast<Mesh *>(geom);
     const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
     const Attribute *subd_attr_P = (mesh->get_subdivision_type() != Mesh::SUBDIVISION_NONE) ?
                                        mesh->subd_attributes.find(ATTR_STD_POSITION) :
@@ -657,18 +655,18 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
     }
   }
 
-  if (state->need_motion == Scene::MOTION_PASS ||
-      state->need_motion == Scene::MOTION_PASS_INTERACTIVE)
+  if (state.need_motion == Scene::MOTION_PASS ||
+      state.need_motion == Scene::MOTION_PASS_INTERACTIVE)
   {
     /* Clear motion array if there is no actual motion. */
-    ob->update_motion(state->need_motion);
+    ob.update_motion(state.need_motion);
 
     /* Compute motion transforms. */
     Transform tfm_pre;
     Transform tfm_post;
-    if (ob->use_motion()) {
-      tfm_pre = ob->motion[0];
-      tfm_post = ob->motion[ob->motion.size() - 1];
+    if (ob.use_motion()) {
+      tfm_pre = ob.motion[0];
+      tfm_post = ob.motion[ob.motion.size() - 1];
     }
     else {
       tfm_pre = tfm;
@@ -679,7 +677,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
      * comes with deformed position in object space, or if we transform
      * the shading point in world space. */
     if (!(flag & SD_OBJECT_HAS_VERTEX_MOTION)) {
-      if (ob->use_motion()) {
+      if (ob.use_motion()) {
         tfm_pre = tfm_pre * itfm;
         tfm_post = tfm_post * itfm;
       }
@@ -690,84 +688,84 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
       }
     }
 
-    const int motion_pass_offset = ob->index * OBJECT_MOTION_PASS_SIZE;
+    const int motion_pass_offset = ob.index * OBJECT_MOTION_PASS_SIZE;
     object_motion_pass[motion_pass_offset + 0] = tfm_pre;
     object_motion_pass[motion_pass_offset + 1] = tfm_post;
   }
-  else if (state->need_motion == Scene::MOTION_BLUR) {
-    if (ob->use_motion()) {
-      kobject.motion_offset = state->motion_offset[ob->index];
+  else if (state.need_motion == Scene::MOTION_BLUR) {
+    if (ob.use_motion()) {
+      kobject.motion_offset = state.motion_offset[ob.index];
 
       /* Decompose transforms for interpolation. */
-      if (ob->tfm_is_modified() || ob->motion_is_modified() || update_all) {
-        DecomposedTransform *decomp = state->object_motion + kobject.motion_offset;
-        transform_motion_decompose(decomp, ob->motion.data(), ob->motion.size());
+      if (ob.tfm_is_modified() || ob.motion_is_modified() || update_all) {
+        DecomposedTransform *decomp = state.object_motion + kobject.motion_offset;
+        transform_motion_decompose(decomp, ob.motion.data(), ob.motion.size());
       }
 
       flag |= SD_OBJECT_MOTION;
-      state->have_motion = true;
+      state.have_motion = true;
     }
   }
 
   /* Dupli object coords and motion info. */
-  kobject.dupli_generated[0] = ob->dupli_generated[0];
-  kobject.dupli_generated[1] = ob->dupli_generated[1];
-  kobject.dupli_generated[2] = ob->dupli_generated[2];
-  kobject.dupli_uv[0] = ob->dupli_uv[0];
-  kobject.dupli_uv[1] = ob->dupli_uv[1];
+  kobject.dupli_generated[0] = ob.dupli_generated[0];
+  kobject.dupli_generated[1] = ob.dupli_generated[1];
+  kobject.dupli_generated[2] = ob.dupli_generated[2];
+  kobject.dupli_uv[0] = ob.dupli_uv[0];
+  kobject.dupli_uv[1] = ob.dupli_uv[1];
   kobject.num_geom_steps = geom->get_motion_steps();
-  kobject.num_tfm_steps = ob->motion.size();
-  kobject.numverts = object_num_motion_verts(geom);
+  kobject.num_tfm_steps = ob.motion.size();
+  kobject.numverts = object_num_motion_verts(*geom);
   if (geom->is_mesh() || geom->is_volume()) {
-    kobject.mesh_volume.volume_density = object_volume_density(tfm, geom);
+    kobject.mesh_volume.volume_density = object_volume_density(tfm, *geom);
     kobject.mesh_volume.num_prims = static_cast<Mesh *>(geom)->num_triangles();
     kobject.mesh_volume.normal_offset = ATTR_STD_NOT_FOUND;
   }
   kobject.attribute_map_offset = 0;
 
-  if (ob->asset_name_is_modified() || update_all) {
-    const uint32_t hash_name = util_murmur_hash3(ob->name.c_str(), ob->name.length(), 0);
+  if (ob.asset_name_is_modified() || update_all) {
+    const uint32_t hash_name = util_murmur_hash3(ob.name.c_str(), ob.name.length(), 0);
     const uint32_t hash_asset = util_murmur_hash3(
-        ob->asset_name.c_str(), ob->asset_name.length(), 0);
+        ob.asset_name.c_str(), ob.asset_name.length(), 0);
     kobject.cryptomatte_object = util_hash_to_float(hash_name);
     kobject.cryptomatte_asset = util_hash_to_float(hash_asset);
   }
 
   kobject.shadow_terminator_shading_offset = 1.0f /
-                                             (1.0f - 0.5f * ob->shadow_terminator_shading_offset);
-  kobject.shadow_terminator_geometry_offset = ob->shadow_terminator_geometry_offset;
+                                             (1.0f - 0.5f * ob.shadow_terminator_shading_offset);
+  kobject.shadow_terminator_geometry_offset = ob.shadow_terminator_geometry_offset;
 
-  kobject.visibility = ob->visibility_for_tracing();
+  kobject.visibility = ob.visibility_for_tracing();
   kobject.primitive_type = geom->primitive_type();
 
   /* Object shadow caustics flag */
-  if (ob->is_caustics_caster) {
+  if (ob.is_caustics_caster) {
     flag |= SD_OBJECT_CAUSTICS_CASTER;
   }
-  if (ob->is_caustics_receiver) {
+  if (ob.is_caustics_receiver) {
     flag |= SD_OBJECT_CAUSTICS_RECEIVER;
   }
 
   /* Object flag. */
-  if (ob->use_holdout) {
+  if (ob.use_holdout) {
     flag |= SD_OBJECT_HOLDOUT_MASK;
   }
-  state->object_flag[ob->index] = flag;
+  state.object_flag[ob.index] = flag;
 
   /* Have curves. */
   if (geom->is_hair()) {
-    state->have_curves = true;
+    state.have_curves = true;
   }
   if (geom->is_pointcloud()) {
-    state->have_points = true;
+    state.have_points = true;
   }
   if (geom->is_volume()) {
-    state->have_volumes = true;
+    state.have_volumes = true;
   }
 
   /* Light group. */
-  auto it = scene->lightgroups.find(ob->lightgroup);
-  if (it != scene->lightgroups.end()) {
+  auto it = scene.lightgroups.find(ob.lightgroup);
+  if (it != scene.lightgroups.end()) {
     kobject.lightgroup = it->second;
   }
   else {
@@ -775,7 +773,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState *s
   }
 }
 
-void ObjectManager::device_update_prim_offsets(Device * /*device*/,
+void ObjectManager::device_update_prim_offsets(const Device * /*device*/,
                                                DeviceScene *dscene,
                                                Scene *scene)
 {
@@ -797,7 +795,7 @@ void ObjectManager::device_update_prim_offsets(Device * /*device*/,
   /* On MetalRT, primitive / curve segment offsets can't be baked at BVH build time. Intersection
    * handlers need to apply the offset manually. */
   uint *object_prim_offset = dscene->object_prim_offset.alloc(scene->objects.size());
-  for (Object *ob : scene->objects) {
+  for (const Object *ob : scene->objects) {
     uint32_t prim_offset = 0;
     if (Geometry *const geom = ob->geometry) {
       if (geom->is_hair()) {
@@ -815,34 +813,36 @@ void ObjectManager::device_update_prim_offsets(Device * /*device*/,
   dscene->object_prim_offset.clear_modified();
 }
 
-void ObjectManager::device_update_transforms(DeviceScene *dscene, Scene *scene, Progress &progress)
+void ObjectManager::device_update_transforms(DeviceScene &dscene,
+                                             Scene &scene,
+                                             const Progress &progress)
 {
   UpdateObjectTransformState state;
-  state.need_motion = scene->need_motion();
+  state.need_motion = scene.need_motion();
   state.have_motion = false;
   state.have_curves = false;
   state.have_points = false;
   state.have_volumes = false;
-  state.scene = scene;
+  state.scene = &scene;
   state.queue_start_object = 0;
 
-  state.objects = dscene->objects.alloc(scene->objects.size());
-  state.object_flag = dscene->object_flag.alloc(scene->objects.size());
+  state.objects = dscene.objects.alloc(scene.objects.size());
+  state.object_flag = dscene.object_flag.alloc(scene.objects.size());
   state.object_motion = nullptr;
   state.object_motion_pass = nullptr;
 
   if (state.need_motion == Scene::MOTION_PASS ||
       state.need_motion == Scene::MOTION_PASS_INTERACTIVE)
   {
-    state.object_motion_pass = dscene->object_motion_pass.alloc(OBJECT_MOTION_PASS_SIZE *
-                                                                scene->objects.size());
+    state.object_motion_pass = dscene.object_motion_pass.alloc(OBJECT_MOTION_PASS_SIZE *
+                                                               scene.objects.size());
   }
   else if (state.need_motion == Scene::MOTION_BLUR) {
     /* Set object offsets into global object motion array. */
-    uint *motion_offsets = state.motion_offset.resize(scene->objects.size());
+    uint *motion_offsets = state.motion_offset.resize(scene.objects.size());
     uint motion_offset = 0;
 
-    for (Object *ob : scene->objects) {
+    for (Object *ob : scene.objects) {
       *motion_offsets = motion_offset;
       motion_offsets++;
 
@@ -851,29 +851,29 @@ void ObjectManager::device_update_transforms(DeviceScene *dscene, Scene *scene, 
       motion_offset += ob->motion.size();
     }
 
-    state.object_motion = dscene->object_motion.alloc(motion_offset);
+    state.object_motion = dscene.object_motion.alloc(motion_offset);
   }
 
   /* Particle system device offsets
    * 0 is dummy particle, index starts at 1.
    */
   int numparticles = 1;
-  for (ParticleSystem *psys : scene->particle_systems) {
+  for (ParticleSystem *psys : scene.particle_systems) {
     state.particle_offset[psys] = numparticles;
     numparticles += psys->particles.size();
   }
 
   /* as all the arrays are the same size, checking only dscene.objects is sufficient */
-  const bool update_all = dscene->objects.need_realloc();
+  const bool update_all = dscene.objects.need_realloc();
 
   /* Parallel object update, with grain size to avoid too much threading overhead
    * for individual objects. */
   static const int OBJECTS_PER_TASK = 32;
-  parallel_for(blocked_range<size_t>(0, scene->objects.size(), OBJECTS_PER_TASK),
+  parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
                    Object *ob = state.scene->objects[i];
-                   device_update_object_transform(&state, ob, update_all, scene);
+                   device_update_object_transform(state, *ob, update_all, scene);
                  }
                });
 
@@ -881,28 +881,28 @@ void ObjectManager::device_update_transforms(DeviceScene *dscene, Scene *scene, 
     return;
   }
 
-  dscene->objects.copy_to_device_if_modified();
+  dscene.objects.copy_to_device_if_modified();
   if (state.need_motion == Scene::MOTION_PASS ||
       state.need_motion == Scene::MOTION_PASS_INTERACTIVE)
   {
-    dscene->object_motion_pass.copy_to_device();
+    dscene.object_motion_pass.copy_to_device();
   }
   else if (state.need_motion == Scene::MOTION_BLUR) {
-    dscene->object_motion.copy_to_device();
+    dscene.object_motion.copy_to_device();
   }
 
-  dscene->data.bvh.have_motion = state.have_motion;
-  dscene->data.bvh.have_curves = state.have_curves;
-  dscene->data.bvh.have_points = state.have_points;
-  dscene->data.bvh.have_volumes = state.have_volumes;
+  dscene.data.bvh.have_motion = state.have_motion;
+  dscene.data.bvh.have_curves = state.have_curves;
+  dscene.data.bvh.have_points = state.have_points;
+  dscene.data.bvh.have_volumes = state.have_volumes;
 
-  dscene->objects.clear_modified();
-  dscene->object_motion_pass.clear_modified();
-  dscene->object_motion.clear_modified();
+  dscene.objects.clear_modified();
+  dscene.object_motion_pass.clear_modified();
+  dscene.object_motion.clear_modified();
 }
 
 void ObjectManager::device_update(Device *device,
-                                  DeviceScene *dscene,
+                                  DeviceScene &dscene,
                                   Scene *scene,
                                   Progress &progress)
 {
@@ -911,11 +911,11 @@ void ObjectManager::device_update(Device *device,
   }
 
   if (update_flags & (OBJECT_ADDED | OBJECT_REMOVED)) {
-    dscene->objects.tag_realloc();
-    dscene->object_motion_pass.tag_realloc();
-    dscene->object_motion.tag_realloc();
-    dscene->object_flag.tag_realloc();
-    dscene->volume_step_size.tag_realloc();
+    dscene.objects.tag_realloc();
+    dscene.object_motion_pass.tag_realloc();
+    dscene.object_motion.tag_realloc();
+    dscene.object_flag.tag_realloc();
+    dscene.volume_step_size.tag_realloc();
 
     /* If objects are added to the scene or deleted, the object indices might change, so we need to
      * update the root indices of the volume octrees. */
@@ -923,16 +923,16 @@ void ObjectManager::device_update(Device *device,
   }
 
   if (update_flags & HOLDOUT_MODIFIED) {
-    dscene->object_flag.tag_modified();
+    dscene.object_flag.tag_modified();
   }
 
   if (update_flags & PARTICLE_MODIFIED) {
-    dscene->objects.tag_modified();
+    dscene.objects.tag_modified();
   }
 
   LOG_INFO << "Total " << scene->objects.size() << " objects.";
 
-  device_free(device, dscene, false);
+  device_free(device, &dscene, false);
 
   if (scene->objects.empty()) {
     return;
@@ -953,11 +953,11 @@ void ObjectManager::device_update(Device *device,
       /* this is a bit too broad, however a bigger refactor might be needed to properly separate
        * update each type of data (transform, flags, etc.) */
       if (object->is_modified()) {
-        dscene->objects.tag_modified();
-        dscene->object_motion_pass.tag_modified();
-        dscene->object_motion.tag_modified();
-        dscene->object_flag.tag_modified();
-        dscene->volume_step_size.tag_modified();
+        dscene.objects.tag_modified();
+        dscene.object_motion_pass.tag_modified();
+        dscene.object_motion.tag_modified();
+        dscene.object_flag.tag_modified();
+        dscene.volume_step_size.tag_modified();
       }
 
       /* Update world object index. */
@@ -967,7 +967,7 @@ void ObjectManager::device_update(Device *device,
 
       const Light *light = static_cast<const Light *>(object->get_geometry());
       if (light->is_background_light()) {
-        dscene->data.background.object_index = object->index;
+        dscene.data.background.object_index = object->index;
       }
     }
   }
@@ -982,7 +982,7 @@ void ObjectManager::device_update(Device *device,
     });
 
     progress.set_status("Updating Objects", "Copying Transformations to device");
-    device_update_transforms(dscene, scene, progress);
+    device_update_transforms(dscene, *scene, progress);
   }
 
   for (Object *object : scene->objects) {
@@ -990,10 +990,10 @@ void ObjectManager::device_update(Device *device,
   }
 }
 
-void ObjectManager::device_update_flags(Device * /*unused*/,
-                                        DeviceScene *dscene,
+void ObjectManager::device_update_flags(const Device * /*unused*/,
+                                        DeviceScene &dscene,
                                         Scene *scene,
-                                        Progress & /*progress*/,
+                                        const Progress & /*progress*/,
                                         bool bounds_valid)
 {
   if (!need_update() && !need_flags_update) {
@@ -1021,7 +1021,7 @@ void ObjectManager::device_update_flags(Device * /*unused*/,
   }
 
   /* Object info flag. */
-  uint *object_flag = dscene->object_flag.data();
+  uint *object_flag = dscene.object_flag.data();
 
   /* Object volume intersection. */
   vector<Object *> volume_objects;
@@ -1070,7 +1070,7 @@ void ObjectManager::device_update_flags(Device * /*unused*/,
 
     if (bounds_valid) {
       object->intersects_volume = false;
-      for (Object *volume_object : volume_objects) {
+      for (const Object *volume_object : volume_objects) {
         if (object == volume_object) {
           continue;
         }
@@ -1090,8 +1090,8 @@ void ObjectManager::device_update_flags(Device * /*unused*/,
   }
 
   /* Copy object flag. */
-  dscene->object_flag.copy_to_device();
-  dscene->object_flag.clear_modified();
+  dscene.object_flag.copy_to_device();
+  dscene.object_flag.clear_modified();
 }
 
 /* NOTE: Only use for attributes that are guaranteed to exist.
@@ -1134,19 +1134,19 @@ static bool update_gsplat_std_point_attribute_offset(const DeviceScene &dscene,
   return true;
 }
 
-void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
-                                               DeviceScene *dscene,
-                                               Scene *scene)
+void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
+                                               DeviceScene &dscene,
+                                               const Scene &scene)
 {
-  if (dscene->objects.size() == 0) {
+  if (dscene.objects.size() == 0) {
     return;
   }
 
-  KernelObject *kobjects = dscene->objects.data();
+  KernelObject *kobjects = dscene.objects.data();
 
   bool update = false;
 
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     Geometry *geom = object->geometry;
 
     KernelObject &kobject = kobjects[object->index];
@@ -1166,19 +1166,19 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
     int position_offset = ATTR_STD_NOT_FOUND;
     if (geom->is_mesh() || geom->is_volume()) {
       int normal_offset = ATTR_STD_NOT_FOUND;
-      position_offset = find_attribute(dscene->attributes_map.data(),
+      position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_TRIANGLE,
                                        ATTR_STD_POSITION)
                             .offset;
 
-      normal_offset = find_attribute(dscene->attributes_map.data(),
+      normal_offset = find_attribute(dscene.attributes_map.data(),
                                      attr_map_offset,
                                      PRIMITIVE_TRIANGLE,
                                      ATTR_STD_CORNER_NORMAL)
                           .offset;
       if (normal_offset == ATTR_STD_NOT_FOUND) {
-        normal_offset = find_attribute(dscene->attributes_map.data(),
+        normal_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_TRIANGLE,
                                        ATTR_STD_VERTEX_NORMAL)
@@ -1194,7 +1194,7 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
       }
     }
     else if (geom->is_hair()) {
-      position_offset = find_attribute(dscene->attributes_map.data(),
+      position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_CURVE_THICK,
                                        ATTR_STD_POSITION)
@@ -1203,7 +1203,7 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
     }
     else if (geom->is_pointcloud()) {
       const PointCloud *pointcloud = static_cast<const PointCloud *>(geom);
-      position_offset = find_attribute(dscene->attributes_map.data(),
+      position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_POINT,
                                        ATTR_STD_POSITION)
@@ -1211,26 +1211,26 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
       assert(position_offset != ATTR_STD_NOT_FOUND || pointcloud->num_points() == 0);
       if (pointcloud->primitive_type() & PRIMITIVE_GSPLAT) {
         update |= update_gsplat_std_point_attribute_offset_and_flag(
-            *dscene,
+            dscene,
             *pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_RADIANCE_BASE,
             kobject.gsplat.radiance_base_offset_and_flag);
         update |= update_gsplat_std_point_attribute_offset_and_flag(
-            *dscene,
+            dscene,
             *pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_SCALE,
             kobject.gsplat.scale_offset_and_flag);
         update |= update_gsplat_std_point_attribute_offset_and_flag(
-            *dscene,
+            dscene,
             *pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_ROTATION,
             kobject.gsplat.rotation_offset_and_flag);
 
         update |= update_gsplat_std_point_attribute_offset(
-            *dscene,
+            dscene,
             attr_map_offset,
             ATTR_STD_GSPLAT_RADIANCE_SPHERICAL_HARMONICS_REST,
             kobject.gsplat.radiance_spherical_harmonics_rest_offset);
@@ -1241,7 +1241,7 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
       update = true;
     }
 
-    const int numverts = object_num_motion_verts(geom);
+    const int numverts = object_num_motion_verts(*geom);
     if (kobject.numverts != numverts) {
       kobject.numverts = numverts;
       update = true;
@@ -1249,7 +1249,7 @@ void ObjectManager::device_update_geom_offsets(Device * /*unused*/,
   }
 
   if (update) {
-    dscene->objects.copy_to_device();
+    dscene.objects.copy_to_device();
   }
 }
 
@@ -1262,20 +1262,22 @@ void ObjectManager::device_free(Device * /*unused*/, DeviceScene *dscene, bool f
   dscene->object_prim_offset.free_if_need_realloc(force_free);
 }
 
-void ObjectManager::apply_static_transforms(DeviceScene *dscene, Scene *scene, Progress &progress)
+void ObjectManager::apply_static_transforms(DeviceScene &dscene,
+                                            Scene &scene,
+                                            const Progress &progress)
 {
   /* todo: normals and displacement should be done before applying transform! */
   /* todo: create objects/geometry in right order! */
 
   /* counter geometry users */
   map<Geometry *, int> geometry_users;
-  const Scene::MotionType need_motion = scene->need_motion();
+  const Scene::MotionType need_motion = scene.need_motion();
   const bool motion_blur = need_motion == Scene::MOTION_BLUR;
   const bool apply_to_motion = need_motion != Scene::MOTION_PASS &&
                                need_motion != Scene::MOTION_PASS_INTERACTIVE;
   int i = 0;
 
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     const map<Geometry *, int>::iterator it = geometry_users.find(object->geometry);
 
     if (it == geometry_users.end()) {
@@ -1290,10 +1292,10 @@ void ObjectManager::apply_static_transforms(DeviceScene *dscene, Scene *scene, P
     return;
   }
 
-  uint *object_flag = dscene->object_flag.data();
+  uint *object_flag = dscene.object_flag.data();
 
   /* apply transforms for objects with single user geometry */
-  for (Object *object : scene->objects) {
+  for (Object *object : scene.objects) {
     /* Annoying feedback loop here: we can't use is_instanced() because
      * it'll use uninitialized transform_applied flag.
      *
@@ -1304,7 +1306,7 @@ void ObjectManager::apply_static_transforms(DeviceScene *dscene, Scene *scene, P
                  !geom->has_true_displacement();
 
     if (geom->is_mesh()) {
-      Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh *mesh = static_cast<Mesh *>(geom);
       apply = apply && mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE;
     }
     else if (geom->is_hair() || geom->is_pointcloud()) {
@@ -1383,12 +1385,12 @@ bool ObjectManager::need_update() const
   return update_flags != UPDATE_NONE;
 }
 
-string ObjectManager::get_cryptomatte_objects(Scene *scene)
+string ObjectManager::get_cryptomatte_objects(const Scene &scene)
 {
   string manifest = "{";
 
   unordered_set<ustring> objects;
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (objects.contains(object->name)) {
       continue;
     }
@@ -1400,11 +1402,11 @@ string ObjectManager::get_cryptomatte_objects(Scene *scene)
   return manifest;
 }
 
-string ObjectManager::get_cryptomatte_assets(Scene *scene)
+string ObjectManager::get_cryptomatte_assets(const Scene &scene)
 {
   string manifest = "{";
   unordered_set<ustring> assets;
-  for (Object *ob : scene->objects) {
+  for (const Object *ob : scene.objects) {
     if (assets.contains(ob->asset_name)) {
       continue;
     }

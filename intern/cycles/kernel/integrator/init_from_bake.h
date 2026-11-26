@@ -108,7 +108,7 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
   PROFILING_INIT(kg, PROFILING_RAY_SETUP);
 
   /* Initialize path state to give basic buffer access and allow early outputs. */
-  path_state_init(state, tile, x, y);
+  path_state_init(state, *tile, x, y);
 
   /* Check whether the pixel has converged and should not be sampled anymore. */
   if (!film_need_sample_pixel(kg, state, render_buffer)) {
@@ -122,8 +122,8 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
   /* Setup render buffers. */
   ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
 
-  ccl_global float *primitive = buffer + kernel_data.film.pass_bake_primitive;
-  ccl_global float *differential = buffer + kernel_data.film.pass_bake_differential;
+  ccl_global const float *primitive = buffer + kernel_data.film.pass_bake_primitive;
+  ccl_global const float *differential = buffer + kernel_data.film.pass_bake_differential;
 
   int prim = __float_as_uint(primitive[2]);
   if (prim == -1) {
@@ -186,7 +186,7 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
   float3 P;
   float3 Ng;
   int shader;
-  triangle_point_normal(kg, object, prim, u, v, &P, &Ng, &shader);
+  triangle_point_normal(kg, object, prim, u, v, P, Ng, shader);
 
   const uint object_flag = kernel_data_fetch(object_flag, object);
   if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
@@ -290,7 +290,7 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
     /* Setup differentials. */
     float3 dPdu;
     float3 dPdv;
-    triangle_dPdudv(kg, object, prim, &dPdu, &dPdv);
+    triangle_dPdudv(kg, object, prim, dPdu, dPdv);
     if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
       const Transform tfm = object_fetch_transform(kg, object, OBJECT_TRANSFORM);
       dPdu = transform_direction(&tfm, dPdu);

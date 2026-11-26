@@ -49,12 +49,12 @@ ccl_device_inline float bsdf_oren_nayar_G(const float cosTheta)
          2.0f / 3.0f * (sinTheta / cosTheta) * (1.0f - sqr(sinTheta) * sinTheta);
 }
 
-ccl_device Spectrum bsdf_oren_nayar_get_intensity(const ccl_private OrenNayarBsdf *bsdf,
+ccl_device Spectrum bsdf_oren_nayar_get_intensity(const ccl_private OrenNayarBsdf &bsdf,
                                                   const float3 n,
                                                   const float3 v,
                                                   const float3 l)
 {
-  const OrenNayarParam param = bsdf->param;
+  const OrenNayarParam param = bsdf.param;
   const float nl = max(dot(n, l), 0.0f);
   if (param.b <= 0.0f) {
     return make_spectrum(nl * M_1_PI_F);
@@ -102,7 +102,7 @@ ccl_device void bsdf_oren_nayar_setup(ccl_private ShaderData *sd,
                                       const Spectrum color)
 {
   ccl_private OrenNayarBsdf *bsdf = (ccl_private OrenNayarBsdf *)bsdf_alloc(
-      sd, sizeof(OrenNayarBsdf), weight);
+      *sd, sizeof(OrenNayarBsdf), weight);
   if (bsdf) {
     bsdf->N = N;
     bsdf->type = CLOSURE_BSDF_OREN_NAYAR_ID;
@@ -114,15 +114,15 @@ ccl_device void bsdf_oren_nayar_setup(ccl_private ShaderData *sd,
 ccl_device Spectrum bsdf_oren_nayar_eval(const ccl_private ShaderClosure *sc,
                                          const float3 wi,
                                          const float3 wo,
-                                         ccl_private float *pdf)
+                                         ccl_private float &pdf)
 {
   const ccl_private OrenNayarBsdf *bsdf = (const ccl_private OrenNayarBsdf *)sc;
   const float cosNO = dot(bsdf->N, wo);
   if (cosNO > 0.0f) {
-    *pdf = cosNO * M_1_PI_F;
-    return bsdf_oren_nayar_get_intensity(bsdf, bsdf->N, wi, wo);
+    pdf = cosNO * M_1_PI_F;
+    return bsdf_oren_nayar_get_intensity(*bsdf, bsdf->N, wi, wo);
   }
-  *pdf = 0.0f;
+  pdf = 0.0f;
   return zero_spectrum();
 }
 
@@ -130,26 +130,26 @@ ccl_device int bsdf_oren_nayar_sample(const ccl_private ShaderClosure *sc,
                                       const float3 Ng,
                                       const float3 wi,
                                       const float2 rand,
-                                      ccl_private Spectrum *eval,
-                                      ccl_private float3 *wo,
-                                      ccl_private float *pdf,
-                                      ccl_private float2 *sampled_roughness,
-                                      ccl_private float *eta)
+                                      ccl_private Spectrum &eval,
+                                      ccl_private float3 &wo,
+                                      ccl_private float &pdf,
+                                      ccl_private float2 &sampled_roughness,
+                                      ccl_private float &eta)
 {
   const ccl_private OrenNayarBsdf *bsdf = (const ccl_private OrenNayarBsdf *)sc;
 
   sample_cos_hemisphere(bsdf->N, rand, wo, pdf);
 
-  if (dot(Ng, *wo) > 0.0f) {
-    *eval = bsdf_oren_nayar_get_intensity(bsdf, bsdf->N, wi, *wo);
+  if (dot(Ng, wo) > 0.0f) {
+    eval = bsdf_oren_nayar_get_intensity(*bsdf, bsdf->N, wi, wo);
   }
   else {
-    *pdf = 0.0f;
-    *eval = zero_spectrum();
+    pdf = 0.0f;
+    eval = zero_spectrum();
   }
 
-  *sampled_roughness = one_float2();
-  *eta = 1.0f;
+  sampled_roughness = one_float2();
+  eta = 1.0f;
 
   return LABEL_REFLECT | LABEL_DIFFUSE;
 }
@@ -194,7 +194,7 @@ ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData *sd,
   /* Reflection. */
   {
     ccl_private OrenNayarBsdf *bsdf = (ccl_private OrenNayarBsdf *)bsdf_alloc(
-        sd, sizeof(OrenNayarBsdf), reflection_weight);
+        *sd, sizeof(OrenNayarBsdf), reflection_weight);
     if (bsdf) {
       bsdf->type = CLOSURE_BSDF_OREN_NAYAR_ID;
       bsdf->N = N;
@@ -206,7 +206,7 @@ ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData *sd,
   /* Transmission. */
   {
     ccl_private OrenNayarBsdf *bsdf = (ccl_private OrenNayarBsdf *)bsdf_alloc(
-        sd, sizeof(OrenNayarBsdf), transmission_weight);
+        *sd, sizeof(OrenNayarBsdf), transmission_weight);
     if (bsdf) {
       bsdf->type = CLOSURE_BSDF_ROUGH_TRANSLUCENT_ID;
       bsdf->N = -N;
@@ -216,26 +216,26 @@ ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData *sd,
   }
 }
 
-ccl_device int bsdf_rough_translucent_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_rough_translucent_sample(const ccl_private ShaderClosure &sc,
                                              const float3 Ng,
                                              const float3 wi,
                                              const float2 rand,
-                                             ccl_private Spectrum *eval,
-                                             ccl_private float3 *wo,
-                                             ccl_private float *pdf,
-                                             ccl_private float2 *sampled_roughness,
-                                             ccl_private float *eta)
+                                             ccl_private Spectrum &eval,
+                                             ccl_private float3 &wo,
+                                             ccl_private float &pdf,
+                                             ccl_private float2 &sampled_roughness,
+                                             ccl_private float &eta)
 {
-  bsdf_oren_nayar_sample(sc, -Ng, reflect(wi, sc->N), rand, eval, wo, pdf, sampled_roughness, eta);
+  bsdf_oren_nayar_sample(&sc, -Ng, reflect(wi, sc.N), rand, eval, wo, pdf, sampled_roughness, eta);
   return LABEL_TRANSMIT | LABEL_DIFFUSE;
 }
 
-ccl_device Spectrum bsdf_rough_translucent_eval(const ccl_private ShaderClosure *sc,
+ccl_device Spectrum bsdf_rough_translucent_eval(const ccl_private ShaderClosure &sc,
                                                 const float3 wi,
                                                 const float3 wo,
-                                                ccl_private float *pdf)
+                                                ccl_private float &pdf)
 {
-  return bsdf_oren_nayar_eval(sc, reflect(wi, sc->N), wo, pdf);
+  return bsdf_oren_nayar_eval(&sc, reflect(wi, sc.N), wo, pdf);
 }
 
 /** \} */

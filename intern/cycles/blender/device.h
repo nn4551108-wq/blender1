@@ -14,7 +14,7 @@ struct UserDef;
 CCL_NAMESPACE_BEGIN
 
 /* Get number of threads to use for rendering. */
-int blender_device_threads(blender::Scene &b_scene);
+int blender_device_threads(const blender::Scene &b_scene);
 
 /* Convert Blender settings to device specification. In addition, preferences_device contains the
  * device chosen in Cycles global preferences, which is useful for the denoiser device selection.

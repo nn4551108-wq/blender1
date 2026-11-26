@@ -45,7 +45,7 @@ Background::~Background()
   dereference_all_used_nodes();
 }
 
-void Background::device_update(Device *device, DeviceScene *dscene, Scene *scene)
+void Background::device_update(Device *device, DeviceScene &dscene, Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -57,15 +57,15 @@ void Background::device_update(Device *device, DeviceScene *dscene, Scene *scene
     }
   });
 
-  device_free(device, dscene);
+  device_free(device, &dscene);
 
-  Shader *bg_shader = get_shader(scene);
+  const Shader *bg_shader = get_shader(scene);
 
   /* set shader index and transparent option */
-  KernelBackground *kbackground = &dscene->data.background;
+  KernelBackground *kbackground = &dscene.data.background;
 
   kbackground->transparent = transparent;
-  kbackground->surface_shader = scene->shader_manager->get_shader_id(bg_shader);
+  kbackground->surface_shader = scene->shader_manager->get_shader_id(*bg_shader);
 
   if (transparent && transparent_glass) {
     /* Square twice, once for principled BSDF convention, and once for
@@ -123,7 +123,7 @@ void Background::device_free(Device * /*device*/, DeviceScene * /*dscene*/) {}
 
 void Background::tag_update(Scene *scene)
 {
-  Shader *bg_shader = get_shader(scene);
+  const Shader *bg_shader = get_shader(scene);
   if (bg_shader && bg_shader->is_modified()) {
     /* Tag as modified to update the KernelBackground visibility information.
      * We only tag the use_shader socket as modified as it is related to the shader

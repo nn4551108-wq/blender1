@@ -109,11 +109,11 @@ void BlenderSync::set_bake_target(blender::Object &b_object)
 void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
                               blender::bScreen *b_screen,
                               blender::View3D *b_v3d,
-                              blender::RegionView3D *b_rv3d)
+                              const blender::RegionView3D *b_rv3d)
 {
   /* Sync recalc flags from blender to cycles. Actual update is done separate,
    * so we can do it later on if doing it immediate is not suitable. */
-  blender::Object *b_dicing_camera_object = get_dicing_camera_object(b_v3d, b_rv3d);
+  const blender::Object *b_dicing_camera_object = get_dicing_camera_object(b_v3d, b_rv3d);
   bool dicing_camera_updated = false;
 
   /* Iterate over all IDs in this depsgraph. */
@@ -175,16 +175,16 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
           /* Need to recompute geometry if the geometry changed, or the transform changed
            * and using adaptive subdivision. */
           if (updated_geometry || (updated_transform && use_adaptive_subdiv)) {
-            blender::ID *key = BKE_object_is_modified(*b_ob) ?
-                                   &b_ob->id :
-                                   object_get_data(*b_ob, use_adaptive_subdiv);
+            const blender::ID *key = BKE_object_is_modified(*b_ob) ?
+                                         &b_ob->id :
+                                         object_get_data(*b_ob, use_adaptive_subdiv);
             geometry_map.set_recalc(key);
 
             /* Sync all contained geometry instances as well when the object changed.. */
             const map<void *, set<blender::ID *>>::const_iterator instance_geometries =
                 instance_geometries_by_object.find(b_ob);
             if (instance_geometries != instance_geometries_by_object.end()) {
-              for (blender::ID *geometry : instance_geometries->second) {
+              for (const blender::ID *geometry : instance_geometries->second) {
                 geometry_map.set_recalc(geometry);
               }
             }
@@ -274,7 +274,7 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
       for (const pair<const GeometryKey, Geometry *> &iter : geometry_map.key_to_scene_data()) {
         Geometry *geom = iter.second;
         if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
+          const Mesh *mesh = static_cast<Mesh *>(geom);
           if (mesh->get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
             geometry_map.set_recalc(iter.first.id);
           }
@@ -295,11 +295,11 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
   }
 }
 
-void BlenderSync::sync_data(blender::RenderData &b_render,
+void BlenderSync::sync_data(const blender::RenderData &b_render,
                             blender::Depsgraph &b_depsgraph,
                             blender::bScreen *b_screen,
                             blender::View3D *b_v3d,
-                            blender::RegionView3D *b_rv3d,
+                            const blender::RegionView3D *b_rv3d,
                             const int width,
                             const int height,
                             const DeviceInfo &denoise_device_info)
@@ -602,7 +602,7 @@ void BlenderSync::sync_scene_attributes()
 {
   SceneAttributes *scene_attribute = scene->scene_attribute;
 
-  blender::Scene *scene = b_scene;
+  const blender::Scene *scene = b_scene;
   float frame = BKE_scene_frame_get(b_scene);
   float time = FRA2TIME(frame);
 
@@ -673,7 +673,7 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
 
 /* Render Layer */
 
-void BlenderSync::sync_view_layer(blender::ViewLayer &b_view_layer)
+void BlenderSync::sync_view_layer(const blender::ViewLayer &b_view_layer)
 {
   view_layer.name = b_view_layer.name;
 
@@ -705,10 +705,10 @@ void BlenderSync::sync_view_layer(blender::ViewLayer &b_view_layer)
   }
 }
 
-static blender::RenderData *engine_render_get(blender::RenderEngine *engine)
+static blender::RenderData *engine_render_get(const blender::RenderEngine &engine)
 {
-  if (engine->re) {
-    return RE_engine_get_render_data(engine->re);
+  if (engine.re) {
+    return RE_engine_get_render_data(engine.re);
   }
   return nullptr;
 }
@@ -718,8 +718,8 @@ void BlenderSync::sync_images()
 {
   /* Sync is a convention for this API, but currently it frees unused buffers. */
 
-  const bool is_interface_locked = engine_render_get(b_engine) &&
-                                   engine_render_get(b_engine)->use_lock_interface;
+  const bool is_interface_locked = engine_render_get(*b_engine) &&
+                                   engine_render_get(*b_engine)->use_lock_interface;
   if (is_interface_locked == false && BlenderSession::headless == false) {
     /* If interface is not locked, it's possible image is needed for
      * the display.
@@ -738,7 +738,7 @@ void BlenderSync::sync_images()
 
 /* Passes */
 
-static bool get_known_pass_type(blender::RenderPass &b_pass, PassType &type, PassMode &mode)
+static bool get_known_pass_type(const blender::RenderPass &b_pass, PassType &type, PassMode &mode)
 {
   const string name = b_pass.name;
 #define MAP_PASS(passname, passtype, noisy) \
@@ -818,12 +818,12 @@ static bool get_known_pass_type(blender::RenderPass &b_pass, PassType &type, Pas
   return false;
 }
 
-static Pass *pass_add(Scene *scene,
+static Pass *pass_add(Scene &scene,
                       PassType type,
                       const char *name,
                       PassMode mode = PassMode::DENOISED)
 {
-  Pass *pass = scene->create_node<Pass>();
+  Pass *pass = scene.create_node<Pass>();
 
   pass->set_type(type);
   pass->set_name(ustring(name));
@@ -832,15 +832,15 @@ static Pass *pass_add(Scene *scene,
   return pass;
 }
 
-void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
-                                     blender::ViewLayer &b_view_layer)
+void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
+                                     const blender::ViewLayer &b_view_layer)
 {
   /* Delete all existing passes. */
   const vector<Pass *> &scene_passes = scene->passes;
   scene->delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
 
   /* Always add combined pass. */
-  pass_add(scene, PASS_COMBINED, "Combined");
+  pass_add(*scene, PASS_COMBINED, "Combined");
 
   /* Cryptomatte stores two ID/weight pairs per RGBA layer.
    * User facing parameter is the number of pairs. */
@@ -861,7 +861,7 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
   unordered_set<string> expected_passes;
 
   /* Custom AOV passes. */
-  for (blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
+  for (const blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
     if ((b_aov.flag & blender::AOV_CONFLICT) != 0) {
       continue;
     }
@@ -870,21 +870,21 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
     const PassType type = (b_aov.type == blender::AOV_TYPE_COLOR) ? PASS_AOV_COLOR :
                                                                     PASS_AOV_VALUE;
 
-    pass_add(scene, type, name.c_str());
+    pass_add(*scene, type, name.c_str());
     expected_passes.insert(name);
   }
 
   /* Light Group passes. */
-  for (blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
+  for (const blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
     const string name = string_printf("Combined_%s", b_lightgroup.name);
 
-    Pass *pass = pass_add(scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
+    Pass *pass = pass_add(*scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
     pass->set_lightgroup(ustring(b_lightgroup.name));
     expected_passes.insert(name);
   }
 
   /* Sync the passes that were defined in engine.py. */
-  for (blender::RenderPass &b_pass : b_rlay.passes) {
+  for (const blender::RenderPass &b_pass : b_rlay.passes) {
     PassType pass_type = PASS_NONE;
     PassMode pass_mode = PassMode::DENOISED;
 
@@ -901,7 +901,7 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
       continue;
     }
 
-    pass_add(scene, pass_type, b_pass.name, pass_mode);
+    pass_add(*scene, pass_type, b_pass.name, pass_mode);
   }
 
   scene->film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
@@ -914,10 +914,10 @@ void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
    * footprint during synchronization process.
    */
 
-  const bool is_interface_locked = engine_render_get(b_engine) &&
-                                   engine_render_get(b_engine)->use_lock_interface;
-  const bool is_persistent_data = engine_render_get(b_engine) &&
-                                  engine_render_get(b_engine)->mode & blender::R_PERSISTENT_DATA;
+  const bool is_interface_locked = engine_render_get(*b_engine) &&
+                                   engine_render_get(*b_engine)->use_lock_interface;
+  const bool is_persistent_data = engine_render_get(*b_engine) &&
+                                  engine_render_get(*b_engine)->mode & blender::R_PERSISTENT_DATA;
   const bool can_free_caches =
       (BlenderSession::headless || is_interface_locked) &&
       /* Baking re-uses the depsgraph multiple times, clearing crashes
@@ -967,8 +967,8 @@ void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
 
 /* Scene Parameters */
 
-SceneParams BlenderSync::get_scene_params(blender::UserDef &b_preferences,
-                                          blender::Main &b_data,
+SceneParams BlenderSync::get_scene_params(const blender::UserDef &b_preferences,
+                                          const blender::Main &b_data,
                                           blender::Scene &b_scene,
                                           const bool background,
                                           const bool use_developer_ui)
@@ -1034,7 +1034,7 @@ SceneParams BlenderSync::get_scene_params(blender::UserDef &b_preferences,
 
 /* Session Parameters */
 
-SessionParams BlenderSync::get_session_params(blender::RenderEngine &b_engine,
+SessionParams BlenderSync::get_session_params(const blender::RenderEngine &b_engine,
                                               blender::UserDef &b_preferences,
                                               blender::Scene &b_scene,
                                               bool background,

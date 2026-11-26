@@ -100,7 +100,7 @@ class Attribute {
   void resize(const size_t num_elements);
 
   /* Allocate or free motion steps, matching the geometry's motion_steps. */
-  void add_motion(const Geometry *geom);
+  void add_motion(const Geometry &geom);
   void remove_motion();
   bool has_motion() const
   {

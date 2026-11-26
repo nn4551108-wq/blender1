@@ -194,8 +194,8 @@ struct LightTreeEmitter {
 
   LightTreeMeasure measure;
 
-  LightTreeEmitter(Object *object, const int object_id); /* Mesh emitter. */
-  LightTreeEmitter(Scene *scene,
+  LightTreeEmitter(const Object *object, const int object_id); /* Mesh emitter. */
+  LightTreeEmitter(const Scene *scene,
                    const int prim_id,
                    const int object_id,
                    bool need_transformation = false);
@@ -410,7 +410,10 @@ class LightTree {
     right = 1,
   };
 
-  LightTree(Scene *scene, DeviceScene *dscene, Progress &progress, const uint max_lights_in_leaf);
+  LightTree(Scene *scene,
+            const DeviceScene &dscene,
+            Progress &progress,
+            const uint max_lights_in_leaf);
 
   /* Returns a pointer to the root node. */
   LightTreeNode *build(Scene *scene, DeviceScene *dscene);
@@ -446,7 +449,7 @@ class LightTree {
                        const uint bit_trail,
                        int depth);
 
-  bool should_split(LightTreeEmitter *emitters,
+  bool should_split(const LightTreeEmitter *emitters,
                     const int start,
                     int &middle,
                     const int end,
@@ -455,10 +458,10 @@ class LightTree {
                     int &split_dim);
 
   /* Check whether the light tree can use this triangle as light-emissive. */
-  bool triangle_usable_as_light(Mesh *mesh, const int prim_id);
+  bool triangle_usable_as_light(const Mesh &mesh, const int prim_id);
 
   /* Add all the emissive triangles of a mesh to the light tree. */
-  void add_mesh(Scene *scene, Mesh *mesh, const int object_id);
+  void add_mesh(Scene *scene, const Mesh &mesh, const int object_id);
 };
 
 CCL_NAMESPACE_END

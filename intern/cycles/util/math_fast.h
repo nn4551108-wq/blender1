@@ -141,7 +141,7 @@ ccl_device float fast_cosf(float x)
   return u;
 }
 
-ccl_device void fast_sincosf(float x, ccl_private float *sine, ccl_private float *cosine)
+ccl_device void fast_sincosf(float x, ccl_private float &sine, ccl_private float &cosine)
 {
   /* Same argument reduction as fast_sin. */
   const int q = fast_rint(x * M_1_PI_F);
@@ -172,8 +172,8 @@ ccl_device void fast_sincosf(float x, ccl_private float *sine, ccl_private float
   }
   su = clamp(su, -1.0f, 1.0f);
   cu = clamp(cu, -1.0f, 1.0f);
-  *sine = su;
-  *cosine = cu;
+  sine = su;
+  cosine = cu;
 }
 
 /* NOTE: this approximation is only valid on [-8192.0,+8192.0], it starts

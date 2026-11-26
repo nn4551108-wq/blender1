@@ -57,7 +57,7 @@ class Mesh : public Geometry {
                       const float time,
                       float3 r_verts[3]) const;
 
-    void verts_for_step(const Attribute *attr_P, const size_t step, float3 r_verts[3]) const;
+    void verts_for_step(const Attribute &attr_P, const size_t step, float3 r_verts[3]) const;
 
     float3 compute_normal(const packed_float3 *verts) const;
 
@@ -203,19 +203,19 @@ class Mesh : public Geometry {
   void compute_bounds() override;
   void apply_transform(const Transform &tfm, const bool apply_to_motion) override;
   void add_vertex_normals();
-  void add_undisplaced(Scene *scene);
-  void update_generated(Scene *scene);
+  void add_undisplaced(const Scene *scene);
+  void update_generated(const Scene *scene);
   void update_tangents(Scene *scene, bool undisplaced);
 
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
 
-  void pack_shaders(Scene *scene, uint *shader);
+  void pack_shaders(const Scene &scene, uint *shader);
   void pack_triangles(packed_uint3 *tri_vindex);
 
   bool has_motion_blur() const override;
   PrimitiveType primitive_type() const override;
 
-  void tessellate(SubdParams &params);
+  void tessellate(const SubdParams &params);
 
   SubdFace get_subd_face(const size_t index) const;
   size_t get_num_subd_faces() const

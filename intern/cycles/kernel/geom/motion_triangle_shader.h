@@ -39,15 +39,14 @@ ccl_device_noinline void motion_triangle_shader_setup(KernelGlobals kg, ccl_priv
   int step;
   float t;
   uint3 tri_vindex;
-  motion_triangle_compute_info(
-      kg, sd->object, sd->time, sd->prim, &tri_vindex, &numsteps, &step, &t);
+  motion_triangle_compute_info(kg, sd->object, sd->time, sd->prim, tri_vindex, numsteps, step, t);
 
   float3 verts[3];
   const int numverts = kernel_data_fetch(objects, sd->object).numverts;
   motion_triangle_vertices(kg, sd->object, tri_vindex, numsteps, numverts, step, t, verts);
 
   /* Compute refined position. */
-  sd->P = triangle_point_from_uv_and_verts(kg, sd, sd->u, sd->v, verts);
+  sd->P = triangle_point_from_uv_and_verts(kg, *sd, sd->u, sd->v, verts);
   /* Compute face normal. */
   float3 Ng;
   if (object_negative_scale_applied(sd->object_flag)) {

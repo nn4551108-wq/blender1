@@ -30,13 +30,13 @@ class LookupTables {
   LookupTables();
   ~LookupTables();
 
-  void device_update(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update(const Device *device, DeviceScene &dscene, const Scene *scene);
   void device_free(Device *device, DeviceScene *dscene);
 
   bool need_update() const;
 
-  size_t add_table(DeviceScene *dscene, vector<float> &data);
-  void remove_table(size_t *offset);
+  size_t add_table(DeviceScene &dscene, const vector<float> &data);
+  void remove_table(size_t &offset);
 };
 
 CCL_NAMESPACE_END

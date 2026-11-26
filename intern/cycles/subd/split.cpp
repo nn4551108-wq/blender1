@@ -36,7 +36,7 @@ SubEdge *DiagSplit::alloc_edge(const int v0, const int v1, const int depth, bool
   return const_cast<SubEdge *>(was_missing ? &*(edges.emplace(edge).first) : &*it);
 }
 
-void DiagSplit::alloc_edge(SubPatch::Edge *sub_edge,
+void DiagSplit::alloc_edge(SubPatch::Edge &sub_edge,
                            const int v0,
                            const int v1,
                            const int depth,
@@ -44,23 +44,23 @@ void DiagSplit::alloc_edge(SubPatch::Edge *sub_edge,
                            const bool want_to_own_vertex)
 {
   bool was_missing;
-  sub_edge->edge = (v0 < v1) ? alloc_edge(v0, v1, depth, was_missing) :
-                               alloc_edge(v1, v0, depth, was_missing);
-  sub_edge->own_vertex = false;
-  sub_edge->own_edge = was_missing && want_to_own_edge;
-  sub_edge->reversed = sub_edge->edge->start_vert_index != v0;
+  sub_edge.edge = (v0 < v1) ? alloc_edge(v0, v1, depth, was_missing) :
+                              alloc_edge(v1, v0, depth, was_missing);
+  sub_edge.own_vertex = false;
+  sub_edge.own_edge = was_missing && want_to_own_edge;
+  sub_edge.reversed = sub_edge.edge->start_vert_index != v0;
 
   if (want_to_own_vertex) {
     if (v0 < owned_verts.size()) {
       /* Vertex in original mesh. */
       if (!owned_verts[v0]) {
         owned_verts[v0] = true;
-        sub_edge->own_vertex = true;
+        sub_edge.own_vertex = true;
       }
     }
     else {
       /* Mid edge vertex. */
-      sub_edge->own_vertex = true;
+      sub_edge.own_vertex = true;
     }
   }
 }
@@ -81,11 +81,11 @@ void DiagSplit::alloc_subpatch(SubPatch &&sub)
   subpatches.push_back(std::move(sub));
 }
 
-float3 DiagSplit::to_world(const Patch *patch, const float2 uv)
+float3 DiagSplit::to_world(const Patch &patch, const float2 uv)
 {
   float3 P;
 
-  patch->eval(&P, nullptr, nullptr, nullptr, uv.x, uv.y);
+  patch.eval(&P, nullptr, nullptr, nullptr, uv.x, uv.y);
   if (params.camera) {
     P = transform_point(&params.objecttoworld, P);
   }
@@ -108,12 +108,12 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
   float Lmax = 0.0f;
   float Lsum_world = 0.0f;
 
-  float3 Plast = to_world(patch, uv_start);
+  float3 Plast = to_world(*patch, uv_start);
 
   for (int i = 1; i < params.test_steps; i++) {
     const float t = i / (float)(params.test_steps - 1);
 
-    const float3 P = to_world(patch, uv_start + t * (uv_end - uv_start));
+    const float3 P = to_world(*patch, uv_start + t * (uv_end - uv_start));
 
     float L = len(P - Plast);
     Lsum_world += L;
@@ -154,7 +154,7 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
     res = DSPLIT_NON_UNIFORM;
   }
 
-  res = limit_edge_factor(patch, uv_start, uv_end, res);
+  res = limit_edge_factor(*patch, uv_start, uv_end, res);
 
   /* Limit edge factor so we don't go beyond max depth. -3 is so that
    * for triangle patches, all 3 edges get an opportunity to get split. */
@@ -165,7 +165,7 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
   return std::make_pair(res, Lsum_world);
 }
 
-int DiagSplit::limit_edge_factor(const Patch *patch,
+int DiagSplit::limit_edge_factor(const Patch &patch,
                                  const float2 uv_start,
                                  const float2 uv_end,
                                  const int T)
@@ -173,7 +173,7 @@ int DiagSplit::limit_edge_factor(const Patch *patch,
   const int max_t = 1 << params.max_level;
   int max_t_for_edge = int(max_t * len(uv_start - uv_end));
 
-  if (patch->from_ngon) {
+  if (patch.from_ngon) {
     max_t_for_edge >>= 1; /* Initial split of ngon causes edges to extend half the distance. */
   }
 
@@ -183,25 +183,25 @@ int DiagSplit::limit_edge_factor(const Patch *patch,
   return limit_T;
 }
 
-void DiagSplit::assign_edge_factor(SubEdge *edge,
+void DiagSplit::assign_edge_factor(SubEdge &edge,
                                    const Patch *patch,
                                    float2 uv_start,
                                    float2 uv_end,
                                    const bool recursive_resolve)
 {
-  assert(edge->T <= 0);
+  assert(edge.T <= 0);
 
-  const auto result = T(patch, uv_start, uv_end, edge->depth, recursive_resolve);
-  edge->T = result.first;
-  edge->length = result.second;
+  const auto result = T(patch, uv_start, uv_end, edge.depth, recursive_resolve);
+  edge.T = result.first;
+  edge.length = result.second;
 
   /* Ensure we can always split at depth - 1. */
-  if (edge->depth == -1 && edge->T == 1) {
-    edge->T = 2;
+  if (edge.depth == -1 && edge.T == 1) {
+    edge.T = 2;
   }
 
-  if (edge->T > 0) {
-    edge->second_vert_index = alloc_verts(edge->T - 1);
+  if (edge.T > 0) {
+    edge.second_vert_index = alloc_verts(edge.T - 1);
   }
 }
 
@@ -213,42 +213,42 @@ void DiagSplit::resolve_edge_factors(const SubPatch &sub)
 
   /* Compute edge factor if not already set. */
   if (edge0->T == 0) {
-    assign_edge_factor(edge0, sub.patch, sub.uvs[0], sub.uvs[1], true);
+    assign_edge_factor(*edge0, sub.patch, sub.uvs[0], sub.uvs[1], true);
   }
   if (edge1->T == 0) {
-    assign_edge_factor(edge1, sub.patch, sub.uvs[1], sub.uvs[2], true);
+    assign_edge_factor(*edge1, sub.patch, sub.uvs[1], sub.uvs[2], true);
   }
 
   if (sub.shape == SubPatch::TRIANGLE) {
     if (edge2->T == 0) {
-      assign_edge_factor(edge2, sub.patch, sub.uvs[2], sub.uvs[0], true);
+      assign_edge_factor(*edge2, sub.patch, sub.uvs[2], sub.uvs[0], true);
     }
   }
   else {
     SubEdge *edge3 = sub.edges[3].edge;
 
     if (edge2->T == 0) {
-      assign_edge_factor(edge2, sub.patch, sub.uvs[2], sub.uvs[3], true);
+      assign_edge_factor(*edge2, sub.patch, sub.uvs[2], sub.uvs[3], true);
     }
     if (edge3->T == 0) {
-      assign_edge_factor(edge3, sub.patch, sub.uvs[3], sub.uvs[0], true);
+      assign_edge_factor(*edge3, sub.patch, sub.uvs[3], sub.uvs[0], true);
     }
   }
 }
 
 float2 DiagSplit::split_edge(const Patch *patch,
-                             SubPatch::Edge *subedge,
-                             SubPatch::Edge *subedge_a,
-                             SubPatch::Edge *subedge_b,
+                             const SubPatch::Edge &subedge,
+                             SubPatch::Edge &subedge_a,
+                             SubPatch::Edge &subedge_b,
                              float2 uv_start,
                              float2 uv_end)
 {
   /* This splits following the direction of the edge itself, not subpatch edge direction. */
-  if (subedge->reversed) {
+  if (subedge.reversed) {
     swap(uv_start, uv_end);
   }
 
-  SubEdge *edge = subedge->edge;
+  SubEdge *edge = subedge.edge;
 
   if (edge->must_split()) {
     /* Split down the middle. */
@@ -262,28 +262,28 @@ float2 DiagSplit::split_edge(const Patch *patch,
           edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
       SubEdge *edge_b = alloc_edge(
           edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
-      assign_edge_factor(edge_a, patch, uv_start, P);
-      assign_edge_factor(edge_b, patch, P, uv_end);
+      assign_edge_factor(*edge_a, patch, uv_start, P);
+      assign_edge_factor(*edge_b, patch, P, uv_end);
     }
 
     /* Allocate sub edges and set ownership. */
     alloc_edge(subedge_a,
-               subedge->start_vert_index(),
-               subedge->mid_vert_index(),
+               subedge.start_vert_index(),
+               subedge.mid_vert_index(),
                edge->depth + 1,
                false,
                false);
     alloc_edge(subedge_b,
-               subedge->mid_vert_index(),
-               subedge->end_vert_index(),
+               subedge.mid_vert_index(),
+               subedge.end_vert_index(),
                edge->depth + 1,
                false,
                false);
 
-    subedge_a->own_edge = subedge->own_edge;
-    subedge_b->own_edge = subedge->own_edge;
-    subedge_a->own_vertex = subedge->own_vertex;
-    subedge_b->own_vertex = subedge->own_edge;
+    subedge_a.own_edge = subedge.own_edge;
+    subedge_b.own_edge = subedge.own_edge;
+    subedge_a.own_vertex = subedge.own_vertex;
+    subedge_b.own_vertex = subedge.own_edge;
 
     assert(P.x >= 0 && P.x <= 1.0f && P.y >= 0.0f && P.y <= 1.0f);
     return P;
@@ -311,22 +311,22 @@ float2 DiagSplit::split_edge(const Patch *patch,
 
   /* Allocate sub edges and set ownership. */
   alloc_edge(subedge_a,
-             subedge->start_vert_index(),
-             subedge->mid_vert_index(),
+             subedge.start_vert_index(),
+             subedge.mid_vert_index(),
              edge->depth + 1,
              false,
              false);
   alloc_edge(subedge_b,
-             subedge->mid_vert_index(),
-             subedge->end_vert_index(),
+             subedge.mid_vert_index(),
+             subedge.end_vert_index(),
              edge->depth + 1,
              false,
              false);
 
-  subedge_a->own_edge = subedge->own_edge;
-  subedge_b->own_edge = subedge->own_edge;
-  subedge_a->own_vertex = subedge->own_vertex;
-  subedge_b->own_vertex = subedge->own_edge;
+  subedge_a.own_edge = subedge.own_edge;
+  subedge_b.own_edge = subedge.own_edge;
+  subedge_a.own_vertex = subedge.own_vertex;
+  subedge_b.own_vertex = subedge.own_edge;
 
   const float2 P = interp(uv_start, uv_end, mid / (float)edge->T);
   assert(P.x >= 0 && P.x <= 1.0f && P.y >= 0.0f && P.y <= 1.0f);
@@ -399,8 +399,8 @@ void DiagSplit::split_quad(SubPatch &&sub)
   }
 
   /* Pointers to various subpatch elements. */
-  SubPatch::Edge *sub_across_0;
-  SubPatch::Edge *sub_across_1;
+  const SubPatch::Edge *sub_across_0;
+  const SubPatch::Edge *sub_across_1;
   SubPatch::Edge *sub_a_across_0;
   SubPatch::Edge *sub_a_across_1;
   SubPatch::Edge *sub_b_across_0;
@@ -478,9 +478,9 @@ void DiagSplit::split_quad(SubPatch &&sub)
 
   /* Allocate new edges and vertices. */
   const float2 uv0 = split_edge(
-      sub.patch, sub_across_0, sub_a_across_0, sub_b_across_0, *uv_d, *uv_b);
+      sub.patch, *sub_across_0, *sub_a_across_0, *sub_b_across_0, *uv_d, *uv_b);
   const float2 uv1 = split_edge(
-      sub.patch, sub_across_1, sub_b_across_1, sub_a_across_1, *uv_a, *uv_c);
+      sub.patch, *sub_across_1, *sub_b_across_1, *sub_a_across_1, *uv_a, *uv_c);
 
   assert(sub_a_across_0->edge->T != 0);
   assert(sub_b_across_0->edge->T != 0);
@@ -498,13 +498,13 @@ void DiagSplit::split_quad(SubPatch &&sub)
   const int split_edge_depth = (split_u) ?
                                    max(sub.edges[1].edge->depth, sub.edges[3].edge->depth) :
                                    max(sub.edges[0].edge->depth, sub.edges[2].edge->depth);
-  alloc_edge(sub_a_split,
+  alloc_edge(*sub_a_split,
              sub_across_0->mid_vert_index(),
              sub_across_1->mid_vert_index(),
              split_edge_depth,
              true,
              false);
-  alloc_edge(sub_b_split,
+  alloc_edge(*sub_b_split,
              sub_across_1->mid_vert_index(),
              sub_across_0->mid_vert_index(),
              split_edge_depth,
@@ -512,7 +512,7 @@ void DiagSplit::split_quad(SubPatch &&sub)
              false);
 
   /* Set T for split edge. */
-  assign_edge_factor(sub_a_split->edge, sub.patch, uv0, uv1);
+  assign_edge_factor(*sub_a_split->edge, sub.patch, uv0, uv1);
 
   /* Recurse */
   split_quad(std::move(sub_a));
@@ -547,7 +547,7 @@ void DiagSplit::split_quad_into_triangles(SubPatch &&sub)
   sub_a.uvs[0] = sub.uvs[0];
   sub_a.uvs[1] = sub.uvs[1];
   sub_a.uvs[2] = sub.uvs[2];
-  alloc_edge(&sub_a.edges[2],
+  alloc_edge(sub_a.edges[2],
              sub.edges[2].start_vert_index(),
              sub.edges[0].start_vert_index(),
              split_edge_depth,
@@ -559,7 +559,7 @@ void DiagSplit::split_quad_into_triangles(SubPatch &&sub)
   sub_b.uvs[0] = sub.uvs[0];
   sub_b.uvs[1] = sub.uvs[2];
   sub_b.uvs[2] = sub.uvs[3];
-  alloc_edge(&sub_b.edges[0],
+  alloc_edge(sub_b.edges[0],
              sub.edges[0].start_vert_index(),
              sub.edges[2].start_vert_index(),
              split_edge_depth,
@@ -567,7 +567,7 @@ void DiagSplit::split_quad_into_triangles(SubPatch &&sub)
              false);
 
   /* Set T for new edge. */
-  assign_edge_factor(sub_b.edges[0].edge, sub.patch, sub.uvs[0], sub.uvs[2]);
+  assign_edge_factor(*sub_b.edges[0].edge, sub.patch, sub.uvs[0], sub.uvs[2]);
 
   /* Recurse */
   split_triangle(std::move(sub_a));
@@ -636,9 +636,9 @@ void DiagSplit::split_triangle(SubPatch &&sub)
 
   /* Allocate new edges and vertices. */
   const float2 uv_split = split_edge(sub.patch,
-                                     &sub.edges[split_index_0],
-                                     &sub_a.edges[0],
-                                     &sub_b.edges[0],
+                                     sub.edges[split_index_0],
+                                     sub_a.edges[0],
+                                     sub_b.edges[0],
                                      sub.uvs[split_index_0],
                                      sub.uvs[split_index_1]);
 
@@ -656,12 +656,12 @@ void DiagSplit::split_triangle(SubPatch &&sub)
 
   const int split_edge_depth = sub.edges[split_index_0].edge->depth + 1;
 
-  alloc_edge(&sub_a.edges[1], vsplit, vopposite, split_edge_depth, true, false);
-  alloc_edge(&sub_b.edges[2], vopposite, vsplit, split_edge_depth, true, false);
+  alloc_edge(sub_a.edges[1], vsplit, vopposite, split_edge_depth, true, false);
+  alloc_edge(sub_b.edges[2], vopposite, vsplit, split_edge_depth, true, false);
 
   /* Set T for split edge. */
   const float2 uv_opposite = sub.uvs[split_index_2];
-  assign_edge_factor(sub_a.edges[1].edge, sub.patch, uv_split, uv_opposite);
+  assign_edge_factor(*sub_a.edges[1].edge, sub.patch, uv_split, uv_opposite);
 
   /* Recurse */
   split_triangle(std::move(sub_a));
@@ -679,10 +679,10 @@ void DiagSplit::split_quad(const Mesh::SubdFace &face, const int face_index, con
   const int depth = -1;
 
   SubPatch subpatch(patch, face_index);
-  alloc_edge(&subpatch.edges[0], v0, v1, depth, true, true);
-  alloc_edge(&subpatch.edges[1], v1, v2, depth, true, true);
-  alloc_edge(&subpatch.edges[2], v2, v3, depth, true, true);
-  alloc_edge(&subpatch.edges[3], v3, v0, depth, true, true);
+  alloc_edge(subpatch.edges[0], v0, v1, depth, true, true);
+  alloc_edge(subpatch.edges[1], v1, v2, depth, true, true);
+  alloc_edge(subpatch.edges[2], v2, v3, depth, true, true);
+  alloc_edge(subpatch.edges[3], v3, v0, depth, true, true);
 
   /* Forces a split in both axis for quads, needed to match split of ngons into quads. */
   subpatch.edges[0].edge->T = DSPLIT_NON_UNIFORM;
@@ -709,7 +709,7 @@ void DiagSplit::split_ngon(const Mesh::SubdFace &face,
     const int v = subd_face_corners[face.start_corner + corner];
     const int vnext = subd_face_corners[face.start_corner + mod(corner + 1, face.num_corners)];
 
-    alloc_edge(&edges[corner], v, vnext, depth, true, true);
+    alloc_edge(edges[corner], v, vnext, depth, true, true);
     if (edges[corner].edge->mid_vert_index == -1) {
       edges[corner].edge->mid_vert_index = alloc_verts(1);
     }
@@ -729,8 +729,8 @@ void DiagSplit::split_ngon(const Mesh::SubdFace &face,
      *           v0 ------> v1 . . v_next
      *              edge0
      */
-    SubPatch::Edge &edge3 = edges[mod(corner + face.num_corners - 1, face.num_corners)];
-    SubPatch::Edge &edge0 = edges[corner];
+    const SubPatch::Edge &edge3 = edges[mod(corner + face.num_corners - 1, face.num_corners)];
+    const SubPatch::Edge &edge0 = edges[corner];
 
     /* Setup edges. */
     const int v0 = edge0.start_vert_index();
@@ -738,10 +738,10 @@ void DiagSplit::split_ngon(const Mesh::SubdFace &face,
     const int v3 = edge3.mid_vert_index();
 
     SubPatch subpatch(patch, face_index, corner);
-    alloc_edge(&subpatch.edges[0], v0, v1, depth, false, false);
-    alloc_edge(&subpatch.edges[1], v1, v2, depth, true, false);
-    alloc_edge(&subpatch.edges[2], v2, v3, depth, true, corner == 0);
-    alloc_edge(&subpatch.edges[3], v3, v0, depth, false, false);
+    alloc_edge(subpatch.edges[0], v0, v1, depth, false, false);
+    alloc_edge(subpatch.edges[1], v1, v2, depth, true, false);
+    alloc_edge(subpatch.edges[2], v2, v3, depth, true, corner == 0);
+    alloc_edge(subpatch.edges[3], v3, v0, depth, false, false);
 
     subpatch.edges[0].own_edge = edge0.own_edge;
     subpatch.edges[0].own_vertex = edge0.own_vertex;

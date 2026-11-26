@@ -16,7 +16,7 @@ BVHMulti::BVHMulti(const BVHParams &params_,
 void BVHMulti::replace_geometry(const vector<Geometry *> &geometry,
                                 const vector<Object *> &objects)
 {
-  for (unique_ptr<BVH> &bvh : sub_bvhs) {
+  for (const unique_ptr<BVH> &bvh : sub_bvhs) {
     bvh->replace_geometry(geometry, objects);
   }
 }

@@ -70,9 +70,9 @@ void OSLManager::reset(Scene * /*scene*/)
   tag_update();
 }
 
-OSL::ShadingSystem *OSLManager::get_shading_system(Device *sub_device)
+OSL::ShadingSystem *OSLManager::get_shading_system(const Device &sub_device)
 {
-  return ss_map[sub_device->info.type].get();
+  return ss_map[sub_device.info.type].get();
 }
 
 void OSLManager::foreach_shading_system(const std::function<void(OSL::ShadingSystem *)> &callback)
@@ -89,10 +89,10 @@ void OSLManager::foreach_render_services(const std::function<void(OSLRenderServi
   }
 }
 
-void OSLManager::foreach_osl_device(Device *device,
+void OSLManager::foreach_osl_device(Device &device,
                                     const std::function<void(Device *, OSLGlobals *)> &callback)
 {
-  device->foreach_device([callback](Device *sub_device) {
+  device.foreach_device([callback](Device *sub_device) {
     OSLGlobals *og = sub_device->get_cpu_osl_memory();
     if (og != nullptr) {
       callback(sub_device, og);
@@ -227,8 +227,8 @@ void OSLManager::device_update_post(Device *device,
     if (progress.get_cancel()) {
       return;
     }
-    foreach_osl_device(device, [this, scene](Device *sub_device, OSLGlobals *og) {
-      OSL::ShadingSystem *ss = get_shading_system(sub_device);
+    foreach_osl_device(*device, [this, scene](const Device *sub_device, OSLGlobals *og) {
+      OSL::ShadingSystem *ss = get_shading_system(*sub_device);
 
       OSL::ShaderGroupRef group = ss->ShaderGroupBegin("camera_group");
       for (const auto &param : scene->camera->script_params) {
@@ -257,7 +257,7 @@ void OSLManager::device_update_post(Device *device,
        * However, some scripts might have more efficient ways to compute them explicitly, so if a
        * script has any of the derivative outputs we use those instead. */
 
-      OSLShaderInfo *info = shader_loaded_info(scene->camera->script_name);
+      const OSLShaderInfo *info = shader_loaded_info(scene->camera->script_name);
       const string deriv_args[] = {"dPdx", "dPdy", "dDdx", "dDdy"};
       bool explicit_derivs = false;
       for (const auto &arg : deriv_args) {
@@ -287,7 +287,7 @@ void OSLManager::device_update_post(Device *device,
     });
   }
   else if (need_update()) {
-    foreach_osl_device(device, [](Device *, OSLGlobals *og) {
+    foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
       og->camera_state.reset();
       og->use_camera = false;
     });
@@ -322,7 +322,7 @@ void OSLManager::device_update_post(Device *device,
       OSLThreadInfoPool thread_infos;
       TaskPool pool;
 
-      foreach_osl_device(device, [&](Device *sub_device, OSLGlobals *og) {
+      foreach_osl_device(*device, [&](const Device *sub_device, OSLGlobals *og) {
         const auto ss_it = ss_map.find(sub_device->info.type);
         if (ss_it == ss_map.end()) {
           return;
@@ -344,9 +344,9 @@ void OSLManager::device_update_post(Device *device,
 
   /* Load OSL kernels on changes to shaders, or when main kernels got reloaded. */
   if (need_update() || reload_kernels) {
-    foreach_osl_device(device, [this, &progress](Device *sub_device, OSLGlobals *og) {
+    foreach_osl_device(*device, [this, &progress](Device *sub_device, OSLGlobals *og) {
       if (og->use_shading || og->use_camera) {
-        OSL::ShadingSystem *ss = get_shading_system(sub_device);
+        OSL::ShadingSystem *ss = get_shading_system(*sub_device);
 
         og->ss = ss;
         og->services = static_cast<OSLRenderServices *>(ss->renderer());
@@ -365,7 +365,7 @@ void OSLManager::device_update_post(Device *device,
 void OSLManager::device_free(Device *device, DeviceScene * /*dscene*/, Scene *scene)
 {
   /* clear shader engine */
-  foreach_osl_device(device, [](Device *, OSLGlobals *og) {
+  foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
     og->use_shading = false;
     og->use_camera = false;
     og->ss = nullptr;
@@ -400,111 +400,113 @@ void OSLManager::shading_system_init(const string &colorspace_interop_id)
   /* create shading system, shared between different renders to reduce memory usage */
   const thread_scoped_lock lock(ss_shared_mutex);
 
-  foreach_osl_device(device_, [this, colorspace_interop_id](Device *sub_device, OSLGlobals *) {
-    const DeviceType device_type = sub_device->info.type;
+  foreach_osl_device(
+      *device_, [this, colorspace_interop_id](const Device *sub_device, const OSLGlobals *) {
+        const DeviceType device_type = sub_device->info.type;
 
-    if (!ss_shared[device_type]) {
-      OSLRenderServices *services = util_aligned_new<OSLRenderServices>(device_type);
+        if (!ss_shared[device_type]) {
+          OSLRenderServices *services = &util_aligned_new<OSLRenderServices>(device_type);
 #  ifdef _WIN32
-      /* Annoying thing, Cycles stores paths in UTF8 code-page, so it can
-       * operate with file paths with any character. This requires to use wide
-       * char functions, but OSL uses old fashioned ANSI functions which means:
-       *
-       * - We have to convert our paths to ANSI before passing to OSL
-       * - OSL can't be used when there's a multi-byte character in the path
-       *   to the shaders folder.
-       */
-      const string shader_path = string_to_ansi(path_get("shader"));
+          /* Annoying thing, Cycles stores paths in UTF8 code-page, so it can
+           * operate with file paths with any character. This requires to use wide
+           * char functions, but OSL uses old fashioned ANSI functions which means:
+           *
+           * - We have to convert our paths to ANSI before passing to OSL
+           * - OSL can't be used when there's a multi-byte character in the path
+           *   to the shaders folder.
+           */
+          const string shader_path = string_to_ansi(path_get("shader"));
 #  else
       const string shader_path = path_get("shader");
 #  endif
 
-      /* Dummy texture system pointer so OSL doesn't create its own. Such an opaque texture system
-       * pointer is supported and normally would be done with the OSL_NO_DEFAULT_TEXTURESYSTEM
-       * build option, but we want to work with OSL builds that don't have it. */
-      auto *ts = reinterpret_cast<OSL::TextureSystem *>(1);
+          /* Dummy texture system pointer so OSL doesn't create its own. Such an opaque texture
+           * system pointer is supported and normally would be done with the
+           * OSL_NO_DEFAULT_TEXTURESYSTEM build option, but we want to work with OSL builds that
+           * don't have it. */
+          auto *ts = reinterpret_cast<OSL::TextureSystem *>(1);
 
-      auto ss = std::shared_ptr<OSL::ShadingSystem>(
-          new OSL::ShadingSystem(services, ts, &errhandler), [](OSL::ShadingSystem *ss) {
-            util_aligned_delete(static_cast<OSLRenderServices *>(ss->renderer()));
-            delete ss;
-          });
-      ss->attribute("lockgeom", 1);
-      ss->attribute("commonspace", "world");
-      ss->attribute("searchpath:shader", shader_path);
-      ss->attribute("greedyjit", 1);
+          auto ss = std::shared_ptr<OSL::ShadingSystem>(
+              new OSL::ShadingSystem(services, ts, &errhandler), [](OSL::ShadingSystem *ss) {
+                util_aligned_delete(static_cast<OSLRenderServices *>(ss->renderer()));
+                delete ss;
+              });
+          ss->attribute("lockgeom", 1);
+          ss->attribute("commonspace", "world");
+          ss->attribute("searchpath:shader", shader_path);
+          ss->attribute("greedyjit", 1);
 
-      /* OSL doesn't accept an arbitrary space, so support a few specific spaces. */
-      if (colorspace_interop_id == "lin_rec709_scene") {
-        ss->attribute("colorspace", OSL::Strings::Rec709);
-      }
-      else if (colorspace_interop_id == "lin_rec2020_scene") {
-        ss->attribute("colorspace", OSL::Strings::HDTV);
-      }
-      else if (colorspace_interop_id == "lin_ap1_scene") {
-        ss->attribute("colorspace", OSL::Strings::ACEScg);
-      }
+          /* OSL doesn't accept an arbitrary space, so support a few specific spaces. */
+          if (colorspace_interop_id == "lin_rec709_scene") {
+            ss->attribute("colorspace", OSL::Strings::Rec709);
+          }
+          else if (colorspace_interop_id == "lin_rec2020_scene") {
+            ss->attribute("colorspace", OSL::Strings::HDTV);
+          }
+          else if (colorspace_interop_id == "lin_ap1_scene") {
+            ss->attribute("colorspace", OSL::Strings::ACEScg);
+          }
 
-      const char *groupdata_alloc_str = getenv("CYCLES_OSL_GROUPDATA_ALLOC");
-      if (groupdata_alloc_str) {
-        ss->attribute("max_optix_groupdata_alloc", atoi(groupdata_alloc_str));
-      }
-      else {
-        ss->attribute("max_optix_groupdata_alloc", 2048);
-      }
+          const char *groupdata_alloc_str = getenv("CYCLES_OSL_GROUPDATA_ALLOC");
+          if (groupdata_alloc_str) {
+            ss->attribute("max_optix_groupdata_alloc", atoi(groupdata_alloc_str));
+          }
+          else {
+            ss->attribute("max_optix_groupdata_alloc", 2048);
+          }
 
-      LOG_INFO << "Using shader search path: " << shader_path;
+          LOG_INFO << "Using shader search path: " << shader_path;
 
-      /* our own ray types */
-      static const char *raytypes[] = {
-          /* Bits from the PathRayVisibilityFlag.
-           * Low word of 16 bits of the packed raytype. */
-          "camera",         /* Bit 0: PATH_RAY_VISIBILITY_CAMERA */
-          "refraction",     /* Bit 1: PATH_RAY_VISIBILITY_TRANSMIT */
-          "diffuse",        /* Bit 2: PATH_RAY_VISIBILITY_DIFFUSE */
-          "glossy",         /* Bit 3: PATH_RAY_VISIBILITY_GLOSSY */
-          "volume_scatter", /* Bit 4: PATH_RAY_VISIBILITY_VOLUME_SCATTER */
-          "shadow",         /* Bit 5: PATH_RAY_VISIBILITY_SHADOW_OPAQUE */
-          "shadow",         /* Bit 6: PATH_RAY_VISIBILITY_SHADOW_TRANSPARENT */
-          "__unused__",     /* Bit 7 */
-          "__unused__",     /* Bit 8 */
-          "__unused__",     /* Bit 9 */
-          "__unused__",     /* Bit 10 */
-          "__unused__",     /* Bit 11 */
-          "__unused__",     /* Bit 12 */
-          "__unused__",     /* Bit 13 */
-          "__unused__",     /* Bit 14 */
-          "__unused__",     /* Bit 15 */
+          /* our own ray types */
+          static const char *raytypes[] = {
+              /* Bits from the PathRayVisibilityFlag.
+               * Low word of 16 bits of the packed raytype. */
+              "camera",         /* Bit 0: PATH_RAY_VISIBILITY_CAMERA */
+              "refraction",     /* Bit 1: PATH_RAY_VISIBILITY_TRANSMIT */
+              "diffuse",        /* Bit 2: PATH_RAY_VISIBILITY_DIFFUSE */
+              "glossy",         /* Bit 3: PATH_RAY_VISIBILITY_GLOSSY */
+              "volume_scatter", /* Bit 4: PATH_RAY_VISIBILITY_VOLUME_SCATTER */
+              "shadow",         /* Bit 5: PATH_RAY_VISIBILITY_SHADOW_OPAQUE */
+              "shadow",         /* Bit 6: PATH_RAY_VISIBILITY_SHADOW_TRANSPARENT */
+              "__unused__",     /* Bit 7 */
+              "__unused__",     /* Bit 8 */
+              "__unused__",     /* Bit 9 */
+              "__unused__",     /* Bit 10 */
+              "__unused__",     /* Bit 11 */
+              "__unused__",     /* Bit 12 */
+              "__unused__",     /* Bit 13 */
+              "__unused__",     /* Bit 14 */
+              "__unused__",     /* Bit 15 */
 
-          /* Bits from the PathRayFlag.
-           * High word of 16 bits of the packed raytype. */
+              /* Bits from the PathRayFlag.
+               * High word of 16 bits of the packed raytype. */
 
-          "reflection",       /* Bit 0: PATH_RAY_REFLECT */
-          "singular",         /* Bit 1: PATH_RAY_SINGULAR */
-          "transparent",      /* Bit 2: PATH_RAY_TRANSPARENT */
-          "importance_bake",  /* Bit 3: PATH_RAY_IMPORTANCE_BAKE */
-          "diffuse_ancestor", /* Bit 4: PATH_RAY_DIFFUSE_ANCESTOR */
-          "__unused__",       /* Bit 5 */
-          "__unused__",       /* Bit 6 */
-          "__unused__",       /* Bit 7 */
-          "__unused__",       /* Bit 8 */
-          "__unused__",       /* Bit 9 */
-          "__unused__",       /* Bit 10 */
-          "__unused__",       /* Bit 11 */
-          "__unused__",       /* Bit 12 */
-          "__unused__",       /* Bit 13 */
-          "__unused__",       /* Bit 14 */
-          "__unused__",       /* Bit 15 */
-      };
+              "reflection",       /* Bit 0: PATH_RAY_REFLECT */
+              "singular",         /* Bit 1: PATH_RAY_SINGULAR */
+              "transparent",      /* Bit 2: PATH_RAY_TRANSPARENT */
+              "importance_bake",  /* Bit 3: PATH_RAY_IMPORTANCE_BAKE */
+              "diffuse_ancestor", /* Bit 4: PATH_RAY_DIFFUSE_ANCESTOR */
+              "__unused__",       /* Bit 5 */
+              "__unused__",       /* Bit 6 */
+              "__unused__",       /* Bit 7 */
+              "__unused__",       /* Bit 8 */
+              "__unused__",       /* Bit 9 */
+              "__unused__",       /* Bit 10 */
+              "__unused__",       /* Bit 11 */
+              "__unused__",       /* Bit 12 */
+              "__unused__",       /* Bit 13 */
+              "__unused__",       /* Bit 14 */
+              "__unused__",       /* Bit 15 */
+          };
 
-      const int nraytypes = sizeof(raytypes) / sizeof(raytypes[0]);
-      ss->attribute("raytypes", TypeDesc(TypeDesc::STRING, nraytypes), (const void *)raytypes);
+          const int nraytypes = sizeof(raytypes) / sizeof(raytypes[0]);
+          ss->attribute("raytypes", TypeDesc(TypeDesc::STRING, nraytypes), (const void *)raytypes);
 
-      OSLRenderServices::register_closures(ss.get());
-      ss_shared[device_type] = std::move(ss);
-    }
-    ss_map[device_type] = ss_shared[device_type];
-  });
+          OSLRenderServices::register_closures(ss.get());
+          ss_shared[device_type] = std::move(ss);
+        }
+        ss_map[device_type] = ss_shared[device_type];
+      });
 }
 
 void OSLManager::shading_system_free()
@@ -679,7 +681,7 @@ uint64_t OSLShaderManager::get_attribute_id(AttributeStandard std)
 }
 
 void OSLShaderManager::device_update_specific(Device *device,
-                                              DeviceScene *dscene,
+                                              DeviceScene &dscene,
                                               Scene *scene,
                                               Progress &progress)
 {
@@ -696,8 +698,8 @@ void OSLShaderManager::device_update_specific(Device *device,
   LOG_INFO << "Total " << scene->shaders.size() << " shaders.";
 
   /* setup shader engine */
-  OSLManager::foreach_osl_device(device, [scene](Device *sub_device, OSLGlobals *og) {
-    OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(sub_device);
+  OSLManager::foreach_osl_device(*device, [scene](const Device *sub_device, OSLGlobals *og) {
+    OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(*sub_device);
     og->ss = ss;
     og->services = static_cast<OSLRenderServices *>(ss->renderer());
 
@@ -711,7 +713,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   });
 
   /* create shaders */
-  Shader *background_shader = scene->background->get_shader(scene);
+  const Shader *background_shader = scene->background->get_shader(scene);
 
   /* compile each shader to OSL shader groups */
   TaskPool task_pool;
@@ -719,15 +721,15 @@ void OSLShaderManager::device_update_specific(Device *device,
     assert(shader->graph);
 
     auto compile = [scene, &progress, shader, background_shader](Device *sub_device,
-                                                                 OSLGlobals *) {
-      OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(sub_device);
+                                                                 const OSLGlobals *) {
+      OSL::ShadingSystem *ss = scene->osl_manager->get_shading_system(*sub_device);
 
       OSLCompiler compiler(ss, scene, progress, sub_device);
       compiler.background = (shader == background_shader);
       compiler.compile(shader);
     };
 
-    task_pool.push([device, compile] { OSLManager::foreach_osl_device(device, compile); });
+    task_pool.push([device, compile] { OSLManager::foreach_osl_device(*device, compile); });
   }
   task_pool.wait_work();
 
@@ -738,7 +740,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   /* collect shader groups from all shaders */
   for (Shader *shader : scene->shaders) {
     OSLManager::OSLManager::foreach_osl_device(
-        device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
+        *device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
           /* push state to array for lookup */
           const Shader::OSLCache &cache = shader->osl_cache[sub_device];
           og->surface_state.push_back(cache.surface);
@@ -759,9 +761,9 @@ void OSLShaderManager::device_update_specific(Device *device,
   }
 
   /* set background shader */
-  int background_id = scene->shader_manager->get_shader_id(background_shader);
+  int background_id = scene->shader_manager->get_shader_id(*background_shader);
 
-  OSLManager::foreach_osl_device(device, [background_id](Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(*device, [background_id](const Device *, OSLGlobals *og) {
     og->background_state = og->surface_state[background_id & SHADER_MASK];
   });
 
@@ -771,15 +773,15 @@ void OSLShaderManager::device_update_specific(Device *device,
 
   update_flags = UPDATE_NONE;
 
-  device_update_common(device, dscene, scene, progress);
+  device_update_common(device, dscene, *scene, progress);
 }
 
 void OSLShaderManager::device_free(Device *device, DeviceScene *dscene, Scene *scene)
 {
-  device_free_common(device, dscene, scene);
+  device_free_common(device, *dscene, *scene);
 
   /* clear shader engine */
-  OSLManager::foreach_osl_device(device, [](Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
     og->use_shading = false;
 
     og->surface_state.clear();
@@ -822,7 +824,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
     return nullptr;
   }
 
-  OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
+  const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
 
   /* count number of inputs */
   size_t num_inputs = 0;
@@ -968,18 +970,18 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
   }
 
   /* Generate inputs and outputs */
-  node->create_inputs_outputs(node->type);
+  node->create_inputs_outputs(*node->type);
 
   return node;
 }
 
-void OSLShaderManager::osl_image_handles(Device *device,
-                                         ImageManager *image_manager,
+void OSLShaderManager::osl_image_handles(Device &device,
+                                         const ImageManager *image_manager,
                                          set<const ImageSingle *> &handles)
 {
   set<OSLRenderServices *> services_shared;
-  device->foreach_device([&services_shared](Device *sub_device) {
-    OSLGlobals *og = sub_device->get_cpu_osl_memory();
+  device.foreach_device([&services_shared](Device *sub_device) {
+    const OSLGlobals *og = sub_device->get_cpu_osl_memory();
     services_shared.insert(og->services);
   });
 
@@ -1050,9 +1052,9 @@ OSLCompiler::LayerParam OSLCompiler::get_output_layer_param(const string_view la
   return layer_param;
 }
 
-string OSLCompiler::compatible_name(ShaderNode *node, ShaderInput *input)
+string OSLCompiler::compatible_name(const ShaderNode &node, const ShaderInput &input)
 {
-  string sname(input->name().string());
+  string sname(input.name().string());
   size_t i;
 
   /* Strip white-space. */
@@ -1061,8 +1063,8 @@ string OSLCompiler::compatible_name(ShaderNode *node, ShaderInput *input)
   }
 
   /* if output exists with the same name, add "In" suffix */
-  for (ShaderOutput *output : node->outputs) {
-    if (input->name() == output->name()) {
+  for (const ShaderOutput *output : node.outputs) {
+    if (input.name() == output->name()) {
       sname += "In";
       break;
     }
@@ -1071,9 +1073,9 @@ string OSLCompiler::compatible_name(ShaderNode *node, ShaderInput *input)
   return sname;
 }
 
-string OSLCompiler::compatible_name(ShaderNode *node, ShaderOutput *output)
+string OSLCompiler::compatible_name(const ShaderNode &node, const ShaderOutput &output)
 {
-  string sname(output->name().string());
+  string sname(output.name().string());
   size_t i;
 
   /* Strip white-space. */
@@ -1082,8 +1084,8 @@ string OSLCompiler::compatible_name(ShaderNode *node, ShaderOutput *output)
   }
 
   /* if input exists with the same name, add "Out" suffix */
-  for (ShaderInput *input : node->inputs) {
-    if (input->name() == output->name()) {
+  for (const ShaderInput *input : node.inputs) {
+    if (input->name() == output.name()) {
       sname += "Out";
       break;
     }
@@ -1092,36 +1094,36 @@ string OSLCompiler::compatible_name(ShaderNode *node, ShaderOutput *output)
   return sname;
 }
 
-bool OSLCompiler::node_skip_input(ShaderNode *node, ShaderInput *input)
+bool OSLCompiler::node_skip_input(const ShaderNode *node, const ShaderInput &input)
 {
   /* exception for output node, only one input is actually used
    * depending on the current shader type */
 
-  if (input->flags() & SocketType::SVM_INTERNAL) {
+  if (input.flags() & SocketType::SVM_INTERNAL) {
     return true;
   }
 
   if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT) {
-    if (input->name() == "Surface" && current_type != SHADER_TYPE_SURFACE) {
+    if (input.name() == "Surface" && current_type != SHADER_TYPE_SURFACE) {
       return true;
     }
-    if (input->name() == "Volume" && current_type != SHADER_TYPE_VOLUME) {
+    if (input.name() == "Volume" && current_type != SHADER_TYPE_VOLUME) {
       return true;
     }
-    if (input->name() == "Displacement" && current_type != SHADER_TYPE_DISPLACEMENT) {
+    if (input.name() == "Displacement" && current_type != SHADER_TYPE_DISPLACEMENT) {
       return true;
     }
-    if (input->name() == "Normal" && current_type != SHADER_TYPE_BUMP) {
+    if (input.name() == "Normal" && current_type != SHADER_TYPE_BUMP) {
       return true;
     }
   }
   else if (node->special_type == SHADER_SPECIAL_TYPE_BUMP) {
-    if (input->name() == "Height") {
+    if (input.name() == "Height") {
       return true;
     }
   }
-  else if (current_type == SHADER_TYPE_DISPLACEMENT && input->link &&
-           input->link->parent->special_type == SHADER_SPECIAL_TYPE_BUMP)
+  else if (current_type == SHADER_TYPE_DISPLACEMENT && input.link &&
+           input.link->parent->special_type == SHADER_SPECIAL_TYPE_BUMP)
   {
     return true;
   }
@@ -1141,17 +1143,17 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   }
 
   /* pass in fixed parameter values */
-  for (ShaderInput *input : node->inputs) {
+  for (const ShaderInput *input : node->inputs) {
     if (!input->link) {
       /* checks to untangle graphs */
-      if (node_skip_input(node, input)) {
+      if (node_skip_input(node, *input)) {
         continue;
       }
       if ((input->flags() & SocketType::LINK_OSL_INITIALIZER) && !(input->constant_folded_in)) {
         continue;
       }
 
-      const string param_name = compatible_name(node, input);
+      const string param_name = compatible_name(*node, *input);
       const SocketType &socket = input->socket_type;
       switch (input->type()) {
         case SocketType::COLOR:
@@ -1188,17 +1190,17 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   ss->Shader(*current_group, get_shader_usage(), name, id(node));
 
   /* link inputs to other nodes */
-  for (ShaderInput *input : node->inputs) {
+  for (const ShaderInput *input : node->inputs) {
     if (input->link) {
-      if (node_skip_input(node, input)) {
+      if (node_skip_input(node, *input)) {
         continue;
       }
 
       /* connect shaders */
       const LayerParam layer_param_from = get_output_layer_param(
-          id(input->link->parent), compatible_name(input->link->parent, input->link));
+          id(input->link->parent), compatible_name(*input->link->parent, *input->link));
       const string id_to = id(node);
-      const string param_to = compatible_name(node, input);
+      const string param_to = compatible_name(*node, *input);
 
       ss->ConnectShaders(
           *current_group, layer_param_from.layer, layer_param_from.param, id_to, param_to);
@@ -1206,7 +1208,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   }
 
   /* test if we shader contains specific closures */
-  OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(name);
+  const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(name);
 
   if (current_type == SHADER_TYPE_SURFACE) {
     if (info) {
@@ -1495,14 +1497,14 @@ void OSLCompiler::parameter_attribute(const char *name, ustring s)
   parameter(name, Attribute::osl_name(s));
 }
 
-void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, ShaderInput *input)
+void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input)
 {
-  ShaderNode *node = (input->link) ? input->link->parent : nullptr;
+  ShaderNode *node = (input.link) ? input.link->parent : nullptr;
 
   if (node != nullptr && !dependencies.contains(node)) {
-    for (ShaderInput *in : node->inputs) {
-      if (!node_skip_input(node, in)) {
-        find_dependencies(dependencies, in);
+    for (const ShaderInput *in : node->inputs) {
+      if (!node_skip_input(node, *in)) {
+        find_dependencies(dependencies, *in);
       }
     }
 
@@ -1522,8 +1524,8 @@ void OSLCompiler::generate_nodes(const ShaderNodeSet &nodes)
       if (!done.contains(node)) {
         bool inputs_done = true;
 
-        for (ShaderInput *input : node->inputs) {
-          if (!node_skip_input(node, input)) {
+        for (const ShaderInput *input : node->inputs) {
+          if (!node_skip_input(node, *input)) {
             if (input->link && !done.contains(input->link->parent)) {
               inputs_done = false;
             }
@@ -1571,41 +1573,43 @@ void OSLCompiler::generate_nodes(const ShaderNodeSet &nodes)
   } while (!nodes_done);
 }
 
-OSL::ShaderGroupRef OSLCompiler::compile_type(Shader *shader, ShaderGraph *graph, ShaderType type)
+OSL::ShaderGroupRef OSLCompiler::compile_type(const Shader &shader,
+                                              ShaderGraph &graph,
+                                              ShaderType type)
 {
   current_type = type;
 
   /* Use name hash to identify shader group to avoid issues with non-alphanumeric characters */
   std::stringstream name;
   name.imbue(std::locale("C"));
-  name << "shader_" << shader->name.hash();
+  name << "shader_" << shader.name.hash();
 
   current_group = ss->ShaderGroupBegin(name.str());
 
-  ShaderNode *output = graph->output();
+  ShaderNode *output = graph.output();
   ShaderNodeSet dependencies;
 
   if (type == SHADER_TYPE_SURFACE) {
     /* generate surface shader */
-    find_dependencies(dependencies, output->input("Surface"));
+    find_dependencies(dependencies, *output->input("Surface"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_BUMP) {
     /* generate bump shader */
-    find_dependencies(dependencies, output->input("Normal"));
+    find_dependencies(dependencies, *output->input("Normal"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_VOLUME) {
     /* generate volume shader */
-    find_dependencies(dependencies, output->input("Volume"));
+    find_dependencies(dependencies, *output->input("Volume"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_DISPLACEMENT) {
     /* generate displacement shader */
-    find_dependencies(dependencies, output->input("Displacement"));
+    find_dependencies(dependencies, *output->input("Displacement"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
@@ -1630,16 +1634,16 @@ void OSLCompiler::compile(Shader *shader)
 
     if (shader->reference_count()) {
       if (shader->has_surface) {
-        cache.surface = compile_type(shader, graph, SHADER_TYPE_SURFACE);
+        cache.surface = compile_type(*shader, *graph, SHADER_TYPE_SURFACE);
         if (shader->has_bump_from_displacement) {
-          cache.bump = compile_type(shader, graph, SHADER_TYPE_BUMP);
+          cache.bump = compile_type(*shader, *graph, SHADER_TYPE_BUMP);
         }
       }
       if (shader->has_volume) {
-        cache.volume = compile_type(shader, graph, SHADER_TYPE_VOLUME);
+        cache.volume = compile_type(*shader, *graph, SHADER_TYPE_VOLUME);
       }
       if (shader->has_displacement) {
-        cache.displacement = compile_type(shader, graph, SHADER_TYPE_DISPLACEMENT);
+        cache.displacement = compile_type(*shader, *graph, SHADER_TYPE_DISPLACEMENT);
       }
     }
 

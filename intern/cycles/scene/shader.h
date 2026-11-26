@@ -208,19 +208,19 @@ class ShaderManager {
   virtual uint64_t get_attribute_id(AttributeStandard std);
 
   /* get shader id for mesh faces */
-  int get_shader_id(const Shader *shader, bool smooth = false);
+  int get_shader_id(const Shader &shader, bool smooth = false);
 
   /* add default shaders to scene, to use as default for things that don't
    * have any shader assigned explicitly */
-  static void add_default(Scene *scene);
+  static void add_default(Scene &scene);
 
   /* Selective nodes compilation. */
-  uint64_t get_kernel_features(Scene *scene);
+  uint64_t get_kernel_features(const Scene &scene);
 
   float linear_rgb_to_gray(const float3 c);
   float3 rec709_to_scene_linear(const float3 c);
 
-  string get_cryptomatte_materials(Scene *scene);
+  string get_cryptomatte_materials(const Scene &scene);
 
   void tag_update(Scene *scene, const uint32_t flag);
 
@@ -260,26 +260,29 @@ class ShaderManager {
   vector<float> thin_film_table;
 
   template<std::size_t n>
-  size_t ensure_bsdf_table(DeviceScene *dscene, Scene *scene, const float (&table)[n])
+  size_t ensure_bsdf_table(DeviceScene &dscene, const Scene &scene, const float (&table)[n])
   {
     return ensure_bsdf_table_impl(dscene, scene, table, n);
   }
-  size_t ensure_bsdf_table_impl(DeviceScene *dscene,
-                                Scene *scene,
+  size_t ensure_bsdf_table_impl(DeviceScene &dscene,
+                                const Scene &scene,
                                 const float *table,
                                 const size_t n);
 
   void compute_thin_film_table(const Transform &xyz_to_rgb);
 
-  uint64_t get_graph_kernel_features(ShaderGraph *graph);
+  uint64_t get_graph_kernel_features(ShaderGraph &graph);
 
   virtual void device_update_specific(Device *device,
-                                      DeviceScene *dscene,
+                                      DeviceScene &dscene,
                                       Scene *scene,
                                       Progress &progress) = 0;
 
-  void device_update_common(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_free_common(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update_common(const Device *device,
+                            DeviceScene &dscene,
+                            const Scene &scene,
+                            const Progress &progress);
+  void device_free_common(const Device *device, DeviceScene &dscene, const Scene &scene);
 };
 
 CCL_NAMESPACE_END

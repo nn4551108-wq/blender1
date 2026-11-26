@@ -21,7 +21,7 @@ CCL_NAMESPACE_BEGIN
 /* Packed Images */
 
 BlenderImageLoader::BlenderImageLoader(blender::Image *b_image,
-                                       blender::ImageUser *b_iuser,
+                                       const blender::ImageUser *b_iuser,
                                        const int frame,
                                        const int tile_number,
                                        const bool is_preview_render)
@@ -93,14 +93,14 @@ bool BlenderImageLoader::load_metadata(ImageMetaData &metadata,
   return true;
 }
 
-static void load_float_pixels(const blender::ImBuf *ibuf,
+static void load_float_pixels(const blender::ImBuf &ibuf,
                               const ImageMetaData &metadata,
                               float *out_pixels)
 {
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
-  const int in_channels = ibuf->channels;
-  const float *in_pixels = ibuf->float_data();
+  const int in_channels = ibuf.channels;
+  const float *in_pixels = ibuf.float_data();
 
   if (in_pixels && out_channels == in_channels) {
     /* Straight copy pixel data. */
@@ -132,7 +132,7 @@ static void load_float_pixels(const blender::ImBuf *ibuf,
   }
 }
 
-static void load_half_pixels(const blender::ImBuf *ibuf,
+static void load_half_pixels(const blender::ImBuf &ibuf,
                              const ImageMetaData &metadata,
                              half *out_pixels)
 {
@@ -141,7 +141,7 @@ static void load_half_pixels(const blender::ImBuf *ibuf,
    * conversion. */
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
-  const uchar *in_pixels = ibuf->byte_data();
+  const uchar *in_pixels = ibuf.byte_data();
 
   if (in_pixels) {
     /* Convert uchar to half. */
@@ -166,14 +166,14 @@ static void load_half_pixels(const blender::ImBuf *ibuf,
   }
 }
 
-static void load_byte_pixels(const blender::ImBuf *ibuf,
+static void load_byte_pixels(const blender::ImBuf &ibuf,
                              const ImageMetaData &metadata,
                              uchar *out_pixels)
 {
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
   const int in_channels = 4;
-  const uchar *in_pixels = ibuf->byte_data();
+  const uchar *in_pixels = ibuf.byte_data();
 
   if (in_pixels) {
     /* Straight copy pixel data. */
@@ -202,13 +202,13 @@ bool BlenderImageLoader::load_pixels(const ImageMetaData &metadata, void *out_pi
 
   if (!mismatch) {
     if (metadata.type == IMAGE_DATA_TYPE_FLOAT || metadata.type == IMAGE_DATA_TYPE_FLOAT4) {
-      load_float_pixels(ibuf, metadata, (float *)out_pixels);
+      load_float_pixels(*ibuf, metadata, (float *)out_pixels);
     }
     else if (metadata.type == IMAGE_DATA_TYPE_HALF || metadata.type == IMAGE_DATA_TYPE_HALF4) {
-      load_half_pixels(ibuf, metadata, (half *)out_pixels);
+      load_half_pixels(*ibuf, metadata, (half *)out_pixels);
     }
     else {
-      load_byte_pixels(ibuf, metadata, (uchar *)out_pixels);
+      load_byte_pixels(*ibuf, metadata, (uchar *)out_pixels);
     }
   }
 

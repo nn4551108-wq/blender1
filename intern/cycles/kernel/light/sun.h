@@ -23,7 +23,7 @@ ccl_device_inline float2 sun_light_uv(KernelGlobals kg,
   const float fac = klight->sun.half_inv_sin_half_angle / len(D - klight->co);
 
   /* Get u axis and v axis. */
-  const Transform itfm = lamp_get_inverse_transform(kg, klight);
+  const Transform itfm = lamp_get_inverse_transform(kg, *klight);
   const float u_ = dot(D, make_float3(itfm.x)) * fac;
   const float v_ = dot(D, make_float3(itfm.y)) * fac;
 
@@ -33,17 +33,16 @@ ccl_device_inline float2 sun_light_uv(KernelGlobals kg,
 
 ccl_device_inline bool sun_light_sample(const ccl_global KernelLight *klight,
                                         const float2 rand,
-                                        ccl_private LightSample *ls)
+                                        ccl_private LightSample &ls)
 {
   float unused;
-  ls->Ng = sample_uniform_cone(
-      klight->co, klight->sun.one_minus_cosangle, rand, &unused, &ls->pdf);
+  ls.Ng = sample_uniform_cone(klight->co, klight->sun.one_minus_cosangle, rand, unused, &ls.pdf);
 
-  ls->P = ls->Ng;
-  ls->D = -ls->Ng;
-  ls->t = FLT_MAX;
+  ls.P = ls.Ng;
+  ls.D = -ls.Ng;
+  ls.t = FLT_MAX;
 
-  ls->eval_fac = klight->sun.eval_fac;
+  ls.eval_fac = klight->sun.eval_fac;
 
   return true;
 }
@@ -55,8 +54,8 @@ ccl_device_inline bool sun_light_sample(const ccl_global KernelLight *klight,
  * u = v = 0, t = FLT_MAX.
  */
 ccl_device bool sun_light_intersect(const ccl_global KernelLight *klight,
-                                    const ccl_private Ray *ccl_restrict ray,
-                                    ccl_private float *t)
+                                    const ccl_private Ray &ccl_restrict ray,
+                                    ccl_private float &t)
 {
   kernel_assert(klight->type == LIGHT_SUN);
 
@@ -64,11 +63,11 @@ ccl_device bool sun_light_intersect(const ccl_global KernelLight *klight,
     return false;
   }
 
-  if (vector_angle(-klight->co, ray->D) > klight->sun.angle) {
+  if (vector_angle(-klight->co, ray.D) > klight->sun.angle) {
     return false;
   }
 
-  *t = FLT_MAX;
+  t = FLT_MAX;
 
   return true;
 }

@@ -29,8 +29,8 @@ CCL_NAMESPACE_BEGIN
 ccl_device void subsurface_random_walk_remap(const float albedo,
                                              const float d,
                                              const float g,
-                                             ccl_private float *sigma_t,
-                                             ccl_private float *alpha)
+                                             ccl_private float &sigma_t,
+                                             ccl_private float &alpha)
 {
   /* Compute attenuation and scattering coefficients from albedo. */
   const float g2 = g * g;
@@ -65,12 +65,11 @@ ccl_device void subsurface_random_walk_remap(const float albedo,
 
   const float blend = powf(albedo, 0.25f);
 
-  *alpha = (1.0f - blend) * A * powf(atanf(B * albedo), C) +
-           blend * D * powf(atanf(E * albedo), F);
-  *alpha = clamp(*alpha, 0.0f, 0.999999f);  // because of numerical precision
+  alpha = (1.0f - blend) * A * powf(atanf(B * albedo), C) + blend * D * powf(atanf(E * albedo), F);
+  alpha = clamp(alpha, 0.0f, 0.999999f);  // because of numerical precision
 
   const float sigma_t_prime = 1.0f / fmaxf(d, 1e-16f);
-  *sigma_t = sigma_t_prime / (1.0f - g);
+  sigma_t = sigma_t_prime / (1.0f - g);
 }
 
 /* Mapping from subsurface color and anisotropy to single scatter albedo, taken from
@@ -80,26 +79,26 @@ ccl_device void subsurface_random_walk_remap(const float albedo,
 ccl_device void subsurface_random_walk_remap(const Spectrum color,
                                              const Spectrum radius,
                                              const float g,
-                                             ccl_private Spectrum *sigma_t,
-                                             ccl_private Spectrum *alpha)
+                                             ccl_private Spectrum &sigma_t,
+                                             ccl_private Spectrum &alpha)
 {
   const Spectrum s_sq = sqr(4.20863f * color -
                             sqrt(9.59217f + 41.6808f * color + 17.7126f * sqr(color)) + 4.09712f);
-  *alpha = safe_divide(1.0f - s_sq, 1.0f - g * s_sq);
+  alpha = safe_divide(1.0f - s_sq, 1.0f - g * s_sq);
 
   /* Clamp to avoid numerical issues. */
-  *alpha = clamp(*alpha, zero_spectrum(), make_spectrum(0.999999f));
+  alpha = clamp(alpha, zero_spectrum(), make_spectrum(0.999999f));
 
-  *sigma_t = reciprocal(max(radius, make_spectrum(1e-16f)));
+  sigma_t = reciprocal(max(radius, make_spectrum(1e-16f)));
 }
 
 ccl_device void subsurface_random_walk_coefficients(const Spectrum albedo,
                                                     const Spectrum radius,
                                                     const float anisotropy,
                                                     const bool van_de_hulst,
-                                                    ccl_private Spectrum *sigma_t,
-                                                    ccl_private Spectrum *alpha,
-                                                    ccl_private Spectrum *throughput)
+                                                    ccl_private Spectrum &sigma_t,
+                                                    ccl_private Spectrum &alpha,
+                                                    ccl_private Spectrum &throughput)
 {
   if (van_de_hulst) {
     subsurface_random_walk_remap(albedo, radius, anisotropy, sigma_t, alpha);
@@ -109,24 +108,24 @@ ccl_device void subsurface_random_walk_coefficients(const Spectrum albedo,
       subsurface_random_walk_remap(GET_SPECTRUM_CHANNEL(albedo, i),
                                    GET_SPECTRUM_CHANNEL(radius, i),
                                    anisotropy,
-                                   &GET_SPECTRUM_CHANNEL(*sigma_t, i),
-                                   &GET_SPECTRUM_CHANNEL(*alpha, i));
+                                   GET_SPECTRUM_CHANNEL(sigma_t, i),
+                                   GET_SPECTRUM_CHANNEL(alpha, i));
     }
   }
 
   /* Throughput already contains closure weight at this point, which includes the
    * albedo, as well as closure mixing and Fresnel weights. Divide out the albedo
    * which will be added through scattering. */
-  *throughput = safe_divide_color(*throughput, albedo);
+  throughput = safe_divide_color(throughput, albedo);
 
   /* With low albedo values (like 0.025) we get diffusion_length 1.0 and
    * infinite phase functions. To avoid a sharp discontinuity as we go from
    * such values to 0.0, increase alpha and reduce the throughput to compensate. */
   const float min_alpha = 0.2f;
   FOREACH_SPECTRUM_CHANNEL (i) {
-    if (GET_SPECTRUM_CHANNEL(*alpha, i) < min_alpha) {
-      GET_SPECTRUM_CHANNEL(*throughput, i) *= GET_SPECTRUM_CHANNEL(*alpha, i) / min_alpha;
-      GET_SPECTRUM_CHANNEL(*alpha, i) = min_alpha;
+    if (GET_SPECTRUM_CHANNEL(alpha, i) < min_alpha) {
+      GET_SPECTRUM_CHANNEL(throughput, i) *= GET_SPECTRUM_CHANNEL(alpha, i) / min_alpha;
+      GET_SPECTRUM_CHANNEL(alpha, i) = min_alpha;
     }
   }
 }
@@ -249,7 +248,7 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
   Spectrum alpha;
   Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
   subsurface_random_walk_coefficients(
-      albedo, radius, anisotropy, van_de_hulst, &sigma_t, &alpha, &throughput);
+      albedo, radius, anisotropy, van_de_hulst, sigma_t, alpha, throughput);
   const Spectrum sigma_s = sigma_t * alpha;
 
   /* Theoretically it should be better to use the exact alpha for the channel we're sampling at
@@ -273,7 +272,7 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
   const float phase_log = logf((diffusion_length + 1.0f) / (diffusion_length - 1.0f));
 
   /* Modify state for RNGs, decorrelated from other paths. */
-  path_state_rng_scramble(&rng_state, 0xdeadbeef);
+  path_state_rng_scramble(rng_state, 0xdeadbeef);
 
   /* Random walk until we hit the surface again. */
   bool hit = false;
@@ -318,11 +317,11 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
 #  endif
 
     /* Sample color channel, use MIS with balance heuristic. */
-    float rchannel = path_state_rng_1D(kg, &rng_state, PRNG_SUBSURFACE_COLOR_CHANNEL);
+    float rchannel = path_state_rng_1D(kg, rng_state, PRNG_SUBSURFACE_COLOR_CHANNEL);
     Spectrum channel_pdf;
-    const int channel = volume_sample_channel(alpha, throughput, &rchannel, &channel_pdf);
+    const int channel = volume_sample_channel(alpha, throughput, rchannel, channel_pdf);
     float sample_sigma_t = volume_channel_get(sigma_t, channel);
-    const float randt = path_state_rng_1D(kg, &rng_state, PRNG_SUBSURFACE_SCATTER_DISTANCE);
+    const float randt = path_state_rng_1D(kg, rng_state, PRNG_SUBSURFACE_SCATTER_DISTANCE);
 
     /* We need the result of the ray-cast to compute the full guided PDF, so just remember the
      * relevant terms to avoid recomputing them later. */
@@ -335,7 +334,7 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
     /* For the initial ray, we already know the direction, so just do classic distance sampling. */
     if (bounce > 0) {
       /* Decide whether we should use guided or classic sampling. */
-      const bool guided = (path_state_rng_1D(kg, &rng_state, PRNG_SUBSURFACE_GUIDE_STRATEGY) <
+      const bool guided = (path_state_rng_1D(kg, rng_state, PRNG_SUBSURFACE_GUIDE_STRATEGY) <
                            guided_fraction);
 
       /* Determine if we want to sample away from the incoming interface.
@@ -350,12 +349,12 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
         const float x = clamp(dot(ray.P - P, -N), 0.0f, opposite_distance);
         backward_fraction = 1.0f /
                             (1.0f + expf((opposite_distance - 2.0f * x) / diffusion_length));
-        guide_backward = path_state_rng_1D(kg, &rng_state, PRNG_SUBSURFACE_GUIDE_DIRECTION) <
+        guide_backward = path_state_rng_1D(kg, rng_state, PRNG_SUBSURFACE_GUIDE_DIRECTION) <
                          backward_fraction;
       }
 
       /* Sample scattering direction. */
-      const float2 rand_scatter = path_state_rng_2D(kg, &rng_state, PRNG_SUBSURFACE_BSDF);
+      const float2 rand_scatter = path_state_rng_2D(kg, rng_state, PRNG_SUBSURFACE_BSDF);
       float cos_theta;
       float hg_pdf;
       if (guided) {
@@ -371,7 +370,7 @@ ccl_device_inline bool subsurface_random_walk(KernelGlobals kg,
       }
       else {
         const float3 newD = phase_henyey_greenstein_sample(
-            ray.D, anisotropy, rand_scatter, &hg_pdf);
+            ray.D, anisotropy, rand_scatter, hg_pdf);
         cos_theta = dot(newD, N);
         ray.D = newD;
       }

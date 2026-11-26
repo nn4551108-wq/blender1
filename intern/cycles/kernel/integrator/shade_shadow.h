@@ -102,7 +102,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
   integrator_state_read_shadow_isect(state, &isect, hit);
 
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, &ray);
+  integrator_state_read_shadow_ray(state, ray);
 
   shader_setup_from_ray(kg, shadow_sd, &ray, &isect);
 
@@ -135,7 +135,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
   }
 
   /* Compute transparency from closures. */
-  const Spectrum transparency = surface_shader_transparency(shadow_sd);
+  const Spectrum transparency = surface_shader_transparency(*shadow_sd);
   const Spectrum throughput = INTEGRATOR_STATE(state, shadow_path, throughput) * transparency;
 
   if (is_zero(throughput)) {
@@ -156,7 +156,7 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
                                     const int num_hits,
                                     const int hit,
                                     const int num_recorded_hits,
-                                    ccl_private Spectrum *ccl_restrict throughput)
+                                    ccl_private Spectrum &ccl_restrict throughput)
 {
   PROFILING_INIT(kg, PROFILING_SHADE_SHADOW_VOLUME);
 
@@ -166,7 +166,7 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
 
   /* Setup shader data. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, &ray);
+  integrator_state_read_shadow_ray(state, ray);
   ray.self.object = OBJECT_NONE;
   ray.self.prim = PRIM_NONE;
   ray.self.light_object = OBJECT_NONE;
@@ -177,14 +177,14 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
                                          ray.tmax;
 
   /* `object` is only needed for light tree with light linking, it is irrelevant for shadow. */
-  shader_setup_from_volume(shadow_sd, &ray, OBJECT_NONE);
+  shader_setup_from_volume(*shadow_sd, ray, OBJECT_NONE);
 
   if (kernel_data.integrator.volume_ray_marching) {
     const float step_size = volume_stack_step_size<true>(kg, state);
-    volume_shadow_ray_marching(kg, state, &ray, shadow_sd, throughput, step_size);
+    volume_shadow_ray_marching(kg, state, ray, *shadow_sd, throughput, step_size);
   }
   else {
-    volume_shadow_null_scattering(kg, state, &ray, shadow_sd, throughput);
+    volume_shadow_null_scattering(kg, state, ray, *shadow_sd, throughput);
   }
 
   if (shadow_sd->runtime_flag & SR_CACHE_MISS) {
@@ -194,7 +194,7 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
     return TRANSPARENT_SHADOW_EVAL_CACHE_MISS;
   }
 
-  if (is_zero(*throughput)) {
+  if (is_zero(throughput)) {
     return TRANSPARENT_SHADOW_EVAL_OPAQUE;
   }
 
@@ -226,7 +226,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_shadow(
       if (!integrator_state_shadow_volume_stack_is_empty(kg, state)) {
         Spectrum throughput = INTEGRATOR_STATE(state, shadow_path, throughput);
         const TransparentShadowEvalResult result = integrate_transparent_volume_shadow(
-            kg, state, num_hits, hit, num_recorded_hits, &throughput);
+            kg, state, num_hits, hit, num_recorded_hits, throughput);
         if (result != TRANSPARENT_SHADOW_EVAL_CONTINUE) {
           return result;
         }

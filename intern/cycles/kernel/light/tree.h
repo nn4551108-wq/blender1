@@ -55,7 +55,7 @@ ccl_device float3 compute_v(
   const float3 o0 = v0;
   float3 o1;
   float3 o2;
-  make_orthonormals_tangent(o0, v1, &o1, &o2);
+  make_orthonormals_tangent(o0, v1, o1, o2);
 
   const float dot_o0_a = dot(o0, bcone_axis);
   const float dot_o1_a = dot(o1, bcone_axis);
@@ -81,10 +81,10 @@ ccl_device_inline bool is_triangle(const ccl_global KernelLightTreeEmitter *kemi
   return !is_light(kemitter) && kemitter->object_id != OBJECT_NONE;
 }
 
-ccl_device_inline bool is_leaf(const ccl_global KernelLightTreeNode *knode)
+ccl_device_inline bool is_leaf(const ccl_global KernelLightTreeNode &knode)
 {
   /* The distant node is also considered o leaf node. */
-  return knode->type >= LIGHT_TREE_LEAF;
+  return knode.type >= LIGHT_TREE_LEAF;
 }
 
 template<bool in_volume_segment>
@@ -107,7 +107,7 @@ ccl_device void light_tree_to_local_space(KernelGlobals kg,
       /* Transform direction. */
       const float3 D_local = transform_direction(&itfm, N_or_D);
       float scale;
-      N_or_D = normalize_len(D_local, &scale);
+      N_or_D = normalize_len(D_local, scale);
 
       t *= scale;
     }
@@ -184,7 +184,7 @@ ccl_device void light_tree_importance(const float3 N_or_D,
 
   float cos_theta_o;
   float sin_theta_o;
-  fast_sincosf(bcone.theta_o, &sin_theta_o, &cos_theta_o);
+  fast_sincosf(bcone.theta_o, sin_theta_o, cos_theta_o);
 
   /* Minimum angle an emitter's axis would form with the direction to the shading point,
    * cos(theta') in the paper. */
@@ -371,7 +371,7 @@ ccl_device void light_tree_node_importance(const float3 P,
         return;
       }
 
-      point_to_centroid = normalize_len(centroid - P, &distance);
+      point_to_centroid = normalize_len(centroid - P, distance);
       cos_theta_u = light_tree_cos_bound_subtended_angle(bbox, centroid, P);
       theta_d = 1.0f;
     }
@@ -747,7 +747,7 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
                                   float t,
                                   const int object_receiver,
                                   const int runtime_flags,
-                                  ccl_private LightSample *ls)
+                                  ccl_private LightSample &ls)
 {
   if (!kernel_data.integrator.use_direct_light) {
     return false;
@@ -766,7 +766,7 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
   while (true) {
     const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
 
-    if (is_leaf(knode)) {
+    if (is_leaf(*knode)) {
       /* At a leaf node, we pick an emitter. */
       selected_emitter = light_tree_cluster_select_emitter<in_volume_segment>(
           kg, rand_selection, local_P, N_or_D, t, has_transmission, &node_index, &pdf_selection);
@@ -780,7 +780,7 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
       }
 
       /* Continue with the picked mesh light. */
-      ls->object = kernel_data_fetch(light_tree_emitters, selected_emitter).mesh.object_id;
+      ls.object = kernel_data_fetch(light_tree_emitters, selected_emitter).mesh.object_id;
       continue;
     }
 
@@ -803,8 +803,8 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
     pdf_leaf *= (node_index == left_index) ? left_prob : (1.0f - left_prob);
   }
 
-  ls->emitter_id = selected_emitter;
-  ls->pdf_selection = pdf_selection * pdf_leaf;
+  ls.emitter_id = selected_emitter;
+  ls.pdf_selection = pdf_selection * pdf_leaf;
 
   return true;
 }
@@ -856,7 +856,7 @@ ccl_device float light_tree_pdf(KernelGlobals kg,
   while (true) {
     const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
 
-    if (is_leaf(knode)) {
+    if (is_leaf(*knode)) {
       /* Iterate through leaf node to find the probability of sampling the target emitter. */
       float target_max_importance = 0.0f;
       float target_min_importance = 0.0f;

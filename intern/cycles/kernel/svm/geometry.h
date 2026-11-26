@@ -87,7 +87,7 @@ ccl_device_noinline void svm_node_geometry(KernelGlobals kg,
 /* Object Info */
 
 ccl_device_noinline void svm_node_object_info(KernelGlobals kg,
-                                              ccl_private ShaderData *sd,
+                                              ccl_private const ShaderData *sd,
                                               ccl_private float *ccl_restrict stack,
                                               const ccl_global SVMNodeObjectInfo &ccl_restrict
                                                   node)
@@ -96,7 +96,7 @@ ccl_device_noinline void svm_node_object_info(KernelGlobals kg,
 
   switch (node.info_type) {
     case NODE_INFO_OB_LOCATION: {
-      stack_store_float3(stack, node.out_offset, object_location(kg, sd));
+      stack_store_float3(stack, node.out_offset, object_location(kg, *sd));
       return;
     }
     case NODE_INFO_OB_COLOR: {
@@ -187,7 +187,7 @@ ccl_device_noinline void svm_node_particle_info(KernelGlobals kg,
 /* Hair Info */
 
 ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
-                                            ccl_private ShaderData *sd,
+                                            ccl_private const ShaderData *sd,
                                             ccl_private float *ccl_restrict stack,
                                             const ccl_global SVMNodeHairInfo &ccl_restrict node)
 {
@@ -232,7 +232,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
 /* Point Info */
 
 ccl_device_noinline void svm_node_point_info(KernelGlobals kg,
-                                             ccl_private ShaderData *sd,
+                                             ccl_private const ShaderData *sd,
                                              ccl_private float *ccl_restrict stack,
                                              const ccl_global SVMNodePointInfo &ccl_restrict node)
 {

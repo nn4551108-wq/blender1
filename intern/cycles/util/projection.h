@@ -77,19 +77,19 @@ ccl_device_inline float3 transform_perspective(const ccl_private ProjectionTrans
   return (w != 0.0f) ? c / w : zero_float3();
 }
 
-ccl_device_inline float3 transform_perspective_direction(const ccl_private ProjectionTransform *t,
+ccl_device_inline float3 transform_perspective_direction(const ccl_private ProjectionTransform &t,
                                                          const float3 a)
 {
-  const float3 c = make_float3(a.x * t->x.x + a.y * t->x.y + a.z * t->x.z,
-                               a.x * t->y.x + a.y * t->y.y + a.z * t->y.z,
-                               a.x * t->z.x + a.y * t->z.y + a.z * t->z.z);
+  const float3 c = make_float3(a.x * t.x.x + a.y * t.x.y + a.z * t.x.z,
+                               a.x * t.y.x + a.y * t.y.y + a.z * t.y.z,
+                               a.x * t.z.x + a.y * t.z.y + a.z * t.z.z);
 
   return c;
 }
 
 /* Applies transform t to point a with given derivatives `da/dx` and `da/dy`.
  * Returns t(a) and sets `out_dx/dy` to the values of `dt(a)/dx` and `dt(a)/dy`, respectively. */
-ccl_device_inline float3 transform_perspective_deriv(const ccl_private ProjectionTransform *t,
+ccl_device_inline float3 transform_perspective_deriv(const ccl_private ProjectionTransform &t,
                                                      const float3 a,
                                                      const float3 dx,
                                                      const float3 dy,
@@ -97,12 +97,12 @@ ccl_device_inline float3 transform_perspective_deriv(const ccl_private Projectio
                                                      ccl_private float3 &out_dy)
 {
   const float4 b = make_float4(a.x, a.y, a.z, 1.0f);
-  const float3 c = make_float3(dot(t->x, b), dot(t->y, b), dot(t->z, b));
-  const float w = dot(t->w, b);
+  const float3 c = make_float3(dot(t.x, b), dot(t.y, b), dot(t.z, b));
+  const float w = dot(t.w, b);
 
   if (w != 0.0f) {
-    out_dx = (transform_perspective_direction(t, dx) - dot(make_float3(t->w), dx) * c) / w;
-    out_dy = (transform_perspective_direction(t, dy) - dot(make_float3(t->w), dy) * c) / w;
+    out_dx = (transform_perspective_direction(t, dx) - dot(make_float3(t.w), dx) * c) / w;
+    out_dy = (transform_perspective_direction(t, dy) - dot(make_float3(t.w), dy) * c) / w;
     return c / w;
   }
   else {
