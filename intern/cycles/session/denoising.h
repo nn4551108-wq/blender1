@@ -145,7 +145,7 @@ class DenoiseImage {
 
 class DenoiseTask {
  public:
-  DenoiseTask(Device *device, DenoiserPipeline &denoiser, const int frame);
+  DenoiseTask(Device &device, DenoiserPipeline &denoiser, const int frame);
   ~DenoiseTask();
 
   /* Task stages */
