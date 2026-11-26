@@ -838,14 +838,14 @@ void VolumeManager::tag_update_algorithm()
   algorithm_modified_ = true;
 }
 
-bool VolumeManager::is_homogeneous_volume(const Object *object, const Shader &shader)
+bool VolumeManager::is_homogeneous_volume(const Object &object, const Shader &shader)
 {
   if (!shader.has_volume || shader.has_volume_spatial_varying) {
     return false;
   }
 
   if (shader.has_volume_attribute_dependency) {
-    for (const Attribute &attr : object->get_geometry()->attributes.attributes) {
+    for (const Attribute &attr : object.get_geometry()->attributes.attributes) {
       /* If both the shader and the object needs volume attributes, the volume is heterogeneous. */
       if (attr.element == ATTR_ELEMENT_VOXEL) {
         return false;
@@ -1019,7 +1019,7 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
       }
 
 #ifdef WITH_OPENVDB
-      if (geom->is_mesh() && !VolumeManager::is_homogeneous_volume(object, *shader) &&
+      if (geom->is_mesh() && !VolumeManager::is_homogeneous_volume(*object, *shader) &&
           !vdb_map_.contains({geom, shader}))
       {
         const Mesh *mesh = static_cast<const Mesh *>(geom);

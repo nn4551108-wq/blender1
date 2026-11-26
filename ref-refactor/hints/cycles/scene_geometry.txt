@@ -2,3 +2,4 @@ nonnull ccl::AttributeSet::add_from:return  # attribute.cpp:716-731: returns eit
 nonnull ccl::GeometryManager::device_update_attributes:geom  # all 4 locals: three iterate scene.geometry (geometry_attributes.cpp:598,679,726; elements dereferenced unconditionally), one is object->geometry (644) dereferenced unconditionally at 647 (geom->index) before use
 nonnull ccl::XMLReadState::scene  # only assigned once at cycles_xml.cpp:872 (&scene reference) right after construction and copied into substates (812-854); no reads before that
 nonnull HdCycles::HdCyclesVolume::Populate:scene  # volume.cpp:35 same as curves
+nonnull ccl::VolumeManager::is_homogeneous_volume:0  # sole caller volume.cpp:1022 passes loop element of scene.objects (volume.cpp:975), dereferenced unconditionally at 976

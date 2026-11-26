@@ -214,7 +214,7 @@ void Octree::evaluate_volume_density(Device &device,
 {
   /* For heterogeneous volume, the grid resolution is 2^max_depth in each 3D dimension;
    * for homogeneous volume, only one grid is needed. */
-  resolution_ = VolumeManager::is_homogeneous_volume(object, *shader) ?
+  resolution_ = VolumeManager::is_homogeneous_volume(*object, *shader) ?
                     1 :
                     power_of_2(VOLUME_OCTREE_MAX_DEPTH);
   index_to_position_scale_ = root_->bbox.size() / float(resolution_);

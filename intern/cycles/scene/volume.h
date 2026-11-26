@@ -50,7 +50,7 @@ class VolumeManager {
   void tag_update_algorithm();
 
   /* Check whether the shader is a homogeneous volume. */
-  static bool is_homogeneous_volume(const Object *, const Shader &);
+  static bool is_homogeneous_volume(const Object &, const Shader &);
 
   bool need_update_step_size;
 
