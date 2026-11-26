@@ -7964,7 +7964,7 @@ void BumpNode::constant_fold(const ConstantFolder &folder)
 
 CurvesNode::CurvesNode(const NodeType *node_type) : ShaderNode(node_type) {}
 
-void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput *value_in)
+void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput &value_in)
 {
 
   /* evaluate fully constant node */
@@ -7985,7 +7985,7 @@ void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput *value_
   /* remove no-op node */
   else if (!input("Fac")->link && fac == 0.0f) {
     /* link is not null because otherwise all inputs are constant */
-    folder.bypass(*value_in->link);
+    folder.bypass(*value_in.link);
   }
 }
 
@@ -8057,7 +8057,7 @@ RGBCurvesNode::RGBCurvesNode() : CurvesNode(get_node_type()) {}
 
 void RGBCurvesNode::constant_fold(const ConstantFolder &folder)
 {
-  CurvesNode::constant_fold(folder, input("Color"));
+  CurvesNode::constant_fold(folder, *input("Color"));
 }
 
 void RGBCurvesNode::compile(SVMCompiler &compiler)
@@ -8093,7 +8093,7 @@ VectorCurvesNode::VectorCurvesNode() : CurvesNode(get_node_type()) {}
 
 void VectorCurvesNode::constant_fold(const ConstantFolder &folder)
 {
-  CurvesNode::constant_fold(folder, input("Vector"));
+  CurvesNode::constant_fold(folder, *input("Vector"));
 }
 
 void VectorCurvesNode::compile(SVMCompiler &compiler)
