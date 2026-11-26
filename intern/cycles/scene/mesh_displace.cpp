@@ -348,7 +348,7 @@ static void recompute_displaced_vertex_normals(const Mesh &mesh,
   }
 }
 
-bool GeometryManager::displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress)
+bool GeometryManager::displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress) const
 {
   /* verify if we have a displacement shader */
   if (!mesh->has_true_displacement()) {

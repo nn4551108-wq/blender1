@@ -151,27 +151,27 @@ ccl_device_inline bool kernel_embree_is_self_intersection(const KernelGlobals kg
 ccl_device_inline void kernel_embree_convert_hit(KernelGlobals kg,
                                                  const RTCRay &ray,
                                                  const RTCHit &hit,
-                                                 Intersection *isect)
+                                                 Intersection &isect)
 {
   const int object = kernel_embree_get_hit_object(hit);
   const int prim_offset = kernel_data_fetch(object_prim_offset, object);
 
-  isect->t = ray.tfar;
-  isect->prim = hit.primID + prim_offset;
-  isect->object = object;
+  isect.t = ray.tfar;
+  isect.prim = hit.primID + prim_offset;
+  isect.object = object;
 
   const bool is_hair = hit.geomID & 1;
   if (is_hair) {
-    const KernelCurveSegment segment = kernel_data_fetch(curve_segments, isect->prim);
-    isect->type = segment.type;
-    isect->prim = segment.prim;
-    isect->u = hit.u;
-    isect->v = hit.v;
+    const KernelCurveSegment segment = kernel_data_fetch(curve_segments, isect.prim);
+    isect.type = segment.type;
+    isect.prim = segment.prim;
+    isect.u = hit.u;
+    isect.v = hit.v;
   }
   else {
-    isect->type = kernel_data_fetch(objects, isect->object).primitive_type;
-    isect->u = hit.u;
-    isect->v = hit.v;
+    isect.type = kernel_data_fetch(objects, isect.object).primitive_type;
+    isect.u = hit.u;
+    isect.v = hit.v;
   }
 }
 
@@ -401,7 +401,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_shadow_all_func_impl(
   KernelGlobals kg = ctx->kg;
 
   Intersection isect;
-  kernel_embree_convert_hit(kg, *ray, *hit, &isect);
+  kernel_embree_convert_hit(kg, *ray, *hit, isect);
 
   if (!bvh_shadow_all_anyhit_filter<ISECT_TEST_ALL & ~ISECT_TEST_VISIBILITY_FLAG>(
           kg, payload.state, payload, payload.base.ray_self, 0, isect))
@@ -430,7 +430,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
     kernel_embree_convert_sss_hit(kg, *ray, *hit, current_isect, ctx->local_object_id);
   }
   else {
-    kernel_embree_convert_hit(kg, *ray, *hit, &current_isect);
+    kernel_embree_convert_hit(kg, *ray, *hit, current_isect);
     if (ctx->local_object_id != current_isect.object) {
       /* This tells Embree to continue tracing. */
       *args->valid = 0;
@@ -518,7 +518,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_volume_all_func_impl(
   if (ctx->num_hits < ctx->max_hits) {
 #endif
     Intersection current_isect;
-    kernel_embree_convert_hit(kg, *ray, *hit, &current_isect);
+    kernel_embree_convert_hit(kg, *ray, *hit, current_isect);
 
     if (bvh_volume_anyhit_triangle_filter<false>(
             kg, current_isect.object, current_isect.prim, cray->self, 0))
@@ -662,7 +662,7 @@ ccl_device_intersect bool kernel_embree_intersect(KernelGlobals kg,
     return false;
   }
 
-  kernel_embree_convert_hit(kg, ray_hit.ray, ray_hit.hit, &isect);
+  kernel_embree_convert_hit(kg, ray_hit.ray, ray_hit.hit, isect);
   return true;
 }
 

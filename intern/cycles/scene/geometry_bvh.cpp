@@ -25,7 +25,7 @@ CCL_NAMESPACE_BEGIN
 
 void Geometry::compute_bvh(Device *device,
                            const DeviceScene &dscene,
-                           SceneParams &params,
+                           const SceneParams &params,
                            Progress *progress,
                            const size_t n,
                            const size_t total)

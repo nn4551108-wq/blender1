@@ -1160,7 +1160,7 @@ void BlenderSync::sync_view(const blender::Depsgraph *b_depsgraph,
 
 BufferParams BlenderSync::get_buffer_params(const blender::View3D *b_v3d,
                                             const blender::RegionView3D *b_rv3d,
-                                            Camera *cam,
+                                            const Camera *cam,
                                             const int width,
                                             const int height)
 {

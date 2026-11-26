@@ -87,7 +87,7 @@ class PointCloud : public Geometry {
   PrimitiveType primitive_type() const override;
 
   /* BVH */
-  void pack(const Scene *scene, uint *packed_shader);
+  void pack(const Scene &scene, uint *packed_shader);
 
   /* Recalculate point radius to bound Gaussian splats. */
   void update_gsplat_radii();

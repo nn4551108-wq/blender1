@@ -74,7 +74,7 @@ ccl_device void primitive_normal_set_undisplaced(KernelGlobals kg,
     N = safe_normalize(primitive_surface_attribute<float3>(kg, sd, ndesc));
   }
   else {
-    N = triangle_face_normal_undisplaced(kg, sd, position_undisplaced_offset);
+    N = triangle_face_normal_undisplaced(kg, *sd, position_undisplaced_offset);
   }
 
   object_normal_transform(kg, sd, &N);
@@ -147,12 +147,12 @@ ccl_device bool primitive_ptex(KernelGlobals kg,
 /* Surface tangent */
 
 template<typename Float3Type>
-ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const ShaderData *sd)
+ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const ShaderData &sd)
 {
 #if defined(__HAIR__) || defined(__POINTCLOUD__)
-  if (sd->type & (PRIMITIVE_CURVE | PRIMITIVE_ANY_POINT)) {
+  if (sd.type & (PRIMITIVE_CURVE | PRIMITIVE_ANY_POINT)) {
 #  ifdef __DPDU__
-    return Float3Type(normalize(sd->dPdu));
+    return Float3Type(normalize(sd.dPdu));
   }
 #  else
     return make_zero<Float3Type>();
@@ -160,25 +160,25 @@ ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const Shad
 #endif
 
   /* try to create spherical tangent from generated coordinates */
-  const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_GENERATED);
+  const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_GENERATED);
 
   if (is_attribute_found(desc)) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual3 data = primitive_surface_attribute<dual3>(kg, sd, desc);
+      dual3 data = primitive_surface_attribute<dual3>(kg, &sd, desc);
       data = make_float3(-(data.y() - 0.5f), (data.x() - 0.5f), dual1());
-      object_normal_transform(kg, sd, &data);
-      return cross(sd->N, normalize(cross(data, sd->N)));
+      object_normal_transform(kg, &sd, &data);
+      return cross(sd.N, normalize(cross(data, sd.N)));
     }
     else {
-      float3 data = primitive_surface_attribute<float3>(kg, sd, desc);
+      float3 data = primitive_surface_attribute<float3>(kg, &sd, desc);
       data = make_float3(-(data.y - 0.5f), (data.x - 0.5f), 0.0f);
-      object_normal_transform(kg, sd, &data);
-      return cross(sd->N, normalize(cross(data, sd->N)));
+      object_normal_transform(kg, &sd, &data);
+      return cross(sd.N, normalize(cross(data, sd.N)));
     }
   }
   /* otherwise use surface derivatives */
 #ifdef __DPDU__
-  return Float3Type(normalize(sd->dPdu));
+  return Float3Type(normalize(sd.dPdu));
 #else
   return make_zero<Float3Type>();
 #endif
@@ -187,73 +187,73 @@ ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const Shad
 /* Motion vector common */
 
 ccl_device_inline float3 primitive_motion_position(KernelGlobals kg,
-                                                   const ccl_private ShaderData *sd,
+                                                   const ccl_private ShaderData &sd,
                                                    const int offset)
 {
 #if defined(__HAIR__)
-  if (sd->type & PRIMITIVE_CURVE) {
-    const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
-    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+  if (sd.type & PRIMITIVE_CURVE) {
+    const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
+    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
     const int k1 = k0 + 1;
     const float4 f0 = kernel_data_fetch(curve_keys, offset + k0);
     const float4 f1 = kernel_data_fetch(curve_keys, offset + k1);
-    return make_float3(mix(f0, f1, sd->u));
+    return make_float3(mix(f0, f1, sd.u));
   }
 #endif
 #if defined(__POINTCLOUD__)
-  if (sd->type & PRIMITIVE_ANY_POINT) {
-    return make_float3(kernel_data_fetch(points, offset + sd->prim));
+  if (sd.type & PRIMITIVE_ANY_POINT) {
+    return make_float3(kernel_data_fetch(points, offset + sd.prim));
   }
 #endif
-  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
+  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
   const float3 v0 = kernel_data_fetch(tri_verts, offset + tri_vindex.x);
   const float3 v1 = kernel_data_fetch(tri_verts, offset + tri_vindex.y);
   const float3 v2 = kernel_data_fetch(tri_verts, offset + tri_vindex.z);
-  return triangle_interpolate(sd->u, sd->v, v0, v1, v2);
+  return triangle_interpolate(sd.u, sd.v, v0, v1, v2);
 }
 
 ccl_device_forceinline void primitive_motion_data_without_camera(KernelGlobals kg,
-                                                                 const ccl_private ShaderData *sd,
+                                                                 const ccl_private ShaderData &sd,
                                                                  ccl_private float3 &motion_center,
                                                                  ccl_private float3 &motion_pre,
                                                                  ccl_private float3 &motion_post)
 {
 #if defined(__HAIR__) || defined(__POINTCLOUD__)
-  const bool is_curve_or_point = sd->type & (PRIMITIVE_CURVE | PRIMITIVE_ANY_POINT);
+  const bool is_curve_or_point = sd.type & (PRIMITIVE_CURVE | PRIMITIVE_ANY_POINT);
   if (is_curve_or_point) {
     motion_center = make_float3(0.0f, 0.0f, 0.0f);
 
-    if (sd->type & PRIMITIVE_CURVE) {
+    if (sd.type & PRIMITIVE_CURVE) {
 #  if defined(__HAIR__)
       motion_center = curve_motion_center_location(kg, sd);
 #  endif
     }
-    else if (sd->type & PRIMITIVE_ANY_POINT) {
+    else if (sd.type & PRIMITIVE_ANY_POINT) {
 #  if defined(__POINTCLOUD__)
       motion_center = point_motion_center_location(kg, sd);
 #  endif
     }
 
-    if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, sd, &motion_center);
+    if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+      object_position_transform(kg, &sd, &motion_center);
     }
   }
   else
 #endif
   {
-    motion_center = sd->P;
+    motion_center = sd.P;
   }
 
   motion_pre = motion_center;
   motion_post = motion_center;
 
   /* deformation motion */
-  const ccl_global KernelObject &kobject = kernel_data_fetch(objects, sd->object);
+  const ccl_global KernelObject &kobject = kernel_data_fetch(objects, sd.object);
   const int pos_offset = kobject.position_offset;
   const int numverts = kobject.numverts;
   const int num_motion_steps = kobject.num_geom_steps;
 
-  if (sd->object_flag & SD_OBJECT_HAS_VERTEX_MOTION) {
+  if (sd.object_flag & SD_OBJECT_HAS_VERTEX_MOTION) {
     /* Motion steps are stored after the center position in the dedicated position arrays. */
     int offset = pos_offset + numverts;
     motion_pre = primitive_motion_position(kg, sd, offset);
@@ -262,7 +262,7 @@ ccl_device_forceinline void primitive_motion_data_without_camera(KernelGlobals k
       motion_post = primitive_motion_position(kg, sd, offset);
     }
     else {
-      object_inverse_position_transform(kg, sd, &motion_post);
+      object_inverse_position_transform(kg, &sd, &motion_post);
     }
   }
 
@@ -270,17 +270,17 @@ ccl_device_forceinline void primitive_motion_data_without_camera(KernelGlobals k
    * transformation was set match the world/object space of motion_pre/post */
   Transform tfm;
 
-  tfm = object_fetch_motion_pass_transform(kg, sd->object, OBJECT_PASS_MOTION_PRE);
+  tfm = object_fetch_motion_pass_transform(kg, sd.object, OBJECT_PASS_MOTION_PRE);
   motion_pre = transform_point(&tfm, motion_pre);
 
-  tfm = object_fetch_motion_pass_transform(kg, sd->object, OBJECT_PASS_MOTION_POST);
+  tfm = object_fetch_motion_pass_transform(kg, sd.object, OBJECT_PASS_MOTION_POST);
   motion_post = transform_point(&tfm, motion_post);
 }
 
 /* Motion vector for motion pass */
 
 ccl_device_forceinline float4 primitive_motion_vector(KernelGlobals kg,
-                                                      const ccl_private ShaderData *sd)
+                                                      const ccl_private ShaderData &sd)
 {
   float3 motion_center, motion_pre, motion_post;
   primitive_motion_data_without_camera(kg, sd, motion_center, motion_pre, motion_post);
@@ -291,7 +291,7 @@ ccl_device_forceinline float4 primitive_motion_vector(KernelGlobals kg,
 /* Motion vector for denoising backward motion pass */
 
 ccl_device_forceinline float3
-primitive_motion_vector_backward_depth_delta(KernelGlobals kg, const ccl_private ShaderData *sd)
+primitive_motion_vector_backward_depth_delta(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
   Transform tfm;
   float3 motion_center, motion_pre, motion_post;
@@ -340,7 +340,7 @@ ccl_device_forceinline float3 project_reflection(const float3 reflector_P,
 ccl_device_forceinline float4 primitive_motion_vector_reflection(KernelGlobals kg,
                                                                  const float3 reflector_P,
                                                                  const float3 reflector_N,
-                                                                 const ccl_private ShaderData *sd)
+                                                                 const ccl_private ShaderData &sd)
 {
   float3 motion_center, motion_pre, motion_post;
   primitive_motion_data_without_camera(kg, sd, motion_center, motion_pre, motion_post);

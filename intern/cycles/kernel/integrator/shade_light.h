@@ -35,8 +35,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   /* Advance ray to new start distance. */
   INTEGRATOR_STATE_WRITE(state, ray, tmin) = intersection_t_offset(isect.t);
 
-  const LightEval light_eval = light_eval_from_intersection(
-      kg, &isect, ray_P, ray_D, N, path_flag);
+  const LightEval light_eval = light_eval_from_intersection(kg, isect, ray_P, ray_D, N, path_flag);
   if (light_eval.eval_fac == 0.0f) {
     return SHADER_EVAL_EMPTY;
   }
@@ -178,7 +177,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 #else
       const float ray_dD = 0.0f;
 #endif
-      shader_setup_from_background(kg, emission_sd, ray.P, ray.D, ray_dD, ray.time);
+      shader_setup_from_background(kg, *emission_sd, ray.P, ray.D, ray_dD, ray.time);
       is_background = true;
     }
     else {
@@ -190,7 +189,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
       light_normal_uv_from_position(kg, klight, P, ray.D, Ng, uv);
 
       shader_setup_from_sample(kg,
-                               emission_sd,
+                               *emission_sd,
                                P,
                                Ng,
                                -ray.D,
@@ -231,7 +230,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   if (!(kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE)) {
     RNGState rng_state;
     shadow_path_state_rng_load(state, rng_state);
-    const float rand_terminate = path_state_rng_light_termination(kg, &rng_state);
+    const float rand_terminate = path_state_rng_light_termination(kg, rng_state);
     const float bsdf_eval_average = INTEGRATOR_STATE(state, shadow_path, bsdf_eval_average);
     if (light_sample_terminate(kg, eval, bsdf_eval_average, rand_terminate)) {
       return SHADER_EVAL_EMPTY;

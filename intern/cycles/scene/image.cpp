@@ -764,16 +764,16 @@ void ImageManager::device_free_builtin(Scene &scene)
   }
 }
 
-void ImageManager::device_free(Scene *scene)
+void ImageManager::device_free(Scene &scene)
 {
   image_udims.clear();
   for (auto [image_texture_id, img] : images.enumerate()) {
-    device_free_image(*scene, image_texture_id);
+    device_free_image(scene, image_texture_id);
   }
   images.clear();
-  image_cache.device_free(scene->dscene);
-  scene->dscene.image_textures.free();
-  scene->dscene.image_texture_udims.free();
+  image_cache.device_free(scene.dscene);
+  scene.dscene.image_textures.free();
+  scene.dscene.image_texture_udims.free();
 }
 
 void ImageManager::evict_unused(Device *device, Scene *scene)

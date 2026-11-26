@@ -346,7 +346,7 @@ void BVHSpatialSplit::split_triangle_primitive(const Mesh &mesh,
                                                const int dim,
                                                const float pos,
                                                BoundBox &left_bounds,
-                                               BoundBox &right_bounds)
+                                               BoundBox &right_bounds) const
 {
   const Mesh::Triangle t = mesh.get_triangle(prim_index);
   const packed_float3 *verts = mesh.get_position();
@@ -386,7 +386,7 @@ void BVHSpatialSplit::split_curve_primitive(const Hair &hair,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   /* curve split: NOTE - Currently ignores curve width and needs to be fixed. */
   const Hair::Curve curve = hair.get_curve(prim_index);
@@ -437,7 +437,7 @@ void BVHSpatialSplit::split_point_primitive(const PointCloud &pointcloud,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   /* No real splitting support for points, assume they are small enough for it
    * not to matter. */
@@ -463,7 +463,7 @@ void BVHSpatialSplit::split_triangle_reference(const BVHReference &ref,
                                                const int dim,
                                                const float pos,
                                                BoundBox &left_bounds,
-                                               BoundBox &right_bounds)
+                                               BoundBox &right_bounds) const
 {
   split_triangle_primitive(mesh, nullptr, ref.prim_index(), dim, pos, left_bounds, right_bounds);
 }
@@ -473,7 +473,7 @@ void BVHSpatialSplit::split_curve_reference(const BVHReference &ref,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   split_curve_primitive(hair,
                         nullptr,
@@ -490,7 +490,7 @@ void BVHSpatialSplit::split_point_reference(const BVHReference &ref,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   split_point_primitive(
       pointcloud, nullptr, ref.prim_index(), dim, pos, left_bounds, right_bounds);
@@ -500,7 +500,7 @@ void BVHSpatialSplit::split_object_reference(const Object &object,
                                              const int dim,
                                              const float pos,
                                              BoundBox &left_bounds,
-                                             BoundBox &right_bounds)
+                                             BoundBox &right_bounds) const
 {
   Geometry *geom = object.get_geometry();
 
@@ -535,7 +535,7 @@ void BVHSpatialSplit::split_reference(const BVHBuild &builder,
                                       BVHReference &right,
                                       const BVHReference &ref,
                                       const int dim,
-                                      const float pos)
+                                      const float pos) const
 {
   /* Initialize bounding-boxes. */
   BoundBox left_bounds = BoundBox::empty;

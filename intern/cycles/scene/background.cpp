@@ -45,7 +45,7 @@ Background::~Background()
   dereference_all_used_nodes();
 }
 
-void Background::device_update(Device *device, DeviceScene &dscene, Scene *scene)
+void Background::device_update(const Device *device, DeviceScene &dscene, Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -119,9 +119,9 @@ void Background::device_update(Device *device, DeviceScene &dscene, Scene *scene
   clear_modified();
 }
 
-void Background::device_free(Device * /*device*/, DeviceScene * /*dscene*/) {}
+void Background::device_free(const Device * /*device*/, const DeviceScene * /*dscene*/) const {}
 
-void Background::tag_update(Scene *scene)
+void Background::tag_update(const Scene *scene)
 {
   const Shader *bg_shader = get_shader(scene);
   if (bg_shader && bg_shader->is_modified()) {

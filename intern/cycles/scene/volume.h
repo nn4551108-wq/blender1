@@ -97,7 +97,7 @@ class VolumeManager {
    * interior of the mesh. This reduces evaluation time needed for heterogeneous volume. */
   openvdb::BoolGrid::ConstPtr mesh_to_sdf_grid(const Mesh &mesh,
                                                const Shader *shader,
-                                               const float half_width);
+                                               const float half_width) const;
   openvdb::BoolGrid::ConstPtr get_vdb(const Geometry &, const Shader *) const;
   std::map<std::pair<const Geometry *, const Shader *>, openvdb::BoolGrid::ConstPtr> vdb_map_;
 #endif

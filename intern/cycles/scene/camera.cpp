@@ -647,13 +647,13 @@ void Camera::device_update_volume(const Device * /*device*/,
   need_flags_update = false;
 }
 
-void Camera::device_free(Device * /*device*/, DeviceScene *dscene, Scene *scene)
+void Camera::device_free(const Device * /*device*/, DeviceScene &dscene, const Scene &scene)
 {
-  scene->lookup_tables->remove_table(shutter_table_offset);
-  dscene->camera_motion.free();
+  scene.lookup_tables->remove_table(shutter_table_offset);
+  dscene.camera_motion.free();
 }
 
-float3 Camera::transform_full_raster_to_world(const float raster_x, const float raster_y)
+float3 Camera::transform_full_raster_to_world(const float raster_x, const float raster_y) const
 {
   float3 D;
   float3 P;
@@ -683,7 +683,7 @@ float3 Camera::transform_full_raster_to_world(const float raster_x, const float 
   return P;
 }
 
-BoundBox Camera::viewplane_bounds_get()
+BoundBox Camera::viewplane_bounds_get() const
 {
   /* TODO(sergey): This is all rather stupid, but is there a way to perform
    * checks we need in a more clear and smart fashion? */

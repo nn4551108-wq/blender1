@@ -605,7 +605,7 @@ void float3_array_hash(const Node *node, const SocketType &socket, MD5Hash &md5)
 
 }  // namespace
 
-void Node::hash(MD5Hash &md5)
+void Node::hash(MD5Hash &md5) const
 {
   md5.append(type->name.string());
 
@@ -774,7 +774,7 @@ size_t Node::get_total_size_in_bytes() const
   return total_size;
 }
 
-bool Node::is_a(const NodeType *type_)
+bool Node::is_a(const NodeType *type_) const
 {
   for (const NodeType *base = type; base; base = base->base) {
     if (base == type_) {
@@ -795,7 +795,7 @@ void Node::set_owner(const NodeOwner *owner_)
   owner = owner_;
 }
 
-void Node::dereference_all_used_nodes()
+void Node::dereference_all_used_nodes() const
 {
   for (const SocketType &socket : type->inputs) {
     if (socket.type == SocketType::NODE) {

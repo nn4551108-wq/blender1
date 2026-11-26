@@ -391,7 +391,7 @@ void Shader::tag_update(Scene *scene)
   global_attributes.clear();
   for (ShaderNode *node : graph->nodes) {
     node->attributes(this, &attributes);
-    node->global_attributes(*this, global_attributes);
+    node->global_attributes(*this, &global_attributes);
   }
 
   if (has_displacement) {
@@ -491,12 +491,12 @@ uint64_t ShaderManager::get_attribute_id(ustring name)
   return id;
 }
 
-uint64_t ShaderManager::get_attribute_id(AttributeStandard std)
+uint64_t ShaderManager::get_attribute_id(AttributeStandard std) const
 {
   return (uint64_t)std;
 }
 
-int ShaderManager::get_shader_id(const Shader &shader, bool smooth)
+int ShaderManager::get_shader_id(const Shader &shader, bool smooth) const
 {
   /* get a shader id to pass to the kernel */
   int id = shader.id;
@@ -512,10 +512,10 @@ int ShaderManager::get_shader_id(const Shader &shader, bool smooth)
   return id;
 }
 
-void ShaderManager::device_update_pre(Device * /*device*/,
-                                      DeviceScene *dscene,
-                                      Scene *scene,
-                                      Progress & /*progress*/)
+void ShaderManager::device_update_pre(const Device * /*device*/,
+                                      DeviceScene &dscene,
+                                      Scene &scene,
+                                      const Progress & /*progress*/) const
 {
   /* This optimizes the shader graphs, but does not update anything on the device yet.
    * After this we'll know the kernel features actually used, to load the kernels. */
@@ -524,22 +524,22 @@ void ShaderManager::device_update_pre(Device * /*device*/,
   }
 
   uint id = 0;
-  for (Shader *shader : scene->shaders) {
+  for (Shader *shader : scene.shaders) {
     shader->id = id++;
   }
 
   /* Those shaders should always be compiled as they are used as a fallback if a shader cannot be
    * found, e.g. bad shader index for the triangle shaders on a Mesh. */
-  assert(scene->default_surface->reference_count() != 0);
-  assert(scene->default_light->reference_count() != 0);
-  assert(scene->default_background->reference_count() != 0);
-  assert(scene->default_empty->reference_count() != 0);
-  assert(scene->default_gsplat->reference_count() != 0);
+  assert(scene.default_surface->reference_count() != 0);
+  assert(scene.default_light->reference_count() != 0);
+  assert(scene.default_background->reference_count() != 0);
+  assert(scene.default_empty->reference_count() != 0);
+  assert(scene.default_gsplat->reference_count() != 0);
 
   /* Preprocess shader graph. */
   bool has_volumes = false;
 
-  for (Shader *shader : scene->shaders) {
+  for (Shader *shader : scene.shaders) {
     if (shader->is_modified()) {
       ShaderNode *output = shader->graph->output();
       shader->has_bump_from_displacement = (shader->get_displacement_method() != DISPLACE_TRUE) &&
@@ -547,7 +547,7 @@ void ShaderManager::device_update_pre(Device * /*device*/,
                                            output->input("Displacement")->link;
       shader->has_bssrdf_bump = shader->has_bump_from_displacement;
 
-      shader->graph->finalize(scene,
+      shader->graph->finalize(&scene,
                               shader->has_bump_from_displacement,
                               shader->get_displacement_method() == DISPLACE_BOTH);
 
@@ -562,12 +562,12 @@ void ShaderManager::device_update_pre(Device * /*device*/,
       shader->has_volume = output->input("Volume")->link != nullptr;
 
       if (shader->has_volume != prev_has_volume) {
-        scene->geometry_manager->need_flags_update = true;
-        scene->object_manager->need_flags_update = true;
-        scene->volume_manager->need_update_step_size = true;
+        scene.geometry_manager->need_flags_update = true;
+        scene.object_manager->need_flags_update = true;
+        scene.volume_manager->need_update_step_size = true;
       }
       if (shader->has_volume || prev_has_volume) {
-        scene->volume_manager->tag_update(shader);
+        scene.volume_manager->tag_update(shader);
       }
 
       shader->has_volume_spatial_varying = false;
@@ -600,30 +600,30 @@ void ShaderManager::device_update_pre(Device * /*device*/,
   }
 
   /* Set this early as it is needed by volume rendering passes. */
-  KernelIntegrator *kintegrator = &dscene->data.integrator;
+  KernelIntegrator *kintegrator = &dscene.data.integrator;
   if (bool(kintegrator->use_volumes) != has_volumes) {
-    scene->tag_has_volume_modified();
+    scene.tag_has_volume_modified();
     kintegrator->use_volumes = has_volumes;
-    scene->camera->need_flags_update = true;
+    scene.camera->need_flags_update = true;
   }
 }
 
 void ShaderManager::device_update_post(Device *device,
-                                       DeviceScene *dscene,
+                                       DeviceScene &dscene,
                                        Scene *scene,
                                        Progress &progress)
 {
-  device_update_specific(device, *dscene, scene, progress);
+  device_update_specific(device, dscene, scene, progress);
 
   /* This runs after kernels have been loaded, so can copy to device. */
-  dscene->shaders.copy_to_device_if_modified();
-  dscene->svm_nodes.copy_to_device_if_modified();
+  dscene.shaders.copy_to_device_if_modified();
+  dscene.svm_nodes.copy_to_device_if_modified();
 }
 
 void ShaderManager::device_update_common(const Device * /*device*/,
                                          DeviceScene &dscene,
                                          const Scene &scene,
-                                         const Progress & /*progress*/)
+                                         Progress & /*progress*/)
 {
   dscene.shaders.free();
 
@@ -870,14 +870,14 @@ void ShaderManager::add_default(Scene &scene)
   }
 }
 
-uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph)
+uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph) const
 {
   uint64_t kernel_features = 0;
 
   for (ShaderNode *node : graph.nodes) {
     kernel_features |= node->get_feature();
     if (node->special_type == SHADER_SPECIAL_TYPE_CLOSURE) {
-      BsdfBaseNode *bsdf_node = static_cast<BsdfBaseNode *>(node);
+      const BsdfBaseNode *bsdf_node = static_cast<BsdfBaseNode *>(node);
       if (CLOSURE_IS_VOLUME(bsdf_node->get_closure_type())) {
         kernel_features |= KERNEL_FEATURE_NODE_VOLUME;
       }
@@ -930,17 +930,17 @@ uint64_t ShaderManager::get_kernel_features(const Scene &scene)
   return kernel_features;
 }
 
-float ShaderManager::linear_rgb_to_gray(const float3 c)
+float ShaderManager::linear_rgb_to_gray(const float3 c) const
 {
   return dot(c, rgb_to_y);
 }
 
-float3 ShaderManager::rec709_to_scene_linear(const float3 c)
+float3 ShaderManager::rec709_to_scene_linear(const float3 c) const
 {
   return to_local(c, rec709_to_r, rec709_to_g, rec709_to_b);
 }
 
-string ShaderManager::get_cryptomatte_materials(const Scene &scene)
+string ShaderManager::get_cryptomatte_materials(const Scene &scene) const
 {
   string manifest = "{";
   unordered_set<ustring> materials;

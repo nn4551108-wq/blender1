@@ -116,7 +116,7 @@ class ImageCache {
                                 const float texture_resolution,
                                 KernelImageTexture &tex);
 
-  void load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex);
+  void load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex) const;
 
   void load_image_tiled_descriptors(DeviceScene &dscene,
                                     std::span<KernelImageTexture> image_textures);
@@ -152,7 +152,7 @@ class ImageCache {
   void collect_statistics(const DeviceScene &dscene,
                           const KernelImageTexture &tex,
                           const ImageMetaData &metadata,
-                          ImageTileStats &tile_stats);
+                          ImageTileStats &tile_stats) const;
 
   const ImageCacheStats &get_stats() const
   {

@@ -19,7 +19,7 @@ CCL_NAMESPACE_BEGIN
 
 template<typename Float3Type>
 ccl_device_inline Float3Type svm_node_geometry_eval(KernelGlobals kg,
-                                                    ccl_private ShaderData *sd,
+                                                    ccl_private ShaderData &sd,
                                                     const NodeGeometry type)
 {
   Float3Type data;
@@ -29,7 +29,7 @@ ccl_device_inline Float3Type svm_node_geometry_eval(KernelGlobals kg,
       data = shading_position<Float3Type>(sd);
       break;
     case NODE_GEOM_N:
-      data = Float3Type(sd->N);
+      data = Float3Type(sd.N);
       break;
 #ifdef __DPDU__
     case NODE_GEOM_T:
@@ -40,13 +40,13 @@ ccl_device_inline Float3Type svm_node_geometry_eval(KernelGlobals kg,
       data = shading_incoming<Float3Type>(sd);
       break;
     case NODE_GEOM_Ng:
-      data = Float3Type(sd->Ng);
+      data = Float3Type(sd.Ng);
       break;
     case NODE_GEOM_uv:
-      data = Float3Type(make_float3(1.0f - sd->u - sd->v, sd->u, 0.0f));
+      data = Float3Type(make_float3(1.0f - sd.u - sd.v, sd.u, 0.0f));
       if constexpr (is_dual_v<Float3Type>) {
-        data.dx = make_float3(-sd->du.dx - sd->dv.dx, sd->du.dx, 0.0f);
-        data.dy = make_float3(-sd->du.dy - sd->dv.dy, sd->du.dy, 0.0f);
+        data.dx = make_float3(-sd.du.dx - sd.dv.dx, sd.du.dx, 0.0f);
+        data.dy = make_float3(-sd.du.dy - sd.dv.dy, sd.du.dy, 0.0f);
       }
       break;
     default:
@@ -58,7 +58,7 @@ ccl_device_inline Float3Type svm_node_geometry_eval(KernelGlobals kg,
 
 template<typename Float3Type>
 ccl_device_noinline void svm_node_geometry(KernelGlobals kg,
-                                           ccl_private ShaderData *sd,
+                                           ccl_private ShaderData &sd,
                                            ccl_private float *ccl_restrict stack,
                                            const ccl_global SVMNodeGeometry &ccl_restrict node)
 {
@@ -87,7 +87,7 @@ ccl_device_noinline void svm_node_geometry(KernelGlobals kg,
 /* Object Info */
 
 ccl_device_noinline void svm_node_object_info(KernelGlobals kg,
-                                              ccl_private const ShaderData *sd,
+                                              ccl_private const ShaderData &sd,
                                               ccl_private float *ccl_restrict stack,
                                               const ccl_global SVMNodeObjectInfo &ccl_restrict
                                                   node)
@@ -96,24 +96,24 @@ ccl_device_noinline void svm_node_object_info(KernelGlobals kg,
 
   switch (node.info_type) {
     case NODE_INFO_OB_LOCATION: {
-      stack_store_float3(stack, node.out_offset, object_location(kg, *sd));
+      stack_store_float3(stack, node.out_offset, object_location(kg, sd));
       return;
     }
     case NODE_INFO_OB_COLOR: {
-      stack_store_float3(stack, node.out_offset, object_color(kg, sd->object));
+      stack_store_float3(stack, node.out_offset, object_color(kg, sd.object));
       return;
     }
     case NODE_INFO_OB_ALPHA:
-      data = object_alpha(kg, sd->object);
+      data = object_alpha(kg, sd.object);
       break;
     case NODE_INFO_OB_INDEX:
-      data = object_pass_id(kg, sd->object);
+      data = object_pass_id(kg, sd.object);
       break;
     case NODE_INFO_MAT_INDEX:
       data = shader_pass_id(kg, sd);
       break;
     case NODE_INFO_OB_RANDOM: {
-      data = object_random_number(kg, sd->object);
+      data = object_random_number(kg, sd.object);
       break;
     }
     default:
@@ -187,7 +187,7 @@ ccl_device_noinline void svm_node_particle_info(KernelGlobals kg,
 /* Hair Info */
 
 ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
-                                            ccl_private const ShaderData *sd,
+                                            ccl_private const ShaderData &sd,
                                             ccl_private float *ccl_restrict stack,
                                             const ccl_global SVMNodeHairInfo &ccl_restrict node)
 {
@@ -196,7 +196,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
 
   switch (node.info_type) {
     case NODE_INFO_CURVE_IS_STRAND: {
-      data = (sd->type & PRIMITIVE_CURVE) != 0;
+      data = (sd.type & PRIMITIVE_CURVE) != 0;
       stack_store_float(stack, node.out_offset, data);
       break;
     }
@@ -217,7 +217,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
     }
     case NODE_INFO_CURVE_TANGENT_NORMAL: {
 #ifdef __HAIR__
-      data3 = curve_tangent_normal(sd);
+      data3 = curve_tangent_normal(&sd);
 #else
       data3 = zero_float3();
 #endif
@@ -232,7 +232,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
 /* Point Info */
 
 ccl_device_noinline void svm_node_point_info(KernelGlobals kg,
-                                             ccl_private const ShaderData *sd,
+                                             ccl_private const ShaderData &sd,
                                              ccl_private float *ccl_restrict stack,
                                              const ccl_global SVMNodePointInfo &ccl_restrict node)
 {
@@ -256,7 +256,7 @@ ccl_device_noinline void svm_node_point_info(KernelGlobals kg,
   }
 
   (void)kg;
-  (void)sd;
+  (void)&sd;
 }
 
 CCL_NAMESPACE_END

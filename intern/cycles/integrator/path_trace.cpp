@@ -89,14 +89,14 @@ void PathTrace::load_kernels()
   }
 }
 
-void PathTrace::alloc_work_memory()
+void PathTrace::alloc_work_memory() const
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->alloc_work_memory();
   }
 }
 
-bool PathTrace::ready_to_reset()
+bool PathTrace::ready_to_reset() const
 {
   /* The logic here is optimized for the best feedback in the viewport, which implies having a GPU
    * display. Of there is no such display, the logic here will break. */
@@ -257,14 +257,14 @@ void PathTrace::render_pipeline(RenderWork render_work)
   finalize_full_buffer_on_disk(render_work);
 }
 
-void PathTrace::render_init_kernel_execution()
+void PathTrace::render_init_kernel_execution() const
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->init_execution();
   }
 }
 
-void PathTrace::render_deinit_kernel_execution()
+void PathTrace::render_deinit_kernel_execution() const
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->deinit_execution();
@@ -980,12 +980,12 @@ void PathTrace::cancel()
   }
 }
 
-int PathTrace::get_num_samples_in_buffer()
+int PathTrace::get_num_samples_in_buffer() const
 {
   return render_scheduler_.get_num_rendered_samples();
 }
 
-bool PathTrace::is_cancel_requested()
+bool PathTrace::is_cancel_requested() const
 {
   if (render_cancel_.is_requested) {
     return true;
@@ -1244,7 +1244,7 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
   return success;
 }
 
-bool PathTrace::set_render_tile_pixels(PassAccessor &pass_accessor,
+bool PathTrace::set_render_tile_pixels(const PassAccessor &pass_accessor,
                                        const PassAccessor::Source &source)
 {
   bool success = true;

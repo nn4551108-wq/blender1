@@ -25,9 +25,8 @@ shadow_linking_light_eval_from_intersection(KernelGlobals kg,
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
   const LightType type = LightType(klight->type);
 
-  return (type == LIGHT_SUN) ?
-             sun_light_eval_from_intersection(klight, ray.D) :
-             light_eval_from_intersection(kg, &isect, ray.P, ray.D, N, path_flag);
+  return (type == LIGHT_SUN) ? sun_light_eval_from_intersection(klight, ray.D) :
+                               light_eval_from_intersection(kg, isect, ray.P, ray.D, N, path_flag);
 }
 
 ccl_device_inline float shadow_linking_light_sample_mis_weight(
@@ -132,7 +131,7 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
 #  endif
 
   mis_weight = light_sample_mis_weight_forward_surface(
-      kg, state, path_visibility, path_flag, emission_sd);
+      kg, state, path_visibility, path_flag, *emission_sd);
 
   light_weight = mis_weight * INTEGRATOR_STATE(state, shadow_link, dedicated_light_weight);
   light_group = object_lightgroup(kg, emission_sd->object);

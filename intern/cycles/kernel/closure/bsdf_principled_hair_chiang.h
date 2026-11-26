@@ -157,19 +157,19 @@ ccl_device_inline float longitudinal_scattering(float sin_theta_i,
 #ifdef __HAIR__
 /* Set up the hair closure. */
 ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
-                                      ccl_private ChiangHairBSDF *bsdf)
+                                      ccl_private ChiangHairBSDF &bsdf)
 {
-  bsdf->type = CLOSURE_BSDF_HAIR_CHIANG_ID;
-  bsdf->v = clamp(bsdf->v, 0.001f, 1.0f);
-  bsdf->s = clamp(bsdf->s, 0.001f, 1.0f);
+  bsdf.type = CLOSURE_BSDF_HAIR_CHIANG_ID;
+  bsdf.v = clamp(bsdf.v, 0.001f, 1.0f);
+  bsdf.s = clamp(bsdf.s, 0.001f, 1.0f);
   /* Apply Primary Reflection Roughness modifier. */
-  bsdf->m0_roughness = clamp(bsdf->m0_roughness * bsdf->v, 0.001f, 1.0f);
+  bsdf.m0_roughness = clamp(bsdf.m0_roughness * bsdf.v, 0.001f, 1.0f);
 
   /* Map from roughness_u and roughness_v to variance and scale factor. */
-  bsdf->v = sqr(0.726f * bsdf->v + 0.812f * sqr(bsdf->v) + 3.700f * pow20(bsdf->v));
-  bsdf->s = (0.265f * bsdf->s + 1.194f * sqr(bsdf->s) + 5.372f * pow22(bsdf->s)) * M_SQRT_PI_8_F;
-  bsdf->m0_roughness = sqr(0.726f * bsdf->m0_roughness + 0.812f * sqr(bsdf->m0_roughness) +
-                           3.700f * pow20(bsdf->m0_roughness));
+  bsdf.v = sqr(0.726f * bsdf.v + 0.812f * sqr(bsdf.v) + 3.700f * pow20(bsdf.v));
+  bsdf.s = (0.265f * bsdf.s + 1.194f * sqr(bsdf.s) + 5.372f * pow22(bsdf.s)) * M_SQRT_PI_8_F;
+  bsdf.m0_roughness = sqr(0.726f * bsdf.m0_roughness + 0.812f * sqr(bsdf.m0_roughness) +
+                          3.700f * pow20(bsdf.m0_roughness));
 
   /* Compute local frame, aligned to curve tangent and ray direction. */
   const float3 X = safe_normalize(sd.dPdu);
@@ -182,15 +182,15 @@ ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
 
   /* TODO: we convert this value to a cosine later and discard the sign, so
    * we could probably save some operations. */
-  bsdf->h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v :
-                                                                      dot(cross(sd.Ng, X), Z);
+  bsdf.h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v :
+                                                                     dot(cross(sd.Ng, X), Z);
 
-  kernel_assert(fabsf(bsdf->h) < 1.0f + 1e-4f);
+  kernel_assert(fabsf(bsdf.h) < 1.0f + 1e-4f);
   kernel_assert(isfinite_safe(Y));
-  kernel_assert(isfinite_safe(bsdf->h));
+  kernel_assert(isfinite_safe(bsdf.h));
 
-  bsdf->N = Y;
-  bsdf->alpha = -bsdf->alpha;
+  bsdf.N = Y;
+  bsdf.alpha = -bsdf.alpha;
   return SR_BSDF | SR_BSDF_HAS_EVAL | SR_BSDF_HAS_TRANSMISSION;
 }
 
@@ -255,22 +255,22 @@ ccl_device_inline void hair_alpha_angles(const float sin_theta_o,
 
 /* Evaluation function for our shader. */
 ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
-                                          const ccl_private ShaderData *sd,
+                                          const ccl_private ShaderData &sd,
                                           const ccl_private ShaderClosure *sc,
                                           const float3 wo,
                                           ccl_private float &pdf)
 {
-  kernel_assert(isfinite_safe(sd->P) && isfinite_safe(sd->ray_length));
+  kernel_assert(isfinite_safe(sd.P) && isfinite_safe(sd.ray_length));
 
   const ccl_private ChiangHairBSDF *bsdf = (const ccl_private ChiangHairBSDF *)sc;
   const float3 Y = bsdf->N;
 
-  const float3 X = safe_normalize(sd->dPdu);
+  const float3 X = safe_normalize(sd.dPdu);
   kernel_assert(fabsf(dot(X, Y)) < 1e-3f);
   const float3 Z = safe_normalize(cross(X, Y));
 
   /* local_I is the illumination direction. */
-  const float3 local_O = to_local(sd->wi, X, Y, Z);
+  const float3 local_O = to_local(sd.wi, X, Y, Z);
   const float3 local_I = to_local(wo, X, Y, Z);
 
   const float sin_theta_o = local_O.x;

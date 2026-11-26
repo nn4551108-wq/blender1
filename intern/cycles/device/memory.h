@@ -288,7 +288,7 @@ class device_memory {
   void restore_device();
 
   bool is_resident(Device *sub_device) const;
-  bool is_shared(const Device *sub_device) const;
+  bool is_shared(Device *sub_device) const;
 
   /* No copying and allowed.
    *
@@ -331,7 +331,7 @@ class device_memory {
   /* Free only the host buffer, leaving any device allocation intact. */
   void host_only_free();
 
-  bool device_is_cpu();
+  bool device_is_cpu() const;
 
   const char *name_;
   device_ptr original_device_ptr;
@@ -544,7 +544,7 @@ template<typename T> class device_vector : public device_memory {
     return modified;
   }
 
-  bool need_realloc()
+  bool need_realloc() const
   {
     return need_realloc_;
   }

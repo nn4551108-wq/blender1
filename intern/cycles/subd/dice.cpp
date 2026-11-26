@@ -48,7 +48,7 @@ EdgeDice::EdgeDice(const SubdParams &params_,
   }
 }
 
-float3 EdgeDice::eval_projected(const SubPatch &sub, const float2 uv)
+float3 EdgeDice::eval_projected(const SubPatch &sub, const float2 uv) const
 {
   float3 P;
 
@@ -60,12 +60,12 @@ float3 EdgeDice::eval_projected(const SubPatch &sub, const float2 uv)
   return P;
 }
 
-float EdgeDice::quad_area(const float3 &a, const float3 &b, const float3 &c, const float3 &d)
+float EdgeDice::quad_area(const float3 &a, const float3 &b, const float3 &c, const float3 &d) const
 {
   return triangle_area(a, b, d) + triangle_area(a, d, c);
 }
 
-float EdgeDice::scale_factor(const SubPatch &sub, const int Mu, const int Mv)
+float EdgeDice::scale_factor(const SubPatch &sub, const int Mu, const int Mv) const
 {
   /* estimate area as 4x largest of 4 quads */
   float3 P[3][3];

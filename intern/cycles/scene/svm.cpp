@@ -37,7 +37,7 @@ SVMShaderManager::~SVMShaderManager() = default;
 void SVMShaderManager::device_update_shader(Scene &scene,
                                             Shader *shader,
                                             Progress &progress,
-                                            array<int> &svm_nodes)
+                                            array<int> &svm_nodes) const
 {
   if (progress.get_cancel()) {
     return;
@@ -47,7 +47,7 @@ void SVMShaderManager::device_update_shader(Scene &scene,
   SVMCompiler::Summary summary;
   SVMCompiler compiler(scene, progress);
   compiler.background = (shader == scene.background->get_shader(&scene));
-  compiler.compile(shader, svm_nodes, 0, &summary);
+  compiler.compile(*shader, svm_nodes, 0, &summary);
 
   LOG_DEBUG << "Compilation summary:\n"
             << "Shader name: " << shader->name << "\n"
@@ -76,7 +76,7 @@ void SVMShaderManager::device_update_specific(Device *device,
   const double start_time = time_dt();
 
   /* test if we need to update */
-  device_free(device, &dscene, scene);
+  device_free(device, dscene, *scene);
 
   /* Build all shaders. */
   TaskPool task_pool;
@@ -145,11 +145,11 @@ void SVMShaderManager::device_update_specific(Device *device,
            << " seconds.";
 }
 
-void SVMShaderManager::device_free(Device *device, DeviceScene *dscene, Scene *scene)
+void SVMShaderManager::device_free(Device *device, DeviceScene &dscene, const Scene &scene)
 {
-  device_free_common(device, *dscene, *scene);
+  device_free_common(device, dscene, scene);
 
-  dscene->svm_nodes.free();
+  dscene.svm_nodes.free();
 }
 
 /* Graph Compiler */
@@ -169,7 +169,7 @@ SVMCompiler::SVMCompiler(Scene &scene, Progress &progress) : scene(&scene), prog
   svm_node_types_used = (std::atomic_int *)&scene.dscene.data.svm_usage;
 }
 
-int SVMCompiler::stack_size(SocketType::Type type)
+int SVMCompiler::stack_size(SocketType::Type type) const
 {
   int size = 0;
 
@@ -195,10 +195,10 @@ int SVMCompiler::stack_size(SocketType::Type type)
   return size;
 }
 
-int SVMCompiler::stack_size(const ShaderIO *io)
+int SVMCompiler::stack_size(const ShaderIO &io) const
 {
-  const SocketType::Type type = io->type();
-  const bool derivative = io->parent->need_derivatives();
+  const SocketType::Type type = io.type();
+  const bool derivative = io.parent->need_derivatives();
 
   return derivative ? stack_size(type) * 3 : stack_size(type);
 }
@@ -237,12 +237,12 @@ SVMStackOffset SVMCompiler::stack_find_offset(const int size)
   return 0;
 }
 
-SVMStackOffset SVMCompiler::stack_find_offset(const ShaderIO *io)
+SVMStackOffset SVMCompiler::stack_find_offset(const ShaderIO &io)
 {
   return stack_find_offset(stack_size(io));
 }
 
-void SVMCompiler::stack_clear_offset(const ShaderIO *io, const SVMStackOffset offset)
+void SVMCompiler::stack_clear_offset(const ShaderIO &io, const SVMStackOffset offset)
 {
   const int size = stack_size(io);
 
@@ -264,7 +264,7 @@ SVMStackOffset SVMCompiler::stack_assign(ShaderInput &input)
       ShaderNode *node = input.parent;
 
       /* not linked to output -> add nodes to load default value */
-      input.stack_offset = stack_find_offset(&input);
+      input.stack_offset = stack_find_offset(input);
 
       if (input.type() == SocketType::FLOAT) {
         add_value_node(node, node->get_float(input.socket_type), input.stack_offset);
@@ -290,7 +290,7 @@ SVMStackOffset SVMCompiler::stack_assign(ShaderOutput &output)
 {
   /* if no stack offset assigned yet, find one */
   if (output.stack_offset == SVM_STACK_INVALID) {
-    output.stack_offset = stack_find_offset(&output);
+    output.stack_offset = stack_find_offset(output);
   }
 
   return output.stack_offset;
@@ -339,7 +339,7 @@ SVMInputFloat3 SVMCompiler::input_float3(const char *name)
   };
 }
 
-SVMInputFloat3 SVMCompiler::input_float3_from_offset(const SVMStackOffset offset)
+SVMInputFloat3 SVMCompiler::input_float3_from_offset(const SVMStackOffset offset) const
 {
   return SVMInputFloat3{SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(offset)}, {0}, {0}};
 }
@@ -359,12 +359,12 @@ SVMStackOffset SVMCompiler::input_link(const char *name)
 SVMStackOffset SVMCompiler::output(const char *name)
 {
   ShaderOutput *shader_output = current_node->output(name);
-  return output(shader_output);
+  return output(*shader_output);
 }
 
-SVMStackOffset SVMCompiler::output(ShaderOutput *shader_output)
+SVMStackOffset SVMCompiler::output(ShaderOutput &shader_output)
 {
-  return (!shader_output->links.empty()) ? stack_assign(*shader_output) : SVM_STACK_INVALID;
+  return (!shader_output.links.empty()) ? stack_assign(shader_output) : SVM_STACK_INVALID;
 }
 
 void SVMCompiler::stack_link(const ShaderInput *input, ShaderOutput &output)
@@ -374,7 +374,7 @@ void SVMCompiler::stack_link(const ShaderInput *input, ShaderOutput &output)
     assert(stack_size(output.type()) == stack_size(input->link->type()));
 
     output.stack_offset = input->link->stack_offset;
-    const int size = stack_size(&output);
+    const int size = stack_size(output);
 
     for (int i = 0; i < size; i++) {
       active_stack.users[output.stack_offset + i]++;
@@ -384,7 +384,7 @@ void SVMCompiler::stack_link(const ShaderInput *input, ShaderOutput &output)
 
 bool SVMCompiler::is_sole_user(const ShaderNode *node,
                                const ShaderOutput &output,
-                               const ShaderNodeSet &done)
+                               const ShaderNodeSet &done) const
 {
   /* Check if the node is the only remaining user of the output, meaning the
    * output's stack space can be freed once the node is compiled. */
@@ -411,7 +411,7 @@ void SVMCompiler::stack_clear_users(const ShaderNode &node, const ShaderNodeSet 
 
     if (output && output->stack_offset != SVM_STACK_INVALID && is_sole_user(&node, *output, done))
     {
-      stack_clear_offset(output, output->stack_offset);
+      stack_clear_offset(*output, output->stack_offset);
       output->stack_offset = SVM_STACK_INVALID;
 
       for (ShaderInput *in : output->links) {
@@ -425,7 +425,7 @@ void SVMCompiler::stack_clear_temporary(ShaderNode &node)
 {
   for (ShaderInput *input : node.inputs) {
     if (!input->link && input->stack_offset != SVM_STACK_INVALID) {
-      stack_clear_offset(input, input->stack_offset);
+      stack_clear_offset(*input, input->stack_offset);
       input->stack_offset = SVM_STACK_INVALID;
     }
   }
@@ -454,7 +454,7 @@ static ShaderNodeType svm_node_type_with_derivatives(ShaderNodeType type)
 
 ShaderNodeType SVMCompiler::node_type(const ShaderNode *shader_node,
                                       const ShaderNodeType type,
-                                      const bool use_derivatives)
+                                      const bool use_derivatives) const
 {
   if ((use_derivatives || (shader_node && shader_node->need_derivatives())) &&
       current_type != SHADER_TYPE_VOLUME)
@@ -538,7 +538,7 @@ uint SVMCompiler::attribute(ustring name)
   return scene->shader_manager->get_attribute_id(name);
 }
 
-uint SVMCompiler::attribute(AttributeStandard std)
+uint SVMCompiler::attribute(AttributeStandard std) const
 {
   return scene->shader_manager->get_attribute_id(std);
 }
@@ -552,7 +552,7 @@ uint SVMCompiler::attribute_standard(ustring name)
 void SVMCompiler::find_dependencies(ShaderNodeSet &dependencies,
                                     const ShaderNodeSet &done,
                                     const ShaderInput &input,
-                                    const ShaderNode *skip_node)
+                                    const ShaderNode *skip_node) const
 {
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
   if (node != nullptr && !done.contains(node) && node != skip_node && !dependencies.contains(node))
@@ -591,13 +591,13 @@ void SVMCompiler::generate_node(ShaderNode &node, const ShaderNodeSet &done)
   }
 }
 
-int SVMCompiler::stack_node_output_size(const ShaderNode &node)
+int SVMCompiler::stack_node_output_size(const ShaderNode &node) const
 {
   /* Compute stack size that will be allocated by this node. */
   int size = 0;
   for (const ShaderOutput *output : node.outputs) {
     if (!output->links.empty() && output->stack_offset == SVM_STACK_INVALID) {
-      size += stack_size(output);
+      size += stack_size(*output);
     }
   }
   return size;
@@ -829,7 +829,7 @@ void SVMCompiler::generated_shared_closure_nodes(const ShaderNode *root_node,
 
 void SVMCompiler::find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
                                                   ShaderGraph &graph,
-                                                  const CompilerState &state)
+                                                  const CompilerState &state) const
 {
   for (ShaderNode *node : graph.nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
@@ -1177,7 +1177,7 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
   }
 }
 
-void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index, Summary *summary)
+void SVMCompiler::compile(Shader &shader, array<int> &svm_nodes, const int index, Summary *summary)
 {
   svm_node_types_used[NODE_SHADER_JUMP] = true;
   add_node(nullptr, NODE_SHADER_JUMP, SVMNodeShaderJump{0, 0, 0});
@@ -1189,14 +1189,14 @@ void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index
 
   const double time_start = time_dt();
 
-  const bool has_bump_from_displacement = shader->has_bump_from_displacement;
+  const bool has_bump_from_displacement = shader.has_bump_from_displacement;
 
-  current_shader = shader;
+  current_shader = &shader;
 
   /* generate bump shader */
   if (has_bump_from_displacement) {
     const scoped_timer timer((summary != nullptr) ? &summary->time_generate_bump : nullptr);
-    compile_type(*shader, *shader->graph.get(), SHADER_TYPE_BUMP);
+    compile_type(shader, *shader.graph.get(), SHADER_TYPE_BUMP);
     svm_nodes[index + 1] = svm_nodes.size();
     svm_nodes.append(current_svm_nodes);
   }
@@ -1204,7 +1204,7 @@ void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index
   /* generate surface shader */
   {
     const scoped_timer timer((summary != nullptr) ? &summary->time_generate_surface : nullptr);
-    compile_type(*shader, *shader->graph.get(), SHADER_TYPE_SURFACE);
+    compile_type(shader, *shader.graph.get(), SHADER_TYPE_SURFACE);
     /* only set jump offset if there's no bump shader, as the bump shader will fall thru to this
      * one if it exists */
     if (!has_bump_from_displacement) {
@@ -1216,7 +1216,7 @@ void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index
   /* generate volume shader */
   {
     const scoped_timer timer((summary != nullptr) ? &summary->time_generate_volume : nullptr);
-    compile_type(*shader, *shader->graph.get(), SHADER_TYPE_VOLUME);
+    compile_type(shader, *shader.graph.get(), SHADER_TYPE_VOLUME);
     svm_nodes[index + 2] = svm_nodes.size();
     svm_nodes.append(current_svm_nodes);
   }
@@ -1225,7 +1225,7 @@ void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index
   {
     const scoped_timer timer((summary != nullptr) ? &summary->time_generate_displacement :
                                                     nullptr);
-    compile_type(*shader, *shader->graph.get(), SHADER_TYPE_DISPLACEMENT);
+    compile_type(shader, *shader.graph.get(), SHADER_TYPE_DISPLACEMENT);
     svm_nodes[index + 3] = svm_nodes.size();
     svm_nodes.append(current_svm_nodes);
   }
@@ -1238,7 +1238,7 @@ void SVMCompiler::compile(Shader *shader, array<int> &svm_nodes, const int index
   }
 
   /* Estimate emission for MIS. */
-  shader->estimate_emission();
+  shader.estimate_emission();
 }
 
 /* Compiler summary implementation. */

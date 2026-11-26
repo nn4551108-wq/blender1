@@ -96,7 +96,7 @@ ccl_device_forceinline void integrator_split_shadow_catcher(
 {
   /* Test if we hit a shadow catcher object, and potentially split the path to continue tracing two
    * paths from here. */
-  const uint object_flags = intersection_get_object_flags(kg, &isect);
+  const uint object_flags = intersection_get_object_flags(kg, isect);
   if (!kernel_shadow_catcher_is_path_split_bounce(kg, state, object_flags)) {
     return;
   }
@@ -174,7 +174,7 @@ ccl_device_forceinline void integrator_intersect_next_kernel_after_shadow_catche
 
   const int shader = intersection_get_shader(kg, isect);
   const int shader_flags = kernel_data_fetch(shaders, shader).flags;
-  const uint object_flags = intersection_get_object_flags(kg, &isect);
+  const uint object_flags = intersection_get_object_flags(kg, isect);
   const bool use_caustics = kernel_data.integrator.use_caustics &&
                             (object_flags & SD_OBJECT_CAUSTICS_RECEIVER);
   const bool use_raytrace_kernel = (shader_flags & SD_HAS_RAYTRACE);
@@ -258,7 +258,7 @@ ccl_device_forceinline void integrator_intersect_next_kernel(
       const int flags = kernel_data_fetch(shaders, shader).flags;
 
       if (!integrator_intersect_terminate(kg, state, flags)) {
-        const uint object_flags = intersection_get_object_flags(kg, &isect);
+        const uint object_flags = intersection_get_object_flags(kg, isect);
         const bool use_caustics = kernel_data.integrator.use_caustics &&
                                   (object_flags & SD_OBJECT_CAUSTICS_RECEIVER);
         const bool use_raytrace_kernel = (flags & SD_HAS_RAYTRACE);
@@ -303,18 +303,18 @@ template<DeviceKernel current_kernel>
 ccl_device_forceinline void integrator_intersect_next_kernel_after_volume(
     KernelGlobals kg,
     IntegratorState state,
-    const ccl_private Intersection *ccl_restrict isect,
+    const ccl_private Intersection &ccl_restrict isect,
     ccl_global float *ccl_restrict render_buffer)
 {
-  if (isect->prim != PRIM_NONE) {
+  if (isect.prim != PRIM_NONE) {
     /* Hit a surface, continue with light or surface kernel. */
-    if (isect->type & PRIMITIVE_LAMP) {
+    if (isect.type & PRIMITIVE_LAMP) {
       integrator_path_next(state, current_kernel, DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_FORWARD);
       return;
     }
 
     /* Hit a surface, continue with surface kernel unless terminated. */
-    const int shader = intersection_get_shader(kg, *isect);
+    const int shader = intersection_get_shader(kg, isect);
     const int shader_flags = kernel_data_fetch(shaders, shader).flags;
     const uint object_flags = intersection_get_object_flags(kg, isect);
     const bool use_caustics = kernel_data.integrator.use_caustics &&
@@ -335,7 +335,7 @@ ccl_device_forceinline void integrator_intersect_next_kernel_after_volume(
 
 #ifdef __SHADOW_CATCHER__
     /* Handle shadow catcher. */
-    integrator_split_shadow_catcher(kg, state, *isect, render_buffer);
+    integrator_split_shadow_catcher(kg, state, isect, render_buffer);
 #endif
     return;
   }

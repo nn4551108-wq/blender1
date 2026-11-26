@@ -979,12 +979,12 @@ void BlenderSession::view_draw(const int w, const int h)
   session->draw();
 }
 
-void BlenderSession::get_status(string &status, string &substatus)
+void BlenderSession::get_status(string &status, string &substatus) const
 {
   session->progress.get_status(status, substatus);
 }
 
-void BlenderSession::get_progress(double &progress, double &total_time, double &render_time)
+void BlenderSession::get_progress(double &progress, double &total_time, double &render_time) const
 {
   session->progress.get_time(total_time, render_time);
   progress = session->progress.get_progress();

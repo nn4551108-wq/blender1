@@ -203,7 +203,7 @@ ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure *sc
                                              const float3 wi,
                                              const float2 rand,
                                              ccl_private Spectrum &eval,
-                                             ccl_private float3 *wo,
+                                             ccl_private float3 &wo,
                                              ccl_private float &pdf,
                                              ccl_private float2 &sampled_roughness)
 {
@@ -241,7 +241,7 @@ ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure *sc
   float sinphi;
   float cosphi;
   fast_sincosf(phi, sinphi, cosphi);
-  *wo = (cosphi * costheta_i) * locy - (sinphi * costheta_i) * locx + (sintheta_i)*Tg;
+  wo = (cosphi * costheta_i) * locy - (sinphi * costheta_i) * locx + (sintheta_i)*Tg;
 
   pdf = fabsf(phi_pdf * theta_pdf);
   if (M_PI_2_F - fabsf(theta_i) < 0.001f) {
@@ -253,7 +253,7 @@ ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure *sc
   /* TODO(sergey): Should always be negative, but seems some precision issue
    * is involved here.
    */
-  kernel_assert(dot(locy, *wo) < 1e-4f);
+  kernel_assert(dot(locy, wo) < 1e-4f);
 
   return LABEL_TRANSMIT | LABEL_GLOSSY;
 }

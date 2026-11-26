@@ -169,11 +169,11 @@ void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   }
 }
 
-void ShaderNode::global_attributes(const Shader & /*shader*/, AttributeRequestSet & /*attributes*/)
+void ShaderNode::global_attributes(const Shader & /*shader*/, AttributeRequestSet * /*attributes*/)
 {
 }
 
-bool ShaderNode::equals(const ShaderNode &other)
+bool ShaderNode::equals(const ShaderNode &other) const
 {
   if (type != other.type || bump != other.bump) {
     return false;
@@ -404,7 +404,7 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
   }
 }
 
-void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input)
+void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const
 {
   /* find all nodes that this input depends on directly and indirectly */
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
@@ -592,7 +592,7 @@ void ShaderGraph::constant_fold(Scene *scene)
 }
 
 /* Simplification. */
-void ShaderGraph::simplify_settings(const Scene *scene)
+void ShaderGraph::simplify_settings(Scene *scene)
 {
   for (ShaderNode *node : nodes) {
     node->simplify_settings(scene);
@@ -1202,7 +1202,7 @@ int ShaderGraph::get_num_closures()
 
   int num_closures = 0;
   int num_volume_closures = 0;
-  for (ShaderNode *node : nodes) {
+  for (const ShaderNode *node : nodes) {
     const ClosureType closure_type = node->get_closure_type();
     if (closure_type == CLOSURE_NONE_ID) {
       continue;

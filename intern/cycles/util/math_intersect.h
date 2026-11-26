@@ -168,7 +168,7 @@ ccl_device_forceinline bool ray_triangle_intersect(const float3 ray_P,
                                                    const float3 tri_c,
                                                    ccl_private float &isect_u,
                                                    ccl_private float &isect_v,
-                                                   ccl_private float *isect_t)
+                                                   ccl_private float &isect_t)
 {
   /* This implementation matches the Plücker coordinates triangle intersection
    * in Embree. */
@@ -216,7 +216,7 @@ ccl_device_forceinline bool ray_triangle_intersect(const float3 ray_P,
   const float rcp_uvw = (fabsf(UVW) < 1e-18f) ? 0.0f : ray_triangle_reciprocal(UVW);
   isect_u = min(U * rcp_uvw, 1.0f);
   isect_v = min(V * rcp_uvw, 1.0f);
-  *isect_t = t;
+  isect_t = t;
   return true;
 }
 

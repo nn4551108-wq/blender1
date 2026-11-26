@@ -43,34 +43,34 @@ struct MikkMeshWrapper {
   {
   }
 
-  int GetNumFaces()
+  int GetNumFaces() const
   {
     return mesh->num_triangles();
   }
 
-  int GetNumVerticesOfFace(const int /*face_num*/)
+  int GetNumVerticesOfFace(const int /*face_num*/) const
   {
     return 3;
   }
 
-  int CornerIndex(const int face_num, const int vert_num)
+  int CornerIndex(const int face_num, const int vert_num) const
   {
     return face_num * 3 + vert_num;
   }
 
-  int VertexIndex(const int face_num, const int vert_num)
+  int VertexIndex(const int face_num, const int vert_num) const
   {
     const int corner = CornerIndex(face_num, vert_num);
     return mesh->get_triangles()[corner];
   }
 
-  mikk::float3 GetPosition(const int face_num, const int vert_num)
+  mikk::float3 GetPosition(const int face_num, const int vert_num) const
   {
     const float3 vP = float3(position[VertexIndex(face_num, vert_num)]);
     return mikk::float3(vP.x, vP.y, vP.z);
   }
 
-  mikk::float3 GetTexCoord(const int face_num, const int vert_num)
+  mikk::float3 GetTexCoord(const int face_num, const int vert_num) const
   {
     /* TODO: Check whether introducing a template boolean in order to
      * turn this into a constexpr is worth it. */
@@ -85,7 +85,7 @@ struct MikkMeshWrapper {
     return mikk::float3(uv.x, uv.y, 1.0f);
   }
 
-  mikk::float3 GetNormal(const int face_num, const int vert_num)
+  mikk::float3 GetNormal(const int face_num, const int vert_num) const
   {
     float3 vN;
     if (mesh->get_smooth()[face_num]) {
@@ -238,13 +238,12 @@ bool Mesh::Triangle::valid(const packed_float3 *verts) const
 
 /* SubdFace */
 
-float3 Mesh::SubdFace::normal(const Mesh *mesh) const
+float3 Mesh::SubdFace::normal(const Mesh &mesh) const
 {
-  const packed_float3 *verts =
-      mesh->subd_attributes.find(ATTR_STD_POSITION)->data<packed_float3>();
-  const float3 v0 = verts[mesh->subd_face_corners[start_corner + 0]];
-  const float3 v1 = verts[mesh->subd_face_corners[start_corner + 1]];
-  const float3 v2 = verts[mesh->subd_face_corners[start_corner + 2]];
+  const packed_float3 *verts = mesh.subd_attributes.find(ATTR_STD_POSITION)->data<packed_float3>();
+  const float3 v0 = verts[mesh.subd_face_corners[start_corner + 0]];
+  const float3 v1 = verts[mesh.subd_face_corners[start_corner + 1]];
+  const float3 v2 = verts[mesh.subd_face_corners[start_corner + 2]];
 
   return safe_normalize(cross(v1 - v0, v2 - v0));
 }
@@ -323,7 +322,7 @@ NODE_DEFINE(Mesh)
   return type;
 }
 
-bool Mesh::need_tessellation()
+bool Mesh::need_tessellation() const
 {
   return (subdivision_type != SUBDIVISION_NONE) &&
          (position_is_modified() || subd_dicing_rate_is_modified() ||
@@ -738,7 +737,7 @@ void Mesh::add_vertex_normals()
 
     for (size_t i = 0; i < get_num_subd_faces(); i++) {
       const SubdFace face = get_subd_face(i);
-      const float3 fN = face.normal(this);
+      const float3 fN = face.normal(*this);
 
       for (size_t j = 0; j < face.num_corners; j++) {
         const size_t corner = subd_face_corners[face.start_corner + j];
@@ -902,7 +901,7 @@ void Mesh::pack_shaders(const Scene &scene, uint *tri_shader)
   }
 }
 
-void Mesh::pack_triangles(packed_uint3 *tri_vindex)
+void Mesh::pack_triangles(packed_uint3 *tri_vindex) const
 {
   const size_t triangles_size = num_triangles();
   const int *p_tris = triangles.data();

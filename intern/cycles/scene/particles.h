@@ -36,7 +36,7 @@ class ParticleSystem : public Node {
   ParticleSystem();
   ~ParticleSystem() override;
 
-  void tag_update(Scene *scene);
+  void tag_update(Scene &scene) const;
 
   array<Particle> particles;
 };
@@ -53,9 +53,12 @@ class ParticleSystemManager {
   void device_update_particles(const Device *device,
                                DeviceScene &dscene,
                                const Scene &scene,
-                               const Progress &progress);
-  void device_update(Device *device, DeviceScene &dscene, const Scene *scene, Progress &progress);
-  void device_free(Device *device, DeviceScene *dscene);
+                               const Progress &progress) const;
+  void device_update(const Device *device,
+                     DeviceScene &dscene,
+                     const Scene *scene,
+                     Progress &progress);
+  void device_free(const Device *device, DeviceScene &dscene) const;
 
   void tag_update(Scene *scene);
 

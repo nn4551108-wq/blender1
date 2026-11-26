@@ -199,16 +199,19 @@ class ShaderManager {
   }
 
   /* device update */
-  void device_update_pre(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_update_post(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  virtual void device_free(Device *device, DeviceScene *dscene, Scene *scene) = 0;
+  void device_update_pre(const Device *device,
+                         DeviceScene &dscene,
+                         Scene &scene,
+                         const Progress &progress) const;
+  void device_update_post(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
+  virtual void device_free(Device *device, DeviceScene &dscene, const Scene &scene) = 0;
 
   /* get globally unique id for a type of attribute */
   virtual uint64_t get_attribute_id(ustring name);
-  virtual uint64_t get_attribute_id(AttributeStandard std);
+  virtual uint64_t get_attribute_id(AttributeStandard std) const;
 
   /* get shader id for mesh faces */
-  int get_shader_id(const Shader &shader, bool smooth = false);
+  int get_shader_id(const Shader &shader, bool smooth = false) const;
 
   /* add default shaders to scene, to use as default for things that don't
    * have any shader assigned explicitly */
@@ -217,10 +220,10 @@ class ShaderManager {
   /* Selective nodes compilation. */
   uint64_t get_kernel_features(const Scene &scene);
 
-  float linear_rgb_to_gray(const float3 c);
-  float3 rec709_to_scene_linear(const float3 c);
+  float linear_rgb_to_gray(const float3 c) const;
+  float3 rec709_to_scene_linear(const float3 c) const;
 
-  string get_cryptomatte_materials(const Scene &scene);
+  string get_cryptomatte_materials(const Scene &scene) const;
 
   void tag_update(Scene *scene, const uint32_t flag);
 
@@ -228,7 +231,7 @@ class ShaderManager {
 
   void init_xyz_transforms();
 
-  const string &get_scene_linear_interop_id()
+  const string &get_scene_linear_interop_id() const
   {
     return scene_linear_interop_id;
   }
@@ -271,7 +274,7 @@ class ShaderManager {
 
   void compute_thin_film_table(const Transform &xyz_to_rgb);
 
-  uint64_t get_graph_kernel_features(ShaderGraph &graph);
+  uint64_t get_graph_kernel_features(ShaderGraph &graph) const;
 
   virtual void device_update_specific(Device *device,
                                       DeviceScene &dscene,
@@ -281,7 +284,7 @@ class ShaderManager {
   void device_update_common(const Device *device,
                             DeviceScene &dscene,
                             const Scene &scene,
-                            const Progress &progress);
+                            Progress &progress);
   void device_free_common(const Device *device, DeviceScene &dscene, const Scene &scene);
 };
 

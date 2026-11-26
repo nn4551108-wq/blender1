@@ -482,7 +482,7 @@ class VertexAverageComparator {
  public:
   VertexAverageComparator(const packed_float3 *verts, size_t /*num_verts*/) : verts_(verts) {}
 
-  bool operator()(const int &vert_idx_a, const int &vert_idx_b)
+  bool operator()(const int &vert_idx_a, const int &vert_idx_b) const
   {
     const float3 vert_a = verts_[vert_idx_a];
     const float3 vert_b = verts_[vert_idx_b];

@@ -580,7 +580,7 @@ static void ExportCurveSegmentsMotion(const Hair &hair,
 
 /* Hair Curve Sync */
 
-bool BlenderSync::object_has_particle_hair(blender::Object &b_ob)
+bool BlenderSync::object_has_particle_hair(blender::Object &b_ob) const
 {
   /* Test if the object has a particle modifier with hair. */
   for (blender::ModifierData &b_mod : b_ob.modifiers) {
@@ -1125,7 +1125,10 @@ static void export_hair_curves_motion(Hair &hair,
 }
 
 /* Hair object. */
-void BlenderSync::sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step)
+void BlenderSync::sync_hair(Hair &hair,
+                            const BObjectInfo &b_ob_info,
+                            bool motion,
+                            const int motion_step)
 {
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
   const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);

@@ -121,7 +121,7 @@ class DenoiseImage {
    * on the device. Channels are reshuffled following the provided mapping. */
   void read_pixels(const DenoiseImageLayer &layer,
                    const BufferParams &params,
-                   float *input_pixels);
+                   float *input_pixels) const;
   bool read_previous_pixels(const DenoiseImageLayer &layer,
                             const BufferParams &params,
                             float *input_pixels);

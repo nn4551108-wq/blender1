@@ -168,30 +168,30 @@ ccl_device_inline void object_inverse_position_transform(KernelGlobals kg,
  * Works with both plain types (float3) and dual types (dual3). */
 template<class Float3Type>
 ccl_device_inline void object_inverse_position_transform_if_object(
-    KernelGlobals kg, const ccl_private ShaderData *sd, ccl_private Float3Type *P)
+    KernelGlobals kg, const ccl_private ShaderData &sd, ccl_private Float3Type *P)
 {
-  if (sd->object != OBJECT_NONE) {
-    object_inverse_position_transform(kg, sd, P);
+  if (sd.object != OBJECT_NONE) {
+    object_inverse_position_transform(kg, &sd, P);
   }
 }
 
 /* Transform normal from world to object space */
 
 ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
-                                                       const ccl_private ShaderData *sd,
+                                                       const ccl_private ShaderData &sd,
                                                        ccl_private float3 *N)
 {
 #ifdef __OBJECT_MOTION__
-  if (sd->object_flag & SD_OBJECT_MOTION) {
-    if (sd->object != OBJECT_NONE) {
-      *N = safe_normalize(transform_direction_transposed_auto(&sd->ob_tfm_motion, *N));
+  if (sd.object_flag & SD_OBJECT_MOTION) {
+    if (sd.object != OBJECT_NONE) {
+      *N = safe_normalize(transform_direction_transposed_auto(&sd.ob_tfm_motion, *N));
     }
     return;
   }
 #endif
 
-  if (sd->object != OBJECT_NONE) {
-    const Transform tfm = object_fetch_transform(kg, sd->object, OBJECT_TRANSFORM);
+  if (sd.object != OBJECT_NONE) {
+    const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
     *N = safe_normalize(transform_direction_transposed(&tfm, *N));
   }
 }
@@ -381,9 +381,9 @@ ccl_device_inline float object_volume_density(KernelGlobals kg, const int object
 
 /* Pass ID for shader */
 
-ccl_device int shader_pass_id(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device int shader_pass_id(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  return kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).pass_id;
+  return kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).pass_id;
 }
 
 /* Cryptomatte ID */

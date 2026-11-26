@@ -199,7 +199,7 @@ class DeviceQueue {
   void debug_enqueue_begin(DeviceKernel kernel, const int work_size);
   void debug_enqueue_end();
   void debug_synchronize();
-  string debug_active_kernels();
+  string debug_active_kernels() const;
 
   /* Combination of kernels enqueued together sync last synchronize. */
   DeviceKernelMask last_kernels_enqueued_ = {false};

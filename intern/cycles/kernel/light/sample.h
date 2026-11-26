@@ -70,7 +70,7 @@ light_sample_shader_eval_forward(KernelGlobals kg,
     light_normal_uv_from_position(kg, klight, P, ray_D, Ng, uv);
 
     shader_setup_from_sample(kg,
-                             emission_sd,
+                             *emission_sd,
                              P,
                              Ng,
                              -ray_D,
@@ -167,27 +167,27 @@ ccl_device_inline bool light_sample_terminate(KernelGlobals kg,
  * point. */
 
 ccl_device_inline float3 shadow_ray_smooth_surface_offset(
-    KernelGlobals kg, const ccl_private ShaderData *ccl_restrict sd, const float3 Ng)
+    KernelGlobals kg, const ccl_private ShaderData &ccl_restrict sd, const float3 Ng)
 {
   float3 V[3];
   float3 N[3];
 
-  if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {
-    motion_triangle_vertices_and_normals(kg, *sd, V, N);
+  if (sd.type == PRIMITIVE_MOTION_TRIANGLE) {
+    motion_triangle_vertices_and_normals(kg, sd, V, N);
   }
   else {
-    kernel_assert(sd->type == PRIMITIVE_TRIANGLE);
+    kernel_assert(sd.type == PRIMITIVE_TRIANGLE);
     triangle_vertices_and_normals(kg, sd, V, N);
   }
 
-  const float u = 1.0f - sd->u - sd->v;
-  const float v = sd->u;
-  const float w = sd->v;
+  const float u = 1.0f - sd.u - sd.v;
+  const float v = sd.u;
+  const float w = sd.v;
   const float3 P = V[0] * u + V[1] * v + V[2] * w; /* Local space */
   float3 n = N[0] * u + N[1] * v + N[2] * w;       /* We get away without normalization */
 
-  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_dir_transform(kg, *sd, n); /* Normal x scale, to world space */
+  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    object_dir_transform(kg, sd, n); /* Normal x scale, to world space */
   }
 
   /* Parabolic approximation */
@@ -223,26 +223,26 @@ ccl_device_inline float3 shadow_ray_smooth_surface_offset(
 /* Ray offset to avoid shadow terminator artifact. */
 
 ccl_device_inline float3 shadow_ray_offset(KernelGlobals kg,
-                                           const ccl_private ShaderData *ccl_restrict sd,
+                                           const ccl_private ShaderData &ccl_restrict sd,
                                            const float3 L,
                                            ccl_private bool &r_skip_self)
 {
-  float3 P = sd->P;
+  float3 P = sd.P;
 
-  if ((sd->type & PRIMITIVE_TRIANGLE) && (sd->shader & SHADER_SMOOTH_NORMAL)) {
+  if ((sd.type & PRIMITIVE_TRIANGLE) && (sd.shader & SHADER_SMOOTH_NORMAL)) {
     const float offset_cutoff =
-        kernel_data_fetch(objects, sd->object).shadow_terminator_geometry_offset;
+        kernel_data_fetch(objects, sd.object).shadow_terminator_geometry_offset;
     /* Do ray offset (heavy stuff) only for close to be terminated triangles:
      * offset_cutoff = 0.1f means that 10-20% of rays will be affected. Also
      * make a smooth transition near the threshold. */
     if (offset_cutoff > 0.0f) {
-      float NL = dot(sd->N, L);
+      float NL = dot(sd.N, L);
       const bool transmit = (NL < 0.0f);
       if (NL < 0) {
         NL = -NL;
       }
 
-      const float3 Ng = (transmit ? -sd->Ng : sd->Ng);
+      const float3 Ng = (transmit ? -sd.Ng : sd.Ng);
       const float NgL = dot(Ng, L);
 
       const float offset_amount = (NL < offset_cutoff) ?
@@ -307,7 +307,7 @@ ccl_device_inline void light_sample_to_surface_shadow_ray(
     ccl_private Ray &ray)
 {
   bool skip_self = true;
-  const float3 P = shadow_ray_offset(kg, &sd, ls.D, skip_self);
+  const float3 P = shadow_ray_offset(kg, sd, ls.D, skip_self);
   shadow_ray_setup(sd, ls, P, ray, skip_self);
 }
 
@@ -425,28 +425,28 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
 /* Update light sample with new shading point position for MNEE. The position on the light is fixed
  * except for directional light. */
 ccl_device_forceinline void light_sample_update(KernelGlobals kg,
-                                                ccl_private LightSample *ls,
+                                                ccl_private LightSample &ls,
                                                 const float3 P,
                                                 const float3 N,
                                                 const uint32_t path_flag)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls->prim);
+  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
 
-  if (ls->type == LIGHT_POINT) {
-    point_light_mnee_sample_update(klight, *ls, P, N, path_flag);
+  if (ls.type == LIGHT_POINT) {
+    point_light_mnee_sample_update(klight, ls, P, N, path_flag);
   }
-  else if (ls->type == LIGHT_SPOT) {
-    spot_light_mnee_sample_update(kg, klight, *ls, P, N, path_flag);
+  else if (ls.type == LIGHT_SPOT) {
+    spot_light_mnee_sample_update(kg, klight, ls, P, N, path_flag);
   }
-  else if (ls->type == LIGHT_AREA) {
-    area_light_mnee_sample_update(klight, *ls, P);
+  else if (ls.type == LIGHT_AREA) {
+    area_light_mnee_sample_update(klight, ls, P);
   }
   else {
     /* Keep previous values. */
   }
 
   /* Re-apply already computed selection pdf. */
-  ls->pdf *= ls->pdf_selection;
+  ls.pdf *= ls.pdf_selection;
 }
 
 /* Forward sampling.
@@ -462,14 +462,14 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
     IntegratorState state,
     const PathRayVisibility path_visibility,
     const uint32_t path_flag,
-    const ccl_private ShaderData *sd)
+    const ccl_private ShaderData &sd)
 {
   bool has_mis = !(path_flag & PATH_RAY_MIS_SKIP) &&
-                 (sd->shader_flag &
-                  ((sd->runtime_flag & SR_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
+                 (sd.shader_flag &
+                  ((sd.runtime_flag & SR_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
 
 #ifdef __HAIR__
-  has_mis &= (sd->type & PRIMITIVE_TRIANGLE);
+  has_mis &= (sd.type & PRIMITIVE_TRIANGLE);
 #endif
 
   if (!has_mis) {
@@ -477,8 +477,8 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
   }
 
   const float bsdf_pdf = INTEGRATOR_STATE(state, path, mis_ray_pdf);
-  const float t = sd->ray_length;
-  float pdf = triangle_light_pdf(kg, *sd, t);
+  const float t = sd.ray_length;
+  float pdf = triangle_light_pdf(kg, sd, t);
 
   /* Light selection pdf. */
 #ifdef __LIGHT_TREE__
@@ -487,10 +487,10 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
     const float dt = INTEGRATOR_STATE(state, ray, previous_dt);
     const float3 N = INTEGRATOR_STATE(state, path, mis_origin_n);
 
-    const uint lookup_offset = kernel_data_fetch(object_lookup_offset, sd->object);
-    const uint prim_offset = kernel_data_fetch(object_prim_offset, sd->object);
+    const uint lookup_offset = kernel_data_fetch(object_lookup_offset, sd.object);
+    const uint prim_offset = kernel_data_fetch(object_prim_offset, sd.object);
     const uint triangle = kernel_data_fetch(triangle_to_tree,
-                                            sd->prim - prim_offset + lookup_offset);
+                                            sd.prim - prim_offset + lookup_offset);
 
     pdf *= light_tree_pdf(kg,
                           ray_P,
@@ -498,7 +498,7 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
                           dt,
                           path_visibility,
                           path_flag,
-                          sd->object,
+                          sd.object,
                           triangle,
                           light_link_receiver_forward(kg, state));
   }

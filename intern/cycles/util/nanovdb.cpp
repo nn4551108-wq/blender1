@@ -62,7 +62,7 @@ template<typename NanoBuildT> class NanoToOpenVDBMask {
     return this->template processNode<NanoNode1, OpenNode1>(node);
   }
 
-  template<typename NanoLeafT> OpenNode0 *process(const NanoLeafT *node);
+  template<typename NanoLeafT> OpenNode0 *process(const NanoLeafT *node) const;
 };
 
 template<typename NanoBuildT>
@@ -137,7 +137,7 @@ DstNodeT *NanoToOpenVDBMask<T>::processNode(const SrcNodeT *srcNode)
 template<typename T>
 template<typename NanoLeafT>
 inline typename NanoToOpenVDBMask<T>::OpenNode0 *NanoToOpenVDBMask<T>::process(
-    const NanoLeafT *srcNode)
+    const NanoLeafT *srcNode) const
 {
   static_assert(std::is_same_v<NanoLeafT, NanoNode0>, "NanoToOpenVDBMask wrong leaf type");
   OpenNode0 *dstNode = new OpenNode0(); /* Un-initialized for fast construction. */

@@ -30,11 +30,11 @@ class DebugFlags {
     /* Check functions to see whether instructions up to the given one
      * are allowed for use.
      */
-    bool has_avx2()
+    bool has_avx2() const
     {
       return has_sse42() && avx2;
     }
-    bool has_sse42()
+    bool has_sse42() const
     {
       return sse42;
     }

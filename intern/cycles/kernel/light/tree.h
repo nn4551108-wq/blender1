@@ -305,18 +305,18 @@ ccl_device void light_tree_node_importance(const float3 P,
                                            const float3 N_or_D,
                                            const float t,
                                            const bool has_transmission,
-                                           const ccl_global KernelLightTreeNode *knode,
+                                           const ccl_global KernelLightTreeNode &knode,
                                            ccl_private float &max_importance,
                                            ccl_private float &min_importance)
 {
-  const KernelBoundingCone bcone = knode->bcone;
-  const KernelBoundingBox bbox = knode->bbox;
+  const KernelBoundingCone bcone = knode.bcone;
+  const KernelBoundingBox bbox = knode.bbox;
 
   float3 point_to_centroid;
   float cos_theta_u;
   float distance;
   float theta_d;
-  if (knode->type == LIGHT_TREE_DISTANT) {
+  if (knode.type == LIGHT_TREE_DISTANT) {
     point_to_centroid = -bcone.axis;
     cos_theta_u = fast_cosf(bcone.theta_o + bcone.theta_e);
     distance = 1.0f;
@@ -387,7 +387,7 @@ ccl_device void light_tree_node_importance(const float3 P,
                                            bcone,
                                            distance,
                                            distance,
-                                           knode->energy,
+                                           knode.energy,
                                            theta_d,
                                            max_importance,
                                            min_importance);
@@ -414,7 +414,7 @@ ccl_device void light_tree_emitter_importance(KernelGlobals kg,
                                                                      kemitter->mesh.node_id);
 
     light_tree_node_importance<in_volume_segment>(
-        P, N_or_D, t, has_transmission, knode, max_importance, min_importance);
+        P, N_or_D, t, has_transmission, *knode, max_importance, min_importance);
     return;
   }
 
@@ -542,7 +542,7 @@ ccl_device void light_tree_child_importance(KernelGlobals kg,
   }
   else if (knode->num_emitters != 0) {
     light_tree_node_importance<in_volume_segment>(
-        P, N_or_D, t, has_transmission, knode, max_importance, min_importance);
+        P, N_or_D, t, has_transmission, *knode, max_importance, min_importance);
   }
 }
 
@@ -596,14 +596,14 @@ ccl_device int light_tree_cluster_select_emitter(KernelGlobals kg,
                                                  ccl_private float3 &N_or_D,
                                                  ccl_private float &t,
                                                  const bool has_transmission,
-                                                 ccl_private int *node_index,
-                                                 ccl_private float *pdf_factor)
+                                                 ccl_private int &node_index,
+                                                 ccl_private float &pdf_factor)
 {
   float selected_importance[2] = {0.0f, 0.0f};
   float total_importance[2] = {0.0f, 0.0f};
   int selected_index = -1;
-  const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, *node_index);
-  *node_index = -1;
+  const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
+  node_index = -1;
 
   kernel_assert(knode->num_emitters <= sizeof(uint) * 8);
   /* Mark emitters with valid importance. Used for reservoir when total minimum importance = 0. */
@@ -664,8 +664,8 @@ ccl_device int light_tree_cluster_select_emitter(KernelGlobals kg,
     }
   }
 
-  *pdf_factor *= 0.5f * (selected_importance[0] / total_importance[0] +
-                         selected_importance[1] / total_importance[1]);
+  pdf_factor *= 0.5f * (selected_importance[0] / total_importance[0] +
+                        selected_importance[1] / total_importance[1]);
 
   const ccl_global KernelLightTreeEmitter *kemitter = &kernel_data_fetch(light_tree_emitters,
                                                                          selected_index);
@@ -674,12 +674,11 @@ ccl_device int light_tree_cluster_select_emitter(KernelGlobals kg,
     /* Transform ray from world to local space. */
     light_tree_to_local_space<in_volume_segment>(kg, kemitter->mesh.object_id, P, N_or_D, t);
 
-    *node_index = kemitter->mesh.node_id;
-    const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes,
-                                                                     *node_index);
+    node_index = kemitter->mesh.node_id;
+    const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
     if (knode->type == LIGHT_TREE_INSTANCE) {
       /* Switch to the node with the subtree. */
-      *node_index = knode->instance.reference;
+      node_index = knode->instance.reference;
     }
   }
 
@@ -769,7 +768,7 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
     if (is_leaf(*knode)) {
       /* At a leaf node, we pick an emitter. */
       selected_emitter = light_tree_cluster_select_emitter<in_volume_segment>(
-          kg, rand_selection, local_P, N_or_D, t, has_transmission, &node_index, &pdf_selection);
+          kg, rand_selection, local_P, N_or_D, t, has_transmission, node_index, pdf_selection);
 
       if (selected_emitter < 0) {
         return false;

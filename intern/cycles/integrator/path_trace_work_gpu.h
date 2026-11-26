@@ -114,11 +114,11 @@ class PathTraceWorkGPU : public PathTraceWork {
   int shadow_catcher_count_possible_splits();
 
   /* Kernel properties. */
-  bool kernel_uses_sorting(DeviceKernel kernel);
-  bool kernel_creates_shadow_paths(DeviceKernel kernel);
-  bool kernel_creates_ao_paths(DeviceKernel kernel);
-  bool kernel_is_shadow_path(DeviceKernel kernel);
-  int kernel_max_active_main_path_index(DeviceKernel kernel);
+  bool kernel_uses_sorting(DeviceKernel kernel) const;
+  bool kernel_creates_shadow_paths(DeviceKernel kernel) const;
+  bool kernel_creates_ao_paths(DeviceKernel kernel) const;
+  bool kernel_is_shadow_path(DeviceKernel kernel) const;
+  int kernel_max_active_main_path_index(DeviceKernel kernel) const;
 
   /* Integrator queue. */
   unique_ptr<DeviceQueue> queue_;

@@ -84,13 +84,13 @@ ccl_device_noinline void svm_node_tex_image(KernelGlobals kg,
 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_image_box(KernelGlobals kg,
-                                                ccl_private ShaderData *sd,
+                                                ccl_private ShaderData &sd,
                                                 ccl_private float *ccl_restrict stack,
                                                 const ccl_global SVMNodeTexImageBox &ccl_restrict
                                                     node)
 {
   /* get object space normal */
-  float3 N = sd->N;
+  float3 N = sd.N;
 
   object_inverse_normal_transform(kg, sd, &N);
 
@@ -165,17 +165,17 @@ ccl_device_noinline void svm_node_tex_image_box(KernelGlobals kg,
   if (weight.x > 0.0f) {
     const dual2 uv = make_float2((signed_N.x < 0.0f) ? 1.0f - co.y() : co.y(), co.z());
     f += weight.x *
-         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
   if (weight.y > 0.0f) {
     const dual2 uv = make_float2((signed_N.y > 0.0f) ? 1.0f - co.x() : co.x(), co.z());
     f += weight.y *
-         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
   if (weight.z > 0.0f) {
     const dual2 uv = make_float2((signed_N.z > 0.0f) ? 1.0f - co.y() : co.y(), co.x());
     f += weight.z *
-         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
 
   if (stack_valid(node.out_offset)) {

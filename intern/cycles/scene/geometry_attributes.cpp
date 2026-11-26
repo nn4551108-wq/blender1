@@ -66,7 +66,7 @@ bool Geometry::need_attribute(Scene *scene, ustring name)
   return false;
 }
 
-AttributeRequestSet Geometry::needed_attributes()
+AttributeRequestSet Geometry::needed_attributes() const
 {
   AttributeRequestSet result;
 
@@ -150,11 +150,12 @@ static void emit_attribute_mapping(AttributeMap *attr_map,
   emit_attribute_map_entry(attr_map, index, id, req.type, req.desc);
 }
 
-void GeometryManager::update_svm_attributes(const Device * /*unused*/,
-                                            DeviceScene &dscene,
-                                            const Scene &scene,
-                                            const vector<AttributeRequestSet> &geom_attributes,
-                                            const vector<AttributeRequestSet> &object_attributes)
+void GeometryManager::update_svm_attributes(
+    const Device * /*unused*/,
+    DeviceScene &dscene,
+    const Scene &scene,
+    const vector<AttributeRequestSet> &geom_attributes,
+    const vector<AttributeRequestSet> &object_attributes) const
 {
   /* for SVM, the attributes_map table is used to lookup the offset of an
    * attribute, based on a unique shader attribute id. */
@@ -336,7 +337,7 @@ class AttributeTableBuilder {
   AttributeTableEntry<float4> points;
 
   void add(Geometry *geom,
-           Attribute *mattr,
+           const Attribute *mattr,
            AttributePrimitive prim,
            TypeDesc &type,
            AttributeDescriptor &desc)
@@ -460,7 +461,7 @@ class AttributeTableBuilder {
     }
   }
 
-  void reserve(Geometry *geom, Attribute *mattr, AttributePrimitive prim)
+  void reserve(Geometry *geom, const Attribute *mattr, AttributePrimitive prim)
   {
     if (mattr == nullptr) {
       return;
@@ -679,7 +680,7 @@ void GeometryManager::device_update_attributes(Device *device,
     AttributeRequestSet &attributes = geom_attributes[i];
     unordered_set<const Attribute *> reserved;
     for (AttributeRequest &req : attributes.requests) {
-      Attribute *attr = geom->attributes.find(req);
+      const Attribute *attr = geom->attributes.find(req);
       if (attr && !reserved.insert(attr).second) {
         /* Store attribute requested in different ways once. */
         continue;
@@ -701,7 +702,7 @@ void GeometryManager::device_update_attributes(Device *device,
   for (size_t i = 0; i < scene.objects.size(); i++) {
     const Object *object = scene.objects[i];
 
-    for (Attribute &attr : object_attribute_values[i].attributes) {
+    for (const Attribute &attr : object_attribute_values[i].attributes) {
       builder.reserve(object->geometry, &attr, ATTR_PRIM_GEOMETRY);
     }
   }

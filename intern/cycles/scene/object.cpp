@@ -258,7 +258,7 @@ void Object::tag_update(Scene *scene)
   }
 
   scene->camera->need_flags_update = true;
-  scene->object_manager->tag_update(scene, flag);
+  scene->object_manager->tag_update(*scene, flag);
 }
 
 bool Object::use_motion() const
@@ -456,7 +456,7 @@ bool Object::has_shadow_linking() const
   return false;
 }
 
-void Object::adjust_volume_tfm(Transform &tfm)
+void Object::adjust_volume_tfm(Transform &tfm) const
 {
   if (geometry) {
     if (geometry->is_volume()) {
@@ -482,7 +482,7 @@ void Object::set_tfm(Transform tfm)
   set(*socket, tfm);
 }
 
-bool Object::tfm_equals(Transform tfm)
+bool Object::tfm_equals(Transform tfm) const
 {
   adjust_volume_tfm(tfm);
   return tfm == get_tfm();
@@ -506,7 +506,7 @@ ObjectManager::ObjectManager()
 
 ObjectManager::~ObjectManager() = default;
 
-void ObjectManager::update_interactive_motion(Scene &scene)
+void ObjectManager::update_interactive_motion(const Scene &scene)
 {
   bool update = false;
 
@@ -536,7 +536,7 @@ void ObjectManager::update_interactive_motion(Scene &scene)
                });
 
   if (update) {
-    tag_update(&scene, TRANSFORM_MODIFIED);
+    tag_update(scene, TRANSFORM_MODIFIED);
   }
 }
 
@@ -564,7 +564,7 @@ static int object_num_motion_verts(Geometry &geom)
 void ObjectManager::device_update_object_transform(UpdateObjectTransformState &state,
                                                    Object &ob,
                                                    bool update_all,
-                                                   const Scene &scene)
+                                                   const Scene &scene) const
 {
   KernelObject &kobject = state.objects[ob.index];
   Transform *object_motion_pass = state.object_motion_pass;
@@ -815,7 +815,7 @@ void ObjectManager::device_update_prim_offsets(const Device * /*device*/,
 
 void ObjectManager::device_update_transforms(DeviceScene &dscene,
                                              Scene &scene,
-                                             const Progress &progress)
+                                             const Progress &progress) const
 {
   UpdateObjectTransformState state;
   state.need_motion = scene.need_motion();
@@ -901,10 +901,10 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
   dscene.object_motion.clear_modified();
 }
 
-void ObjectManager::device_update(Device *device,
+void ObjectManager::device_update(const Device *device,
                                   DeviceScene &dscene,
                                   Scene *scene,
-                                  Progress &progress)
+                                  Progress &progress) const
 {
   if (!need_update()) {
     return;
@@ -932,7 +932,7 @@ void ObjectManager::device_update(Device *device,
 
   LOG_INFO << "Total " << scene->objects.size() << " objects.";
 
-  device_free(device, &dscene, false);
+  device_free(device, dscene, false);
 
   if (scene->objects.empty()) {
     return;
@@ -1136,7 +1136,7 @@ static bool update_gsplat_std_point_attribute_offset(const DeviceScene &dscene,
 
 void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
                                                DeviceScene &dscene,
-                                               const Scene &scene)
+                                               const Scene &scene) const
 {
   if (dscene.objects.size() == 0) {
     return;
@@ -1253,18 +1253,20 @@ void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
   }
 }
 
-void ObjectManager::device_free(Device * /*unused*/, DeviceScene *dscene, bool force_free)
+void ObjectManager::device_free(const Device * /*unused*/,
+                                DeviceScene &dscene,
+                                bool force_free) const
 {
-  dscene->objects.free_if_need_realloc(force_free);
-  dscene->object_motion_pass.free_if_need_realloc(force_free);
-  dscene->object_motion.free_if_need_realloc(force_free);
-  dscene->object_flag.free_if_need_realloc(force_free);
-  dscene->object_prim_offset.free_if_need_realloc(force_free);
+  dscene.objects.free_if_need_realloc(force_free);
+  dscene.object_motion_pass.free_if_need_realloc(force_free);
+  dscene.object_motion.free_if_need_realloc(force_free);
+  dscene.object_flag.free_if_need_realloc(force_free);
+  dscene.object_prim_offset.free_if_need_realloc(force_free);
 }
 
 void ObjectManager::apply_static_transforms(DeviceScene &dscene,
                                             Scene &scene,
-                                            const Progress &progress)
+                                            const Progress &progress) const
 {
   /* todo: normals and displacement should be done before applying transform! */
   /* todo: create objects/geometry in right order! */
@@ -1342,7 +1344,7 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
   }
 }
 
-void ObjectManager::tag_update(Scene *scene, const uint32_t flag)
+void ObjectManager::tag_update(const Scene &scene, const uint32_t flag)
 {
   update_flags |= flag;
 
@@ -1364,19 +1366,19 @@ void ObjectManager::tag_update(Scene *scene, const uint32_t flag)
       geometry_flag |= GeometryManager::VISIBILITY_MODIFIED;
     }
 
-    scene->geometry_manager->tag_update(scene, geometry_flag);
+    scene.geometry_manager->tag_update(&scene, geometry_flag);
   }
 
-  scene->light_manager->tag_update(scene, LightManager::OBJECT_MANAGER);
+  scene.light_manager->tag_update(&scene, LightManager::OBJECT_MANAGER);
 
   /* Integrator's shadow catcher settings depends on object visibility settings. */
   if (flag & (OBJECT_ADDED | OBJECT_REMOVED | OBJECT_MODIFIED)) {
-    scene->integrator->tag_update(scene, Integrator::OBJECT_MANAGER);
+    scene.integrator->tag_update(&scene, Integrator::OBJECT_MANAGER);
   }
 
   if (flag & OBJECT_REMOVED) {
     /* Camera inside volume detection depends on the objects in the scene. */
-    scene->camera->need_flags_update = true;
+    scene.camera->need_flags_update = true;
   }
 }
 
@@ -1385,7 +1387,7 @@ bool ObjectManager::need_update() const
   return update_flags != UPDATE_NONE;
 }
 
-string ObjectManager::get_cryptomatte_objects(const Scene &scene)
+string ObjectManager::get_cryptomatte_objects(const Scene &scene) const
 {
   string manifest = "{";
 
@@ -1402,7 +1404,7 @@ string ObjectManager::get_cryptomatte_objects(const Scene &scene)
   return manifest;
 }
 
-string ObjectManager::get_cryptomatte_assets(const Scene &scene)
+string ObjectManager::get_cryptomatte_assets(const Scene &scene) const
 {
   string manifest = "{";
   unordered_set<ustring> assets;

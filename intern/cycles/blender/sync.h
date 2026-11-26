@@ -85,17 +85,17 @@ class BlenderSync {
                  const blender::RegionView3D &b_rv3d,
                  const int width,
                  const int height);
-  int get_layer_samples()
+  int get_layer_samples() const
   {
     return view_layer.samples;
   }
-  int get_layer_bound_samples()
+  int get_layer_bound_samples() const
   {
     return view_layer.bound_samples;
   }
 
   /* Early data free. */
-  void free_data_after_sync(blender::Depsgraph &b_depsgraph);
+  void free_data_after_sync(blender::Depsgraph &b_depsgraph) const;
 
   /* get parameters */
   static SceneParams get_scene_params(const blender::UserDef &b_preferences,
@@ -110,7 +110,7 @@ class BlenderSync {
                                           float pixelsize);
   static BufferParams get_buffer_params(const blender::View3D *b_v3d,
                                         const blender::RegionView3D *b_rv3d,
-                                        Camera *cam,
+                                        const Camera *cam,
                                         const int width,
                                         const int height);
 
@@ -165,7 +165,7 @@ class BlenderSync {
                       const float motion_time,
                       bool use_particle_hair,
                       bool show_lights,
-                      BlenderObjectCulling &culling,
+                      const BlenderObjectCulling &culling,
                       TaskPool *geom_task_pool);
   void sync_object_motion_init(blender::Object &b_parent, blender::Object &b_ob, Object &object);
 
@@ -175,7 +175,7 @@ class BlenderSync {
 
   bool sync_object_attributes(const blender::Object &b_ob,
                               const blender::DEGObjectIterData &b_deg_iter_data,
-                              Object &object);
+                              Object &object) const;
 
   /* Volume */
   void sync_volume(BObjectInfo &b_ob_info, Volume &volume);
@@ -187,13 +187,13 @@ class BlenderSync {
   /* Hair */
   void sync_hair(BObjectInfo &b_ob_info, Hair &hair);
   void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step);
-  void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
+  void sync_hair(Hair &hair, const BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
   void sync_particle_hair(Hair &hair,
                           const blender::Mesh &b_mesh,
                           const BObjectInfo &b_ob_info,
                           bool motion,
                           const int motion_step = 0);
-  bool object_has_particle_hair(blender::Object &b_ob);
+  bool object_has_particle_hair(blender::Object &b_ob) const;
 
   /* Point Cloud */
   void sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info);
@@ -237,10 +237,10 @@ class BlenderSync {
   /* util */
   void find_shader(const blender::ID *id, array<Node *> &used_shaders, Shader *default_shader);
   bool BKE_object_is_modified(blender::Object &b_ob);
-  bool object_is_geometry(const BObjectInfo &b_ob_info);
-  bool object_can_have_geometry(const blender::Object &b_ob);
-  bool object_is_light(const blender::Object &b_ob);
-  bool object_is_camera(const blender::Object &b_ob);
+  bool object_is_geometry(const BObjectInfo &b_ob_info) const;
+  bool object_can_have_geometry(const blender::Object &b_ob) const;
+  bool object_is_light(const blender::Object &b_ob) const;
+  bool object_is_camera(const blender::Object &b_ob) const;
 
   blender::Object *get_camera_object(const blender::View3D *b_v3d,
                                      const blender::RegionView3D *b_rv3d);

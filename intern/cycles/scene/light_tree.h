@@ -98,7 +98,7 @@ struct LightTreeMeasure {
   }
 
   /* Taken from Eq. 2 in the paper. */
-  __forceinline float calculate()
+  __forceinline float calculate() const
   {
     if (is_zero()) {
       return 0.0f;
@@ -410,13 +410,13 @@ class LightTree {
     right = 1,
   };
 
-  LightTree(Scene *scene,
+  LightTree(const Scene *scene,
             const DeviceScene &dscene,
             Progress &progress,
             const uint max_lights_in_leaf);
 
   /* Returns a pointer to the root node. */
-  LightTreeNode *build(Scene *scene, DeviceScene *dscene);
+  LightTreeNode *build(const Scene &scene, DeviceScene &dscene);
 
   /* NOTE: Always use this function to create a new node so the number of nodes is in sync. */
   unique_ptr<LightTreeNode> create_node(const LightTreeMeasure &measure, const uint &bit_trial)
@@ -455,13 +455,13 @@ class LightTree {
                     const int end,
                     LightTreeMeasure &measure,
                     LightTreeLightLink &light_link,
-                    int &split_dim);
+                    int &split_dim) const;
 
   /* Check whether the light tree can use this triangle as light-emissive. */
-  bool triangle_usable_as_light(const Mesh &mesh, const int prim_id);
+  bool triangle_usable_as_light(const Mesh &mesh, const int prim_id) const;
 
   /* Add all the emissive triangles of a mesh to the light tree. */
-  void add_mesh(Scene *scene, const Mesh &mesh, const int object_id);
+  void add_mesh(const Scene *scene, const Mesh &mesh, const int object_id);
 };
 
 CCL_NAMESPACE_END

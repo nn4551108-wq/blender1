@@ -78,7 +78,7 @@ class BVHSpatialSplit {
                        BVHReference &right,
                        const BVHReference &ref,
                        const int dim,
-                       float pos);
+                       float pos) const;
 
  protected:
   BVHSpatialStorage *storage_;
@@ -98,7 +98,7 @@ class BVHSpatialSplit {
                                 const int dim,
                                 const float pos,
                                 BoundBox &left_bounds,
-                                BoundBox &right_bounds);
+                                BoundBox &right_bounds) const;
   void split_curve_primitive(const Hair &hair,
                              const Transform *tfm,
                              const int prim_index,
@@ -106,14 +106,14 @@ class BVHSpatialSplit {
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
-                             BoundBox &right_bounds);
+                             BoundBox &right_bounds) const;
   void split_point_primitive(const PointCloud &pointcloud,
                              const Transform *tfm,
                              const int prim_index,
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
-                             BoundBox &right_bounds);
+                             BoundBox &right_bounds) const;
 
   /* Lower-level functions which calculates boundaries of left and right nodes
    * needed for spatial split.
@@ -125,24 +125,24 @@ class BVHSpatialSplit {
                                 const int dim,
                                 const float pos,
                                 BoundBox &left_bounds,
-                                BoundBox &right_bounds);
+                                BoundBox &right_bounds) const;
   void split_curve_reference(const BVHReference &ref,
                              const Hair &hair,
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
-                             BoundBox &right_bounds);
+                             BoundBox &right_bounds) const;
   void split_point_reference(const BVHReference &ref,
                              const PointCloud &pointcloud,
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
-                             BoundBox &right_bounds);
+                             BoundBox &right_bounds) const;
   void split_object_reference(const Object &object,
                               const int dim,
                               const float pos,
                               BoundBox &left_bounds,
-                              BoundBox &right_bounds);
+                              BoundBox &right_bounds) const;
 
   __forceinline BoundBox get_prim_bounds(const BVHReference &prim) const
   {

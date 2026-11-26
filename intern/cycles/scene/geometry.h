@@ -152,7 +152,7 @@ class Geometry : public Node {
   bool need_attribute(const Scene *scene, AttributeStandard std);
   bool need_attribute(Scene *scene, ustring name);
 
-  AttributeRequestSet needed_attributes();
+  AttributeRequestSet needed_attributes() const;
 
   /* UDIM */
   virtual void get_uv_tiles(ustring map, unordered_set<int> &tiles) = 0;
@@ -165,7 +165,7 @@ class Geometry : public Node {
   /* BVH */
   void compute_bvh(Device *device,
                    const DeviceScene &dscene,
-                   SceneParams &params,
+                   const SceneParams &params,
                    Progress *progress,
                    const size_t n,
                    size_t total);
@@ -269,23 +269,23 @@ class GeometryManager {
   GeometryManager();
   ~GeometryManager();
 
-  void update_interactive_motion(Scene &scene);
+  void update_interactive_motion(const Scene &scene);
 
   /* Device Updates */
   void device_update_preprocess(Device *device, Scene *scene, Progress &progress);
   void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_free(Device *device, DeviceScene *dscene, bool force_free);
+  void device_free(Device *device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(const Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
   /* Statistics */
-  void collect_statistics(const Scene &scene, RenderStats &stats);
+  void collect_statistics(const Scene &scene, RenderStats &stats) const;
 
  protected:
-  bool displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress);
+  bool displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress) const;
 
   void create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress);
 
@@ -295,17 +295,17 @@ class GeometryManager {
                              DeviceScene &dscene,
                              const Scene &scene,
                              const vector<AttributeRequestSet> &geom_attributes,
-                             const vector<AttributeRequestSet> &object_attributes);
+                             const vector<AttributeRequestSet> &object_attributes) const;
 
   /* Compute verts/triangles/curves offsets in global arrays. */
-  void geom_calc_offset(Scene &scene, BVHLayout bvh_layout);
+  void geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const;
 
   void device_update_object(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
   void device_update_mesh(const Device *device,
                           DeviceScene &dscene,
                           Scene &scene,
-                          Progress &progress);
+                          Progress &progress) const;
 
   void device_update_attributes(Device *device,
                                 DeviceScene &dscene,
@@ -314,9 +314,9 @@ class GeometryManager {
 
   void device_update_bvh(Device &device, DeviceScene *dscene, Scene &scene, Progress &progress);
 
-  void device_update_displacement_images(Device &device, Scene &scene, Progress &progress);
+  void device_update_displacement_images(Device &device, Scene &scene, Progress &progress) const;
 
-  void device_update_volume_images(Device *device, Scene &scene, Progress &progress);
+  void device_update_volume_images(Device *device, Scene &scene, Progress &progress) const;
 };
 
 CCL_NAMESPACE_END

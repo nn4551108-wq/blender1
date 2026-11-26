@@ -54,12 +54,12 @@ template<typename K, typename T, typename Flags = uint> class id_map {
     b_recalc.insert(id_ptr);
   }
 
-  bool check_recalc(const blender::ID *id)
+  bool check_recalc(const blender::ID *id) const
   {
     return id && b_recalc.contains(id);
   }
 
-  bool has_recalc()
+  bool has_recalc() const
   {
     return !(b_recalc.empty());
   }
@@ -168,7 +168,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
     b_map = new_map;
   }
 
-  const map<K, T *> &key_to_scene_data()
+  const map<K, T *> &key_to_scene_data() const
   {
     return b_map;
   }

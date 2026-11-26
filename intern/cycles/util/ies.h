@@ -14,8 +14,8 @@ class IESFile {
   IESFile() = default;
   ~IESFile();
 
-  int packed_size();
-  void pack(float *data);
+  int packed_size() const;
+  void pack(float *data) const;
 
   bool load(const string &ies);
   void clear();

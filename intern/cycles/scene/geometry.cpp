@@ -231,7 +231,7 @@ GeometryManager::GeometryManager()
 
 GeometryManager::~GeometryManager() = default;
 
-void GeometryManager::update_interactive_motion(Scene &scene)
+void GeometryManager::update_interactive_motion(const Scene &scene)
 {
   bool update = false;
 
@@ -375,7 +375,7 @@ static void update_attribute_realloc_flags(uint32_t &device_update_flags,
   }
 }
 
-void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout)
+void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
 {
   size_t tri_size = 0;
 
@@ -748,7 +748,7 @@ void GeometryManager::device_update_preprocess(Device *device, Scene *scene, Pro
 
 void GeometryManager::device_update_displacement_images(Device &device,
                                                         Scene &scene,
-                                                        Progress &progress)
+                                                        Progress &progress) const
 {
   progress.set_status("Updating Displacement Images");
   ImageManager *image_manager = scene.image_manager.get();
@@ -804,7 +804,9 @@ void GeometryManager::device_update_displacement_images(Device &device,
   image_manager->device_load_images(&device, &scene, progress, bump_images);
 }
 
-void GeometryManager::device_update_volume_images(Device *device, Scene &scene, Progress &progress)
+void GeometryManager::device_update_volume_images(Device *device,
+                                                  Scene &scene,
+                                                  Progress &progress) const
 {
   progress.set_status("Updating Volume Images");
   TaskPool pool;
@@ -995,7 +997,7 @@ void GeometryManager::device_update(Device *device,
   }
 
   /* Device update. */
-  device_free(device, dscene, false);
+  device_free(device, *dscene, false);
 
   const BVHLayout bvh_layout = BVHParams::best_bvh_layout(
       scene->params.bvh_layout, device->get_bvh_layout_mask(dscene->data.kernel_features));
@@ -1115,7 +1117,7 @@ void GeometryManager::device_update(Device *device,
    * data below. Freeing the attribute buffers uploaded earlier also keeps them from
    * overlapping with the temporary BVH building buffers, lowering peak memory usage. */
   if (displacement_done || curve_shadow_transparency_done) {
-    device_free(device, dscene, false);
+    device_free(device, *dscene, false);
   }
 
   /* Update the BVH even when there is no geometry so the kernel's BVH data is still valid,
@@ -1269,36 +1271,36 @@ void GeometryManager::device_update(Device *device,
   dscene->attributes_spherical_harmonics_rest.clear_modified();
 }
 
-void GeometryManager::device_free(Device *device, DeviceScene *dscene, bool force_free)
+void GeometryManager::device_free(Device *device, DeviceScene &dscene, bool force_free)
 {
-  dscene->bvh_nodes.free_if_need_realloc(force_free);
-  dscene->bvh_leaf_nodes.free_if_need_realloc(force_free);
-  dscene->object_node.free_if_need_realloc(force_free);
-  dscene->prim_type.free_if_need_realloc(force_free);
-  dscene->prim_visibility.free_if_need_realloc(force_free);
-  dscene->prim_index.free_if_need_realloc(force_free);
-  dscene->prim_object.free_if_need_realloc(force_free);
-  dscene->prim_time.free_if_need_realloc(force_free);
-  dscene->tri_shader.free_if_need_realloc(force_free);
-  dscene->tri_vindex.free_if_need_realloc(force_free);
-  dscene->tri_verts.free_if_need_realloc(force_free);
-  dscene->curves.free_if_need_realloc(force_free);
-  dscene->curve_keys.free_if_need_realloc(force_free);
-  dscene->curve_segments.free_if_need_realloc(force_free);
-  dscene->points.free_if_need_realloc(force_free);
-  dscene->points_shader.free_if_need_realloc(force_free);
-  dscene->attributes_map.free_if_need_realloc(force_free);
-  dscene->attributes_float.free_if_need_realloc(force_free);
-  dscene->attributes_float2.free_if_need_realloc(force_free);
-  dscene->attributes_float3.free_if_need_realloc(force_free);
-  dscene->attributes_float4.free_if_need_realloc(force_free);
-  dscene->attributes_uchar4.free_if_need_realloc(force_free);
-  dscene->attributes_normal.free_if_need_realloc(force_free);
-  dscene->attributes_quaternion.free_if_need_realloc(force_free);
-  dscene->attributes_spherical_harmonics_rest.free_if_need_realloc(force_free);
+  dscene.bvh_nodes.free_if_need_realloc(force_free);
+  dscene.bvh_leaf_nodes.free_if_need_realloc(force_free);
+  dscene.object_node.free_if_need_realloc(force_free);
+  dscene.prim_type.free_if_need_realloc(force_free);
+  dscene.prim_visibility.free_if_need_realloc(force_free);
+  dscene.prim_index.free_if_need_realloc(force_free);
+  dscene.prim_object.free_if_need_realloc(force_free);
+  dscene.prim_time.free_if_need_realloc(force_free);
+  dscene.tri_shader.free_if_need_realloc(force_free);
+  dscene.tri_vindex.free_if_need_realloc(force_free);
+  dscene.tri_verts.free_if_need_realloc(force_free);
+  dscene.curves.free_if_need_realloc(force_free);
+  dscene.curve_keys.free_if_need_realloc(force_free);
+  dscene.curve_segments.free_if_need_realloc(force_free);
+  dscene.points.free_if_need_realloc(force_free);
+  dscene.points_shader.free_if_need_realloc(force_free);
+  dscene.attributes_map.free_if_need_realloc(force_free);
+  dscene.attributes_float.free_if_need_realloc(force_free);
+  dscene.attributes_float2.free_if_need_realloc(force_free);
+  dscene.attributes_float3.free_if_need_realloc(force_free);
+  dscene.attributes_float4.free_if_need_realloc(force_free);
+  dscene.attributes_uchar4.free_if_need_realloc(force_free);
+  dscene.attributes_normal.free_if_need_realloc(force_free);
+  dscene.attributes_quaternion.free_if_need_realloc(force_free);
+  dscene.attributes_spherical_harmonics_rest.free_if_need_realloc(force_free);
 
   /* Signal for shaders like displacement not to do ray tracing. */
-  dscene->data.bvh.bvh_layout = BVH_LAYOUT_NONE;
+  dscene.data.bvh.bvh_layout = BVH_LAYOUT_NONE;
 
 #ifdef WITH_OSL
   OSLGlobals *og = device->get_cpu_osl_memory();
@@ -1312,13 +1314,13 @@ void GeometryManager::device_free(Device *device, DeviceScene *dscene, bool forc
 #endif
 }
 
-void GeometryManager::tag_update(Scene *scene, const uint32_t flag)
+void GeometryManager::tag_update(const Scene *scene, const uint32_t flag)
 {
   update_flags |= flag;
 
   /* do not tag the object manager for an update if it is the one who tagged us */
   if ((flag & OBJECT_MANAGER) == 0) {
-    scene->object_manager->tag_update(scene, ObjectManager::GEOMETRY_MANAGER);
+    scene->object_manager->tag_update(*scene, ObjectManager::GEOMETRY_MANAGER);
   }
 }
 
@@ -1327,7 +1329,7 @@ bool GeometryManager::need_update() const
   return update_flags != UPDATE_NONE;
 }
 
-void GeometryManager::collect_statistics(const Scene &scene, RenderStats &stats)
+void GeometryManager::collect_statistics(const Scene &scene, RenderStats &stats) const
 {
   for (const Geometry *geometry : scene.geometry) {
     stats.mesh.geometry.add_entry(

@@ -80,7 +80,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
 
   /* Setup shader data. */
   ShaderData sd;
-  shader_setup_from_background(kg, &sd, ray_P, ray_D, ray_dD, ray_time);
+  shader_setup_from_background(kg, sd, ray_P, ray_D, ray_dD, ray_time);
 
   /* Evaluate shader.
    * This is being evaluated for all BSDFs, so path flag does not contain a specific type.
@@ -125,7 +125,7 @@ ccl_device void kernel_curve_shadow_transparency_evaluate(
   const KernelShaderEvalInput in = input[offset];
 
   ShaderData sd;
-  shader_setup_from_curve(kg, &sd, in.object, in.prim, __float_as_int(in.v), in.u);
+  shader_setup_from_curve(kg, sd, in.object, in.prim, __float_as_int(in.v), in.u);
 
   /* Evaluate transparency. */
   ConstIntegratorBakeState state;
@@ -216,7 +216,7 @@ ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
     ConstIntegratorBakeState state;
     volume_shader_eval_entry<false,
                              KERNEL_FEATURE_NODE_MASK_VOLUME & ~KERNEL_FEATURE_NODE_LIGHT_PATH>(
-        kg, state, &sd, entry, path_visibility, path_flag);
+        kg, state, sd, entry, path_visibility, path_flag);
 
     if (sd.runtime_flag & SR_CACHE_MISS) {
       /* Note we keep rendering other samples so we find all cache misses in one go. */

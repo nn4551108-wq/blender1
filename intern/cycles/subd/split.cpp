@@ -81,7 +81,7 @@ void DiagSplit::alloc_subpatch(SubPatch &&sub)
   subpatches.push_back(std::move(sub));
 }
 
-float3 DiagSplit::to_world(const Patch &patch, const float2 uv)
+float3 DiagSplit::to_world(const Patch &patch, const float2 uv) const
 {
   float3 P;
 
@@ -93,7 +93,7 @@ float3 DiagSplit::to_world(const Patch &patch, const float2 uv)
   return P;
 }
 
-std::pair<int, float> DiagSplit::T(const Patch *patch,
+std::pair<int, float> DiagSplit::T(const Patch &patch,
                                    float2 uv_start,
                                    float2 uv_end,
                                    const int depth,
@@ -108,12 +108,12 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
   float Lmax = 0.0f;
   float Lsum_world = 0.0f;
 
-  float3 Plast = to_world(*patch, uv_start);
+  float3 Plast = to_world(patch, uv_start);
 
   for (int i = 1; i < params.test_steps; i++) {
     const float t = i / (float)(params.test_steps - 1);
 
-    const float3 P = to_world(*patch, uv_start + t * (uv_end - uv_start));
+    const float3 P = to_world(patch, uv_start + t * (uv_end - uv_start));
 
     float L = len(P - Plast);
     Lsum_world += L;
@@ -154,7 +154,7 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
     res = DSPLIT_NON_UNIFORM;
   }
 
-  res = limit_edge_factor(*patch, uv_start, uv_end, res);
+  res = limit_edge_factor(patch, uv_start, uv_end, res);
 
   /* Limit edge factor so we don't go beyond max depth. -3 is so that
    * for triangle patches, all 3 edges get an opportunity to get split. */
@@ -168,7 +168,7 @@ std::pair<int, float> DiagSplit::T(const Patch *patch,
 int DiagSplit::limit_edge_factor(const Patch &patch,
                                  const float2 uv_start,
                                  const float2 uv_end,
-                                 const int T)
+                                 const int T) const
 {
   const int max_t = 1 << params.max_level;
   int max_t_for_edge = int(max_t * len(uv_start - uv_end));
@@ -191,7 +191,7 @@ void DiagSplit::assign_edge_factor(SubEdge &edge,
 {
   assert(edge.T <= 0);
 
-  const auto result = T(patch, uv_start, uv_end, edge.depth, recursive_resolve);
+  const auto result = T(*patch, uv_start, uv_end, edge.depth, recursive_resolve);
   edge.T = result.first;
   edge.length = result.second;
 

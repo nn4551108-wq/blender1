@@ -80,8 +80,8 @@ class BlenderSession {
   void view_pause(const bool pause);
   void tag_redraw();
   void tag_update();
-  void get_status(string &status, string &substatus);
-  void get_progress(double &progress, double &total_time, double &render_time);
+  void get_status(string &status, string &substatus) const;
+  void get_progress(double &progress, double &total_time, double &render_time) const;
   void test_cancel();
   void update_status_progress();
   void update_bake_progress();

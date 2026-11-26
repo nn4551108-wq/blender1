@@ -165,7 +165,7 @@ class VolumeMeshBuilder {
                                    vector<QuadData> &quads,
                                    const bool ray_marching);
 
-  void convert_object_space(const vector<int3> &vertices, vector<float3> &out_vertices);
+  void convert_object_space(const vector<int3> &vertices, vector<float3> &out_vertices) const;
 
   void convert_quads_to_tris(const vector<QuadData> &quads, vector<int> &tris);
 
@@ -340,7 +340,7 @@ void VolumeMeshBuilder::generate_vertices_and_quads(vector<ccl::int3> &vertices_
 }
 
 void VolumeMeshBuilder::convert_object_space(const vector<int3> &vertices,
-                                             vector<float3> &out_vertices)
+                                             vector<float3> &out_vertices) const
 {
   out_vertices.reserve(vertices.size());
 
@@ -520,7 +520,7 @@ static openvdb::FloatGrid::ConstPtr get_vdb_for_attribute(const Volume &volume,
   }
 
   const ImageHandle &handle = attr->data_voxel();
-  VDBImageLoader *vdb_loader = handle.vdb_loader();
+  const VDBImageLoader *vdb_loader = handle.vdb_loader();
   if (!vdb_loader) {
     return nullptr;
   }
@@ -903,7 +903,7 @@ static bool mesh_is_closed(const std::vector<openvdb::Vec3I> &triangles)
 
 openvdb::BoolGrid::ConstPtr VolumeManager::mesh_to_sdf_grid(const Mesh &mesh,
                                                             const Shader *shader,
-                                                            const float half_width)
+                                                            const float half_width) const
 {
   const int num_verts = mesh.num_verts();
   std::vector<openvdb::Vec3f> points(num_verts);

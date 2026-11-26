@@ -88,7 +88,7 @@ void BVH2::refit(Progress &progress)
   refit_nodes();
 }
 
-unique_ptr<BVHNode> BVH2::widen_children_nodes(unique_ptr<BVHNode> &&root)
+unique_ptr<BVHNode> BVH2::widen_children_nodes(unique_ptr<BVHNode> &&root) const
 {
   return std::move(root);
 }
@@ -355,7 +355,7 @@ void BVH2::refit_node(const int idx, bool leaf, BoundBox &bbox, uint &visibility
 
 /* Refitting */
 
-void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility)
+void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility) const
 {
   /* Refit range of primitives. */
   for (int prim = start; prim < end; prim++) {

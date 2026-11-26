@@ -211,7 +211,7 @@ class directory_iterator {
     return &path_info_;
   }
 
-  bool operator!=(const directory_iterator &other)
+  bool operator!=(const directory_iterator &other) const
   {
     return name_list_ != other.name_list_;
   }

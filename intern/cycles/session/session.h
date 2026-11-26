@@ -137,7 +137,7 @@ class Session {
   void draw();
   void wait();
 
-  bool ready_to_reset();
+  bool ready_to_reset() const;
   void reset(const SessionParams &session_params, const BufferParams &buffer_params);
 
   void set_pause(bool pause);

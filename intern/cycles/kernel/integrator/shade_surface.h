@@ -44,12 +44,12 @@ ccl_device_forceinline void integrate_surface_shader_setup(KernelGlobals kg,
 }
 
 ccl_device_forceinline float3 integrate_surface_ray_offset(KernelGlobals kg,
-                                                           const ccl_private ShaderData *sd,
+                                                           const ccl_private ShaderData &sd,
                                                            const float3 ray_P,
                                                            const float3 ray_D)
 {
   /* No ray offset needed for other primitive types. */
-  if (!(sd->type & PRIMITIVE_TRIANGLE)) {
+  if (!(sd.type & PRIMITIVE_TRIANGLE)) {
     return ray_P;
   }
 
@@ -73,19 +73,19 @@ ccl_device_forceinline float3 integrate_surface_ray_offset(KernelGlobals kg,
    * this method isn't ideal for them. */
 
   float3 verts[3];
-  if (sd->type == PRIMITIVE_TRIANGLE) {
-    triangle_vertices(kg, sd->object, sd->prim, verts);
+  if (sd.type == PRIMITIVE_TRIANGLE) {
+    triangle_vertices(kg, sd.object, sd.prim, verts);
   }
   else {
-    kernel_assert(sd->type == PRIMITIVE_MOTION_TRIANGLE);
-    motion_triangle_vertices(kg, sd->object, sd->prim, sd->time, verts);
+    kernel_assert(sd.type == PRIMITIVE_MOTION_TRIANGLE);
+    motion_triangle_vertices(kg, sd.object, sd.prim, sd.time, verts);
   }
 
   float3 local_ray_P = ray_P;
   float3 local_ray_D = ray_D;
 
-  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    const Transform itfm = object_get_inverse_transform(kg, sd);
+  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    const Transform itfm = object_get_inverse_transform(kg, &sd);
     local_ray_P = transform_point(&itfm, local_ray_P);
     local_ray_D = transform_direction(&itfm, local_ray_D);
   }
@@ -93,7 +93,7 @@ ccl_device_forceinline float3 integrate_surface_ray_offset(KernelGlobals kg,
   if (ray_triangle_intersect_self(local_ray_P, local_ray_D, verts)) {
     return ray_P;
   }
-  return ray_offset(ray_P, sd->Ng);
+  return ray_offset(ray_P, sd.Ng);
 }
 
 ccl_device_forceinline bool integrate_surface_holdout(KernelGlobals kg,
@@ -121,7 +121,7 @@ ccl_device_forceinline bool integrate_surface_holdout(KernelGlobals kg,
 
 ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
                                                        IntegratorState state,
-                                                       const ccl_private ShaderData *sd,
+                                                       const ccl_private ShaderData &sd,
                                                        ccl_global float *ccl_restrict
                                                            render_buffer)
 {
@@ -130,7 +130,7 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
 
 #ifdef __LIGHT_LINKING__
   if (!(path_visibility & PATH_RAY_VISIBILITY_CAMERA) &&
-      !light_link_object_match(kg, light_link_receiver_forward(kg, state), sd->object))
+      !light_link_object_match(kg, light_link_receiver_forward(kg, state), sd.object))
   {
     return;
   }
@@ -141,7 +141,7 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
    * light sources. */
   if (kernel_data.kernel_features & KERNEL_FEATURE_SHADOW_LINKING) {
     if (!(path_visibility & PATH_RAY_VISIBILITY_CAMERA) &&
-        kernel_data_fetch(objects, sd->object).shadow_set_membership != LIGHT_LINK_MASK_ALL)
+        kernel_data_fetch(objects, sd.object).shadow_set_membership != LIGHT_LINK_MASK_ALL)
     {
       return;
     }
@@ -149,14 +149,14 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
 #endif
 
   /* Evaluate emissive closure. */
-  const Spectrum L = surface_shader_emission(*sd);
+  const Spectrum L = surface_shader_emission(sd);
 
   const float mis_weight = light_sample_mis_weight_forward_surface(
       kg, state, path_visibility, path_flag, sd);
 
   guiding_record_surface_emission(kg, state, L, mis_weight);
   film_write_surface_emission(
-      kg, state, L, mis_weight, render_buffer, object_lightgroup(kg, sd->object));
+      kg, state, L, mis_weight, render_buffer, object_lightgroup(kg, sd.object));
 }
 
 ccl_device int integrate_surface_ray_portal(KernelGlobals kg,
@@ -185,7 +185,7 @@ ccl_device int integrate_surface_ray_portal(KernelGlobals kg,
     INTEGRATOR_STATE_WRITE(state, ray, P) = pc->P;
   }
   else {
-    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, &sd, pc->P, pc->D);
+    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, sd, pc->P, pc->D);
   }
   INTEGRATOR_STATE_WRITE(state, ray, D) = pc->D;
   INTEGRATOR_STATE_WRITE(state, ray, tmin) = 0.0f;
@@ -325,11 +325,11 @@ ccl_device
 #endif
     ShaderEvalResult integrate_surface_direct_light(KernelGlobals kg,
                                                     IntegratorState state,
-                                                    ccl_private ShaderData *sd,
-                                                    const ccl_private RNGState *rng_state)
+                                                    ccl_private ShaderData &sd,
+                                                    const ccl_private RNGState &rng_state)
 {
   /* Test if there is a light or BSDF that needs direct light. */
-  if (!(kernel_data.integrator.use_direct_light && (sd->runtime_flag & SR_BSDF_HAS_EVAL))) {
+  if (!(kernel_data.integrator.use_direct_light && (sd.runtime_flag & SR_BSDF_HAS_EVAL))) {
     return SHADER_EVAL_EMPTY;
   }
 
@@ -349,15 +349,15 @@ ccl_device
     /* Sample position on a light. */
     const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
     const uint bounce = INTEGRATOR_STATE(state, path, bounce);
-    const float3 rand_light = path_state_rng_3D(kg, *rng_state, PRNG_LIGHT);
+    const float3 rand_light = path_state_rng_3D(kg, rng_state, PRNG_LIGHT);
 
     if (!light_sample_from_position(kg,
                                     rand_light,
-                                    sd->time,
-                                    sd->P,
-                                    sd->N,
+                                    sd.time,
+                                    sd.P,
+                                    sd.N,
                                     light_link_receiver_nee(kg, sd),
-                                    sd->runtime_flag,
+                                    sd.runtime_flag,
                                     bounce,
                                     path_flag,
                                     ls))
@@ -368,12 +368,12 @@ ccl_device
 
   kernel_assert(ls.pdf != 0.0f);
 
-  const bool is_transmission = dot(ls.D, sd->N) < 0.0f;
+  const bool is_transmission = dot(ls.D, sd.N) < 0.0f;
 
-  if (ls.prim != PRIM_NONE && ls.prim == sd->prim && ls.object == sd->object) {
+  if (ls.prim != PRIM_NONE && ls.prim == sd.prim && ls.object == sd.object) {
     /* Skip self intersection if light direction lies in the same hemisphere as the geometric
      * normal. */
-    if (dot(ls.D, is_transmission ? -sd->Ng : sd->Ng) > 0.0f) {
+    if (dot(ls.D, is_transmission ? -sd.Ng : sd.Ng) > 0.0f) {
       return SHADER_EVAL_EMPTY;
     }
   }
@@ -383,7 +383,7 @@ ccl_device
    * MNEE and does not need to be computed again here. */
   if (kernel_data.kernel_features & KERNEL_FEATURE_MNEE) {
     if (mnee_vertex_count == 0 && is_transmission &&
-        (sd->object_flag & SD_OBJECT_CAUSTICS_CASTER) && ls.type != LIGHT_TRIANGLE &&
+        (sd.object_flag & SD_OBJECT_CAUSTICS_CASTER) && ls.type != LIGHT_TRIANGLE &&
         kernel_data_fetch(lights, ls.prim).use_caustics)
     {
       return SHADER_EVAL_EMPTY;
@@ -400,7 +400,7 @@ ccl_device
   BsdfEval bsdf_eval ccl_optional_struct_init;
   float avg_roughness_squared = 0.0f;
   const float bsdf_pdf = surface_shader_bsdf_eval(
-      kg, state, *sd, ls.D, bsdf_eval, ls.shader, avg_roughness_squared);
+      kg, state, sd, ls.D, bsdf_eval, ls.shader, avg_roughness_squared);
 
   Ray ray ccl_optional_struct_init;
 
@@ -435,7 +435,7 @@ ccl_device
     }
 
     /* Create shadow ray. */
-    light_sample_to_surface_shadow_ray(kg, *sd, ls, ray);
+    light_sample_to_surface_shadow_ray(kg, sd, ls, ray);
 
 #ifdef __RAY_DIFFERENTIALS__
     /* Widen ray differences, with same logic as forward sampling to ensure
@@ -460,7 +460,7 @@ ccl_device
 
   if (is_transmission) {
 #ifdef __VOLUME__
-    volume_stack_enter_exit<true>(kg, shadow_state, sd);
+    volume_stack_enter_exit<true>(kg, shadow_state, &sd);
 #endif
   }
 
@@ -540,7 +540,7 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
                                                       sd,
                                                       *sc,
                                                       rand_bsdf,
-                                                      &bsdf_eval,
+                                                      bsdf_eval,
                                                       bsdf_wo,
                                                       bsdf_pdf,
                                                       mis_pdf,
@@ -584,7 +584,7 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
   else {
     /* Setup ray with changed origin and direction. */
     const float3 D = normalize(bsdf_wo);
-    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, &sd, sd.P, D);
+    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, sd, sd.P, D);
     INTEGRATOR_STATE_WRITE(state, ray, D) = D;
     INTEGRATOR_STATE_WRITE(state, ray, tmin) = 0.0f;
     INTEGRATOR_STATE_WRITE(state, ray, tmax) = FLT_MAX;
@@ -706,10 +706,10 @@ ccl_device_forceinline void integrate_surface_ao(KernelGlobals kg,
   bool skip_self = true;
 
   Ray ray ccl_optional_struct_init;
-  ray.P = shadow_ray_offset(kg, &sd, ao_D, skip_self);
+  ray.P = shadow_ray_offset(kg, sd, ao_D, skip_self);
   ray.D = ao_D;
   if (skip_self) {
-    ray.P = integrate_surface_ray_offset(kg, &sd, ray.P, ray.D);
+    ray.P = integrate_surface_ray_offset(kg, sd, ray.P, ray.D);
   }
   ray.tmin = 0.0f;
   ray.tmax = kernel_data.integrator.ao_bounces_distance;
@@ -829,7 +829,7 @@ ccl_device int integrate_surface(KernelGlobals kg,
 
       /* Write emission. */
       if (sd.runtime_flag & SR_EMISSION) {
-        integrate_surface_emission(kg, state, &sd, render_buffer);
+        integrate_surface_emission(kg, state, sd, render_buffer);
       }
 
       /* Perform path termination. Most paths have already been terminated in
@@ -844,7 +844,7 @@ ccl_device int integrate_surface(KernelGlobals kg,
       /* Write render passes. */
 #ifdef __PASSES__
       PROFILING_EVENT(PROFILING_SHADE_SURFACE_PASSES);
-      film_write_data_passes(kg, state, path_flag, &sd, render_buffer);
+      film_write_data_passes(kg, state, path_flag, sd, render_buffer);
 #endif
 
 #ifdef __DENOISING_FEATURES__
@@ -865,7 +865,7 @@ ccl_device int integrate_surface(KernelGlobals kg,
     /* Direct light. */
     PROFILING_EVENT(PROFILING_SHADE_SURFACE_DIRECT_LIGHT);
     const ShaderEvalResult result = integrate_surface_direct_light<node_feature_mask>(
-        kg, state, &sd, &rng_state);
+        kg, state, sd, rng_state);
     if (result == SHADER_EVAL_CACHE_MISS) {
       return LABEL_CACHE_MISS;
     }

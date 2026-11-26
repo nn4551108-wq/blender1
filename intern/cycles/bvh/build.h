@@ -108,8 +108,8 @@ class BVHBuild {
   void progress_update();
 
   /* Tree rotations. */
-  void rotate(BVHNode *node, const int max_depth);
-  void rotate(BVHNode *node, const int max_depth, const int iterations);
+  void rotate(BVHNode &node, const int max_depth) const;
+  void rotate(BVHNode *node, const int max_depth, const int iterations) const;
 
   /* Objects and primitive references. */
   vector<Object *> objects;

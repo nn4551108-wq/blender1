@@ -36,8 +36,8 @@ class BlenderDisplayShader {
   BlenderDisplayShader() = default;
   virtual ~BlenderDisplayShader() = default;
 
-  virtual blender::gpu::Shader *bind(const int width, const int height) = 0;
-  virtual void unbind() = 0;
+  virtual blender::gpu::Shader *bind(const int width, const int height) const = 0;
+  virtual void unbind() const = 0;
 
   /* Get attribute location for position and texture coordinate respectively.
    * NOTE: The shader needs to be bound to have access to those. */
@@ -58,8 +58,8 @@ class BlenderDisplaySpaceShader : public BlenderDisplayShader {
  public:
   BlenderDisplaySpaceShader(blender::RenderEngine &b_engine, blender::Scene &b_scene);
 
-  blender::gpu::Shader *bind(const int width, const int height) override;
-  void unbind() override;
+  blender::gpu::Shader *bind(const int width, const int height) const override;
+  void unbind() const override;
 
  protected:
   blender::gpu::Shader *get_shader_program() override;

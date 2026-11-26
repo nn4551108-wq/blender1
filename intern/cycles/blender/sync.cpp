@@ -907,7 +907,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
   scene->film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
 }
 
-void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
+void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph) const
 {
   /* When viewport display is not needed during render we can force some
    * caches to be releases from blender side in order to reduce peak memory

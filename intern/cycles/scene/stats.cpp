@@ -170,7 +170,7 @@ void NamedSampleCountStats::add(const ustring &name, const uint64_t samples, con
   entries.emplace(name, NamedSampleCountPair(name, samples, hits));
 }
 
-string NamedSampleCountStats::full_report(const int indent_level)
+string NamedSampleCountStats::full_report(const int indent_level) const
 {
   const string indent(indent_level * kIndentNumSpaces, ' ');
 
@@ -219,7 +219,7 @@ string MeshStats::full_report(const int indent_level)
 
 ImageStats::ImageStats() = default;
 
-string ImageStats::full_report(const int indent_level)
+string ImageStats::full_report(const int indent_level) const
 {
   const string indent(indent_level * kIndentNumSpaces, ' ');
   const string double_indent = indent + string(kIndentNumSpaces, ' ');
@@ -336,7 +336,7 @@ RenderStats::RenderStats()
   has_profiling = false;
 }
 
-void RenderStats::collect_profiling(const Scene &scene, Profiler &prof)
+void RenderStats::collect_profiling(const Scene &scene, const Profiler &prof)
 {
   has_profiling = true;
 

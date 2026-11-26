@@ -157,7 +157,7 @@ class ShaderNode : public Node {
 
   virtual ShaderNode *clone(ShaderGraph *graph) const = 0;
   virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
-  virtual void global_attributes(const Shader &shader, AttributeRequestSet &attributes);
+  virtual void global_attributes(const Shader &shader, AttributeRequestSet *attributes);
   virtual void compile(SVMCompiler &compiler) = 0;
   virtual void compile(OSLCompiler &compiler) = 0;
 
@@ -171,7 +171,7 @@ class ShaderNode : public Node {
   /* Simplify settings used by artists to the ones which are simpler to
    * evaluate in the kernel but keep the final result unchanged.
    */
-  virtual void simplify_settings(const Scene * /*scene*/) {};
+  virtual void simplify_settings(Scene * /*scene*/) {};
 
   virtual bool has_surface_emission()
   {
@@ -197,15 +197,15 @@ class ShaderNode : public Node {
   {
     return false;
   }
-  virtual bool has_spatial_varying()
+  virtual bool has_spatial_varying() const
   {
     return false;
   }
-  virtual bool has_attribute_dependency()
+  virtual bool has_attribute_dependency() const
   {
     return false;
   }
-  virtual bool has_volume_support()
+  virtual bool has_volume_support() const
   {
     return false;
   }
@@ -258,7 +258,7 @@ class ShaderNode : public Node {
   }
 
   /* Get closure ID to which the node compiles into. */
-  virtual ClosureType get_closure_type()
+  virtual ClosureType get_closure_type() const
   {
     return CLOSURE_NONE_ID;
   }
@@ -272,7 +272,7 @@ class ShaderNode : public Node {
    * NOTE: If some node can't be de-duplicated for whatever reason it
    * is to be handled in the subclass.
    */
-  virtual bool equals(const ShaderNode &other);
+  virtual bool equals(const ShaderNode &other) const;
 
   /* Helps to avoid adding input link to the node after the node is already added to SVM. */
   bool added_to_svm = false;
@@ -402,7 +402,7 @@ class ShaderGraph : public NodeOwner {
 
   void add_node(unique_ptr<ShaderNode> &&node);
 
-  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input);
+  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const;
   void clear_nodes();
   void copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap);
 
@@ -416,7 +416,7 @@ class ShaderGraph : public NodeOwner {
   /* Graph simplification routines. */
   void clean(Scene *scene);
   void constant_fold(Scene *scene);
-  void simplify_settings(const Scene *scene);
+  void simplify_settings(Scene *scene);
   void deduplicate_nodes();
   void optimize_volume_output();
 };

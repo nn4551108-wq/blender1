@@ -179,7 +179,7 @@ class Attribute {
   char *data_for_write_buffer(const int step);
 
  public:
-  void zero_data(void *dst);
+  void zero_data(void *dst) const;
 
   void set_data_from(Attribute &&other);
 

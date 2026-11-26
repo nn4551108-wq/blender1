@@ -123,51 +123,51 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
                                                   const float eta,
                                                   const float2 n_offset,
                                                   const ccl_private Ray &ray,
-                                                  const ccl_private Intersection *isect,
-                                                  ccl_private ShaderData *sd_vtx)
+                                                  const ccl_private Intersection &isect,
+                                                  ccl_private ShaderData &sd_vtx)
 {
-  sd_vtx->object = (isect->object == OBJECT_NONE) ? kernel_data_fetch(prim_object, isect->prim) :
-                                                    isect->object;
+  sd_vtx.object = (isect.object == OBJECT_NONE) ? kernel_data_fetch(prim_object, isect.prim) :
+                                                  isect.object;
 
-  sd_vtx->type = isect->type;
-  sd_vtx->runtime_flag = 0;
-  sd_vtx->shader_flag = 0;
-  sd_vtx->object_flag = kernel_data_fetch(object_flag, sd_vtx->object);
+  sd_vtx.type = isect.type;
+  sd_vtx.runtime_flag = 0;
+  sd_vtx.shader_flag = 0;
+  sd_vtx.object_flag = kernel_data_fetch(object_flag, sd_vtx.object);
 
   /* Matrices and time. */
-  shader_setup_object_transforms(kg, *sd_vtx, ray.time);
-  sd_vtx->time = ray.time;
+  shader_setup_object_transforms(kg, sd_vtx, ray.time);
+  sd_vtx.time = ray.time;
 
-  sd_vtx->prim = isect->prim;
-  sd_vtx->ray_length = isect->t;
+  sd_vtx.prim = isect.prim;
+  sd_vtx.ray_length = isect.t;
 
-  sd_vtx->u = isect->u;
-  sd_vtx->v = isect->v;
+  sd_vtx.u = isect.u;
+  sd_vtx.v = isect.v;
 
-  sd_vtx->shader = kernel_data_fetch(tri_shader, sd_vtx->prim);
+  sd_vtx.shader = kernel_data_fetch(tri_shader, sd_vtx.prim);
 
   float3 verts[3];
   float3 normals[3];
-  if (sd_vtx->type & PRIMITIVE_TRIANGLE) {
+  if (sd_vtx.type & PRIMITIVE_TRIANGLE) {
     /* Load triangle vertices and normals. */
     triangle_vertices_and_normals(kg, sd_vtx, verts, normals);
   }
   else { /* if (sd_vtx->type & PRIMITIVE_MOTION_TRIANGLE) */
     /* Load triangle vertices and normals. */
-    motion_triangle_vertices_and_normals(kg, *sd_vtx, verts, normals);
+    motion_triangle_vertices_and_normals(kg, sd_vtx, verts, normals);
   }
 
   /* Compute refined position. */
-  sd_vtx->P = triangle_point_from_uv_and_verts(kg, *sd_vtx, isect->u, isect->v, verts);
+  sd_vtx.P = triangle_point_from_uv_and_verts(kg, sd_vtx, isect.u, isect.v, verts);
 
   /* Instance transform. */
-  if (!(sd_vtx->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_position_transform(kg, sd_vtx, &verts[0]);
-    object_position_transform(kg, sd_vtx, &verts[1]);
-    object_position_transform(kg, sd_vtx, &verts[2]);
-    object_normal_transform(kg, sd_vtx, &normals[0]);
-    object_normal_transform(kg, sd_vtx, &normals[1]);
-    object_normal_transform(kg, sd_vtx, &normals[2]);
+  if (!(sd_vtx.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    object_position_transform(kg, &sd_vtx, &verts[0]);
+    object_position_transform(kg, &sd_vtx, &verts[1]);
+    object_position_transform(kg, &sd_vtx, &verts[2]);
+    object_normal_transform(kg, &sd_vtx, &normals[0]);
+    object_normal_transform(kg, &sd_vtx, &normals[1]);
+    object_normal_transform(kg, &sd_vtx, &normals[2]);
   }
 
   /* Tangent space (position derivatives) WRT barycentric (u, v). */
@@ -176,14 +176,14 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
 
   /* Geometric normal. */
   vtx.ng = normalize(cross(dp_du, dp_dv));
-  if (sd_vtx->object_flag & SD_OBJECT_NEGATIVE_SCALE) {
+  if (sd_vtx.object_flag & SD_OBJECT_NEGATIVE_SCALE) {
     vtx.ng = -vtx.ng;
   }
 
   /* Shading normals: Interpolate normals between vertices. */
   float n_len;
-  vtx.n = normalize_len(normals[0] * (1.0f - sd_vtx->u - sd_vtx->v) + normals[1] * sd_vtx->u +
-                            normals[2] * sd_vtx->v,
+  vtx.n = normalize_len(normals[0] * (1.0f - sd_vtx.u - sd_vtx.v) + normals[1] * sd_vtx.u +
+                            normals[2] * sd_vtx.v,
                         n_len);
 
   /* Shading normal derivatives WRT barycentric (u, v)
@@ -218,7 +218,7 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   vtx.dn_dv = sin_theta * dn_du + cos_theta * dn_dv;
 
   /* Manifold vertex position. */
-  vtx.p = sd_vtx->P;
+  vtx.p = sd_vtx.P;
 
   /* Initialize constraint and its derivatives. */
   vtx.a = vtx.c = zero_float4();
@@ -231,10 +231,10 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   vtx.eta = eta;
 
   /* Geometric information. */
-  vtx.uv = make_float2(isect->u, isect->v);
-  vtx.object = sd_vtx->object;
-  vtx.prim = sd_vtx->prim;
-  vtx.shader = sd_vtx->shader;
+  vtx.uv = make_float2(isect.u, isect.v);
+  vtx.object = sd_vtx.object;
+  vtx.prim = sd_vtx.prim;
+  vtx.shader = sd_vtx.shader;
 }
 
 /* Compute constraint derivatives. */
@@ -402,7 +402,7 @@ ccl_device_inline bool mnee_solve_matrix_h_to_x(const int vertex_count,
 /* Newton solver to walk on specular manifold. */
 ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
                                           const ccl_private ShaderData &sd,
-                                          ccl_private ShaderData *sd_vtx,
+                                          ccl_private ShaderData &sd_vtx,
                                           const ccl_private LightSample &ls,
                                           const bool light_fixed_direction,
                                           const int vertex_count,
@@ -517,7 +517,7 @@ ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
 
       /* Setup corrected manifold vertex. */
       mnee_setup_manifold_vertex(
-          kg, tv, mv.bsdf, mv.eta, mv.n_offset, projection_ray, &projection_isect, sd_vtx);
+          kg, tv, mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
 
       /* Fail newton solve if we are not making progress, probably stuck trying to move off the
        * edge of the mesh. */
@@ -808,7 +808,7 @@ mnee_path_contribution(KernelGlobals kg,
   /* Update light sample with new position / direction and keep pdf in vertex area measure. */
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
   light_sample_update(
-      kg, &ls, vertices[vertex_count - 1].p, vertices[vertex_count - 1].n, path_flag);
+      kg, ls, vertices[vertex_count - 1].p, vertices[vertex_count - 1].n, path_flag);
 
   /* Save state path bounce info in case a light path node is used in the refractive interface or
    * light shader graph. */
@@ -892,7 +892,7 @@ mnee_path_contribution(KernelGlobals kg,
 
     /* Setup shader data for vertex vi. */
     shader_setup_from_sample(kg,
-                             &sd_mnee,
+                             sd_mnee,
                              v.p,
                              v.n,
                              wi,
@@ -948,7 +948,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
                                                            ccl_private const ShaderData &sd,
                                                            ccl_private ShaderData *sd_mnee,
                                                            const ccl_private RNGState &rng_state,
-                                                           ccl_private LightSample *ls,
+                                                           ccl_private LightSample &ls,
                                                            ccl_private Spectrum &throughput,
                                                            ccl_private float3 &r_receiver_wo,
                                                            ccl_private int &r_vertex_count)
@@ -964,18 +964,18 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
   Ray probe_ray;
   probe_ray.self.object = sd.object;
   probe_ray.self.prim = sd.prim;
-  probe_ray.self.light_object = ls->object;
-  probe_ray.self.light_prim = ls->prim;
+  probe_ray.self.light_object = ls.object;
+  probe_ray.self.light_prim = ls.prim;
   probe_ray.P = sd.P;
   probe_ray.tmin = 0.0f;
-  if (ls->t == FLT_MAX) {
+  if (ls.t == FLT_MAX) {
     /* Distant light. */
-    probe_ray.D = ls->D;
-    probe_ray.tmax = ls->t;
+    probe_ray.D = ls.D;
+    probe_ray.tmax = ls.t;
   }
   else {
     /* Other lights, avoid self-intersection. */
-    probe_ray.D = ls->P - probe_ray.P;
+    probe_ray.D = ls.P - probe_ray.P;
     probe_ray.D = normalize_len(probe_ray.D, probe_ray.tmax);
   }
   probe_ray.dP = differential_make_compact(sd.dP);
@@ -993,7 +993,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
       break;
     }
 
-    const uint object_flags = intersection_get_object_flags(kg, &probe_isect);
+    const uint object_flags = intersection_get_object_flags(kg, probe_isect);
     if (object_flags & SD_OBJECT_CAUSTICS_CASTER) {
 
       /* Do we have enough slots. */
@@ -1069,7 +1069,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
           }
 
           /* Setup differential geometry on vertex. */
-          mnee_setup_manifold_vertex(kg, mv, bsdf, eta, h, probe_ray, &probe_isect, sd_mnee);
+          mnee_setup_manifold_vertex(kg, mv, bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
           break;
         }
       }
@@ -1117,9 +1117,9 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
   INTEGRATOR_STATE_WRITE(state, path, mnee) |= PATH_MNEE_VALID;
 
   /* Distant light. */
-  bool light_fixed_direction = (ls->t == FLT_MAX);
-  if (ls->type == LIGHT_AREA) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls->prim);
+  bool light_fixed_direction = (ls.t == FLT_MAX);
+  if (ls.type == LIGHT_AREA) {
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
     if (klight->area.tan_half_spread == 0.0f) {
       /* Area light with zero spread also has fixed direction. */
       light_fixed_direction = true;
@@ -1128,13 +1128,13 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
 
   /* 2. Walk on the specular manifold to find vertices on the casters that satisfy snell's law for
    * each interface. */
-  if (mnee_newton_solver(kg, sd, sd_mnee, *ls, light_fixed_direction, vertex_count, vertices)) {
+  if (mnee_newton_solver(kg, sd, *sd_mnee, ls, light_fixed_direction, vertex_count, vertices)) {
     /* 3. If a solution exists, calculate contribution of the corresponding path */
     ShaderEvalResult result = mnee_path_contribution(kg,
                                                      state,
                                                      sd,
                                                      *sd_mnee,
-                                                     *ls,
+                                                     ls,
                                                      light_fixed_direction,
                                                      vertex_count,
                                                      vertices,

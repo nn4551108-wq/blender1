@@ -80,7 +80,7 @@ CCL_NAMESPACE_BEGIN
 
 TextureMapping::TextureMapping() = default;
 
-Transform TextureMapping::compute_transform()
+Transform TextureMapping::compute_transform() const
 {
   Transform mmat = transform_scale(zero_float3());
 
@@ -143,7 +143,7 @@ Transform TextureMapping::compute_transform()
   return mat;
 }
 
-bool TextureMapping::skip()
+bool TextureMapping::skip() const
 {
   if (translation != zero_float3()) {
     return false;
@@ -214,7 +214,7 @@ SVMStackOffset TextureMapping::compile_begin(SVMCompiler &compiler,
   if (!skip()) {
     const SVMStackOffset offset_in = compiler.stack_assign(*vector_in);
     assert(vector_in->type() == SocketType::VECTOR || vector_in->type() == SocketType::POINT);
-    const SVMStackOffset offset_out = compiler.stack_find_offset(vector_in);
+    const SVMStackOffset offset_out = compiler.stack_find_offset(*vector_in);
 
     compile(compiler, offset_in, offset_out, node);
 
@@ -226,14 +226,14 @@ SVMStackOffset TextureMapping::compile_begin(SVMCompiler &compiler,
 
 void TextureMapping::compile_end(SVMCompiler &compiler,
                                  const ShaderInput *vector_in,
-                                 const SVMStackOffset vector_offset)
+                                 const SVMStackOffset vector_offset) const
 {
   if (!skip()) {
-    compiler.stack_clear_offset(vector_in, vector_offset);
+    compiler.stack_clear_offset(*vector_in, vector_offset);
   }
 }
 
-void TextureMapping::compile(OSLCompiler &compiler)
+void TextureMapping::compile(OSLCompiler &compiler) const
 {
   if (!skip()) {
     compiler.parameter("mapping", compute_transform());
@@ -861,7 +861,7 @@ static void sky_texture_precompute_nishita(SunSky &sunsky,
   sunsky.nishita_data[10] = -earth_intersection_angle;
 }
 
-float SkyTextureNode::get_sun_average_radiance()
+float SkyTextureNode::get_sun_average_radiance() const
 {
   const float angular_diameter = get_sun_size();
   float pix_bottom[3];
@@ -951,7 +951,7 @@ NODE_DEFINE(SkyTextureNode)
 
 SkyTextureNode::SkyTextureNode() : TextureNode(get_node_type()) {}
 
-void SkyTextureNode::simplify_settings(const Scene * /* scene */)
+void SkyTextureNode::simplify_settings(Scene * /* scene */)
 {
   /* Patch Sun position so users are able to animate the daylight cycle while keeping the shading
    * code simple. */
@@ -2077,7 +2077,7 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
   }
 }
 
-NodeConvert ConvertNode::convert_type()
+NodeConvert ConvertNode::convert_type() const
 {
   if (from == SocketType::FLOAT) {
     if (to == SocketType::INT) {
@@ -2293,7 +2293,7 @@ void MetallicBsdfNode::attributes(Shader *shader, AttributeRequestSet *attribute
   ShaderNode::attributes(shader, attributes);
 }
 
-void MetallicBsdfNode::simplify_settings(const Scene * /* scene */)
+void MetallicBsdfNode::simplify_settings(Scene * /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2384,7 +2384,7 @@ void GlossyBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-void GlossyBsdfNode::simplify_settings(const Scene * /* scene */)
+void GlossyBsdfNode::simplify_settings(Scene * /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2470,7 +2470,7 @@ void GlassBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-void GlassBsdfNode::simplify_settings(const Scene * /* scene */)
+void GlassBsdfNode::simplify_settings(Scene * /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2917,7 +2917,7 @@ bool OpenPBRBsdfNode::is_possibly_nonzero(const char *name)
   return true;
 }
 
-void OpenPBRBsdfNode::simplify_settings(const Scene * /* scene */)
+void OpenPBRBsdfNode::simplify_settings(Scene * /* scene */)
 {
   if (!has_surface_emission()) {
     /* Emission will be zero, so optimize away any connected emission input. */
@@ -3250,7 +3250,7 @@ PrincipledBsdfNode::PrincipledBsdfNode() : BsdfBaseNode(get_node_type())
   distribution = CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID;
 }
 
-void PrincipledBsdfNode::simplify_settings(const Scene * /* scene */)
+void PrincipledBsdfNode::simplify_settings(Scene * /* scene */)
 {
   if (!has_surface_emission()) {
     /* Emission will be zero, so optimize away any connected emission input. */
@@ -3838,9 +3838,9 @@ VolumeNode::VolumeNode(const NodeType *node_type) : ShaderNode(node_type)
 }
 
 void VolumeNode::compile(SVMCompiler &compiler,
-                         ShaderInput *density,
-                         ShaderInput *param1,
-                         ShaderInput *param2)
+                         const ShaderInput *density,
+                         const ShaderInput *param1,
+                         const ShaderInput *param2)
 {
   const ShaderInput *color_in = input("Color");
 
@@ -7384,7 +7384,7 @@ OutputAOVNode::OutputAOVNode() : ShaderNode(get_node_type())
   offset = -1;
 }
 
-void OutputAOVNode::simplify_settings(const Scene *scene)
+void OutputAOVNode::simplify_settings(Scene *scene)
 {
   offset = scene->film->get_aov_offset(*scene, name.string(), is_color);
 
@@ -7989,7 +7989,9 @@ void CurvesNode::constant_fold(const ConstantFolder &folder, const ShaderInput *
   }
 }
 
-void CurvesNode::compile(SVMCompiler &compiler, ShaderInput *value_in, ShaderOutput *value_out)
+void CurvesNode::compile(SVMCompiler &compiler,
+                         const ShaderInput *value_in,
+                         const ShaderOutput *value_out)
 {
   if (curves.size() == 0) {
     return;
@@ -8363,7 +8365,7 @@ void OSLNode::add_input(ustring name, SocketType::Type socket_type, const int fl
       name, name, socket_type, offset, memory, nullptr, nullptr, flags | SocketType::LINKABLE);
 }
 
-void OSLNode::add_output(ustring name, SocketType::Type socket_type)
+void OSLNode::add_output(ustring name, SocketType::Type socket_type) const
 {
   const_cast<NodeType *>(type)->register_output(name, name, socket_type);
 }
@@ -8926,10 +8928,10 @@ RaycastNode::RaycastNode(const RaycastNode &other)
   }
 }
 
-void RaycastNode::global_attributes(const Shader &shader, AttributeRequestSet &attributes)
+void RaycastNode::global_attributes(const Shader &shader, AttributeRequestSet *attributes)
 {
   for (const AttributeOutput &attribute_output : attribute_outputs_) {
-    attributes.add_name_or_standard(attribute_output.attribute_name);
+    attributes->add_name_or_standard(attribute_output.attribute_name);
   }
 
   ShaderNode::global_attributes(shader, attributes);
@@ -9003,7 +9005,7 @@ void RaycastNode::compile(SVMCompiler &compiler)
             .attr = int(compiler.attribute_standard(attribute_output.attribute_name)),
             .missing = SVMInputFloat3{{0}, {0}, {0}},
             .missing_alpha = SVMInputFloat{__float_as_uint(1.0f)},
-            .out_offset = compiler.output(shader_output),
+            .out_offset = compiler.output(*shader_output),
             .output_type = get_node_attribute_output_type(attribute_output.attribute_output_type),
             .bump_offset = NODE_BUMP_OFFSET_CENTER,
             .store_derivatives = false,

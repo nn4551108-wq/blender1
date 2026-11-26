@@ -141,7 +141,7 @@ void Film::add_default(Scene &scene)
   pass->set_type(PASS_COMBINED);
 }
 
-void Film::device_update(Device *device, DeviceScene &dscene, Scene *scene)
+void Film::device_update(const Device *device, DeviceScene &dscene, const Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -153,7 +153,7 @@ void Film::device_update(Device *device, DeviceScene &dscene, Scene *scene)
     }
   });
 
-  device_free(device, &dscene, scene);
+  device_free(device, &dscene, *scene);
 
   KernelFilm *kfilm = &dscene.data.film;
 
@@ -484,12 +484,14 @@ void Film::device_update(Device *device, DeviceScene &dscene, Scene *scene)
   clear_modified();
 }
 
-void Film::device_free(Device * /*device*/, DeviceScene * /*dscene*/, Scene *scene)
+void Film::device_free(const Device * /*device*/,
+                       const DeviceScene * /*dscene*/,
+                       const Scene &scene)
 {
-  scene->lookup_tables->remove_table(filter_table_offset_);
+  scene.lookup_tables->remove_table(filter_table_offset_);
 }
 
-int Film::get_aov_offset(const Scene &scene, string name, bool &is_color)
+int Film::get_aov_offset(const Scene &scene, string name, bool &is_color) const
 {
   int offset_color = 0;
   int offset_value = 0;
@@ -516,7 +518,7 @@ int Film::get_aov_offset(const Scene &scene, string name, bool &is_color)
   return -1;
 }
 
-bool Film::update_lightgroups(Scene &scene)
+bool Film::update_lightgroups(Scene &scene) const
 {
   map<ustring, int> lightgroups;
   int i = 0;
@@ -704,12 +706,12 @@ void Film::update_passes(Scene &scene)
   }
 }
 
-void Film::add_auto_pass(Scene &scene, PassType type, const char *name)
+void Film::add_auto_pass(Scene &scene, PassType type, const char *name) const
 {
   add_auto_pass(scene, type, PassMode::NOISY, name);
 }
 
-void Film::add_auto_pass(Scene &scene, PassType type, PassMode mode, const char *name)
+void Film::add_auto_pass(Scene &scene, PassType type, PassMode mode, const char *name) const
 {
   unique_ptr<Pass> pass = make_unique<Pass>();
   pass->set_type(type);
@@ -721,7 +723,7 @@ void Film::add_auto_pass(Scene &scene, PassType type, PassMode mode, const char 
   scene.passes.push_back(std::move(pass));
 }
 
-void Film::remove_auto_passes(Scene &scene)
+void Film::remove_auto_passes(Scene &scene) const
 {
   /* Remove all passes which were automatically created. */
   unique_ptr_vector<Pass> new_passes;
@@ -756,7 +758,7 @@ static bool compare_pass_order(const Pass *a, const Pass *b)
   return num_components_a > num_components_b;
 }
 
-void Film::finalize_passes(Scene &scene, const bool use_denoise)
+void Film::finalize_passes(Scene &scene, const bool use_denoise) const
 {
   /* Remove duplicate passes. */
   unique_ptr_vector<Pass> new_passes;

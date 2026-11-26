@@ -1346,13 +1346,13 @@ int PathTraceWorkGPU::shadow_catcher_count_possible_splits()
   return num_queued_paths_.data()[0];
 }
 
-bool PathTraceWorkGPU::kernel_uses_sorting(DeviceKernel kernel)
+bool PathTraceWorkGPU::kernel_uses_sorting(DeviceKernel kernel) const
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE);
 }
 
-bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel)
+bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel) const
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE ||
@@ -1362,21 +1362,21 @@ bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel)
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_DEDICATED_LIGHT);
 }
 
-bool PathTraceWorkGPU::kernel_creates_ao_paths(DeviceKernel kernel)
+bool PathTraceWorkGPU::kernel_creates_ao_paths(DeviceKernel kernel) const
 {
   return (device_scene_->data.kernel_features & KERNEL_FEATURE_AO) &&
          (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE);
 }
 
-bool PathTraceWorkGPU::kernel_is_shadow_path(DeviceKernel kernel)
+bool PathTraceWorkGPU::kernel_is_shadow_path(DeviceKernel kernel) const
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE);
 }
 
-int PathTraceWorkGPU::kernel_max_active_main_path_index(DeviceKernel kernel)
+int PathTraceWorkGPU::kernel_max_active_main_path_index(DeviceKernel kernel) const
 {
   return (kernel_is_shadow_path(kernel)) ? integrator_next_shadow_path_index_.data()[0] :
                                            max_active_main_path_index_;

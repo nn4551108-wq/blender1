@@ -180,9 +180,9 @@ ccl_device_forceinline int intersection_get_shader(
 }
 
 ccl_device_forceinline uint
-intersection_get_object_flags(KernelGlobals kg, const ccl_private Intersection *ccl_restrict isect)
+intersection_get_object_flags(KernelGlobals kg, const ccl_private Intersection &ccl_restrict isect)
 {
-  return kernel_data_fetch(object_flag, isect->object);
+  return kernel_data_fetch(object_flag, isect.object);
 }
 
 /* TODO: find a better (faster) solution for this. Maybe store offset per object for

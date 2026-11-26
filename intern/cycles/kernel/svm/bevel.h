@@ -214,7 +214,7 @@ ccl_device float3 svm_bevel(
       float3 hit_P;
       if (sd->type == PRIMITIVE_TRIANGLE) {
         hit_P = triangle_point_from_uv(
-            kg, sd, isect.hits[hit].prim, isect.hits[hit].u, isect.hits[hit].v);
+            kg, *sd, isect.hits[hit].prim, isect.hits[hit].u, isect.hits[hit].v);
       }
 #  ifdef __OBJECT_MOTION__
       else if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {

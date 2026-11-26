@@ -1206,29 +1206,29 @@ unique_ptr<BVHNode> BVHBuild::create_leaf_node(const BVHRange &range,
 
 /* Tree Rotations */
 
-void BVHBuild::rotate(BVHNode *node, const int max_depth, const int iterations)
+void BVHBuild::rotate(BVHNode *node, const int max_depth, const int iterations) const
 {
   /* In tested scenes, this resulted in slightly slower ray-tracing, so disabled
    * it for now. could be implementation bug, or depend on the scene. */
   if (node) {
     for (int i = 0; i < iterations; i++) {
-      rotate(node, max_depth);
+      rotate(*node, max_depth);
     }
   }
 }
 
-void BVHBuild::rotate(BVHNode *node, const int max_depth)
+void BVHBuild::rotate(BVHNode &node, const int max_depth) const
 {
   /* nothing to rotate if we reached a leaf node. */
-  if (node->is_leaf() || max_depth < 0) {
+  if (node.is_leaf() || max_depth < 0) {
     return;
   }
 
-  InnerNode *parent = (InnerNode *)node;
+  InnerNode *parent = (InnerNode *)&node;
 
   /* rotate all children first */
   for (size_t c = 0; c < 2; c++) {
-    rotate(parent->children[c].get(), max_depth - 1);
+    rotate(*parent->children[c].get(), max_depth - 1);
   }
 
   /* compute current area of all children */

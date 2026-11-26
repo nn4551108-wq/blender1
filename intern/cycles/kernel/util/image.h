@@ -100,10 +100,10 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     return read(data[int64_t(y) * width + x]);
   }
 
-  static ccl_always_inline float frac(const float x, ccl_private int *ix)
+  static ccl_always_inline float frac(const float x, ccl_private int &ix)
   {
     int i = float_to_int(x) - ((x < 0.0f) ? 1 : 0);
-    *ix = i;
+    ix = i;
     return x - (float)i;
   }
 
@@ -139,8 +139,8 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     const int width = info.width;
     const int height = info.height;
     int ix, iy;
-    frac(x, &ix);
-    frac(y, &iy);
+    frac(x, ix);
+    frac(y, iy);
     switch (info.extension) {
       case EXTENSION_REPEAT:
         ix = wrap_periodic(ix, width);
@@ -179,8 +179,8 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     /* A -0.5 offset is used to center the linear samples around the sample point. */
     int ix, iy;
     int nix, niy;
-    const float tx = frac(x - 0.5f, &ix);
-    const float ty = frac(y - 0.5f, &iy);
+    const float tx = frac(x - 0.5f, ix);
+    const float ty = frac(y - 0.5f, iy);
     const ccl_global TexT *data = (const ccl_global TexT *)info.data;
 
     switch (info.extension) {
@@ -234,8 +234,8 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
 
     /* A -0.5 offset is used to center the cubic samples around the sample point. */
     int ix, iy;
-    const float tx = frac(x - 0.5f, &ix);
-    const float ty = frac(y - 0.5f, &iy);
+    const float tx = frac(x - 0.5f, ix);
+    const float ty = frac(y - 0.5f, iy);
 
     int pix, piy;
     int nix, niy;

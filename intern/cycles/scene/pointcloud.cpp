@@ -276,13 +276,13 @@ void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motio
   }
 }
 
-void PointCloud::pack(const Scene *scene, uint *packed_shader)
+void PointCloud::pack(const Scene &scene, uint *packed_shader)
 {
   const size_t numpoints = num_points();
   const int *shader_data = shader.data();
 
-  const Shader *default_shader = (primitive_type() & PRIMITIVE_GSPLAT) ? scene->default_gsplat :
-                                                                         scene->default_surface;
+  const Shader *default_shader = (primitive_type() & PRIMITIVE_GSPLAT) ? scene.default_gsplat :
+                                                                         scene.default_surface;
 
   uint shader_id = 0;
   uint last_shader = -1;
@@ -292,7 +292,7 @@ void PointCloud::pack(const Scene *scene, uint *packed_shader)
       const Shader *shader = (last_shader < used_shaders.size()) ?
                                  static_cast<Shader *>(used_shaders[last_shader]) :
                                  default_shader;
-      shader_id = scene->shader_manager->get_shader_id(*shader);
+      shader_id = scene.shader_manager->get_shader_id(*shader);
     }
     packed_shader[i] = shader_id;
   }

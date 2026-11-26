@@ -26,7 +26,7 @@ CCL_NAMESPACE_BEGIN
 void GeometryManager::device_update_mesh(const Device * /*unused*/,
                                          DeviceScene &dscene,
                                          Scene &scene,
-                                         Progress &progress)
+                                         Progress &progress) const
 {
   /* Count. */
   size_t tri_size = 0;
@@ -131,7 +131,7 @@ void GeometryManager::device_update_mesh(const Device * /*unused*/,
     for (Geometry *geom : scene.geometry) {
       if (geom->is_pointcloud()) {
         PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-        pointcloud->pack(&scene, &points_shader[pointcloud->prim_offset]);
+        pointcloud->pack(scene, &points_shader[pointcloud->prim_offset]);
         if (progress.get_cancel()) {
           return;
         }

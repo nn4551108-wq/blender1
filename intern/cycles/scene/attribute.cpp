@@ -452,7 +452,7 @@ bool Attribute::same_storage(const TypeDesc a, const TypeDesc b)
   return false;
 }
 
-void Attribute::zero_data(void *dst)
+void Attribute::zero_data(void *dst) const
 {
   if (type == TypePackedSphericalHarmonicsRest) {
     spherical_harmonics_rest_fill_zero(*static_cast<PackedSphericalHarmonicsRest *>(dst));

@@ -48,7 +48,7 @@ class BVH2 : public BVH {
 
  protected:
   /* Building process. */
-  virtual unique_ptr<BVHNode> widen_children_nodes(unique_ptr<BVHNode> &&root);
+  virtual unique_ptr<BVHNode> widen_children_nodes(unique_ptr<BVHNode> &&root) const;
 
   /* pack */
   void pack_nodes(const BVHNode &root);
@@ -85,7 +85,7 @@ class BVH2 : public BVH {
   void refit_node(const int idx, bool leaf, BoundBox &bbox, uint &visibility);
 
   /* Refit range of primitives. */
-  void refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility);
+  void refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility) const;
 
   /* triangles and strands */
   void pack_primitives();

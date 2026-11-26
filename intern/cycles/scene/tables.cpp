@@ -47,9 +47,9 @@ void LookupTables::device_update(const Device * /*unused*/,
   need_update_ = false;
 }
 
-void LookupTables::device_free(Device * /*unused*/, DeviceScene *dscene)
+void LookupTables::device_free(const Device * /*unused*/, DeviceScene &dscene) const
 {
-  dscene->lookup_table.free();
+  dscene.lookup_table.free();
 }
 
 bool LookupTables::need_update() const

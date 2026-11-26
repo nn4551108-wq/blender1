@@ -803,14 +803,14 @@ class EdgeMap {
     edges_.insert(std::pair<int, int>(v0, v1));
   }
 
-  bool exists(int v0, int v1)
+  bool exists(int v0, int v1) const
   {
     get_sorted_verts(v0, v1);
     return edges_.contains(std::pair<int, int>(v0, v1));
   }
 
  protected:
-  void get_sorted_verts(int &v0, int &v1)
+  void get_sorted_verts(int &v0, int &v1) const
   {
     if (v0 > v1) {
       swap(v0, v1);

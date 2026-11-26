@@ -49,7 +49,7 @@ ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, &t)) {
+  if (ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, t)) {
 #if defined(__VISIBILITY_FLAG__) && !defined(__KERNEL_HIPRT__)
     /* Visibility flag test. we do it here under the assumption that most triangles are culled by
      * node flags.
@@ -94,7 +94,7 @@ ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (!ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, &t)) {
+  if (!ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, t)) {
     return false;
   }
 

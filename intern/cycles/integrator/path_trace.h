@@ -61,12 +61,12 @@ class PathTrace {
    * path states can take the updated scene into account. Scene memory can be moved back to
    * the host as part of this allocation, as work memory is not host mapped and allocating
    * it may request more space to be freed on the GPU. */
-  void alloc_work_memory();
+  void alloc_work_memory() const;
 
   /* Check whether now it is a good time to reset rendering.
    * Used to avoid very often resets in the viewport, giving it a chance to draw intermediate
    * render result. */
-  bool ready_to_reset();
+  bool ready_to_reset() const;
 
   void reset(const BufferParams &full_params,
              const BufferParams &big_tile_params,
@@ -155,7 +155,8 @@ class PathTrace {
                               const PassAccessor::Destination &destination);
 
   /* Set pass data for baking. */
-  bool set_render_tile_pixels(PassAccessor &pass_accessor, const PassAccessor::Source &source);
+  bool set_render_tile_pixels(const PassAccessor &pass_accessor,
+                              const PassAccessor::Source &source);
 
   /* Check whether denoiser was run and denoised passes are available. */
   bool has_denoised_result() const;
@@ -195,10 +196,10 @@ class PathTrace {
   void render_pipeline(RenderWork render_work);
 
   /* Initialize kernel execution on all integrator queues. */
-  void render_init_kernel_execution();
+  void render_init_kernel_execution() const;
 
   /* Release kernel execution resources on all integrator queues. */
-  void render_deinit_kernel_execution();
+  void render_deinit_kernel_execution() const;
 
   /* Make sure both allocated and effective buffer parameters of path tracer works are up to date
    * with the current big tile parameters, performance-dependent slicing, and resolution divider.
@@ -232,11 +233,11 @@ class PathTrace {
   void guiding_prepare_structures();
 
   /* Get number of samples in the current state of the render buffers. */
-  int get_num_samples_in_buffer();
+  int get_num_samples_in_buffer() const;
 
   /* Check whether user requested to cancel rendering, so that path tracing is to be finished as
    * soon as possible. */
-  bool is_cancel_requested();
+  bool is_cancel_requested() const;
 
   /* Write the big tile render buffer via the write callback. */
   void tile_buffer_write();

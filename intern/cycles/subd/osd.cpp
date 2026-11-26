@@ -252,7 +252,7 @@ CCL_NAMESPACE_BEGIN
 
 /* OsdMesh */
 
-Sdc::Options OsdMesh::sdc_options()
+Sdc::Options OsdMesh::sdc_options() const
 {
   Sdc::Options options;
   switch (mesh.get_subdivision_fvar_interpolation()) {
@@ -309,7 +309,7 @@ bool OsdMesh::use_smooth_fvar() const
 
 /* OsdData */
 
-void OsdData::build(OsdMesh &osd_mesh)
+void OsdData::build(const OsdMesh &osd_mesh)
 {
   /* create refiner */
   refiner.reset(Far::TopologyRefinerFactory<OsdMesh>::Create(

@@ -27,19 +27,19 @@ class Shader;
 class TextureMapping {
  public:
   TextureMapping();
-  Transform compute_transform();
-  bool skip();
+  Transform compute_transform() const;
+  bool skip() const;
   void compile(SVMCompiler &compiler,
                const SVMStackOffset offset_in,
                const SVMStackOffset offset_out,
                ShaderNode *node);
   int compile(SVMCompiler &compiler, ShaderInput *vector_in);
-  void compile(OSLCompiler &compiler);
+  void compile(OSLCompiler &compiler) const;
 
   SVMStackOffset compile_begin(SVMCompiler &compiler, ShaderInput *vector_in, ShaderNode *node);
   void compile_end(SVMCompiler &compiler,
                    const ShaderInput *vector_in,
-                   const SVMStackOffset vector_offset);
+                   const SVMStackOffset vector_offset) const;
 
   float3 translation;
   float3 rotation;
@@ -85,7 +85,7 @@ class ImageSlotTextureNode : public TextureNode {
     special_type = SHADER_SPECIAL_TYPE_IMAGE_SLOT;
   }
 
-  bool equals(const ShaderNode &other) override
+  bool equals(const ShaderNode &other) const override
   {
     const ImageSlotTextureNode &other_node = (const ImageSlotTextureNode &)other;
     return TextureNode::equals(other) && handle == other_node.handle;
@@ -107,12 +107,12 @@ class ImageTextureNode : public ImageSlotTextureNode {
   SHADER_NODE_NO_CLONE_CLASS(ImageTextureNode)
   ShaderNode *clone(ShaderGraph *graph) const override;
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
 
-  bool equals(const ShaderNode &other) override
+  bool equals(const ShaderNode &other) const override
   {
     const ImageTextureNode &other_node = (const ImageTextureNode &)other;
     return ImageSlotTextureNode::equals(other) && animated == other_node.animated;
@@ -147,12 +147,12 @@ class EnvironmentTextureNode : public ImageSlotTextureNode {
   SHADER_NODE_NO_CLONE_CLASS(EnvironmentTextureNode)
   ShaderNode *clone(ShaderGraph *graph) const override;
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
 
-  bool equals(const ShaderNode &other) override
+  bool equals(const ShaderNode &other) const override
   {
     const EnvironmentTextureNode &other_node = (const EnvironmentTextureNode &)other;
     return ImageSlotTextureNode::equals(other) && animated == other_node.animated;
@@ -199,7 +199,7 @@ class SkyTextureNode : public TextureNode {
   NODE_SOCKET_API(float3, vector)
   ImageHandle handle;
 
-  void simplify_settings(const Scene *scene) override;
+  void simplify_settings(Scene *scene) override;
 
   float get_sun_size()
   {
@@ -207,7 +207,7 @@ class SkyTextureNode : public TextureNode {
     return fmaxf(sun_size, 0.0005f);
   }
 
-  float get_sun_average_radiance();
+  float get_sun_average_radiance() const;
 };
 
 class OutputNode : public ShaderNode {
@@ -220,7 +220,7 @@ class OutputNode : public ShaderNode {
   NODE_SOCKET_API(float3, normal)
 
   /* Don't allow output node de-duplication. */
-  bool equals(const ShaderNode & /*other*/) override
+  bool equals(const ShaderNode & /*other*/) const override
   {
     return false;
   }
@@ -234,7 +234,7 @@ class OutputNode : public ShaderNode {
 class OutputAOVNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(OutputAOVNode)
-  void simplify_settings(const Scene *scene) override;
+  void simplify_settings(Scene *scene) override;
 
   NODE_SOCKET_API(float, value)
   NODE_SOCKET_API(float3, color)
@@ -242,7 +242,7 @@ class OutputAOVNode : public ShaderNode {
   NODE_SOCKET_API(ustring, name)
 
   /* Don't allow output node de-duplication. */
-  bool equals(const ShaderNode & /*other*/) override
+  bool equals(const ShaderNode & /*other*/) const override
   {
     return false;
   }
@@ -457,7 +457,7 @@ class ConvertNode : public ShaderNode {
   {
     return true;
   }
-  NodeConvert convert_type();
+  NodeConvert convert_type() const;
   ShaderNodeType shader_node_type() const override
   {
     return NODE_CONVERT;
@@ -490,17 +490,17 @@ class BsdfBaseNode : public ShaderNode {
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return closure;
   }
   bool has_bump() override;
 
-  bool equals(const ShaderNode & /*other*/) override
+  bool equals(const ShaderNode & /*other*/) const override
   {
     /* TODO(sergey): With some care BSDF nodes can be de-duplicated. */
     return false;
@@ -609,7 +609,7 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   bool has_surface_emission() override;
   bool has_surface_bssrdf() override;
   bool has_dispersion() override;
-  void simplify_settings(const Scene *scene) override;
+  void simplify_settings(Scene *scene) override;
   void expand(ShaderGraph *graph) override;
   bool has_bump() override;
   bool has_bssrdf_bump() override;
@@ -633,7 +633,7 @@ class PrincipledBsdfNode : public BsdfBaseNode {
   bool subsurface_has_positive_weight();
   bool has_surface_bssrdf() override;
   bool has_bssrdf_bump() override;
-  void simplify_settings(const Scene *scene) override;
+  void simplify_settings(Scene *scene) override;
 
   NODE_SOCKET_API(float3, base_color)
   NODE_SOCKET_API(float, metallic)
@@ -674,7 +674,7 @@ class PrincipledBsdfNode : public BsdfBaseNode {
 
  public:
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -727,7 +727,7 @@ class SheenBsdfNode : public BsdfNode {
   NODE_SOCKET_API(float, roughness)
   NODE_SOCKET_API(ClosureType, distribution)
 
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return distribution;
   }
@@ -737,8 +737,8 @@ class MetallicBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(MetallicBsdfNode)
 
-  void simplify_settings(const Scene *scene) override;
-  ClosureType get_closure_type() override
+  void simplify_settings(Scene *scene) override;
+  ClosureType get_closure_type() const override
   {
     return closure;
   }
@@ -756,7 +756,7 @@ class MetallicBsdfNode : public BsdfNode {
   NODE_SOCKET_API(ClosureType, fresnel_type)
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -768,8 +768,8 @@ class GlossyBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlossyBsdfNode)
 
-  void simplify_settings(const Scene *scene) override;
-  ClosureType get_closure_type() override
+  void simplify_settings(Scene *scene) override;
+  ClosureType get_closure_type() const override
   {
     return distribution;
   }
@@ -781,7 +781,7 @@ class GlossyBsdfNode : public BsdfNode {
   NODE_SOCKET_API(ClosureType, distribution)
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -793,8 +793,8 @@ class GlassBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlassBsdfNode)
 
-  void simplify_settings(const Scene *scene) override;
-  ClosureType get_closure_type() override
+  void simplify_settings(Scene *scene) override;
+  ClosureType get_closure_type() const override
   {
     return distribution;
   }
@@ -809,7 +809,7 @@ class GlassBsdfNode : public BsdfNode {
   NODE_SOCKET_API(ClosureType, distribution)
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -821,7 +821,7 @@ class RefractionBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(RefractionBsdfNode)
 
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return distribution;
   }
@@ -848,7 +848,7 @@ class SubsurfaceScatteringNode : public BsdfNode {
     return true;
   }
   bool has_bssrdf_bump() override;
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return method;
   }
@@ -870,7 +870,7 @@ class EmissionNode : public ShaderNode {
   {
     return true;
   }
-  bool has_volume_support() override
+  bool has_volume_support() const override
   {
     return true;
   }
@@ -914,7 +914,7 @@ class BackgroundNode : public ShaderNode {
 class HoldoutNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(HoldoutNode)
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return CLOSURE_HOLDOUT_ID;
   }
@@ -931,7 +931,7 @@ class AmbientOcclusionNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(AmbientOcclusionNode)
 
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -959,18 +959,18 @@ class VolumeNode : public ShaderNode {
   }
 
   void compile(SVMCompiler &compiler,
-               ShaderInput *density,
-               ShaderInput *param1 = nullptr,
-               ShaderInput *param2 = nullptr);
+               const ShaderInput *density,
+               const ShaderInput *param1 = nullptr,
+               const ShaderInput *param2 = nullptr);
   uint64_t get_feature() override
   {
     return ShaderNode::get_feature() | KERNEL_FEATURE_NODE_VOLUME;
   }
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return closure;
   }
-  bool has_volume_support() override
+  bool has_volume_support() const override
   {
     return true;
   }
@@ -983,7 +983,7 @@ class VolumeNode : public ShaderNode {
   ClosureType closure;
 
  public:
-  bool equals(const ShaderNode & /*other*/) override
+  bool equals(const ShaderNode & /*other*/) const override
   {
     /* TODO(sergey): With some care Volume nodes can be de-duplicated. */
     return false;
@@ -1021,7 +1021,7 @@ class PrincipledVolumeNode : public VolumeNode {
  public:
   SHADER_NODE_CLASS(PrincipledVolumeNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -1098,7 +1098,7 @@ class PrincipledHairBsdfNode : public BsdfBaseNode {
 class HairBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(HairBsdfNode)
-  ClosureType get_closure_type() override
+  ClosureType get_closure_type() const override
   {
     return component;
   }
@@ -1114,11 +1114,11 @@ class GeometryNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(GeometryNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1130,11 +1130,11 @@ class TextureCoordinateNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(TextureCoordinateNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1149,11 +1149,11 @@ class UVMapNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(UVMapNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1171,7 +1171,7 @@ class LightPathNode : public ShaderNode {
 class LightFalloffNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(LightFalloffNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1189,7 +1189,7 @@ class ParticleInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(ParticleInfoNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -1200,11 +1200,11 @@ class HairInfoNode : public ShaderNode {
   SHADER_NODE_CLASS(HairInfoNode)
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1215,11 +1215,11 @@ class PointInfoNode : public ShaderNode {
   SHADER_NODE_CLASS(PointInfoNode)
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1229,11 +1229,11 @@ class VolumeInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VolumeInfoNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1244,11 +1244,11 @@ class VertexColorNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VertexColorNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1503,11 +1503,11 @@ class AttributeNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(AttributeNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1523,7 +1523,7 @@ class AttributeNode : public ShaderNode {
 class CameraNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(CameraNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1532,7 +1532,7 @@ class CameraNode : public ShaderNode {
 class FresnelNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(FresnelNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1544,7 +1544,7 @@ class FresnelNode : public ShaderNode {
 class LayerWeightNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(LayerWeightNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1556,7 +1556,7 @@ class LayerWeightNode : public ShaderNode {
 class WireframeNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(WireframeNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1723,7 +1723,7 @@ class BumpNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(BumpNode)
   void constant_fold(const ConstantFolder &folder) override;
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1759,7 +1759,7 @@ class CurvesNode : public ShaderNode {
  protected:
   using ShaderNode::constant_fold;
   void constant_fold(const ConstantFolder &folder, const ShaderInput *value_in);
-  void compile(SVMCompiler &compiler, ShaderInput *value_in, ShaderOutput *value_out);
+  void compile(SVMCompiler &compiler, const ShaderInput *value_in, const ShaderOutput *value_out);
   void compile(OSLCompiler &compiler, const char *name);
   ShaderNodeType shader_node_type() const override
   {
@@ -1839,7 +1839,7 @@ class OSLNode final : public ShaderNode {
 
   char *input_default_value();
   void add_input(ustring name, SocketType::Type type, const int flags = 0);
-  void add_output(ustring name, SocketType::Type type);
+  void add_output(ustring name, SocketType::Type type) const;
 
   SHADER_NODE_NO_CLONE_CLASS(OSLNode)
 
@@ -1849,11 +1849,11 @@ class OSLNode final : public ShaderNode {
   }
 
   /* Ideally we could better detect this, but we can't query this now. */
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
-  bool has_volume_support() override
+  bool has_volume_support() const override
   {
     return true;
   }
@@ -1862,7 +1862,7 @@ class OSLNode final : public ShaderNode {
     return ShaderNode::get_feature() | KERNEL_FEATURE_NODE_RAYTRACE;
   }
 
-  bool equals(const ShaderNode & /*other*/) override
+  bool equals(const ShaderNode & /*other*/) const override
   {
     return false;
   }
@@ -1876,11 +1876,11 @@ class NormalMapNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(NormalMapNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1907,11 +1907,11 @@ class TangentNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(TangentNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1928,7 +1928,7 @@ class TangentNode : public ShaderNode {
 class BevelNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(BevelNode)
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }
@@ -1962,7 +1962,7 @@ class VectorDisplacementNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VectorDisplacementNode)
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
-  bool has_attribute_dependency() override
+  bool has_attribute_dependency() const override
   {
     return true;
   }
@@ -1992,9 +1992,9 @@ class RaycastNode : public ShaderNode {
   /* Copy constructor for the purposes of the clone() functionality. */
   RaycastNode(const RaycastNode &other);
 
-  void global_attributes(const Shader &shader, AttributeRequestSet &attributes) override;
+  void global_attributes(const Shader &shader, AttributeRequestSet *attributes) override;
 
-  bool has_spatial_varying() override
+  bool has_spatial_varying() const override
   {
     return true;
   }

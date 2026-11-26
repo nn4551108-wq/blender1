@@ -34,7 +34,7 @@ void IESFile::clear()
   h_angles.clear();
 }
 
-int IESFile::packed_size()
+int IESFile::packed_size() const
 {
   if (!v_angles.empty() && !h_angles.empty()) {
     return 2 + h_angles.size() + v_angles.size() + h_angles.size() * v_angles.size();
@@ -42,7 +42,7 @@ int IESFile::packed_size()
   return 0;
 }
 
-void IESFile::pack(float *data)
+void IESFile::pack(float *data) const
 {
   if (!v_angles.empty() && !h_angles.empty()) {
     *(data++) = __int_as_float(h_angles.size());
@@ -72,12 +72,12 @@ class IESTextParser {
     data = strstr(text.data(), "\nTILT=");
   }
 
-  bool eof()
+  bool eof() const
   {
     return (data == nullptr) || (data[0] == '\0');
   }
 
-  bool has_error()
+  bool has_error() const
   {
     return error;
   }

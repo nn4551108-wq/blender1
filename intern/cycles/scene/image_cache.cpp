@@ -494,7 +494,7 @@ void ImageCache::free_tile(const KernelTileDescriptor tile, const bool free_empt
 
 /* Tile descriptor management. */
 
-void ImageCache::load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex)
+void ImageCache::load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex) const
 {
   assert(is_power_of_two(metadata.tile_size));
 
@@ -820,7 +820,7 @@ void ImageCache::load_requested_tile(Device &device,
 void ImageCache::collect_statistics(const DeviceScene &dscene,
                                     const KernelImageTexture &tex,
                                     const ImageMetaData &metadata,
-                                    ImageTileStats &tile_stats)
+                                    ImageTileStats &tile_stats) const
 {
   if (tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE) {
     return;

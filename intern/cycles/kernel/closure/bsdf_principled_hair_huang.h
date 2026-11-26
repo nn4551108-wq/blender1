@@ -240,69 +240,69 @@ ccl_device_inline bool is_nearfield(const ccl_private HuangHairBSDF &bsdf)
 #ifdef __HAIR__
 /* Set up the hair closure. */
 ccl_device int bsdf_hair_huang_setup(ccl_private ShaderData &sd,
-                                     ccl_private HuangHairBSDF *bsdf,
+                                     ccl_private HuangHairBSDF &bsdf,
                                      const uint32_t path_flag)
 {
-  bsdf->type = CLOSURE_BSDF_HAIR_HUANG_ID;
+  bsdf.type = CLOSURE_BSDF_HAIR_HUANG_ID;
 
-  bsdf->roughness = clamp(bsdf->roughness, 0.001f, 1.0f);
+  bsdf.roughness = clamp(bsdf.roughness, 0.001f, 1.0f);
 
   /* Negate to keep it consistent with principled hair BSDF. */
-  bsdf->tilt = -bsdf->tilt;
+  bsdf.tilt = -bsdf.tilt;
 
   /* Compute local frame. The Y axis is aligned with the curve tangent; the X axis is perpendicular
    * to the ray direction for circular cross-sections, or aligned with the major axis for
    * elliptical cross-sections. */
-  bsdf->extra->Y = safe_normalize(sd.dPdu);
+  bsdf.extra->Y = safe_normalize(sd.dPdu);
   const float3 X = safe_normalize(cross(sd.dPdu, sd.wi));
 
   /* h from -1..0..1 means the rays goes from grazing the hair, to hitting it at the center, to
    * grazing the other edge. This is the cosine of the angle between `sd->N` and `X`. */
-  bsdf->h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v : -dot(X, sd.N);
+  bsdf.h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v : -dot(X, sd.N);
 
-  kernel_assert(fabsf(bsdf->h) < 1.0f + 1e-4f);
-  kernel_assert(isfinite_safe(bsdf->h));
+  kernel_assert(fabsf(bsdf.h) < 1.0f + 1e-4f);
+  kernel_assert(isfinite_safe(bsdf.h));
 
-  if (bsdf->aspect_ratio != 1.0f && (sd.type & PRIMITIVE_CURVE)) {
+  if (bsdf.aspect_ratio != 1.0f && (sd.type & PRIMITIVE_CURVE)) {
     /* Adjust `bsdf->N` to be orthogonal to `sd->dPdu`. */
-    bsdf->N = safe_normalize(cross(sd.dPdu, safe_normalize(cross(bsdf->N, sd.dPdu))));
+    bsdf.N = safe_normalize(cross(sd.dPdu, safe_normalize(cross(bsdf.N, sd.dPdu))));
     /* Align local frame with the curve normal. */
-    if (bsdf->aspect_ratio > 1.0f) {
+    if (bsdf.aspect_ratio > 1.0f) {
       /* Switch major and minor axis. */
-      bsdf->aspect_ratio = 1.0f / bsdf->aspect_ratio;
-      const float3 minor_axis = safe_normalize(cross(sd.dPdu, bsdf->N));
-      bsdf->N = safe_normalize(cross(minor_axis, sd.dPdu));
+      bsdf.aspect_ratio = 1.0f / bsdf.aspect_ratio;
+      const float3 minor_axis = safe_normalize(cross(sd.dPdu, bsdf.N));
+      bsdf.N = safe_normalize(cross(minor_axis, sd.dPdu));
     }
   }
   else {
     /* Align local frame with the ray direction so that `phi_i == 0`. */
-    bsdf->N = X;
+    bsdf.N = X;
   }
 
   /* Fill extra closure. */
-  if (is_zero(bsdf->N) || !isfinite_safe(bsdf->N)) {
+  if (is_zero(bsdf.N) || !isfinite_safe(bsdf.N)) {
     /* Construct arbitrary local coordinate system. The implementation should ensure smooth
      * transition along the hair shaft. */
-    make_orthonormals(bsdf->extra->Y, &bsdf->extra->Z, &bsdf->N);
+    make_orthonormals(bsdf.extra->Y, &bsdf.extra->Z, &bsdf.N);
   }
   else {
-    bsdf->extra->Z = safe_normalize(cross(bsdf->N, sd.dPdu));
+    bsdf.extra->Z = safe_normalize(cross(bsdf.N, sd.dPdu));
   }
 
-  const float3 I = to_local(sd.wi, bsdf->N, bsdf->extra->Y, bsdf->extra->Z);
-  bsdf->extra->wi = I;
-  bsdf->extra->e2 = 1.0f - sqr(bsdf->aspect_ratio);
-  bsdf->extra->radius = bsdf->extra->e2 == 0 ?
-                            1.0f :
-                            sqrtf(1.0f - bsdf->extra->e2 * sqr(I.x) / (sqr(I.x) + sqr(I.z)));
+  const float3 I = to_local(sd.wi, bsdf.N, bsdf.extra->Y, bsdf.extra->Z);
+  bsdf.extra->wi = I;
+  bsdf.extra->e2 = 1.0f - sqr(bsdf.aspect_ratio);
+  bsdf.extra->radius = bsdf.extra->e2 == 0 ?
+                           1.0f :
+                           sqrtf(1.0f - bsdf.extra->e2 * sqr(I.x) / (sqr(I.x) + sqr(I.z)));
 
   /* Treat as transparent material if intersection lies outside of the projected radius. */
-  if (fabsf(bsdf->h) >= bsdf->extra->radius) {
+  if (fabsf(bsdf.h) >= bsdf.extra->radius) {
     /* Remove allocated closures. */
     sd.num_closure--;
     sd.num_closure_left += 2;
     /* Allocate transparent closure. */
-    bsdf_transparent_setup(&sd, bsdf->weight, path_flag);
+    bsdf_transparent_setup(&sd, bsdf.weight, path_flag);
     return 0;
   }
 

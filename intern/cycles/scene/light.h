@@ -211,15 +211,17 @@ class LightManager {
   int add_ies_from_file(const string &filename);
   void remove_ies(const int slot);
 
-  void device_update(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
-  void device_free(Device *device, DeviceScene *dscene, const bool free_background = true);
+  void device_update(Device *device, DeviceScene &dscene, const Scene *scene, Progress &progress);
+  void device_free(const Device *device,
+                   DeviceScene &dscene,
+                   const bool free_background = true) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(const Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
   /* Check whether there is a background light. */
-  bool has_background_light(const Scene &scene);
+  bool has_background_light(const Scene &scene) const;
 
  protected:
   /* Optimization: disable light which is either unsupported or
@@ -228,21 +230,21 @@ class LightManager {
    */
   void test_enabled_lights(const Scene &scene);
   /* Count lights in the scene. */
-  void count_lights(KernelIntegrator &kintegrator, const Scene &scene);
+  void count_lights(KernelIntegrator &kintegrator, const Scene &scene) const;
 
-  void device_update_lights(DeviceScene &dscene, const Scene &scene);
+  void device_update_lights(DeviceScene &dscene, const Scene &scene) const;
   void device_update_distribution(const Device *device,
                                   DeviceScene &dscene,
                                   const Scene &scene,
-                                  Progress &progress);
+                                  Progress &progress) const;
   void device_update_tree(const Device *device,
                           DeviceScene &dscene,
-                          Scene &scene,
-                          Progress &progress);
+                          const Scene &scene,
+                          Progress &progress) const;
   void device_update_background(Device *device,
                                 DeviceScene &dscene,
                                 const Scene &scene,
-                                Progress &progress);
+                                Progress &progress) const;
   void device_update_ies(DeviceScene &dscene);
 
   struct IESSlot {

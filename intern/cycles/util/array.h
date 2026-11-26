@@ -278,7 +278,7 @@ template<typename T, const size_t alignment = MIN_ALIGNMENT_CPU_DATA_TYPES> clas
   }
 
  protected:
-  T *mem_allocate(const size_t N)
+  T *mem_allocate(const size_t N) const
   {
     if (N == 0) {
       return nullptr;
@@ -297,7 +297,7 @@ template<typename T, const size_t alignment = MIN_ALIGNMENT_CPU_DATA_TYPES> clas
     }
   }
 
-  void mem_copy(T *mem_to, const T *mem_from, const size_t N)
+  void mem_copy(T *mem_to, const T *mem_from, const size_t N) const
   {
     memcpy((void *)mem_to, mem_from, sizeof(T) * N);
   }

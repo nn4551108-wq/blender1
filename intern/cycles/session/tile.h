@@ -78,7 +78,7 @@ class TileManager {
   }
 
   bool next();
-  bool done();
+  bool done() const;
 
   const Tile &get_current_tile() const;
   int2 get_size() const;
@@ -105,7 +105,7 @@ class TileManager {
    * Returns true on success. */
   bool read_full_buffer_from_disk(string_view filename,
                                   RenderBuffers &buffers,
-                                  DenoiseParams &denoise_params);
+                                  DenoiseParams &denoise_params) const;
 
   /* Compute valid tile size compatible with image saving. */
   int compute_render_tile_size(const int suggested_tile_size) const;

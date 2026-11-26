@@ -167,7 +167,7 @@ void dump_subtree(DumpTraversalContext &context,
 
 }  // namespace
 
-void BVHNode::dump_graph(const char *filename)
+void BVHNode::dump_graph(const char *filename) const
 {
   DumpTraversalContext context;
   context.stream = fopen(filename, "w");

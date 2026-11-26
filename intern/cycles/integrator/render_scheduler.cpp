@@ -1032,7 +1032,7 @@ float RenderScheduler::work_adaptive_threshold() const
   return max(state_.adaptive_sampling_threshold, adaptive_sampling_.threshold);
 }
 
-bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display)
+bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display) const
 {
   delayed = false;
   ready_to_display = true;
@@ -1094,7 +1094,7 @@ bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display)
   return !delayed;
 }
 
-bool RenderScheduler::work_need_update_display(const bool denoiser_delayed)
+bool RenderScheduler::work_need_update_display(const bool denoiser_delayed) const
 {
   if (headless_) {
     /* Force disable display update in headless mode. There will be nothing to display the
@@ -1264,13 +1264,14 @@ bool RenderScheduler::is_denoiser_interactive() const
   return denoiser_params_.use && denoiser_params_.type == DENOISER_DLSS;
 }
 
-bool RenderScheduler::work_is_usable_for_first_render_estimation(const RenderWork &render_work)
+bool RenderScheduler::work_is_usable_for_first_render_estimation(
+    const RenderWork &render_work) const
 {
   return render_work.resolution_divider == pixel_size_ &&
          render_work.path_trace.start_sample == sample_offset_;
 }
 
-bool RenderScheduler::work_report_reset_average(const RenderWork &render_work)
+bool RenderScheduler::work_report_reset_average(const RenderWork &render_work) const
 {
   /* When rendering at a non-final resolution divider time average is not very useful because it
    * will either bias average down (due to lower render times on the smaller images) or will give
@@ -1308,7 +1309,7 @@ void RenderScheduler::check_time_limit_reached()
  */
 
 int RenderScheduler::calculate_resolution_divider_for_time(const double desired_time,
-                                                           const double actual_time)
+                                                           const double actual_time) const
 {
   const double ratio_between_times = actual_time / desired_time;
 

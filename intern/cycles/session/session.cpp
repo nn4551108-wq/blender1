@@ -155,7 +155,7 @@ void Session::cancel(bool quick)
   }
 }
 
-bool Session::ready_to_reset()
+bool Session::ready_to_reset() const
 {
   return path_trace_->ready_to_reset();
 }

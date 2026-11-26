@@ -31,10 +31,10 @@ class SceneAttributes : public Node {
   SceneAttributes();
   ~SceneAttributes() override;
 
-  void device_update(const Device *device, DeviceScene &dscene, const Scene *scene);
-  void device_free(Device *device, DeviceScene *dscene, bool force_free = false);
+  void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
+  void device_free(const Device *device, const DeviceScene *dscene, bool force_free = false) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(const Scene *scene, const uint32_t flag);
 
   bool is_modified() const;
   void clear_modified();

@@ -14,7 +14,7 @@ CCL_NAMESPACE_BEGIN
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device_noinline void svm_node_light_path(KernelGlobals kg,
                                              ConstIntegratorGenericState state,
-                                             const ccl_private ShaderData *sd,
+                                             const ccl_private ShaderData &sd,
                                              ccl_private float *ccl_restrict stack,
                                              const ccl_global SVMNodeLightPath &ccl_restrict node,
                                              const PathRayVisibility path_visibility,
@@ -48,10 +48,10 @@ ccl_device_noinline void svm_node_light_path(KernelGlobals kg,
       info = (path_visibility & PATH_RAY_VISIBILITY_VOLUME_SCATTER) ? 1.0f : 0.0f;
       break;
     case NODE_LP_backfacing:
-      info = (sd->runtime_flag & SR_BACKFACING) ? 1.0f : 0.0f;
+      info = (sd.runtime_flag & SR_BACKFACING) ? 1.0f : 0.0f;
       break;
     case NODE_LP_ray_length:
-      info = sd->ray_length;
+      info = sd.ray_length;
       break;
     case NODE_LP_ray_depth: {
       /* Read bounce from different locations depending on if this is a shadow

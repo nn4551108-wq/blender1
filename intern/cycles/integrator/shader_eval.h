@@ -40,12 +40,12 @@ class ShaderEval {
                 const ShaderEvalType type,
                 device_vector<KernelShaderEvalInput> &input,
                 device_vector<float> &output,
-                const int64_t work_size);
+                const int64_t work_size) const;
   bool eval_gpu(Device &device,
                 const ShaderEvalType type,
                 const device_vector<KernelShaderEvalInput> &input,
                 const device_vector<float> &output,
-                const int64_t work_size);
+                const int64_t work_size) const;
 
   Device *device_;
   Progress &progress_;

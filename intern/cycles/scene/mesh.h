@@ -83,11 +83,11 @@ class Mesh : public Geometry {
     bool smooth;
     int ptex_offset;
 
-    bool is_quad()
+    bool is_quad() const
     {
       return num_corners == 4;
     }
-    float3 normal(const Mesh *mesh) const;
+    float3 normal(const Mesh &mesh) const;
     int num_ptex_faces() const
     {
       return num_corners == 4 ? 1 : num_corners;
@@ -108,7 +108,7 @@ class Mesh : public Geometry {
     return s;
   }
 
-  bool need_tessellation();
+  bool need_tessellation() const;
 
   enum SubdivisionType {
     SUBDIVISION_NONE,
@@ -210,7 +210,7 @@ class Mesh : public Geometry {
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
 
   void pack_shaders(const Scene &scene, uint *shader);
-  void pack_triangles(packed_uint3 *tri_vindex);
+  void pack_triangles(packed_uint3 *tri_vindex) const;
 
   bool has_motion_blur() const override;
   PrimitiveType primitive_type() const override;

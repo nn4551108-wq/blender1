@@ -165,7 +165,7 @@ void device_memory::device_zero()
   }
 }
 
-bool device_memory::device_is_cpu()
+bool device_memory::device_is_cpu() const
 {
   return (device->info.type == DEVICE_CPU);
 }
@@ -195,7 +195,7 @@ bool device_memory::is_resident(Device *sub_device) const
   return device->is_resident(device_pointer, sub_device);
 }
 
-bool device_memory::is_shared(const Device *sub_device) const
+bool device_memory::is_shared(Device *sub_device) const
 {
   return device->is_shared(shared_pointer, device_pointer, sub_device);
 }

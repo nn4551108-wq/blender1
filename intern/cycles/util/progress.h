@@ -303,7 +303,7 @@ class Progress {
 
   /* callback */
 
-  void set_update()
+  void set_update() const
   {
     if (update_cb) {
       const thread_scoped_lock lock(update_mutex);

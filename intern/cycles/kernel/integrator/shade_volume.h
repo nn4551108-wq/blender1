@@ -85,7 +85,7 @@ struct EquiangularCoefficients {
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device_inline Spectrum volume_shader_eval_extinction(KernelGlobals kg,
                                                          const IntegratorGenericState state,
-                                                         ccl_private ShaderData *ccl_restrict sd,
+                                                         ccl_private ShaderData &ccl_restrict sd,
                                                          const PathRayVisibility path_visibility,
                                                          uint32_t path_flag)
 {
@@ -94,7 +94,7 @@ ccl_device_inline Spectrum volume_shader_eval_extinction(KernelGlobals kg,
 
   volume_shader_eval<shadow>(kg, state, sd, path_visibility, path_flag);
 
-  return (sd->runtime_flag & SR_EXTINCTION) ? sd->closure_transparent_extinction : zero_spectrum();
+  return (sd.runtime_flag & SR_EXTINCTION) ? sd.closure_transparent_extinction : zero_spectrum();
 }
 
 /* Evaluate shader to get absorption, scattering and emission at P. */
@@ -105,7 +105,7 @@ ccl_device_inline bool volume_shader_sample(KernelGlobals kg,
 {
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
-  volume_shader_eval<false>(kg, state, &sd, path_visibility, path_flag);
+  volume_shader_eval<false>(kg, state, sd, path_visibility, path_flag);
 
   if (!(sd.runtime_flag & (SR_EXTINCTION | SR_SCATTER | SR_EMISSION))) {
     return false;
@@ -341,7 +341,7 @@ ccl_device_noinline Extrema<float> volume_estimate_extrema(KernelGlobals kg,
     sd->closure_emission_background = zero_float3();
 
     volume_shader_eval_entry<shadow, KERNEL_FEATURE_NODE_MASK_VOLUME>(
-        kg, state, sd, entry, path_visibility, path_flag);
+        kg, state, *sd, entry, path_visibility, path_flag);
 
     const float sigma = reduce_max(sd->closure_transparent_extinction);
     const float emission = reduce_max(sd->closure_emission_background);
@@ -401,7 +401,7 @@ ccl_device_inline const ccl_global KernelOctreeRoot &volume_find_octree_root(
 
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device bool volume_octree_setup_single(KernelGlobals kg,
-                                           const ccl_private Ray *ccl_restrict ray,
+                                           const ccl_private Ray &ccl_restrict ray,
                                            ccl_private ShaderData *ccl_restrict sd,
                                            const IntegratorGenericState state,
                                            const ccl_private RNGState *rng_state,
@@ -427,26 +427,26 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
   local.entry = entry;
 
   /* Convert to object space. */
-  float3 local_P = ray->P, local_D = ray->D;
+  float3 local_P = ray.P, local_D = ray.D;
   if (!(kernel_data_fetch(object_flag, entry.object) & SD_OBJECT_TRANSFORM_APPLIED)) {
     const Transform itfm = object_fetch_transform(kg, entry.object, OBJECT_INVERSE_TRANSFORM);
-    local_P = transform_point(&itfm, ray->P);
-    local_D = transform_direction(&itfm, ray->D);
+    local_P = transform_point(&itfm, ray.P);
+    local_D = transform_direction(&itfm, ray.D);
   }
 
   /* Convert to octree space. */
   if (local.to_octree_space(local_P, local_D, kroot->scale, kroot->translation)) {
     volume_voxel_get(kg, local);
-    local.t.max = local.ray_voxel_intersect(ray->tmax);
+    local.t.max = local.ray_voxel_intersect(ray.tmax);
   }
   else {
     /* Current ray segment lies outside of the octree, usually happens with implicit volume, i.e.
      * everything behind a surface is considered as volume. */
-    local.t.max = ray->tmax;
+    local.t.max = ray.tmax;
   }
 
   local.sigma = volume_object_get_extrema<shadow>(
-      kg, ray, sd, state, local, rng_state, path_visibility, path_flag);
+      kg, &ray, sd, state, local, rng_state, path_visibility, path_flag);
   return true;
 }
 
@@ -456,7 +456,7 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
  * Meanwhile, accumulate the density of all the leaf nodes that overlap with the active segment. */
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device bool volume_octree_setup(KernelGlobals kg,
-                                    const ccl_private Ray *ccl_restrict ray,
+                                    const ccl_private Ray &ccl_restrict ray,
                                     ccl_private ShaderData *ccl_restrict sd,
                                     const IntegratorGenericState state,
                                     const ccl_private RNGState *rng_state,
@@ -544,7 +544,7 @@ ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
   octree.sigma = volume_object_get_extrema<shadow>(
       kg, &ray, sd, state, octree, rng_state, path_visibility, path_flag);
   return volume_octree_setup<shadow>(
-      kg, &ray, sd, state, rng_state, path_visibility, path_flag, octree);
+      kg, ray, sd, state, rng_state, path_visibility, path_flag, octree);
 }
 
 /** \} */
@@ -647,7 +647,7 @@ ccl_device Spectrum volume_transmittance(KernelGlobals kg,
     for (int i = 0; i < k; i++) {
       const float shade_t = min(t.max, t.min + (shade_offset + i) * step_size);
       sd.P = ray.P + ray.D * shade_t;
-      tau_k += volume_shader_eval_extinction<shadow>(kg, state, &sd, path_visibility, path_flag);
+      tau_k += volume_shader_eval_extinction<shadow>(kg, state, sd, path_visibility, path_flag);
     }
     /* OneAPI has some problem with exp(-0 * FLT_MAX). */
     return is_zero(tau_k) ? one_spectrum() : exp(-tau_k * step_size);
@@ -668,7 +668,7 @@ ccl_device Spectrum volume_transmittance(KernelGlobals kg,
       sd.P = ray.P + ray.D * shade_t;
 
       const Spectrum tau = step_size * volume_shader_eval_extinction<shadow>(
-                                           kg, state, &sd, path_visibility, path_flag);
+                                           kg, state, sd, path_visibility, path_flag);
 
       tau_k += tau * N;
       tau_j[step % 2] += tau * 2.0f;
@@ -697,7 +697,7 @@ ccl_device void volume_shadow_null_scattering(KernelGlobals kg,
 {
   if (volume_is_homogeneous<true>(kg, state)) {
     const Spectrum extinction = volume_shader_eval_extinction<true>(
-        kg, state, &sd, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
+        kg, state, sd, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
     if (!is_zero(extinction)) {
       throughput *= volume_color_transmittance(extinction, ray.tmax - ray.tmin);
     }
@@ -718,7 +718,7 @@ ccl_device void volume_shadow_null_scattering(KernelGlobals kg,
   const PathRayVisibility path_visibility = PATH_RAY_VISIBILITY_SHADOW;
   const uint32_t path_flag = PATH_RAY_FLAG_NONE;
   if (!volume_octree_setup<true>(
-          kg, &ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
+          kg, ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
   {
     return;
   }
@@ -806,22 +806,22 @@ ccl_device_inline bool volume_valid_direct_ray_segment(KernelGlobals kg,
                                                        const float3 ray_P,
                                                        const float3 ray_D,
                                                        ccl_private Interval<float> &t_range,
-                                                       const ccl_private LightSample *ls)
+                                                       const ccl_private LightSample &ls)
 {
-  if (ls->type == LIGHT_SPOT) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls->prim);
+  if (ls.type == LIGHT_SPOT) {
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
     return spot_light_valid_ray_segment(kg, klight, ray_P, ray_D, t_range);
   }
-  if (ls->type == LIGHT_AREA) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls->prim);
+  if (ls.type == LIGHT_AREA) {
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
     return area_light_valid_ray_segment(klight->area, ray_P - klight->co, ray_D, t_range);
   }
-  if (ls->type == LIGHT_TRIANGLE) {
-    return triangle_light_valid_ray_segment(kg, ray_P - ls->P, ray_D, t_range, ls);
+  if (ls.type == LIGHT_TRIANGLE) {
+    return triangle_light_valid_ray_segment(kg, ray_P - ls.P, ray_D, t_range, ls);
   }
 
   /* Point light or distant light, the whole range of the ray is visible. */
-  kernel_assert(ls->type == LIGHT_POINT || ls->t == FLT_MAX);
+  kernel_assert(ls.type == LIGHT_POINT || ls.t == FLT_MAX);
   return !t_range.is_empty();
 }
 
@@ -1149,7 +1149,7 @@ ccl_device_inline void volume_distance_sampling_finalize(
     KernelGlobals kg,
     const IntegratorState state,
     const ccl_private Ray &ccl_restrict ray,
-    ccl_private ShaderData *ccl_restrict sd,
+    ccl_private ShaderData &ccl_restrict sd,
     ccl_private VolumeIntegrateState &ccl_restrict vstate,
     ccl_private VolumeIntegrateResult &ccl_restrict result,
     ccl_private VolumeSampleReservoir &reservoir)
@@ -1230,27 +1230,27 @@ ccl_device_inline void volume_distance_sampling_finalize(
   }
 
   /* Recover the volume coefficients at the scatter position. */
-  sd->P = ray.P + ray.D * reservoir.candidate.t;
-  sd->lcg_state = lcg_state;
+  sd.P = ray.P + ray.D * reservoir.candidate.t;
+  sd.lcg_state = lcg_state;
   VolumeShaderCoefficients coeff ccl_optional_struct_init;
-  if (!volume_shader_sample(kg, state, *sd, coeff)) {
+  if (!volume_shader_sample(kg, state, sd, coeff)) {
     kernel_assert(false);
     return;
   }
 
-  kernel_assert(sd->runtime_flag & SR_SCATTER);
+  kernel_assert(sd.runtime_flag & SR_SCATTER);
   if (sample_distance) {
     /* Direct scatter. */
     result.direct_scatter = true;
     result.direct_t = reservoir.candidate.t;
-    volume_shader_copy_phases(result.direct_phases, *sd);
+    volume_shader_copy_phases(result.direct_phases, sd);
   }
 
   if (scatter) {
     /* Indirect scatter. */
     result.indirect_scatter = true;
     result.indirect_t = reservoir.candidate.t;
-    volume_shader_copy_phases(result.indirect_phases, *sd);
+    volume_shader_copy_phases(result.indirect_phases, sd);
   }
 }
 
@@ -1864,7 +1864,7 @@ ccl_device_forceinline void volume_integrate_heterogeneous(
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
   if (!volume_octree_setup<false>(
-          kg, &ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
+          kg, ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
   {
     return;
   }
@@ -1893,7 +1893,7 @@ ccl_device_forceinline void volume_integrate_heterogeneous(
     }
   }
 
-  volume_distance_sampling_finalize(kg, state, ray, &sd, vstate, result, reservoir);
+  volume_distance_sampling_finalize(kg, state, ray, sd, vstate, result, reservoir);
   volume_equiangular_direct_scatter(kg, state, ray, sd, vstate, result);
 }
 
@@ -1923,7 +1923,7 @@ ccl_device_forceinline bool integrate_volume_sample_direct_light(
                                         sd.P,
                                         ray.D,
                                         ray.tmax - ray.tmin,
-                                        light_link_receiver_nee(kg, &sd),
+                                        light_link_receiver_nee(kg, sd),
                                         bounce,
                                         path_flag,
                                         ls))
@@ -1939,7 +1939,7 @@ ccl_device_forceinline bool integrate_volume_sample_direct_light(
 
   equiangular_coeffs.P = ls.P;
 
-  return volume_valid_direct_ray_segment(kg, ray.P, ray.D, equiangular_coeffs.t_range, &ls);
+  return volume_valid_direct_ray_segment(kg, ray.P, ray.D, equiangular_coeffs.t_range, ls);
 }
 
 /* Determine the method to sample direct light, based on the volume property and settings. */
@@ -2134,7 +2134,7 @@ ccl_device void volume_shadow_ray_marching(KernelGlobals kg,
   for (int step = 0; volume_ray_marching_advance(step, ray, sd.P, vstep); step++) {
     /* compute attenuation over segment */
     const Spectrum sigma_t = volume_shader_eval_extinction<true>(
-        kg, state, &sd, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
+        kg, state, sd, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
     /* Compute `expf()` only for every Nth step, to save some calculations
      * because `exp(a)*exp(b) = exp(a+b)`, also do a quick #VOLUME_THROUGHPUT_EPSILON
      * check then. */
@@ -2476,7 +2476,7 @@ ccl_device_forceinline void integrate_volume_direct_light(
     const uint bounce = INTEGRATOR_STATE(state, path, bounce);
     const float3 rand_light = path_state_rng_3D(kg, rng_state, PRNG_LIGHT);
     const float3 N = zero_float3();
-    const int object_receiver = light_link_receiver_nee(kg, &sd);
+    const int object_receiver = light_link_receiver_nee(kg, sd);
     const int runtime_flags = SR_BSDF_HAS_TRANSMISSION;
 
     if (!light_sample<false>(
@@ -2504,7 +2504,7 @@ ccl_device_forceinline void integrate_volume_direct_light(
 
   /* Path termination for constant light shader. */
   if (is_constant_light_shader && !(kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE)) {
-    const float terminate = path_state_rng_light_termination(kg, &rng_state);
+    const float terminate = path_state_rng_light_termination(kg, rng_state);
     if (light_sample_terminate(kg, phase_eval, terminate)) {
       return;
     }
@@ -2638,7 +2638,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
                                               phases,
                                               *svc,
                                               rand_phase,
-                                              &phase_eval,
+                                              phase_eval,
                                               phase_wo,
                                               phase_pdf,
                                               unguided_phase_pdf,
@@ -2976,7 +2976,7 @@ ccl_device_inline void integrator_next_kernel_after_shade_volume(
     KernelGlobals kg,
     const IntegratorState state,
     ccl_global float *ccl_restrict render_buffer,
-    const ccl_private Intersection *ccl_restrict isect,
+    const ccl_private Intersection &ccl_restrict isect,
     const VolumeIntegrateEvent event)
 {
   if (event == VOLUME_PATH_MISSED) {
@@ -3018,7 +3018,7 @@ ccl_device void integrator_shade_volume(KernelGlobals kg,
     return;
   }
   integrator_next_kernel_after_shade_volume<DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME>(
-      kg, state, render_buffer, &isect, event);
+      kg, state, render_buffer, isect, event);
 
 #endif /* __VOLUME__ */
 }
@@ -3038,7 +3038,7 @@ ccl_device void integrator_shade_volume_ray_marching(KernelGlobals kg,
     return;
   }
   integrator_next_kernel_after_shade_volume<DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME_RAY_MARCHING>(
-      kg, state, render_buffer, &isect, event);
+      kg, state, render_buffer, isect, event);
 
 #endif /* __VOLUME__ */
 }

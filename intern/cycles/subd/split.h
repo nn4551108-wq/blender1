@@ -45,8 +45,8 @@ class DiagSplit {
   void alloc_subpatch(SubPatch &&sub);
 
   /* Compute edge factors. */
-  float3 to_world(const Patch &patch, const float2 uv);
-  std::pair<int, float> T(const Patch *patch,
+  float3 to_world(const Patch &patch, const float2 uv) const;
+  std::pair<int, float> T(const Patch &patch,
                           const float2 uv_start,
                           const float2 uv_end,
                           const int depth,
@@ -54,7 +54,7 @@ class DiagSplit {
   int limit_edge_factor(const Patch &patch,
                         const float2 uv_start,
                         const float2 uv_end,
-                        const int T);
+                        const int T) const;
   void assign_edge_factor(SubEdge &edge,
                           const Patch *patch,
                           const float2 uv_start,

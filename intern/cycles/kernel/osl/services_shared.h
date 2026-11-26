@@ -556,31 +556,31 @@ ccl_device_inline bool set_attribute_float3_3(const float3 P[3],
 }
 
 ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
-                                          ccl_private const ShaderData *sd,
+                                          ccl_private const ShaderData &sd,
                                           ccl_private dual3 &f)
 {
-  if (!(sd->type & PRIMITIVE_TRIANGLE) || !(sd->shader & SHADER_SMOOTH_NORMAL)) {
+  if (!(sd.type & PRIMITIVE_TRIANGLE) || !(sd.shader & SHADER_SMOOTH_NORMAL)) {
     /* TODO: implement for curve. */
     return false;
   }
 
-  const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
+  const bool backfacing = (sd.runtime_flag & SR_BACKFACING);
 
   /* Fallback when the smooth normal is zero. */
-  float3 Ng = backfacing ? -sd->Ng : sd->Ng;
+  float3 Ng = backfacing ? -sd.Ng : sd.Ng;
   object_inverse_normal_transform(kg, sd, &Ng);
 
-  if (sd->type == PRIMITIVE_TRIANGLE) {
+  if (sd.type == PRIMITIVE_TRIANGLE) {
     f.val = triangle_smooth_normal(
-        kg, Ng, sd->object, sd->object_flag, sd->prim, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
+        kg, Ng, sd.object, sd.object_flag, sd.prim, sd.u, sd.v, sd.du, sd.dv, f.dx, f.dy);
   }
   else {
-    kernel_assert(sd->type & PRIMITIVE_MOTION_TRIANGLE);
+    kernel_assert(sd.type & PRIMITIVE_MOTION_TRIANGLE);
     f.val = motion_triangle_smooth_normal(
-        kg, Ng, sd->object, sd->prim, sd->time, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
+        kg, Ng, sd.object, sd.prim, sd.time, sd.u, sd.v, sd.du, sd.dv, f.dx, f.dy);
   }
 
-  if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+  if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
     /* Transform to local space. */
     object_inverse_normal_transform(kg, sd, &f.val);
     object_inverse_normal_transform(kg, sd, &f.dx);
@@ -1151,7 +1151,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_material_index) {
-    const float f = shader_pass_id(kg, sd);
+    const float f = shader_pass_id(kg, *sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_object_random) {
@@ -1250,7 +1250,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_thickness) {
-    const float f = curve_thickness(kg, sd);
+    const float f = curve_thickness(kg, *sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_tangent_normal) {
@@ -1269,11 +1269,11 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_radius) {
-    const float f = point_radius(kg, sd);
+    const float f = point_radius(kg, *sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_position) {
-    const float3 f = point_position(kg, sd);
+    const float3 f = point_position(kg, *sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_random) {
@@ -1288,14 +1288,14 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
       if (is_attribute_found(desc)) {
         return osl_shared_get_object_attribute(kg, sd, desc, type, derivatives, val);
       }
-      const float3 f = triangle_smooth_normal_unnormalized_object_space(kg, sd);
+      const float3 f = triangle_smooth_normal_unnormalized_object_space(kg, *sd);
       return set_attribute(f, type, derivatives, val);
     }
     return false;
   }
   if (name == DeviceStrings::u_bump_map_normal) {
     dual3 f;
-    if (!attribute_bump_map_normal(kg, sd, f)) {
+    if (!attribute_bump_map_normal(kg, *sd, f)) {
       return false;
     }
     return set_attribute(f, type, derivatives, val);

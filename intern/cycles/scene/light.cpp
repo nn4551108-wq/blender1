@@ -493,7 +493,7 @@ LightManager::LightManager()
   last_background_resolution = 0;
 }
 
-bool LightManager::has_background_light(const Scene &scene)
+bool LightManager::has_background_light(const Scene &scene) const
 {
   for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
@@ -569,7 +569,7 @@ void LightManager::test_enabled_lights(const Scene &scene)
 void LightManager::device_update_distribution(const Device * /*unused*/,
                                               DeviceScene &dscene,
                                               const Scene &scene,
-                                              Progress &progress)
+                                              Progress &progress) const
 {
   KernelIntegrator *kintegrator = &dscene.data.integrator;
   if (kintegrator->use_light_tree) {
@@ -1053,8 +1053,8 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
 
 void LightManager::device_update_tree(const Device * /*unused*/,
                                       DeviceScene &dscene,
-                                      Scene &scene,
-                                      Progress &progress)
+                                      const Scene &scene,
+                                      Progress &progress) const
 {
   KernelIntegrator *kintegrator = &dscene.data.integrator;
 
@@ -1068,7 +1068,7 @@ void LightManager::device_update_tree(const Device * /*unused*/,
   /* TODO: For now, we'll start with a smaller number of max lights in a node.
    * More benchmarking is needed to determine what number works best. */
   LightTree light_tree(&scene, dscene, progress, 8);
-  LightTreeNode *root = light_tree.build(&scene, &dscene);
+  LightTreeNode *root = light_tree.build(scene, dscene);
   if (progress.get_cancel()) {
     return;
   }
@@ -1200,7 +1200,7 @@ static void background_cdf(int start,
 void LightManager::device_update_background(Device *device,
                                             DeviceScene &dscene,
                                             const Scene &scene,
-                                            Progress &progress)
+                                            Progress &progress) const
 {
   const KernelIntegrator *kintegrator = &dscene.data.integrator;
   KernelBackground *kbackground = &dscene.data.background;
@@ -1387,7 +1387,7 @@ void LightManager::device_update_background(Device *device,
   dscene.light_background_conditional_cdf.copy_to_device();
 }
 
-void LightManager::count_lights(KernelIntegrator &kintegrator, const Scene &scene)
+void LightManager::count_lights(KernelIntegrator &kintegrator, const Scene &scene) const
 {
   size_t num_lights = 0;
   size_t num_portals = 0;
@@ -1416,7 +1416,7 @@ void LightManager::count_lights(KernelIntegrator &kintegrator, const Scene &scen
   kintegrator.portal_offset = num_lights;
 }
 
-void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
+void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene) const
 {
   KernelIntegrator *kintegrator = &dscene.data.integrator;
   kintegrator->use_light_tree = scene.integrator->get_use_light_tree();
@@ -1452,7 +1452,7 @@ void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
 
 void LightManager::device_update(Device *device,
                                  DeviceScene &dscene,
-                                 Scene *scene,
+                                 const Scene *scene,
                                  Progress &progress)
 {
   if (!need_update()) {
@@ -1468,7 +1468,7 @@ void LightManager::device_update(Device *device,
   /* Detect which lights are enabled, also determines if we need to update the background. */
   test_enabled_lights(*scene);
 
-  device_free(device, &dscene, need_update_background);
+  device_free(device, dscene, need_update_background);
 
   device_update_lights(dscene, *scene);
   if (progress.get_cancel()) {
@@ -1501,26 +1501,26 @@ void LightManager::device_update(Device *device,
   need_update_background = false;
 }
 
-void LightManager::device_free(Device * /*unused*/,
-                               DeviceScene *dscene,
-                               const bool free_background)
+void LightManager::device_free(const Device * /*unused*/,
+                               DeviceScene &dscene,
+                               const bool free_background) const
 {
-  dscene->light_tree_nodes.free();
-  dscene->light_tree_emitters.free();
-  dscene->light_to_tree.free();
-  dscene->object_lookup_offset.free();
-  dscene->triangle_to_tree.free();
+  dscene.light_tree_nodes.free();
+  dscene.light_tree_emitters.free();
+  dscene.light_to_tree.free();
+  dscene.object_lookup_offset.free();
+  dscene.triangle_to_tree.free();
 
-  dscene->light_distribution.free();
-  dscene->lights.free();
+  dscene.light_distribution.free();
+  dscene.lights.free();
   if (free_background) {
-    dscene->light_background_marginal_cdf.free();
-    dscene->light_background_conditional_cdf.free();
+    dscene.light_background_marginal_cdf.free();
+    dscene.light_background_conditional_cdf.free();
   }
-  dscene->ies_lights.free();
+  dscene.ies_lights.free();
 }
 
-void LightManager::tag_update(Scene * /*scene*/, uint32_t flag)
+void LightManager::tag_update(const Scene * /*scene*/, uint32_t flag)
 {
   update_flags |= flag;
 }

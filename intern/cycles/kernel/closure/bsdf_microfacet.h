@@ -1219,16 +1219,16 @@ ccl_device void bsdf_microfacet_setup_fresnel_f82_tint(KernelGlobals kg,
 }
 
 ccl_device void bsdf_microfacet_setup_fresnel_constant(KernelGlobals kg,
-                                                       ccl_private MicrofacetBsdf *bsdf,
+                                                       ccl_private MicrofacetBsdf &bsdf,
                                                        const float3 wi,
                                                        const Spectrum color)
 {
   /* Constant Fresnel is a special case - the color is already baked into the closure's
    * weight, so we just need to perform the energy preservation. */
-  kernel_assert(bsdf->fresnel_type == MicrofacetFresnel::NONE ||
-                bsdf->fresnel_type == MicrofacetFresnel::DIELECTRIC);
+  kernel_assert(bsdf.fresnel_type == MicrofacetFresnel::NONE ||
+                bsdf.fresnel_type == MicrofacetFresnel::DIELECTRIC);
 
-  microfacet_ggx_preserve_energy(kg, *bsdf, wi, color);
+  microfacet_ggx_preserve_energy(kg, bsdf, wi, color);
 }
 
 ccl_device void bsdf_microfacet_setup_fresnel_dielectric(KernelGlobals kg,
@@ -1530,7 +1530,7 @@ ccl_device_inline void bsdf_thin_glass_reflection_setup(KernelGlobals kg,
     bsdf->alpha_x = bsdf->alpha_y = alpha;
     bsdf->ior = 1.0f;
     sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
-    bsdf_microfacet_setup_fresnel_constant(kg, bsdf, sd.wi, color);
+    bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd.wi, color);
   }
 }
 
@@ -1578,7 +1578,7 @@ ccl_device_inline void bsdf_thin_glass_transmission_setup(KernelGlobals kg,
     bsdf->energy_scale = 1.0f;
     bsdf->type = CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID;
     sd.runtime_flag |= (SR_BSDF | SR_BSDF_HAS_TRANSMISSION | bsdf_microfacet_eval_flag(*bsdf));
-    bsdf_microfacet_setup_fresnel_constant(kg, bsdf, reflect(sd.wi, N), one_spectrum());
+    bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, reflect(sd.wi, N), one_spectrum());
   }
 }
 

@@ -97,8 +97,8 @@ class OSLManager {
 #ifdef WITH_OSL
   void shading_system_free();
 
-  void foreach_shading_system(const std::function<void(OSL::ShadingSystem *)> &callback);
-  void foreach_render_services(const std::function<void(OSLRenderServices *)> &callback);
+  void foreach_shading_system(const std::function<void(OSL::ShadingSystem *)> &callback) const;
+  void foreach_render_services(const std::function<void(OSLRenderServices *)> &callback) const;
 
   Device *device_;
   map<string, OSLShaderInfo> loaded_shaders;
@@ -124,13 +124,13 @@ class OSLShaderManager : public ShaderManager {
   }
 
   uint64_t get_attribute_id(ustring name) override;
-  uint64_t get_attribute_id(AttributeStandard std) override;
+  uint64_t get_attribute_id(AttributeStandard std) const override;
 
   void device_update_specific(Device *device,
                               DeviceScene &dscene,
                               Scene *scene,
                               Progress &progress) override;
-  void device_free(Device *device, DeviceScene *dscene, Scene *scene) override;
+  void device_free(Device *device, DeviceScene &dscene, const Scene &scene) override;
 
   /* create OSL node using OSLQuery */
   static OSLNode *osl_node(ShaderGraph *graph,
@@ -154,7 +154,7 @@ class OSLCompiler {
 #ifdef WITH_OSL
   OSLCompiler(OSL::ShadingSystem *ss, Scene *scene, Progress &progress, Device *device);
 #endif
-  void compile(Shader *shader);
+  void compile(Shader &shader);
 
   void add(ShaderNode *node, const char *name, bool isfilepath = false);
 
@@ -191,7 +191,7 @@ class OSLCompiler {
   void parameter_texture(const char *name, const ImageHandle &handle);
   void parameter_texture_ies(const char *name, const int svm_slot);
 
-  ShaderType output_type()
+  ShaderType output_type() const
   {
     return current_type;
   }
@@ -210,15 +210,15 @@ class OSLCompiler {
     friend auto operator<=>(const LayerParam &lhs, const LayerParam &rhs) = default;
   };
 
-  string id(const ShaderNode *node);
+  string id(const ShaderNode *node) const;
   string_view get_shader_usage() const;
   LayerParam get_output_layer_param(string_view layer, string_view param) const;
   OSL::ShaderGroupRef compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);
-  bool node_skip_input(const ShaderNode *node, const ShaderInput &input);
-  string compatible_name(const ShaderNode &node, const ShaderInput &input);
-  string compatible_name(const ShaderNode &node, const ShaderOutput &output);
+  bool node_skip_input(const ShaderNode *node, const ShaderInput &input) const;
+  string compatible_name(const ShaderNode &node, const ShaderInput &input) const;
+  string compatible_name(const ShaderNode &node, const ShaderOutput &output) const;
 
-  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input);
+  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const;
   void generate_nodes(const ShaderNodeSet &nodes);
 
   OSLRenderServices *services;

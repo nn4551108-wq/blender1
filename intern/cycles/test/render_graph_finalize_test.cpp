@@ -169,7 +169,7 @@ class ScopedMockLog {
   }
 
   /* Check messages contains this pattern. */
-  void correct_info_message(const char *pattern)
+  void correct_info_message(const char *pattern) const
   {
     for (const string &msg : messages) {
       if (msg.find(pattern) == string::npos) {
@@ -180,7 +180,7 @@ class ScopedMockLog {
   }
 
   /* Check messages do not contain this pattern. */
-  void invalid_info_message(const char *pattern)
+  void invalid_info_message(const char *pattern) const
   {
     for (const string &msg : messages) {
       if (msg.find(pattern) == string::npos) {

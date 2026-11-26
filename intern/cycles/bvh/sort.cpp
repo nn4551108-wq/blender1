@@ -76,7 +76,7 @@ struct BVHReferenceCompare {
     return 0;
   }
 
-  bool operator()(const BVHReference &ra, const BVHReference &rb)
+  bool operator()(const BVHReference &ra, const BVHReference &rb) const
   {
     return (compare(ra, rb) < 0);
   }

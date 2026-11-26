@@ -256,7 +256,7 @@ static void sort_leaf(const int start, const int end, LightTreeEmitter *emitters
   }
 }
 
-bool LightTree::triangle_usable_as_light(const Mesh &mesh, const int prim_id)
+bool LightTree::triangle_usable_as_light(const Mesh &mesh, const int prim_id) const
 {
   const int shader_index = mesh.get_shader()[prim_id];
   if (shader_index < mesh.get_used_shaders().size()) {
@@ -268,7 +268,7 @@ bool LightTree::triangle_usable_as_light(const Mesh &mesh, const int prim_id)
   return false;
 }
 
-void LightTree::add_mesh(Scene *scene, const Mesh &mesh, const int object_id)
+void LightTree::add_mesh(const Scene *scene, const Mesh &mesh, const int object_id)
 {
   const size_t mesh_num_triangles = mesh.num_triangles();
   for (size_t i = 0; i < mesh_num_triangles; i++) {
@@ -278,7 +278,7 @@ void LightTree::add_mesh(Scene *scene, const Mesh &mesh, const int object_id)
   }
 }
 
-LightTree::LightTree(Scene *scene,
+LightTree::LightTree(const Scene *scene,
                      const DeviceScene &dscene,
                      Progress &progress,
                      const uint max_lights_in_leaf)
@@ -293,7 +293,7 @@ LightTree::LightTree(Scene *scene,
    * Therefore, we want to keep track of the light's index on the device.
    * However, we also need the light's index in the scene when we're constructing the tree. */
   int device_light_index = 0;
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene->objects) {
     if (progress_.get_cancel()) {
       return;
     }
@@ -333,7 +333,7 @@ LightTree::LightTree(Scene *scene,
   }
 }
 
-LightTreeNode *LightTree::build(Scene *scene, DeviceScene *dscene)
+LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
 {
   if (local_lights_.empty() && distant_lights_.empty() && mesh_lights_.empty()) {
     return nullptr;
@@ -345,17 +345,17 @@ LightTreeNode *LightTree::build(Scene *scene, DeviceScene *dscene)
 
   /* Create a node for each mesh light, and keep track of unique mesh lights. */
   std::unordered_map<Mesh *, std::tuple<LightTreeNode *, int, int>> unique_mesh;
-  uint *object_offsets = dscene->object_lookup_offset.alloc(scene->objects.size());
+  uint *object_offsets = dscene.object_lookup_offset.alloc(scene.objects.size());
   emitters_.reserve(num_triangles + num_local_lights + num_distant_lights);
   for (LightTreeEmitter &emitter : mesh_lights_) {
-    const Object *object = scene->objects[emitter.object_id];
+    const Object *object = scene.objects[emitter.object_id];
     Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
     emitter.root = create_node(LightTreeMeasure::empty, 0);
 
     auto map_it = unique_mesh.find(mesh);
     if (map_it == unique_mesh.end()) {
       const int start = emitters_.size();
-      add_mesh(scene, *mesh, emitter.object_id);
+      add_mesh(&scene, *mesh, emitter.object_id);
       const int end = emitters_.size();
 
       unique_mesh[mesh] = std::make_tuple(emitter.root.get(), start, end);
@@ -379,7 +379,7 @@ LightTreeNode *LightTree::build(Scene *scene, DeviceScene *dscene)
 
   /* Update measure. */
   parallel_for_each(mesh_lights_, [&](LightTreeEmitter &emitter) {
-    const Object *object = scene->objects[emitter.object_id];
+    const Object *object = scene.objects[emitter.object_id];
     Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
 
     const LightTreeNode *reference = std::get<0>(unique_mesh.find(mesh)->second);
@@ -397,7 +397,7 @@ LightTreeNode *LightTree::build(Scene *scene, DeviceScene *dscene)
       size_t const mesh_num_triangles = mesh->num_triangles();
       for (size_t i = 0; i < mesh_num_triangles; i++) {
         if (triangle_usable_as_light(*mesh, i)) {
-          emitter.measure.add(LightTreeEmitter(scene, i, emitter.object_id, true).measure);
+          emitter.measure.add(LightTreeEmitter(&scene, i, emitter.object_id, true).measure);
         }
       }
     }
@@ -520,7 +520,7 @@ bool LightTree::should_split(const LightTreeEmitter *emitters,
                              const int end,
                              LightTreeMeasure &measure,
                              LightTreeLightLink &light_link,
-                             int &split_dim)
+                             int &split_dim) const
 {
   const int num_emitters = end - start;
   if (num_emitters < 2) {

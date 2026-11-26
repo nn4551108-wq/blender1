@@ -385,7 +385,7 @@ void TileManager::set_temp_dir(const string &temp_dir)
   temp_dir_ = temp_dir;
 }
 
-bool TileManager::done()
+bool TileManager::done() const
 {
   return tile_state_.next_tile_index == tile_state_.num_tiles;
 }
@@ -626,7 +626,7 @@ void TileManager::finish_write_tiles()
 
 bool TileManager::read_full_buffer_from_disk(const string_view filename,
                                              RenderBuffers &buffers,
-                                             DenoiseParams &denoise_params)
+                                             DenoiseParams &denoise_params) const
 {
   unique_ptr<ImageInput> in(ImageInput::open(filename));
   if (!in) {

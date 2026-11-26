@@ -271,7 +271,8 @@ class OIDNDenoiseContext {
   }
 
   /* Read pass pixels using PassAccessor into the given destination. */
-  void read_pass_pixels(const OIDNPass &oidn_pass, const PassAccessor::Destination &destination)
+  void read_pass_pixels(const OIDNPass &oidn_pass,
+                        const PassAccessor::Destination &destination) const
   {
     PassAccessor::PassAccessInfo pass_access_info;
     pass_access_info.type = oidn_pass.type;
@@ -300,7 +301,7 @@ class OIDNDenoiseContext {
   }
 
   /* Read pass pixels using PassAccessor into a temporary buffer which is owned by the pass.. */
-  void read_pass_pixels_into_buffer(OIDNPass &oidn_pass)
+  void read_pass_pixels_into_buffer(OIDNPass &oidn_pass) const
   {
     LOG_DEBUG << "Allocating temporary buffer for pass " << oidn_pass.name << " ("
               << pass_type_as_string(oidn_pass.type) << ")";
@@ -344,7 +345,7 @@ class OIDNDenoiseContext {
                              stride * pass_stride * sizeof(float));
   }
 
-  void set_pass_from_buffer(OIDNFilter oidn_filter, const char *name, OIDNPass &oidn_pass)
+  void set_pass_from_buffer(OIDNFilter oidn_filter, const char *name, OIDNPass &oidn_pass) const
   {
     const int64_t width = buffer_params_.width;
     const int64_t height = buffer_params_.height;
@@ -632,7 +633,7 @@ bool OIDNDenoiser::denoise_create_if_needed(const OIDNDenoiseContext &context)
   return true;
 }
 
-bool OIDNDenoiser::denoise_run(OIDNDenoiseContext &context, const PassType pass_type)
+bool OIDNDenoiser::denoise_run(OIDNDenoiseContext &context, const PassType pass_type) const
 {
   return context.denoise_pass(pass_type);
 }

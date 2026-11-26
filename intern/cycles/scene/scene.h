@@ -121,7 +121,7 @@ class SceneParams {
         texture_cache_path == params.texture_cache_path);
   }
 
-  int curve_subdivisions()
+  int curve_subdivisions() const
   {
     /* Matching the tessellation rate limit in Embree. */
     return clamp(1 << hair_subdivisions, 1, 16);
@@ -202,11 +202,11 @@ class Scene : public NodeOwner {
   void device_update(Device *device, Progress &progress);
 
   bool need_global_attribute(AttributeStandard std) const;
-  void need_global_attributes(AttributeRequestSet &attributes);
+  void need_global_attributes(AttributeRequestSet &attributes) const;
 
   enum MotionType { MOTION_NONE = 0, MOTION_PASS, MOTION_BLUR, MOTION_PASS_INTERACTIVE };
   MotionType need_motion() const;
-  float motion_shutter_time();
+  float motion_shutter_time() const;
 
   bool need_update();
   bool need_reset(const bool check_camera = true);
@@ -263,7 +263,7 @@ class Scene : public NodeOwner {
   /* Check if some heavy data worth logging was updated.
    * Mainly used to suppress extra annoying logging.
    */
-  bool need_data_update();
+  bool need_data_update() const;
 
   void free_memory(bool final);
 

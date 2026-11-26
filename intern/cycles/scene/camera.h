@@ -225,10 +225,10 @@ class Camera : public Node {
 
   void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
   void device_update_volume(const Device *device, DeviceScene &dscene, const Scene &scene);
-  void device_free(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_free(const Device *device, DeviceScene &dscene, const Scene &scene);
 
   /* Public utility functions. */
-  BoundBox viewplane_bounds_get();
+  BoundBox viewplane_bounds_get() const;
 
   /* Calculates the width of a pixel at point in world space. */
   float world_to_raster_size(const float3 P);
@@ -251,7 +251,7 @@ class Camera : public Node {
 
  private:
   /* Private utility functions. */
-  float3 transform_full_raster_to_world(const float raster_x, const float raster_y);
+  float3 transform_full_raster_to_world(const float raster_x, const float raster_y) const;
 };
 
 CCL_NAMESPACE_END

@@ -41,7 +41,7 @@ ccl_device_inline bool triangle_intersect(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, &t)) {
+  if (ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, t)) {
 #if defined(__VISIBILITY_FLAG__) && !defined(__KERNEL_HIPRT__)
     /* Visibility flag test. we do it here under the assumption that most triangles are culled by
      * node flags.
@@ -88,7 +88,7 @@ ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (!ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, &t)) {
+  if (!ray_triangle_intersect(P, dir, tmin, tmax, tri_a, tri_b, tri_c, u, v, t)) {
     return false;
   }
 
@@ -122,12 +122,12 @@ ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
  * Use the barycentric coordinates to get the intersection location
  */
 ccl_device_inline float3 triangle_point_from_uv(KernelGlobals kg,
-                                                ccl_private ShaderData *sd,
+                                                ccl_private ShaderData &sd,
                                                 const int isect_prim,
                                                 const float u,
                                                 const float v)
 {
-  const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+  const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
   const uint3 tri_vindex = kernel_data_fetch(tri_vindex, isect_prim);
   const float3 tri_a = kernel_data_fetch(tri_verts, position_offset + tri_vindex.x);
   const float3 tri_b = kernel_data_fetch(tri_verts, position_offset + tri_vindex.y);
@@ -136,8 +136,8 @@ ccl_device_inline float3 triangle_point_from_uv(KernelGlobals kg,
   /* This appears to give slightly better precision than interpolating with w = (1 - u - v). */
   float3 P = tri_a + u * (tri_b - tri_a) + v * (tri_c - tri_a);
 
-  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    const Transform tfm = object_get_transform(kg, sd);
+  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    const Transform tfm = object_get_transform(kg, &sd);
     P = transform_point(&tfm, P);
   }
 
@@ -165,25 +165,25 @@ ccl_device_inline float3 triangle_point_from_uv_and_verts(KernelGlobals kg,
   return P;
 }
 
-ccl_device_inline void triangle_shader_setup(KernelGlobals kg, ccl_private ShaderData *sd)
+ccl_device_inline void triangle_shader_setup(KernelGlobals kg, ccl_private ShaderData &sd)
 {
-  sd->shader = kernel_data_fetch(tri_shader, sd->prim);
+  sd.shader = kernel_data_fetch(tri_shader, sd.prim);
 
-  sd->P = triangle_point_from_uv(kg, sd, sd->prim, sd->u, sd->v);
+  sd.P = triangle_point_from_uv(kg, sd, sd.prim, sd.u, sd.v);
 
   /* Normals. */
   const float3 Ng = triangle_normal(kg, sd);
-  sd->Ng = Ng;
-  sd->N = Ng;
+  sd.Ng = Ng;
+  sd.N = Ng;
 
   /* Smooth normal. */
-  if (sd->shader & SHADER_SMOOTH_NORMAL) {
-    sd->N = triangle_smooth_normal(kg, Ng, sd->object, sd->object_flag, sd->prim, sd->u, sd->v);
+  if (sd.shader & SHADER_SMOOTH_NORMAL) {
+    sd.N = triangle_smooth_normal(kg, Ng, sd.object, sd.object_flag, sd.prim, sd.u, sd.v);
   }
 
 #ifdef __DPDU__
   /* dPdu/dPdv */
-  triangle_dPdudv(kg, sd->object, sd->prim, sd->dPdu, sd->dPdv);
+  triangle_dPdudv(kg, sd.object, sd.prim, sd.dPdu, sd.dPdv);
 #endif
 }
 

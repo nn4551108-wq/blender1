@@ -297,7 +297,8 @@ void PassAccessor::init_kernel_film_convert(KernelFilmConvert *kfilm_convert,
   kfilm_convert->is_denoised = (mode == PassMode::DENOISED);
 }
 
-bool PassAccessor::set_render_tile_pixels(RenderBuffers *render_buffers, const Source &source)
+bool PassAccessor::set_render_tile_pixels(RenderBuffers *render_buffers,
+                                          const Source &source) const
 {
   if (render_buffers == nullptr || render_buffers->buffer.data() == nullptr) {
     return false;

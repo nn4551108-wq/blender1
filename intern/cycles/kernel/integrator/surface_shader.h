@@ -223,7 +223,7 @@ ccl_device_inline void surface_shader_prepare_closures(KernelGlobals kg,
 /* BSDF */
 #ifdef WITH_CYCLES_DEBUG
 ccl_device_inline void surface_shader_validate_bsdf_sample(const KernelGlobals kg,
-                                                           const ccl_private ShaderClosure *sc,
+                                                           const ccl_private ShaderClosure &sc,
                                                            const float3 wo,
                                                            const int org_label,
                                                            const float2 org_roughness,
@@ -231,12 +231,12 @@ ccl_device_inline void surface_shader_validate_bsdf_sample(const KernelGlobals k
 {
   /* Validate the #bsdf_label and #bsdf_roughness_eta functions
    * by estimating the values after a BSDF sample. */
-  kernel_assert(org_label == bsdf_label(kg, *sc, wo));
+  kernel_assert(org_label == bsdf_label(kg, sc, wo));
   (void)kg;
 
   float2 comp_roughness;
   float comp_eta;
-  bsdf_roughness_eta(*sc, wo, comp_roughness, comp_eta);
+  bsdf_roughness_eta(sc, wo, comp_roughness, comp_eta);
   kernel_assert(org_eta == comp_eta);
   kernel_assert(org_roughness.x == comp_roughness.x);
   kernel_assert(org_roughness.y == comp_roughness.y);
@@ -297,7 +297,7 @@ ccl_device_inline float _surface_shader_bsdf_eval_mis(KernelGlobals kg,
     if (CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
       if (CLOSURE_IS_BSDF(sc->type)) {
         float bsdf_pdf = 0.0f;
-        const Spectrum eval = bsdf_eval(kg, &sd, *sc, wo, &bsdf_pdf);
+        const Spectrum eval = bsdf_eval(kg, sd, *sc, wo, bsdf_pdf);
 
         if (bsdf_pdf != 0.0f) {
           if (!_surface_shader_exclude(sc->type, light_shader_flags)) {
@@ -341,7 +341,7 @@ ccl_device_inline float surface_shader_bsdf_eval_pdfs(const KernelGlobals kg,
     if (CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
       if (CLOSURE_IS_BSDF(sc->type)) {
         float bsdf_pdf = 0.0f;
-        const Spectrum eval = bsdf_eval(kg, &sd, *sc, wo, &bsdf_pdf);
+        const Spectrum eval = bsdf_eval(kg, sd, *sc, wo, bsdf_pdf);
         kernel_assert(bsdf_pdf >= 0.0f);
         if (bsdf_pdf != 0.0f) {
           if (!_surface_shader_exclude(sc->type, light_shader_flags)) {
@@ -512,7 +512,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
     ccl_private ShaderData &sd,
     const ccl_private ShaderClosure &sc,
     const float3 rand_bsdf,
-    ccl_private BsdfEval *bsdf_eval,
+    ccl_private BsdfEval &bsdf_eval,
     ccl_private float3 &wo,
     ccl_private float &bsdf_pdf,
     ccl_private float &unguided_bsdf_pdf,
@@ -546,7 +546,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
   /* Initialize to zero. */
   int label = LABEL_NONE;
   Spectrum eval = zero_spectrum();
-  bsdf_eval_init(*bsdf_eval, eval);
+  bsdf_eval_init(bsdf_eval, eval);
 
   unguided_bsdf_pdf = 0.0f;
   float guide_pdf = 0.0f;
@@ -560,7 +560,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
       float unguided_bsdf_pdfs[MAX_CLOSURE];
 
       unguided_bsdf_pdf = surface_shader_bsdf_eval_pdfs(
-          kg, sd, wo, *bsdf_eval, unguided_bsdf_pdfs, 0, r_avg_roughness_squared);
+          kg, sd, wo, bsdf_eval, unguided_bsdf_pdfs, 0, r_avg_roughness_squared);
       bsdf_pdf = (guiding_sampling_prob * guide_pdf * (1.0f - bssrdf_sampling_prob)) +
                  ((1.0f - guiding_sampling_prob) * (unguided_bsdf_pdf));
       float sum_pdfs = 0.0f;
@@ -589,7 +589,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
       }
     }
 
-    kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
 
     sampled_roughness = make_float2(1.0f, 1.0f);
     eta = 1.0f;
@@ -598,20 +598,20 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
     /* Sample BSDF. */
     bsdf_pdf = 0.0f;
     label = bsdf_sample(
-        kg, &sd, sc, rand_bsdf, &eval, wo, &unguided_bsdf_pdf, sampled_roughness, eta);
+        kg, sd, sc, rand_bsdf, &eval, wo, unguided_bsdf_pdf, sampled_roughness, eta);
 #  ifdef WITH_CYCLES_DEBUG
     /* Code path to validate the estimation of the label, sampled roughness and eta. This should be
      * activated from time to time when the BSDFs change to check if everything is still working
      * correctly. */
     if (unguided_bsdf_pdf > 0.0f) {
-      surface_shader_validate_bsdf_sample(kg, &sc, wo, label, sampled_roughness, eta);
+      surface_shader_validate_bsdf_sample(kg, sc, wo, label, sampled_roughness, eta);
     }
 #  endif
 
     if (unguided_bsdf_pdf != 0.0f) {
-      bsdf_eval_init(*bsdf_eval, sc, wo, eval * sc.weight);
+      bsdf_eval_init(bsdf_eval, sc, wo, eval * sc.weight);
 
-      kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+      kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
 
       const float roughness_squared = bsdf_get_specular_roughness_squared(sc);
       if (sd.num_closure > 1) {
@@ -621,13 +621,13 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
                                                           sd,
                                                           wo,
                                                           &sc,
-                                                          *bsdf_eval,
+                                                          bsdf_eval,
                                                           weight,
                                                           sweight,
                                                           0,
                                                           weight * roughness_squared,
                                                           r_avg_roughness_squared);
-        kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+        kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
       }
       else {
         r_avg_roughness_squared = roughness_squared;
@@ -641,7 +641,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_mis(
       }
     }
 
-    kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
   }
 
   return label;
@@ -654,9 +654,9 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
     const ccl_private ShaderClosure &sc,
     const float3 rand_bsdf,
     const ccl_private RNGState &rng_state,
-    ccl_private BsdfEval *bsdf_eval,
+    ccl_private BsdfEval &bsdf_eval,
     ccl_private float3 &wo,
-    ccl_private float *bsdf_pdf,
+    ccl_private float &bsdf_pdf,
     ccl_private float &mis_pdf,
     ccl_private float &unguided_bsdf_pdf,
     ccl_private float2 &sampled_roughness,
@@ -679,7 +679,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
   /* Initialize to zero. */
   int label = LABEL_NONE;
   Spectrum eval = zero_spectrum();
-  bsdf_eval_init(*bsdf_eval, eval);
+  bsdf_eval_init(bsdf_eval, eval);
 
   unguided_bsdf_pdf = 0.0f;
   float guide_pdf = 0.0f;
@@ -702,12 +702,12 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
     // generate the first RIS candidate using a BSDF sample
     // ----------------------------------------------------
     ris_samples[0].label = bsdf_sample(kg,
-                                       &sd,
+                                       sd,
                                        sc,
                                        ris_samples[0].rand,
                                        &ris_samples[0].eval,
                                        ris_samples[0].wo,
-                                       &ris_samples[0].bsdf_pdf,
+                                       ris_samples[0].bsdf_pdf,
                                        ris_samples[0].sampled_roughness,
                                        ris_samples[0].eta);
 
@@ -785,7 +785,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
     // Sample/Select a sample from the RIS candidates proportional to the target
     // ------------------------------------------------------------------------------
     if (num_ris_candidates == 0 || !(sum_ris_weights > 1e-10f)) {
-      *bsdf_pdf = 0.0f;
+      bsdf_pdf = 0.0f;
       mis_pdf = 0.0f;
       return label;
     }
@@ -810,27 +810,27 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
     guide_pdf = ris_samples[ris_idx].ris_target * (2.0f / sum_ris_weights);
     unguided_bsdf_pdf = ris_samples[ris_idx].bsdf_pdf;
     mis_pdf = 0.5f * (ris_samples[ris_idx].bsdf_pdf + ris_samples[ris_idx].guide_pdf);
-    *bsdf_pdf = guide_pdf;
+    bsdf_pdf = guide_pdf;
 
     wo = ris_samples[ris_idx].wo;
     label = ris_samples[ris_idx].label;
 
     sampled_roughness = ris_samples[ris_idx].sampled_roughness;
     eta = ris_samples[ris_idx].eta;
-    *bsdf_eval = ris_samples[ris_idx].bsdf_eval;
+    bsdf_eval = ris_samples[ris_idx].bsdf_eval;
     r_avg_roughness_squared = ris_avg_roughness_squared[ris_idx];
 
     kernel_assert(isfinite_safe(guide_pdf));
-    kernel_assert(isfinite_safe(*bsdf_pdf));
+    kernel_assert(isfinite_safe(bsdf_pdf));
 
-    if (!(*bsdf_pdf > 1e-10f)) {
-      *bsdf_pdf = 0.0f;
+    if (!(bsdf_pdf > 1e-10f)) {
+      bsdf_pdf = 0.0f;
       mis_pdf = 0.0f;
       return label;
     }
 
-    kernel_assert(*bsdf_pdf > 0.0f);
-    kernel_assert(*bsdf_pdf >= 1e-20f);
+    kernel_assert(bsdf_pdf > 0.0f);
+    kernel_assert(bsdf_pdf >= 1e-20f);
     kernel_assert(guide_pdf >= 0.0f);
 
     /// select label sampled_roughness and eta
@@ -857,28 +857,28 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
       bsdf_roughness_eta(sd.closure[idx], wo, sampled_roughness, eta);
     }
 
-    kernel_assert(isfinite_safe(*bsdf_pdf));
-    kernel_assert(*bsdf_pdf >= 0.0f);
-    kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+    kernel_assert(isfinite_safe(bsdf_pdf));
+    kernel_assert(bsdf_pdf >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
   }
   else {
     /* Sample BSDF. */
-    *bsdf_pdf = 0.0f;
+    bsdf_pdf = 0.0f;
     label = bsdf_sample(
-        kg, &sd, sc, rand_bsdf, &eval, wo, &unguided_bsdf_pdf, sampled_roughness, eta);
+        kg, sd, sc, rand_bsdf, &eval, wo, unguided_bsdf_pdf, sampled_roughness, eta);
 #  ifdef WITH_CYCLES_DEBUG
     // Code path to validate the estimation of the label, sampled roughness and eta
     // This should be activated from time to time when the BSDFs change to check if everything
     // is still working correctly.
     if (unguided_bsdf_pdf > 0.0f) {
-      surface_shader_validate_bsdf_sample(kg, &sc, wo, label, sampled_roughness, eta);
+      surface_shader_validate_bsdf_sample(kg, sc, wo, label, sampled_roughness, eta);
     }
 #  endif
 
     if (unguided_bsdf_pdf != 0.0f) {
-      bsdf_eval_init(*bsdf_eval, sc, wo, eval * sc.weight);
+      bsdf_eval_init(bsdf_eval, sc, wo, eval * sc.weight);
 
-      kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+      kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
 
       const float roughness_squared = bsdf_get_specular_roughness_squared(sc);
       if (sd.num_closure > 1) {
@@ -888,22 +888,22 @@ ccl_device int surface_shader_bsdf_guided_sample_closure_ris(
                                                           sd,
                                                           wo,
                                                           &sc,
-                                                          *bsdf_eval,
+                                                          bsdf_eval,
                                                           weight,
                                                           sweight,
                                                           0,
                                                           weight * roughness_squared,
                                                           r_avg_roughness_squared);
-        kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+        kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
       }
       else {
         r_avg_roughness_squared = roughness_squared;
       }
-      *bsdf_pdf = unguided_bsdf_pdf;
-      mis_pdf = *bsdf_pdf;
+      bsdf_pdf = unguided_bsdf_pdf;
+      mis_pdf = bsdf_pdf;
     }
 
-    kernel_assert(reduce_min(bsdf_eval_sum(*bsdf_eval)) >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(bsdf_eval)) >= 0.0f);
   }
 
   return label;
@@ -915,7 +915,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure(
     ccl_private ShaderData &sd,
     const ccl_private ShaderClosure &sc,
     const float3 rand_bsdf,
-    ccl_private BsdfEval *bsdf_eval,
+    ccl_private BsdfEval &bsdf_eval,
     ccl_private float3 &wo,
     ccl_private float &bsdf_pdf,
     ccl_private float &mis_pdf,
@@ -957,7 +957,7 @@ ccl_device int surface_shader_bsdf_guided_sample_closure(
                                                           rng_state,
                                                           bsdf_eval,
                                                           wo,
-                                                          &bsdf_pdf,
+                                                          bsdf_pdf,
                                                           mis_pdf,
                                                           unguided_bsdf_pdf,
                                                           sampled_roughness,
@@ -993,7 +993,7 @@ ccl_device int surface_shader_bsdf_sample_closure(KernelGlobals kg,
   Spectrum eval = zero_spectrum();
 
   pdf = 0.0f;
-  label = bsdf_sample(kg, &sd, sc, rand_bsdf, &eval, wo, &pdf, sampled_roughness, eta);
+  label = bsdf_sample(kg, sd, sc, rand_bsdf, &eval, wo, pdf, sampled_roughness, eta);
 
   if (pdf != 0.0f) {
     bsdf_eval_init(bsdf_eval, sc, wo, eval * sc.weight);
@@ -1288,7 +1288,7 @@ ccl_device void surface_shader_eval(KernelGlobals kg,
   {
 #ifdef __SVM__
     svm_eval_nodes<node_feature_mask, SHADER_TYPE_SURFACE>(
-        kg, state, sd, buffer, path_visibility, path_flag);
+        kg, state, *sd, buffer, path_visibility, path_flag);
 #else
     if (sd->object == OBJECT_NONE) {
       sd->closure_emission_background = make_spectrum(0.8f);

@@ -16,7 +16,7 @@ class BakeManager {
   BakeManager() = default;
   ~BakeManager() = default;
 
-  void set_baking(Scene *scene, const bool use);
+  void set_baking(const Scene *scene, const bool use);
   bool get_baking() const;
 
   void set_use_camera(bool use_camera);
@@ -27,8 +27,8 @@ class BakeManager {
   void device_update(const Device *device,
                      DeviceScene &dscene,
                      const Scene *scene,
-                     const Progress &progress);
-  void device_free(Device *device, DeviceScene *dscene);
+                     Progress &progress);
+  void device_free(const Device *device, const DeviceScene *dscene) const;
 
   void tag_update();
 

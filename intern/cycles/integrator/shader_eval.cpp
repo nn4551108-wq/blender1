@@ -80,7 +80,7 @@ bool ShaderEval::eval_cpu(Device &device,
                           const ShaderEvalType type,
                           device_vector<KernelShaderEvalInput> &input,
                           device_vector<float> &output,
-                          const int64_t work_size)
+                          const int64_t work_size) const
 {
   const vector<ThreadKernelGlobalsCPU> *kernel_thread_globals =
       device.acquire_cpu_kernel_thread_globals();
@@ -130,7 +130,7 @@ bool ShaderEval::eval_gpu(Device &device,
                           const ShaderEvalType type,
                           const device_vector<KernelShaderEvalInput> &input,
                           const device_vector<float> &output,
-                          const int64_t work_size)
+                          const int64_t work_size) const
 {
   /* Find required kernel function. */
   DeviceKernel kernel;

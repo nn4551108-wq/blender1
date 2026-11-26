@@ -24,9 +24,9 @@ ParticleSystem::ParticleSystem() : Node(get_node_type()) {}
 
 ParticleSystem::~ParticleSystem() = default;
 
-void ParticleSystem::tag_update(Scene *scene)
+void ParticleSystem::tag_update(Scene &scene) const
 {
-  scene->particle_system_manager->tag_update(scene);
+  scene.particle_system_manager->tag_update(&scene);
 }
 
 /* Particle System Manager */
@@ -41,7 +41,7 @@ ParticleSystemManager::~ParticleSystemManager() = default;
 void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
                                                     DeviceScene &dscene,
                                                     const Scene &scene,
-                                                    const Progress &progress)
+                                                    const Progress &progress) const
 {
   /* count particles.
    * adds one dummy particle at the beginning to avoid invalid lookups,
@@ -84,7 +84,7 @@ void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
   dscene.particles.copy_to_device();
 }
 
-void ParticleSystemManager::device_update(Device *device,
+void ParticleSystemManager::device_update(const Device *device,
                                           DeviceScene &dscene,
                                           const Scene *scene,
                                           Progress &progress)
@@ -101,7 +101,7 @@ void ParticleSystemManager::device_update(Device *device,
 
   LOG_INFO << "Total " << scene->particle_systems.size() << " particle systems.";
 
-  device_free(device, &dscene);
+  device_free(device, dscene);
 
   progress.set_status("Updating Particle Systems", "Copying Particles to device");
   device_update_particles(device, dscene, *scene, progress);
@@ -113,9 +113,9 @@ void ParticleSystemManager::device_update(Device *device,
   need_update_ = false;
 }
 
-void ParticleSystemManager::device_free(Device * /*unused*/, DeviceScene *dscene)
+void ParticleSystemManager::device_free(const Device * /*unused*/, DeviceScene &dscene) const
 {
-  dscene->particles.free();
+  dscene.particles.free();
 }
 
 void ParticleSystemManager::tag_update(Scene * /*scene*/)

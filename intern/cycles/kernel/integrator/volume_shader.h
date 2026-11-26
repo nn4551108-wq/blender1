@@ -29,18 +29,18 @@ CCL_NAMESPACE_BEGIN
 
 /* Merging */
 
-ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData *sd)
+ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData &sd)
 {
   /* Merge identical closures to save closure space with stacked volumes. */
-  for (int i = 0; i < sd->num_closure; i++) {
-    ccl_private ShaderClosure *sci = &sd->closure[i];
+  for (int i = 0; i < sd.num_closure; i++) {
+    ccl_private ShaderClosure *sci = &sd.closure[i];
 
     if (!CLOSURE_IS_VOLUME_SCATTER(sci->type)) {
       continue;
     }
 
-    for (int j = i + 1; j < sd->num_closure; j++) {
-      ccl_private ShaderClosure *scj = &sd->closure[j];
+    for (int j = i + 1; j < sd.num_closure; j++) {
+      ccl_private ShaderClosure *scj = &sd.closure[j];
       if (!volume_phase_equal(*sci, *scj)) {
         continue;
       }
@@ -48,15 +48,15 @@ ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData *sd)
       sci->weight += scj->weight;
       sci->sample_weight += scj->sample_weight;
 
-      const int size = sd->num_closure - (j + 1);
+      const int size = sd.num_closure - (j + 1);
       if (size > 0) {
         for (int k = 0; k < size; k++) {
           scj[k] = scj[k + 1];
         }
       }
 
-      sd->num_closure--;
-      kernel_assert(sd->num_closure >= 0);
+      sd.num_closure--;
+      kernel_assert(sd.num_closure >= 0);
       j--;
     }
   }
@@ -289,7 +289,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
                                                  const ccl_private ShaderVolumePhases &phases,
                                                  const ccl_private ShaderVolumeClosure &svc,
                                                  const float2 rand_phase,
-                                                 ccl_private BsdfEval *phase_eval,
+                                                 ccl_private BsdfEval &phase_eval,
                                                  ccl_private float3 &wo,
                                                  ccl_private float &phase_pdf,
                                                  ccl_private float &unguided_phase_pdf,
@@ -317,7 +317,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
   unguided_phase_pdf = 0.0f;
   float guide_pdf = 0.0f;
 
-  bsdf_eval_init(*phase_eval, zero_spectrum());
+  bsdf_eval_init(phase_eval, zero_spectrum());
 
   if (sample_guiding) {
     /* Sample guiding distribution. */
@@ -327,7 +327,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
 
     if (guide_pdf != 0.0f) {
       unguided_phase_pdf = _volume_shader_phase_eval_mis(
-          sd, phases, wo, nullptr, *phase_eval, 0.0f, 0.0f);
+          sd, phases, wo, nullptr, phase_eval, 0.0f, 0.0f);
       phase_pdf = (guiding_sampling_prob * guide_pdf) +
                   ((1.0f - guiding_sampling_prob) * (unguided_phase_pdf));
       label = LABEL_VOLUME_SCATTER;
@@ -337,7 +337,7 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
     /* Sample phase. */
     phase_pdf = 0.0f;
     label = volume_shader_phase_sample(
-        sd, phases, svc, rand_phase, *phase_eval, wo, unguided_phase_pdf, sampled_roughness);
+        sd, phases, svc, rand_phase, phase_eval, wo, unguided_phase_pdf, sampled_roughness);
 
     if (unguided_phase_pdf != 0.0f) {
       phase_pdf = unguided_phase_pdf;
@@ -347,13 +347,13 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
         phase_pdf += guiding_sampling_prob * guide_pdf;
       }
 
-      kernel_assert(reduce_min(bsdf_eval_sum(*phase_eval)) >= 0.0f);
+      kernel_assert(reduce_min(bsdf_eval_sum(phase_eval)) >= 0.0f);
     }
     else {
-      bsdf_eval_init(*phase_eval, zero_spectrum());
+      bsdf_eval_init(phase_eval, zero_spectrum());
     }
 
-    kernel_assert(reduce_min(bsdf_eval_sum(*phase_eval)) >= 0.0f);
+    kernel_assert(reduce_min(bsdf_eval_sum(phase_eval)) >= 0.0f);
   }
 
   return label;
@@ -364,23 +364,23 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
 
 #  ifdef __OBJECT_MOTION__
 ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
-                                                 ccl_private ShaderData *ccl_restrict sd)
+                                                 ccl_private ShaderData &ccl_restrict sd)
 {
-  if ((sd->object_flag & SD_OBJECT_HAS_VOLUME_MOTION) == 0) {
+  if ((sd.object_flag & SD_OBJECT_HAS_VOLUME_MOTION) == 0) {
     return;
   }
 
-  const AttributeDescriptor v_desc = find_attribute(kg, sd, ATTR_STD_VOLUME_VELOCITY);
+  const AttributeDescriptor v_desc = find_attribute(kg, &sd, ATTR_STD_VOLUME_VELOCITY);
   kernel_assert(is_attribute_found(v_desc));
 
-  const float3 P = sd->P;
+  const float3 P = sd.P;
   const float velocity_scale =
-      kernel_data_fetch(objects, sd->object).mesh_volume.volume_velocity_scale;
+      kernel_data_fetch(objects, sd.object).mesh_volume.volume_velocity_scale;
   const float time_offset = kernel_data.cam.motion_position == MOTION_POSITION_CENTER ? 0.5f :
                                                                                         0.0f;
   const float time = kernel_data.cam.motion_position == MOTION_POSITION_END ?
-                         (1.0f - kernel_data.cam.shuttertime) + sd->time :
-                         sd->time;
+                         (1.0f - kernel_data.cam.shuttertime) + sd.time :
+                         sd.time;
 
   /* Use a 1st order semi-lagrangian advection scheme to estimate what volume quantity
    * existed, or will exist, at the given time:
@@ -414,25 +414,25 @@ ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
    */
 
   /* Always use linear interpolation for velocity. */
-  const int cubic_flag = sd->shader_flag & SD_VOLUME_CUBIC;
-  sd->shader_flag &= ~SD_VOLUME_CUBIC;
+  const int cubic_flag = sd.shader_flag & SD_VOLUME_CUBIC;
+  sd.shader_flag &= ~SD_VOLUME_CUBIC;
 
   /* Find velocity. */
-  float3 velocity = primitive_volume_attribute<float3>(kg, sd, v_desc, false);
-  object_dir_transform(kg, *sd, velocity);
+  float3 velocity = primitive_volume_attribute<float3>(kg, &sd, v_desc, false);
+  object_dir_transform(kg, sd, velocity);
 
   /* Find advected P. */
-  sd->P = P - (time - time_offset) * velocity_scale * velocity;
+  sd.P = P - (time - time_offset) * velocity_scale * velocity;
 
   /* Find advected velocity. */
-  velocity = primitive_volume_attribute<float3>(kg, sd, v_desc, false);
-  object_dir_transform(kg, *sd, velocity);
+  velocity = primitive_volume_attribute<float3>(kg, &sd, v_desc, false);
+  object_dir_transform(kg, sd, velocity);
 
   /* Find advected P. */
-  sd->P = P - (time - time_offset) * velocity_scale * velocity;
+  sd.P = P - (time - time_offset) * velocity_scale * velocity;
 
   /* Restore flag. */
-  sd->shader_flag |= cubic_flag;
+  sd.shader_flag |= cubic_flag;
 }
 #  endif
 
@@ -441,7 +441,7 @@ ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
 template<const bool shadow, const uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
                                                 ConstIntegratorGenericState state,
-                                                ccl_private ShaderData *ccl_restrict sd,
+                                                ccl_private ShaderData &ccl_restrict sd,
                                                 const ccl_private VolumeStack &entry,
                                                 const PathRayVisibility path_visibility,
                                                 const uint32_t path_flag)
@@ -452,16 +452,16 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 
   /* Setup shader-data from stack. It's mostly setup already in shader_setup_from_volume, this
    * switching should be quick. */
-  sd->object = entry.object;
-  sd->shader = entry.shader;
+  sd.object = entry.object;
+  sd.shader = entry.shader;
 
-  sd->shader_flag = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).flags;
-  sd->object_flag &= ~SD_OBJECT_FLAGS;
+  sd.shader_flag = kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).flags;
+  sd.object_flag &= ~SD_OBJECT_FLAGS;
 
-  if (sd->object != OBJECT_NONE) {
-    sd->object_flag |= kernel_data_fetch(object_flag, sd->object);
+  if (sd.object != OBJECT_NONE) {
+    sd.object_flag |= kernel_data_fetch(object_flag, sd.object);
 
-    if (shadow && !(kernel_data_fetch(objects, sd->object).visibility & path_visibility)) {
+    if (shadow && !(kernel_data_fetch(objects, sd.object).visibility & path_visibility)) {
       /* If volume is invisible to shadow ray, the hit is not registered, but the volume is still
        * in the stack. Skip the volume in such cases. */
       /* NOTE: `SHADOW_CATCHER_PATH_VISIBILITY()` is omitted because `path_visibility` is just
@@ -472,7 +472,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 #  ifdef __OBJECT_MOTION__
     /* TODO: this is inefficient for motion blur, we should be caching matrices instead of
      * recomputing them each step. */
-    shader_setup_object_transforms(kg, *sd, sd->time);
+    shader_setup_object_transforms(kg, sd, sd.time);
 
     volume_shader_motion_blur(kg, sd);
 #  endif
@@ -481,7 +481,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
   /* Evaluate shader. */
 #  ifdef __OSL__
   if (kernel_data.kernel_features & KERNEL_FEATURE_OSL_SHADING) {
-    osl_eval_nodes<SHADER_TYPE_VOLUME>(kg, state, sd, path_visibility, path_flag);
+    osl_eval_nodes<SHADER_TYPE_VOLUME>(kg, state, &sd, path_visibility, path_flag);
   }
   else
 #  endif
@@ -498,7 +498,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 template<const bool shadow, typename ConstIntegratorGenericState>
 ccl_device_inline void volume_shader_eval(KernelGlobals kg,
                                           ConstIntegratorGenericState state,
-                                          ccl_private ShaderData *ccl_restrict sd,
+                                          ccl_private ShaderData &ccl_restrict sd,
                                           const PathRayVisibility path_visibility,
                                           const uint32_t path_flag)
 {
@@ -517,11 +517,11 @@ ccl_device_inline void volume_shader_eval(KernelGlobals kg,
 
   /* reset closures once at the start, we will be accumulating the closures
    * for all volumes in the stack into a single array of closures */
-  sd->num_closure = 0;
-  sd->num_closure_left = max_closures;
-  sd->shader_flag = 0;
-  sd->runtime_flag = SR_IS_VOLUME_SHADER_EVAL | (sd->runtime_flag & ~SR_CLOSURE_FLAG);
-  sd->object_flag = 0;
+  sd.num_closure = 0;
+  sd.num_closure_left = max_closures;
+  sd.shader_flag = 0;
+  sd.runtime_flag = SR_IS_VOLUME_SHADER_EVAL | (sd.runtime_flag & ~SR_CLOSURE_FLAG);
+  sd.object_flag = 0;
 
   for (int i = 0;; i++) {
     const VolumeStack entry = volume_stack_read<shadow>(state, i);

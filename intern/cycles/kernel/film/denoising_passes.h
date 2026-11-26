@@ -208,7 +208,7 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
          kernel_data.film.pass_alpha_threshold == 0.0f ||
          average(surface_shader_alpha(sd)) >= kernel_data.film.pass_alpha_threshold))
     {
-      const float3 backward_motion = primitive_motion_vector_backward_depth_delta(kg, &sd);
+      const float3 backward_motion = primitive_motion_vector_backward_depth_delta(kg, sd);
       film_write_pass_float3(buffer + kernel_data.film.pass_denoising_backward_motion,
                              backward_motion);
     }
@@ -219,7 +219,7 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
       const float3 reflector_N = INTEGRATOR_STATE(state, path, mis_origin_n);
 
       const float4 denoising_specular_motion = primitive_motion_vector_reflection(
-          kg, reflector_P, reflector_N, &sd);
+          kg, reflector_P, reflector_N, sd);
       film_write_pass_float(buffer + kernel_data.film.pass_denoising_specular_motion + 0,
                             denoising_specular_motion.x);
       film_write_pass_float(buffer + kernel_data.film.pass_denoising_specular_motion + 1,

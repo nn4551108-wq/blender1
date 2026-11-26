@@ -63,7 +63,7 @@ BlenderDisplaySpaceShader::BlenderDisplaySpaceShader(blender::RenderEngine &b_en
 {
 }
 
-blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*height*/)
+blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*height*/) const
 {
   blender::gpu::Shader *shader = blender::GPU_shader_get_builtin_shader(
       blender::GPU_SHADER_3D_IMAGE);
@@ -72,7 +72,7 @@ blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*heigh
   return blender::GPU_shader_get_bound();
 }
 
-void BlenderDisplaySpaceShader::unbind()
+void BlenderDisplaySpaceShader::unbind() const
 {
   blender::GPU_shader_unbind();
 }

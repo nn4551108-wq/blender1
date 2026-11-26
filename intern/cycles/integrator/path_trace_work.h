@@ -119,10 +119,11 @@ class PathTraceWork {
    * NOTE: Does not perform copy of buffers from the device. Use `copy_render_tile_from_device()`
    * to update host-side data. */
   bool get_render_tile_pixels(const PassAccessor &pass_accessor,
-                              const PassAccessor::Destination &destination);
+                              const PassAccessor::Destination &destination) const;
 
   /* Set pass data for baking. */
-  bool set_render_tile_pixels(PassAccessor &pass_accessor, const PassAccessor::Source &source);
+  bool set_render_tile_pixels(const PassAccessor &pass_accessor,
+                              const PassAccessor::Source &source);
 
   /* Perform convergence test on the render buffer, and filter the convergence mask.
    * Returns number of active pixels (the ones which did not converge yet). */

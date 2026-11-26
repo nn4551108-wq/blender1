@@ -27,7 +27,7 @@ ccl_device_inline size_t film_write_cryptomatte_pass(ccl_global float *ccl_restr
 ccl_device_inline void film_write_data_passes(KernelGlobals kg,
                                               IntegratorState state,
                                               const uint32_t path_flag,
-                                              const ccl_private ShaderData *sd,
+                                              const ccl_private ShaderData &sd,
                                               ccl_global float *ccl_restrict render_buffer)
 {
 #ifdef __PASSES__
@@ -52,11 +52,11 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
   if (!(path_flag & PATH_RAY_SINGLE_PASS_DONE)) {
     if (INTEGRATOR_STATE(state, path, sample) == 0) {
       if (flag & PASSMASK(DEPTH)) {
-        const float depth = camera_z_depth(kg, sd->P);
+        const float depth = camera_z_depth(kg, sd.P);
         film_overwrite_pass_float(*(buffer + kernel_data.film.pass_depth), depth);
       }
       if (flag & PASSMASK(OBJECT_ID)) {
-        const float id = object_pass_id(kg, sd->object);
+        const float id = object_pass_id(kg, sd.object);
         film_overwrite_pass_float(*(buffer + kernel_data.film.pass_object_id), id);
       }
       if (flag & PASSMASK(MATERIAL_ID)) {
@@ -64,25 +64,25 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
         film_overwrite_pass_float(*(buffer + kernel_data.film.pass_material_id), id);
       }
       if (flag & PASSMASK(POSITION)) {
-        const float3 position = sd->P;
+        const float3 position = sd.P;
         film_overwrite_pass_float3(buffer + kernel_data.film.pass_position, position);
       }
     }
 
-    if (!(sd->runtime_flag & (SR_TRANSPARENT | SR_RAY_PORTAL)) ||
+    if (!(sd.runtime_flag & (SR_TRANSPARENT | SR_RAY_PORTAL)) ||
         kernel_data.film.pass_alpha_threshold == 0.0f ||
-        average(surface_shader_alpha(*sd)) >= kernel_data.film.pass_alpha_threshold)
+        average(surface_shader_alpha(sd)) >= kernel_data.film.pass_alpha_threshold)
     {
       if (flag & PASSMASK(NORMAL)) {
-        const float3 normal = surface_shader_average_normal(*sd);
+        const float3 normal = surface_shader_average_normal(sd);
         film_write_pass_float3(buffer + kernel_data.film.pass_normal, normal);
       }
       if (flag & PASSMASK(ROUGHNESS)) {
-        const float roughness = surface_shader_average_roughness(*sd);
+        const float roughness = surface_shader_average_roughness(sd);
         film_write_pass_float(buffer + kernel_data.film.pass_roughness, roughness);
       }
       if (flag & PASSMASK(UV)) {
-        const float3 uv = primitive_uv(kg, sd);
+        const float3 uv = primitive_uv(kg, &sd);
         film_write_pass_float3(buffer + kernel_data.film.pass_uv, uv);
       }
       if (flag & PASSMASK(MOTION)) {
@@ -98,21 +98,21 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
   if (kernel_data.film.cryptomatte_passes) {
     const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
     const float matte_weight = average(throughput) *
-                               (1.0f - average(surface_shader_transparency(*sd)));
+                               (1.0f - average(surface_shader_transparency(sd)));
     if (matte_weight > 0.0f) {
       ccl_global float *cryptomatte_buffer = buffer + kernel_data.film.pass_cryptomatte;
       if (kernel_data.film.cryptomatte_passes & CRYPT_OBJECT) {
-        const float id = object_cryptomatte_id(kg, sd->object);
+        const float id = object_cryptomatte_id(kg, sd.object);
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
       if (kernel_data.film.cryptomatte_passes & CRYPT_MATERIAL) {
-        const float id = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).cryptomatte_id;
+        const float id = kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).cryptomatte_id;
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
       if (kernel_data.film.cryptomatte_passes & CRYPT_ASSET) {
-        const float id = object_cryptomatte_asset_id(kg, sd->object);
+        const float id = object_cryptomatte_asset_id(kg, sd.object);
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
@@ -122,24 +122,24 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
   if (flag & PASSMASK(DIFFUSE_COLOR)) {
     const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
     film_write_pass_spectrum(buffer + kernel_data.film.pass_diffuse_color,
-                             surface_shader_diffuse(kg, *sd) * throughput);
+                             surface_shader_diffuse(kg, sd) * throughput);
   }
   if (flag & PASSMASK(GLOSSY_COLOR)) {
     const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
     film_write_pass_spectrum(buffer + kernel_data.film.pass_glossy_color,
-                             surface_shader_glossy(kg, *sd) * throughput);
+                             surface_shader_glossy(kg, sd) * throughput);
   }
   if (flag & PASSMASK(TRANSMISSION_COLOR)) {
     const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
     film_write_pass_spectrum(buffer + kernel_data.film.pass_transmission_color,
-                             surface_shader_transmission(kg, *sd) * throughput);
+                             surface_shader_transmission(kg, sd) * throughput);
   }
   if (flag & PASSMASK(MIST)) {
     /* Bring depth into 0..1 range. */
     const float mist_start = kernel_data.film.mist_start;
     const float mist_inv_depth = kernel_data.film.mist_inv_depth;
 
-    const float depth = camera_distance(kg, sd->P);
+    const float depth = camera_distance(kg, sd.P);
     float mist = saturatef((depth - mist_start) * mist_inv_depth);
 
     /* Falloff */
@@ -160,7 +160,7 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
 
     /* Modulate by transparency */
     const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
-    const Spectrum alpha = surface_shader_alpha(*sd);
+    const Spectrum alpha = surface_shader_alpha(sd);
     const float mist_output = (1.0f - mist) * average(throughput * alpha);
 
     /* Note that the final value in the render buffer we want is 1 - mist_output,

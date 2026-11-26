@@ -1714,8 +1714,8 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
    */
   blender::Vector<std::pair<std::string, int>> new_shader_view_layer_aovs;
   /* Store info on the new AOVs. */
-  blender::ViewLayer *const b_view_layer = DEG_get_evaluated_view_layer(&b_depsgraph);
-  for (blender::ViewLayerAOV &b_aov : b_view_layer->aovs) {
+  const blender::ViewLayer *const b_view_layer = DEG_get_evaluated_view_layer(&b_depsgraph);
+  for (const blender::ViewLayerAOV &b_aov : b_view_layer->aovs) {
     if ((b_aov.flag & blender::AOV_CONFLICT) != 0) {
       continue;
     }

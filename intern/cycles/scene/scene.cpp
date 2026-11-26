@@ -109,10 +109,10 @@ void Scene::free_memory(bool final)
   passes.clear();
 
   if (device) {
-    camera->device_free(device, &dscene, this);
-    film->device_free(device, &dscene, this);
+    camera->device_free(device, dscene, *this);
+    film->device_free(device, &dscene, *this);
     background->device_free(device, &dscene);
-    integrator->device_free(device, &dscene, true);
+    integrator->device_free(device, dscene, true);
     scene_attribute->device_free(device, &dscene, true);
   }
 
@@ -138,23 +138,23 @@ void Scene::free_memory(bool final)
   /* Now that all nodes have been deleted, we can safely delete managers and
    * device data. */
   if (device) {
-    object_manager->device_free(device, &dscene, true);
-    geometry_manager->device_free(device, &dscene, true);
-    shader_manager->device_free(device, &dscene, this);
+    object_manager->device_free(device, dscene, true);
+    geometry_manager->device_free(device, dscene, true);
+    shader_manager->device_free(device, dscene, *this);
     osl_manager->device_free(device, &dscene, this);
-    light_manager->device_free(device, &dscene);
-    particle_system_manager->device_free(device, &dscene);
+    light_manager->device_free(device, dscene);
+    particle_system_manager->device_free(device, dscene);
     bake_manager->device_free(device, &dscene);
     volume_manager->device_free(&dscene);
 
     if (final) {
-      image_manager->device_free(this);
+      image_manager->device_free(*this);
     }
     else {
       image_manager->device_free_builtin(*this);
     }
 
-    lookup_tables->device_free(device, &dscene);
+    lookup_tables->device_free(device, dscene);
   }
 
   if (final) {
@@ -202,7 +202,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
     if (film->update_lightgroups(*this)) {
       light_manager->tag_update(this, ccl::LightManager::LIGHT_MODIFIED);
-      object_manager->tag_update(this, ccl::ObjectManager::OBJECT_MODIFIED);
+      object_manager->tag_update(*this, ccl::ObjectManager::OBJECT_MODIFIED);
       background->tag_modified();
     }
     if (film->exposure_is_modified()) {
@@ -212,7 +212,7 @@ void Scene::device_update(Device *device_, Progress &progress)
     /* Compile shaders and get information about features they used. */
     progress.set_status("Updating Shaders");
     osl_manager->device_update_pre(device, this);
-    shader_manager->device_update_pre(device, &dscene, this, progress);
+    shader_manager->device_update_pre(device, dscene, *this, progress);
 
     if (progress.get_cancel() || device->have_error()) {
       return;
@@ -251,7 +251,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   /* Upload shaders to GPU and compile OSL kernels, after kernels have been loaded. */
-  shader_manager->device_update_post(device, &dscene, this, progress);
+  shader_manager->device_update_post(device, dscene, this, progress);
   osl_manager->device_update_post(device, this, progress, kernels_reloaded);
 
   if (progress.get_cancel() || device->have_error()) {
@@ -444,7 +444,7 @@ Scene::MotionType Scene::need_motion() const
   return MOTION_NONE;
 }
 
-float Scene::motion_shutter_time()
+float Scene::motion_shutter_time() const
 {
   if (need_motion() == Scene::MOTION_PASS || need_motion() == Scene::MOTION_PASS_INTERACTIVE) {
     return 2.0f;
@@ -466,7 +466,7 @@ bool Scene::need_global_attribute(AttributeStandard std) const
   return false;
 }
 
-void Scene::need_global_attributes(AttributeRequestSet &attributes)
+void Scene::need_global_attributes(AttributeRequestSet &attributes) const
 {
   for (int std = ATTR_STD_NONE; std < ATTR_STD_NUM; std++) {
     if (need_global_attribute((AttributeStandard)std)) {
@@ -484,7 +484,7 @@ bool Scene::need_update()
   return (need_reset() || film->is_modified());
 }
 
-bool Scene::need_data_update()
+bool Scene::need_data_update() const
 {
   return (
       background->is_modified() || image_manager->need_update() || object_manager->need_update() ||
@@ -513,7 +513,7 @@ void Scene::reset()
   background->tag_update(this);
   integrator->tag_update(this, Integrator::UPDATE_ALL);
   scene_attribute->tag_update(this, SceneAttributes::UPDATE_ALL);
-  object_manager->tag_update(this, ObjectManager::UPDATE_ALL);
+  object_manager->tag_update(*this, ObjectManager::UPDATE_ALL);
   geometry_manager->tag_update(this, GeometryManager::UPDATE_ALL);
   light_manager->tag_update(this, LightManager::UPDATE_ALL);
   particle_system_manager->tag_update(this);
@@ -953,7 +953,7 @@ template<> Object *Scene::create_node<Object>()
   Object *node_ptr = node.get();
   node->set_owner(this);
   objects.push_back(std::move(node));
-  object_manager->tag_update(this, ObjectManager::OBJECT_ADDED);
+  object_manager->tag_update(*this, ObjectManager::OBJECT_ADDED);
   return node_ptr;
 }
 
@@ -1096,7 +1096,7 @@ template<> void Scene::delete_node(Object *node)
   }
 
   objects.erase_by_swap(node);
-  object_manager->tag_update(this, flag);
+  object_manager->tag_update(*this, flag);
 }
 
 template<> void Scene::delete_node(ParticleSystem *node)
@@ -1153,7 +1153,7 @@ template<> void Scene::delete_nodes(const set<Object *> &nodes, const NodeOwner 
   assert_same_owner(nodes, owner);
   volume_manager->tag_update(nodes, ObjectManager::OBJECT_REMOVED);
   objects.erase_in_set(nodes);
-  object_manager->tag_update(this, ObjectManager::OBJECT_REMOVED);
+  object_manager->tag_update(*this, ObjectManager::OBJECT_REMOVED);
 }
 
 template<> void Scene::delete_nodes(const set<ParticleSystem *> &nodes, const NodeOwner *owner)

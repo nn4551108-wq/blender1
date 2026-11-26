@@ -598,7 +598,7 @@ void Device::mem_or_from_device(device_memory &mem)
   mem.host_pointer = combined;
 }
 
-device_ptr Device::mem_device_ptr(const device_memory &mem, Device *sub_device)
+device_ptr Device::mem_device_ptr(const device_memory &mem, const Device *sub_device)
 {
   assert(sub_device == this);
   (void)sub_device;
@@ -953,7 +953,7 @@ void GPUDevice::generic_copy_to(device_memory &mem)
 
 bool GPUDevice::is_shared(const void *shared_pointer,
                           const device_ptr device_pointer,
-                          const Device * /*sub_device*/)
+                          Device * /*sub_device*/)
 {
   return (shared_pointer && device_pointer &&
           (device_ptr)shared_to_device_pointer(shared_pointer) == device_pointer);

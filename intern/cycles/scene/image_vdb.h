@@ -48,7 +48,7 @@ class VDBImageLoader : public ImageLoader {
   bool is_vdb_loader() const override;
 
 #ifdef WITH_OPENVDB
-  openvdb::GridBase::ConstPtr get_grid();
+  openvdb::GridBase::ConstPtr get_grid() const;
 #endif
 
  protected:

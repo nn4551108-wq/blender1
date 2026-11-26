@@ -402,7 +402,7 @@ bool DenoiseImage::parse_channels(const ImageSpec &in_spec, string &error)
 
 void DenoiseImage::read_pixels(const DenoiseImageLayer &layer,
                                const BufferParams &params,
-                               float *input_pixels)
+                               float *input_pixels) const
 {
   /* Pixels from center file have already been loaded into pixels.
    * We copy a subset into the device input buffer with channels reshuffled. */

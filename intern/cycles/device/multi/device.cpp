@@ -53,13 +53,13 @@ class MultiDevice : public Device {
     return sub.ptr_map.contains(key);
   }
 
-  void ptr_map_set(SubDevice &sub, const device_ptr key, const device_ptr ptr)
+  void ptr_map_set(SubDevice &sub, const device_ptr key, const device_ptr ptr) const
   {
     const std::unique_lock lock(ptr_map_mutex);
     sub.ptr_map[key] = ptr;
   }
 
-  void ptr_map_erase(SubDevice &sub, const device_ptr key)
+  void ptr_map_erase(SubDevice &sub, const device_ptr key) const
   {
     const std::unique_lock lock(ptr_map_mutex);
     sub.ptr_map.erase(key);
@@ -216,7 +216,7 @@ class MultiDevice : public Device {
     return true;
   }
 
-  bool load_osl_kernels() override
+  bool load_osl_kernels() const override
   {
     for (const SubDevice &sub : devices) {
       if (!sub.device->load_osl_kernels()) {
@@ -329,7 +329,7 @@ class MultiDevice : public Device {
     return devices.back().device->get_cpu_osl_memory();
   }
 
-  device_ptr mem_device_ptr(const device_memory &mem, Device *sub_device) override
+  device_ptr mem_device_ptr(const device_memory &mem, const Device *sub_device) override
   {
     if (mem.device == sub_device) {
       return mem.device_pointer;
@@ -370,7 +370,7 @@ class MultiDevice : public Device {
     return false;
   }
 
-  SubDevice *find_matching_mem_device(device_ptr key, SubDevice &sub)
+  SubDevice *find_matching_mem_device(device_ptr key, SubDevice &sub) const
   {
     assert(key != 0 && (sub.peer_island_index >= 0 || ptr_map_contains(sub, key)));
 
@@ -386,7 +386,7 @@ class MultiDevice : public Device {
     return owner_sub;
   }
 
-  SubDevice *find_suitable_mem_device(device_ptr key, const Island island)
+  SubDevice *find_suitable_mem_device(device_ptr key, const Island island) const
   {
     assert(!island.empty());
 
@@ -403,7 +403,7 @@ class MultiDevice : public Device {
     return owner_sub;
   }
 
-  device_ptr find_matching_mem(device_ptr key, SubDevice &sub)
+  device_ptr find_matching_mem(device_ptr key, SubDevice &sub) const
   {
     return ptr_map_find(*find_matching_mem_device(key, sub), key);
   }
@@ -533,9 +533,7 @@ class MultiDevice : public Device {
     stats.mem_alloc(mem.device_size - existing_size);
   }
 
-  bool is_shared(const void *shared_pointer,
-                 const device_ptr key,
-                 const Device *sub_device) override
+  bool is_shared(const void *shared_pointer, const device_ptr key, Device *sub_device) override
   {
     if (key == 0) {
       return false;
@@ -654,7 +652,7 @@ class MultiDevice : public Device {
     }
   }
 
-  int device_number(const Device *sub_device) override
+  int device_number(const Device *sub_device) const override
   {
     int i = 0;
 

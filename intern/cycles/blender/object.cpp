@@ -61,7 +61,7 @@ bool BlenderSync::BKE_object_is_modified(blender::Object &b_ob)
   return false;
 }
 
-bool BlenderSync::object_is_geometry(const BObjectInfo &b_ob_info)
+bool BlenderSync::object_is_geometry(const BObjectInfo &b_ob_info) const
 {
   const blender::ID *b_ob_data = b_ob_info.object_data;
 
@@ -81,7 +81,7 @@ bool BlenderSync::object_is_geometry(const BObjectInfo &b_ob_info)
   return b_ob_data->id_type() == blender::ID_ME;
 }
 
-bool BlenderSync::object_can_have_geometry(const blender::Object &b_ob)
+bool BlenderSync::object_can_have_geometry(const blender::Object &b_ob) const
 {
   using namespace blender;
 
@@ -89,14 +89,14 @@ bool BlenderSync::object_can_have_geometry(const blender::Object &b_ob)
   return OB_TYPE_IS_GEOMETRY(b_ob.type) || b_ob.type == OB_EMPTY;
 }
 
-bool BlenderSync::object_is_light(const blender::Object &b_ob)
+bool BlenderSync::object_is_light(const blender::Object &b_ob) const
 {
   const blender::ID *b_ob_data = object_get_data(b_ob, true);
 
   return (b_ob_data && b_ob_data->id_type() == blender::ID_LA);
 }
 
-bool BlenderSync::object_is_camera(const blender::Object &b_ob)
+bool BlenderSync::object_is_camera(const blender::Object &b_ob) const
 {
   const blender::ID *b_ob_data = object_get_data(b_ob, true);
 
@@ -155,7 +155,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
                                  const float motion_time,
                                  bool use_particle_hair,
                                  bool show_lights,
-                                 BlenderObjectCulling &culling,
+                                 const BlenderObjectCulling &culling,
                                  TaskPool *geom_task_pool)
 {
   const bool is_instance = b_deg_iter_data.dupli_object_current;
@@ -388,7 +388,7 @@ static float4 lookup_instance_property(const blender::Object &ob,
 
 bool BlenderSync::sync_object_attributes(const blender::Object &b_ob,
                                          const blender::DEGObjectIterData &b_deg_iter_data,
-                                         Object &object)
+                                         Object &object) const
 {
   /* Find which attributes are needed. */
   AttributeRequestSet requests = object.get_geometry()->needed_attributes();
