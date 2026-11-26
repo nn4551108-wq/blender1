@@ -10,7 +10,7 @@
  *   L@<file>:<offset>:<name> local variable or lambda parameter
  *
  * Fact types:
- *   S   key kind fkey fname qualname pname file line flags pointee
+ *   S   key kind fkey fname qualname pname file line flags pointee class
  *         kind: P param, R return, L local, A auto-deduced local (no edits)
  *         flags: c const candidate, r ref candidate, v pure virtual
  *   B   key                       definition analyzed
@@ -31,7 +31,8 @@
  *   MU  key macro                 slot used as argument of macro
  *   O   qualname arity fkey       overload information
  *   DN  name                      name used in dependent call
- *   SK  name                      identifier in inactive preprocessor code
+ *   SKR id names                  identifiers (space separated) in an inactive
+ *                                 preprocessor region or unparsed file
  *   SKD name                      macro defined in inactive preprocessor code
  */
 

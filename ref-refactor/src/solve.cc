@@ -119,6 +119,8 @@ struct Slot {
   bool deref = false;
   bool in_target = false;
   std::string pointee;
+  /* Class of a method, empty for other functions. */
+  std::string class_name;
 
   /* Unconditionally passed to these parameters, dereferenced if they are. */
   std::vector<int> deref_pass;
@@ -177,7 +179,8 @@ struct Solver::Impl {
 
   std::unordered_map<std::string, std::vector<Reason>> function_blocks;
   std::unordered_set<std::string> dependent_names;
-  std::unordered_set<std::string> skipped_names;
+  std::vector<std::unordered_set<std::string>> skipped_regions;
+  std::unordered_map<std::string, std::vector<int>> skipped_name_regions;
   std::unordered_set<std::string> skipped_defines;
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
@@ -254,6 +257,7 @@ struct Solver::Impl {
   }
 
   void add_line(const std::string &line);
+  bool in_inactive_code(const Slot &s) const;
   void prepare();
   void parse_hints();
   void run();
@@ -300,6 +304,7 @@ void Solver::Impl::add_line(const std::string &line)
     }
     const std::string flags = str(9);
     s.pointee = str(10);
+    s.class_name = str(11);
     s.const_candidate |= flags.find('c') != std::string::npos;
     s.ref_candidate |= flags.find('r') != std::string::npos;
     s.pure_virtual |= flags.find('v') != std::string::npos;
@@ -396,12 +401,49 @@ void Solver::Impl::add_line(const std::string &line)
   else if (type == "DN") {
     dependent_names.insert(str(1));
   }
-  else if (type == "SK") {
-    skipped_names.insert(str(1));
+  else if (type == "SKR") {
+    /* Identifiers of an inactive region, indexed by name. */
+    const int region = int(skipped_regions.size());
+    skipped_regions.emplace_back();
+    std::string_view names = f.size() > 2 ? f[2] : std::string_view();
+    while (!names.empty()) {
+      const size_t space = names.find(' ');
+      const std::string name(names.substr(0, space));
+      if (!name.empty()) {
+        skipped_regions.back().insert(name);
+        skipped_name_regions[name].push_back(region);
+      }
+      if (space == std::string_view::npos) {
+        break;
+      }
+      names.remove_prefix(space + 1);
+    }
   }
   else if (type == "SKD") {
     skipped_defines.insert(str(1));
   }
+}
+
+/**
+ * Function name appears in inactive code or an unparsed file. For methods the
+ * class name must appear in the same region, to not match every method with a
+ * common name like "find".
+ */
+bool Solver::Impl::in_inactive_code(const Slot &s) const
+{
+  auto it = skipped_name_regions.find(s.fname);
+  if (it == skipped_name_regions.end()) {
+    return false;
+  }
+  if (s.class_name.empty()) {
+    return true;
+  }
+  for (const int region : it->second) {
+    if (skipped_regions[region].count(s.class_name)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Solver::Impl::prepare()
@@ -454,7 +496,7 @@ void Solver::Impl::prepare()
   }
   for (Slot &s : slots) {
     if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R')) {
-      if (skipped_names.count(s.fname)) {
+      if (in_inactive_code(s)) {
         const Reason reason{"function name appears in inactive preprocessor code or unparsed file",
                             relative_path(s.file) + ":" + std::to_string(s.line)};
         s.const_blocks.push_back(reason);

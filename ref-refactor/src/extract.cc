@@ -109,6 +109,16 @@ static std::vector<std::string> lex_defines(std::string_view text)
   return result;
 }
 
+/** Identifiers of an inactive preprocessor region or unparsed file. */
+static std::string region_fact(const std::string &id, const std::set<std::string> &names)
+{
+  std::string line = "SKR\t" + id + "\t";
+  for (const std::string &name : names) {
+    line += name + " ";
+  }
+  return line;
+}
+
 std::vector<std::string> extract_unparsed_file(const std::string &path)
 {
   auto buffer = llvm::MemoryBuffer::getFile(path);
@@ -117,9 +127,8 @@ std::vector<std::string> extract_unparsed_file(const std::string &path)
   }
   const std::string_view text = (*buffer)->getBuffer();
   std::set<std::string> facts;
-  for (const std::string &name : lex_identifiers(text)) {
-    facts.insert("SK\t" + name);
-  }
+  const std::vector<std::string> names = lex_identifiers(text);
+  facts.insert(region_fact(path, std::set<std::string>(names.begin(), names.end())));
   for (const std::string &name : lex_defines(text)) {
     facts.insert("SKD\t" + name);
   }
@@ -753,6 +762,7 @@ void Extractor::declare_function(const FunctionDecl *fd)
   const bool cplusplus = ctx_.getLangOpts().CPlusPlus;
   const auto *md = dyn_cast<CXXMethodDecl>(sf);
   const bool pure = md && md->isPureVirtual();
+  const std::string class_name = md ? md->getParent()->getNameAsString() : "";
 
   /* Slots. */
   for (unsigned i = 0; i < sf->getNumParams(); i++) {
@@ -773,7 +783,18 @@ void Extractor::declare_function(const FunctionDecl *fd)
     std::string flags = std::string(const_cand ? "c" : "") + (ref_cand ? "r" : "") +
                         (pure ? "v" : "");
     const std::string key = param_key(sf, i);
-    fact({"S", key, "P", fkey, fname, qualname, pname, file, line, flags, pointee_name(type)});
+    fact({"S",
+          key,
+          "P",
+          fkey,
+          fname,
+          qualname,
+          pname,
+          file,
+          line,
+          flags,
+          pointee_name(type),
+          class_name});
     if (pvd->isParameterPack()) {
       block_const(key, "parameter pack", pvd->getLocation());
       block_ref(key, "parameter pack", pvd->getLocation());
@@ -794,7 +815,8 @@ void Extractor::declare_function(const FunctionDecl *fd)
           file,
           line,
           pure ? "rv" : "r",
-          pointee_name(sf->getReturnType())});
+          pointee_name(sf->getReturnType()),
+          class_name});
     if (sf->isExternC()) {
       block_ref(key, "extern \"C\"", sf->getLocation());
     }
@@ -2864,9 +2886,7 @@ class ExtractConsumer : public ASTConsumer {
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
 
     for (const SkippedRange &range : skipped_) {
-      for (const std::string &name : range.identifiers) {
-        facts.insert("SK\t" + name);
-      }
+      facts.insert(region_fact(range.loc, range.identifiers));
     }
     for (const std::string &name : collector_->defines) {
       facts.insert("SKD\t" + name);
