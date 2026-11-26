@@ -589,7 +589,7 @@ void BVHBuild::progress_update()
   progress_start_time = time_dt();
 }
 
-void BVHBuild::thread_build_node(InnerNode *inner,
+void BVHBuild::thread_build_node(InnerNode &inner,
                                  const int child,
                                  const BVHObjectBinning &range,
                                  const int level)
@@ -602,7 +602,7 @@ void BVHBuild::thread_build_node(InnerNode *inner,
   unique_ptr<BVHNode> node = build_node(range, level);
 
   /* set child in inner node */
-  inner->children[child] = std::move(node);
+  inner.children[child] = std::move(node);
 
   /* update progress */
   if (range.size() < THREAD_TASK_SIZE) {
@@ -768,9 +768,9 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHObjectBinning &range, const in
     InnerNode *inner_ptr = inner.get();
 
     task_pool.push(
-        [this, inner_ptr, left, level] { thread_build_node(inner_ptr, 0, left, level + 1); });
+        [this, inner_ptr, left, level] { thread_build_node(*inner_ptr, 0, left, level + 1); });
     task_pool.push(
-        [this, inner_ptr, right, level] { thread_build_node(inner_ptr, 1, right, level + 1); });
+        [this, inner_ptr, right, level] { thread_build_node(*inner_ptr, 1, right, level + 1); });
   }
 
   if (do_unalinged_split) {

@@ -93,7 +93,7 @@ class BVHBuild {
 
   /* Threads. */
   enum { THREAD_TASK_SIZE = 4096 };
-  void thread_build_node(InnerNode *inner,
+  void thread_build_node(InnerNode &inner,
                          const int child,
                          const BVHObjectBinning &range,
                          const int level);
