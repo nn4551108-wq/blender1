@@ -1031,7 +1031,15 @@ void Extractor::declare_function(const FunctionDecl *fd)
     case OO_Array_Delete:
       fact({"FB", fkey, "operator new or delete", loc_str(sf->getLocation())});
       break;
+    case OO_None:
+      break;
     default:
+      /* Operator syntax and rules (operator-> returns a pointer) fix the
+       * signature, only const can change. */
+      for (unsigned i = 0; i < sf->getNumParams(); i++) {
+        block_ref(param_key(sf, i), "overloaded operator", sf->getLocation());
+      }
+      block_ref(return_key(sf), "overloaded operator", sf->getLocation());
       break;
   }
   if (sf->getTemplateSpecializationKind() == TSK_ExplicitSpecialization) {
@@ -1599,13 +1607,13 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
       return true;
     }
   }
-  fact({"DN", e->getName().getAsString()});
+  fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc())});
   return true;
 }
 
 bool Extractor::VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e)
 {
-  fact({"DN", e->getMemberName().getAsString()});
+  fact({"DN", e->getMemberName().getAsString(), loc_str(e->getMemberLoc())});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
@@ -1621,7 +1629,7 @@ void Extractor::block_implicit_this(bool implicit, SourceLocation loc)
 
 bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 {
-  fact({"DN", e->getMember().getAsString()});
+  fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc())});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }

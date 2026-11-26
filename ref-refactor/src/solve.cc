@@ -405,7 +405,13 @@ void Solver::Impl::add_line(const std::string &line)
     overloads[str(1) + "\t" + str(2)].insert(str(3));
   }
   else if (type == "DN") {
-    dependent_names.insert(str(1));
+    /* Dependent calls in other code are covered by the instantiation scan,
+     * only calls in target code could need edits for the pattern. */
+    const std::string loc = str(2);
+    const std::string file = loc.substr(0, loc.find(':'));
+    if (loc.empty() || file == "?" || in_targets(file)) {
+      dependent_names.insert(str(1));
+    }
   }
   else if (type == "SKR") {
     /* Identifiers of an inactive region, indexed by name. */
