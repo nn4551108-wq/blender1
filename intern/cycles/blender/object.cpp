@@ -360,7 +360,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
 
   if (is_instance) {
     /* Sync possible particle data. */
-    sync_dupli_particle(*b_parent, b_deg_iter_data, b_ob, object);
+    sync_dupli_particle(*b_parent, b_deg_iter_data, b_ob, *object);
   }
 
   return object;

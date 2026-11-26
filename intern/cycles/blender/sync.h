@@ -229,7 +229,7 @@ class BlenderSync {
   bool sync_dupli_particle(blender::Object &b_parent,
                            const blender::DEGObjectIterData &b_deg_iter_data,
                            const blender::Object &b_ob,
-                           Object *object);
+                           Object &object);
 
   /* Images. */
   void sync_images();
