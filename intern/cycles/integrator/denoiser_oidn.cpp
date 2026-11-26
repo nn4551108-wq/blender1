@@ -105,13 +105,13 @@ class OIDNDenoiseContext {
   OIDNDenoiseContext(OIDNDenoiser &denoiser,
                      const DenoiseParams &denoise_params,
                      const BufferParams &buffer_params,
-                     RenderBuffers *render_buffers,
+                     RenderBuffers &render_buffers,
                      const int num_samples,
                      const bool allow_inplace_modification)
       : denoiser_(&denoiser),
         denoise_params_(denoise_params),
         buffer_params_(buffer_params),
-        render_buffers_(render_buffers),
+        render_buffers_(&render_buffers),
         num_samples_(num_samples),
         allow_inplace_modification_(allow_inplace_modification),
         pass_sample_count_(buffer_params_.get_pass_offset(PASS_SAMPLE_COUNT))
@@ -648,26 +648,26 @@ static unique_ptr<DeviceQueue> create_device_queue(const RenderBuffers &render_b
 }
 
 static void copy_render_buffers_from_device(unique_ptr<DeviceQueue> &queue,
-                                            RenderBuffers *render_buffers)
+                                            RenderBuffers &render_buffers)
 {
   if (queue) {
-    queue->copy_from_device(render_buffers->buffer);
+    queue->copy_from_device(render_buffers.buffer);
     queue->synchronize();
   }
   else {
-    render_buffers->copy_from_device();
+    render_buffers.copy_from_device();
   }
 }
 
 static void copy_render_buffers_to_device(unique_ptr<DeviceQueue> &queue,
-                                          RenderBuffers *render_buffers)
+                                          RenderBuffers &render_buffers)
 {
   if (queue) {
-    queue->copy_to_device(render_buffers->buffer);
+    queue->copy_to_device(render_buffers.buffer);
     queue->synchronize();
   }
   else {
-    render_buffers->copy_to_device();
+    render_buffers.copy_to_device();
   }
 }
 
@@ -688,10 +688,10 @@ bool OIDNDenoiser::denoise_buffer(const BufferParams &buffer_params,
 
   /* Make sure the host-side data is available for denoising. */
   unique_ptr<DeviceQueue> queue = create_device_queue(*render_buffers);
-  copy_render_buffers_from_device(queue, render_buffers);
+  copy_render_buffers_from_device(queue, *render_buffers);
 
   OIDNDenoiseContext context(
-      *this, params_, buffer_params, render_buffers, num_samples, allow_inplace_modification);
+      *this, params_, buffer_params, *render_buffers, num_samples, allow_inplace_modification);
 
   if (context.need_denoising()) {
     context.read_guiding_passes();
@@ -726,7 +726,7 @@ bool OIDNDenoiser::denoise_buffer(const BufferParams &buffer_params,
 
     /* TODO: It may be possible to avoid this copy, but we have to ensure that when other code
      * copies data from the device it doesn't overwrite the denoiser buffers. */
-    copy_render_buffers_to_device(queue, render_buffers);
+    copy_render_buffers_to_device(queue, *render_buffers);
   }
 #else
   (void)buffer_params;
