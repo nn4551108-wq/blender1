@@ -261,3 +261,8 @@ Freeing the screen decremented users of the unresolved scene pointer (crash).
 -------------------------------------------
 
 A scene with an unresolvable tool settings pointer (crash).
+
+`invalid_list_last_pointer.blend`
+---------------------------------
+
+An image's empty packed files list with an arbitrary last pointer (crash).
