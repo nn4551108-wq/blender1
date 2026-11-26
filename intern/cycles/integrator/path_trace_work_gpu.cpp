@@ -1002,7 +1002,7 @@ int PathTraceWorkGPU::num_active_main_paths_paths()
   return num_paths;
 }
 
-bool PathTraceWorkGPU::should_use_graphics_interop(PathTraceDisplay &display)
+bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &display)
 {
   /* There are few aspects with the graphics interop when using multiple devices caused by the fact
    * that the PathTraceDisplay has a single texture:

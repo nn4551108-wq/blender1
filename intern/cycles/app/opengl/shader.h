@@ -22,10 +22,10 @@ class OpenGLShader {
   int get_tex_coord_attrib_location();
 
   void bind(const int width, const int height);
-  void unbind();
+  void unbind() const;
 
  protected:
-  uint get_shader_program();
+  uint get_shader_program() const;
 
   void create_shader_if_needed();
   void destroy_shader();

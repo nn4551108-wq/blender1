@@ -362,7 +362,7 @@ ccl_device
             fresnel->thin_film = thinfilm;
 
             /* setup bsdf */
-            sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+            sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
             const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
             bsdf_microfacet_setup_fresnel_f82_tint(kg, *bsdf, sd.wi, fresnel, f82, is_multiggx);
           }
@@ -426,7 +426,7 @@ ccl_device
               }
 
               /* setup bsdf */
-              sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+              sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
               const bool is_multiggx = (distribution ==
                                         CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
               bsdf_microfacet_setup_fresnel_generalized_schlick(
@@ -473,7 +473,7 @@ ccl_device
           fresnel->thin_film = thinfilm;
 
           /* setup bsdf */
-          sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
           const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
           bsdf_microfacet_setup_fresnel_generalized_schlick(
               kg, *bsdf, sd.wi, *fresnel, is_multiggx);
@@ -600,7 +600,7 @@ ccl_device
             fresnel->thin_film = thin_film;
 
             /* setup bsdf */
-            sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+            sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
             bsdf_microfacet_setup_fresnel_f82_tint(kg, *bsdf, sd.wi, fresnel, f82, is_multiggx);
           }
         }
@@ -819,7 +819,7 @@ ccl_device
           sd.runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
         }
         else {
-          sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
         }
 
         const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
@@ -938,7 +938,7 @@ ccl_device
         sd.runtime_flag |= bsdf_ashikhmin_shirley_setup(*bsdf);
       }
       else {
-        sd.runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+        sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
         if (type == CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID) {
           const Spectrum color = max(rgb_to_spectrum(stack_load(stack, bsdf_data.color)), black);
           bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd.wi, color);
@@ -1066,7 +1066,7 @@ ccl_device
           sd.runtime_flag |= bsdf_microfacet_beckmann_glass_setup(*bsdf);
         }
         else {
-          sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
         }
         const bool is_multiggx = (type == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
         bsdf_microfacet_setup_fresnel_generalized_schlick(kg, *bsdf, sd.wi, *fresnel, is_multiggx);

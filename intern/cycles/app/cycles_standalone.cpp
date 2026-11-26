@@ -178,7 +178,7 @@ static void session_exit()
 }
 
 #ifdef WITH_CYCLES_STANDALONE_GUI
-static void display_info(Progress &progress)
+static void display_info(const Progress &progress)
 {
   static double latency = 0.0;
   static double last = 0;

@@ -579,7 +579,7 @@ void BlenderDisplayDriver::unmap_texture_buffer()
  * Graphics interoperability.
  */
 
-GraphicsInteropDevice BlenderDisplayDriver::graphics_interop_get_device()
+GraphicsInteropDevice BlenderDisplayDriver::graphics_interop_get_device() const
 {
   GraphicsInteropDevice interop_device;
 

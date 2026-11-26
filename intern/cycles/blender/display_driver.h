@@ -99,7 +99,7 @@ class BlenderDisplayDriver : public DisplayDriver {
   half4 *map_texture_buffer() override;
   void unmap_texture_buffer() override;
 
-  GraphicsInteropDevice graphics_interop_get_device() override;
+  GraphicsInteropDevice graphics_interop_get_device() const override;
   void graphics_interop_update_buffer() override;
 
   void draw(const Params &params) override;

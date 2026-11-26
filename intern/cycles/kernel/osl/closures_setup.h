@@ -208,7 +208,7 @@ ccl_device void osl_closure_reflection_setup(KernelGlobals kg,
                                                    safe_normalize_fallback(closure->N, sd->N));
   bsdf->alpha_x = bsdf->alpha_y = 0.0f;
 
-  sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+  sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
 }
 
 ccl_device void osl_closure_refraction_setup(KernelGlobals kg,
@@ -408,7 +408,7 @@ ccl_device void osl_closure_conductor_bsdf_setup(KernelGlobals kg,
   }
   /* GGX (either single- or multi-scattering) */
   else {
-    sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+    sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
     preserve_energy = (closure->distribution == make_string("multi_ggx", 16842698693386468366ull));
   }
 
@@ -493,13 +493,13 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   /* GGX (either single- or multi-scattering) */
   else {
     if (has_reflection && has_transmission) {
-      sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
     }
     else if (has_transmission) {
       sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
     }
     else {
-      sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
     }
 
     preserve_energy = (closure->distribution == make_string("multi_ggx", 16842698693386468366ull));
@@ -666,10 +666,10 @@ ccl_device void osl_closure_microfacet_setup(KernelGlobals kg,
       sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
     }
     else if (closure->refract == 2) {
-      sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
     }
     else {
-      sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+      sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
     }
 
     if (closure->distribution == make_string("multi_ggx", 16842698693386468366ull)) {
@@ -730,7 +730,7 @@ ccl_device void osl_closure_microfacet_f82_tint_setup(
   }
   /* GGX (either single- or multi-scattering) */
   else {
-    sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+    sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
     preserve_energy = (closure->distribution == make_string("multi_ggx", 16842698693386468366ull));
   }
 
@@ -775,7 +775,7 @@ ccl_device void osl_closure_microfacet_multi_ggx_glass_setup(
 
   bsdf->T = zero_float3();
 
-  sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+  sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
   bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd->wi, rgb_to_spectrum(closure->color));
 }
 
@@ -808,7 +808,7 @@ ccl_device void osl_closure_microfacet_multi_ggx_aniso_setup(
 
   bsdf->T = closure->T;
 
-  sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+  sd->runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
   bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd->wi, rgb_to_spectrum(closure->color));
 
   if (layer_albedo != nullptr) {

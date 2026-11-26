@@ -237,7 +237,7 @@ ccl_device_inline int bsdf_sample(KernelGlobals kg,
     case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
     case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
       label = bsdf_microfacet_ggx_sample(
-          kg, &sc, Ng, sd.wi, rand, eval, &wo, &pdf, &sampled_roughness, &eta);
+          kg, &sc, Ng, sd.wi, rand, *eval, wo, pdf, sampled_roughness, eta);
       break;
     case CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID:
       label = bsdf_thin_glass_transmission_sample(

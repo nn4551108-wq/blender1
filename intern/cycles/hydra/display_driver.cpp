@@ -193,7 +193,7 @@ void HdCyclesDisplayDriver::unmap_texture_buffer()
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }
 
-GraphicsInteropDevice HdCyclesDisplayDriver::graphics_interop_get_device()
+GraphicsInteropDevice HdCyclesDisplayDriver::graphics_interop_get_device() const
 {
   GraphicsInteropDevice interop_device;
   interop_device.type = GraphicsInteropDevice::OPENGL;

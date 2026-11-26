@@ -156,7 +156,7 @@ class DisplayDriver {
   GraphicsInteropBuffer graphics_interop_buffer_;
 
   /* Graphics interop to avoid CPU - GPU transfer. See GraphicsInteropBuffer for details. */
-  virtual GraphicsInteropDevice graphics_interop_get_device()
+  virtual GraphicsInteropDevice graphics_interop_get_device() const
   {
     return GraphicsInteropDevice();
   }
