@@ -575,7 +575,7 @@ void ShaderGraph::constant_fold(Scene &scene)
         }
       }
       /* Optimize current node. */
-      const ConstantFolder folder(*this, *node, output, scene);
+      const ConstantFolder folder(*this, *node, *output, scene);
       node->constant_fold(folder);
     }
   }
