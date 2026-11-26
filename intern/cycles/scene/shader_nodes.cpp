@@ -3002,6 +3002,10 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   ShaderOutput *color_out = nullptr;
   ShaderOutput *depth_out = nullptr;
 
+  /* Original color, used as surface tint where a linked depth is zero. */
+  ShaderOutput *surface_color_link = color_in->link;
+  const float3 surface_color = transmission_color;
+
   /* Clamp input values to valid range. */
   if (!depth_in->link) {
     transmission_depth = max(transmission_depth, 0.0f);
@@ -3168,8 +3172,29 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
 
   graph->interior_medium_connected = true;
 
-  /* Clear transmission color. */
-  set_transmission_color(one_float3());
+  if (depth_out) {
+    /* Transmission color acts as surface tint where the depth is zero, and is handled by the
+     * volume otherwise. */
+    MathNode *has_depth = graph->create_node<MathNode>();
+    has_depth->set_math_type(NODE_MATH_GREATER_THAN);
+    graph->connect(depth_out, has_depth->input("Value1"));
+    has_depth->set_value2(0.0f);
+
+    MixColorNode *tint = graph->create_node<MixColorNode>();
+    graph->connect(has_depth->output("Value"), tint->input("Factor"));
+    if (surface_color_link) {
+      graph->connect(surface_color_link, tint->input("A"));
+    }
+    else {
+      tint->set_a(surface_color);
+    }
+    tint->set_b(one_float3());
+    graph->connect(tint->output("Result"), color_in);
+  }
+  else {
+    /* Clear transmission color. */
+    set_transmission_color(one_float3());
+  }
 }
 
 /* Disney principled BSDF Closure */
