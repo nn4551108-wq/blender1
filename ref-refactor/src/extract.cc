@@ -1225,7 +1225,10 @@ void Extractor::declare_location(const std::string &key, SourceLocation loc)
   std::string file;
   unsigned offset = 0;
   if (resolve_edit_loc(loc, false, file, offset)) {
-    fact({"DL", key, file + ":" + std::to_string(offset)});
+    /* Include the slot suffix, an unnamed parameter can share the location
+     * of the closing parenthesis with "this". */
+    const std::string suffix = key.substr(key.rfind('#') + 1);
+    fact({"DL", key, file + ":" + std::to_string(offset) + "#" + suffix});
   }
 }
 
@@ -1296,6 +1299,10 @@ void Extractor::analyze_body(const FunctionDecl *fd)
     check_skipped_use(vi.key, vi.name, fd->getBody(), vi.ref_candidate);
     if (vi.ref_candidate) {
       deref_candidates.emplace_back(pvd, vi.key);
+      /* An unused parameter works as well as a reference. */
+      if (!pvd->isReferenced()) {
+        fact({"RU", vi.key});
+      }
     }
   }
   if (is_ref_candidate_type(sf->getReturnType())) {
@@ -3081,9 +3088,8 @@ Extractor::Source Extractor::classify_lvalue(const Expr *e)
     if (!me->isArrow()) {
       return classify_lvalue(me->getBase());
     }
-    std::vector<Source> sources;
-    classify_source(me->getBase(), sources);
-    return sources.size() == 1 ? sources[0] : Source{"unknown", ""};
+    /* Forming &p->member already requires p to be non-null. */
+    return {"nonnull", ""};
   }
   if (const auto *ase = dyn_cast<ArraySubscriptExpr>(e)) {
     const Expr *base = ase->getBase()->IgnoreParens();
@@ -3472,12 +3478,14 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
 
 void Extractor::null_check(const DeclRefExpr *dre, const VarInfo &vi, const Expr *check)
 {
-  /* BLI_assert(p) and BLI_assert(p != nullptr) become redundant, remove them. */
+  /* Asserts like BLI_assert(p) and assert(p != nullptr) become redundant, remove them. */
   SourceLocation loc = dre->getLocation();
   if (loc.isMacroID() && sm_.isMacroArgExpansion(loc)) {
     const StringRef macro = Lexer::getImmediateMacroName(loc, sm_, ctx_.getLangOpts());
-    if (macro == "BLI_assert") {
-      const CharSourceRange range = sm_.getImmediateExpansionRange(loc);
+    if (macro == "BLI_assert" || macro == "assert" || macro == "DCHECK" || macro == "DCHECK_NE")
+    {
+      /* The macro invocation, the argument location points into the macro body. */
+      const CharSourceRange range = sm_.getExpansionRange(loc);
       const SourceLocation begin = range.getBegin();
       const SourceLocation end = range.getEnd();
       if (begin.isFileID() && end.isFileID()) {
@@ -3490,7 +3498,8 @@ void Extractor::null_check(const DeclRefExpr *dre, const VarInfo &vi, const Expr
         std::string condition = text.substr(open + 1, text.size() - open - 2).trim().str();
         const std::string &name = vi.name;
         if (condition == name || condition == name + " != nullptr" ||
-            condition == name + " != NULL" || condition == "nullptr != " + name)
+            condition == name + " != NULL" || condition == "nullptr != " + name ||
+            condition == name + ", nullptr" || condition == "nullptr, " + name)
         {
           /* Delete the whole line when the statement is alone on it. */
           unsigned del_begin = begin_offset;
