@@ -381,7 +381,7 @@ void Light::tag_update(Scene &scene) const
   }
 }
 
-bool Light::has_contribution(const Scene &scene, const Object *object)
+bool Light::has_contribution(const Scene &scene, const Object &object)
 {
   if (strength == zero_float3()) {
     return false;
@@ -396,8 +396,8 @@ bool Light::has_contribution(const Scene &scene, const Object *object)
   if (is_area_light()) {
     const AreaLight *light = static_cast<AreaLight *>(this);
     if ((light->get_sizeu() * light->get_sizev() == 0.0f) ||
-        is_zero(transform_get_column(object->get_tfm(), 0)) ||
-        is_zero(transform_get_column(object->get_tfm(), 1)))
+        is_zero(transform_get_column(object.get_tfm(), 0)) ||
+        is_zero(transform_get_column(object.get_tfm(), 1)))
     {
       /* Area light with a size of zero does not contribute to the scene. */
       return false;
@@ -523,7 +523,7 @@ void LightManager::test_enabled_lights(Scene &scene)
     }
 
     Light *light = static_cast<Light *>(object->get_geometry());
-    light->is_enabled = light->has_contribution(scene, object);
+    light->is_enabled = light->has_contribution(scene, *object);
     has_portal |= light->is_portal_light();
 
     if (light->is_background_light()) {

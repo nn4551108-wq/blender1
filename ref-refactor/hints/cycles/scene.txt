@@ -1,0 +1,1 @@
+nonnull ccl::LightManager::test_enabled_lights:object  # range-for over unique_ptr_vector scene.objects; object->get_geometry() dereferenced unconditionally at light.cpp:521, so never null; unblocks Light::has_contribution:object (light.cpp:526)

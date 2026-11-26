@@ -48,7 +48,7 @@ class Light : public Geometry {
   void tag_update(Scene &scene) const;
 
   /* Check whether the light has contribution the scene. */
-  bool has_contribution(const Scene &scene, const Object *object);
+  bool has_contribution(const Scene &scene, const Object &object);
 
   /* Shader */
   Shader *get_shader() const;
