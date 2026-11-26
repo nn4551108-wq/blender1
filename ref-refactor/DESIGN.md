@@ -147,6 +147,21 @@ local variable.
 - Translation units with compile errors stop `apply`, since their uses are
   unknown.
 
+### Added after the first Cycles review
+
+- Const methods: a slot for `this`, edited as `) const`. Data reached through
+  pointer and reference members counts as part of the object (deep const).
+  Calling a non-const method is a dependency on that method becoming const.
+- Dependent calls naming a single function (template) are resolved, like
+  `svm_node_closure_bsdf<mask, type>(kg, state, sd, ...)`.
+- Methods named in inactive code are only blocked when their class name
+  appears in the same region.
+- Arguments to templates with deduced types are analyzed in the instantiated
+  body as hypothetical slots without edits. Arguments sharing a deduced type
+  become const together.
+- Pointers dereferenced inside a macro argument may become references even if
+  the macro has other definitions.
+
 ### Later phases
 
 - Function pointer and callback groups (operator `exec`/`poll`, gizmo
