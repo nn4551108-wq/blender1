@@ -1,3 +1,4 @@
 nonnull ccl::ShaderIO::parent  # only created with this: ShaderNode ctor (shader_graph.cpp:84,89), OSLNode (shader_nodes.cpp:8962); never reassigned
 nonnull HdCycles::SceneLock::scene  # only set in ctor init list from session->scene.get() (hydra/session.cpp:32) and dereferenced there (scene->mutex, :33)
 nonnull ccl::ImageManager::add_image_texture:return  # either an existing non-null image (image.cpp:366-368, 409) or the entry just replaced into images/image_udims (image.cpp:393-395, 429-431)
+nonnull ccl::ShaderGraph::constant_fold:node  # queue only gets elements of the nodes set (shader_graph.cpp:545-549) or input->parent (shader_graph.cpp:571-572), never null

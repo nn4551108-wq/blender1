@@ -10,10 +10,10 @@
 CCL_NAMESPACE_BEGIN
 
 ConstantFolder::ConstantFolder(ShaderGraph &graph,
-                               ShaderNode *node,
+                               ShaderNode &node,
                                ShaderOutput *output,
                                Scene &scene)
-    : graph(&graph), node(node), output(output), scene(&scene)
+    : graph(&graph), node(&node), output(output), scene(&scene)
 {
 }
 
