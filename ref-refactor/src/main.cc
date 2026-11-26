@@ -51,7 +51,7 @@ static cl::opt<std::string> cache_dir("cache",
                                       cl::desc("Fact cache directory"),
                                       cl::init("ref-refactor-cache"),
                                       cl::cat(category));
-static cl::opt<std::string> hints_file("hints",
+static cl::list<std::string> hints_files("hints",
                                        cl::desc("Hints file written by an agent or human"),
                                        cl::cat(category));
 static cl::opt<std::string> mode("mode",
@@ -73,6 +73,10 @@ static cl::opt<bool> verbose("verbose", cl::desc("Verbose output"), cl::cat(cate
 static cl::opt<bool> stale_cache(
     "stale-cache",
     cl::desc("Use cached facts even if sources changed, e.g. to explain after apply"),
+    cl::cat(category));
+static cl::opt<std::string> only_path(
+    "only",
+    cl::desc("Only list near misses and json for slots declared under this path"),
     cl::cat(category));
 static cl::opt<bool> allow_errors("allow-errors",
                                   cl::desc("Apply edits even if some translation units failed"),
@@ -135,6 +139,26 @@ struct CacheEntry {
   std::vector<std::string> dependencies;
 };
 
+/** Content hash of a file, memoized for the run. Used when only the modification
+ * time changed, e.g. after restoring files with git. */
+static std::string file_hash(const std::string &path)
+{
+  static std::mutex mutex;
+  static std::unordered_map<std::string, std::string> hashes;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = hashes.find(path);
+    if (it != hashes.end()) {
+      return it->second;
+    }
+  }
+  auto buffer = llvm::MemoryBuffer::getFile(path);
+  const std::string hash = buffer ? sha1_hex(std::string((*buffer)->getBuffer())) : "missing";
+  std::lock_guard<std::mutex> lock(mutex);
+  hashes[path] = hash;
+  return hash;
+}
+
 static bool read_cache(const std::string &path, const std::string &stamp, CacheEntry &r_entry)
 {
   std::ifstream in(path);
@@ -150,10 +174,12 @@ static bool read_cache(const std::string &path, const std::string &stamp, CacheE
       break;
     }
     const auto fields = rr::split_fields(line);
-    if (fields.size() != 2) {
+    if (fields.size() != 3) {
       return false;
     }
-    if (!stale_cache && file_stamp(std::string(fields[0])) != fields[1]) {
+    if (!stale_cache && file_stamp(std::string(fields[0])) != fields[1] &&
+        file_hash(std::string(fields[0])) != fields[2])
+    {
       return false;
     }
     r_entry.dependencies.emplace_back(fields[0]);
@@ -171,7 +197,7 @@ static void write_cache(const std::string &path, const std::string &stamp, const
     std::ofstream out(tmp);
     out << stamp << "\n";
     for (const std::string &dep : entry.dependencies) {
-      out << dep << "\t" << file_stamp(dep) << "\n";
+      out << dep << "\t" << file_stamp(dep) << "\t" << file_hash(dep) << "\n";
     }
     out << "---\n";
     for (const std::string &fact : entry.facts) {
@@ -403,7 +429,25 @@ int main(int argc, const char **argv)
   for (const std::string &path : (scan_paths.empty() ? targets : scan_paths)) {
     scan.push_back(rr::normalize_path(path));
   }
-  options.hints_file = hints_file;
+  /* Hints files, or directories with *.txt hints files. */
+  for (const std::string &hints : hints_files) {
+    if (llvm::sys::fs::is_directory(hints)) {
+      std::error_code ec;
+      std::vector<std::string> files;
+      for (llvm::sys::fs::directory_iterator it(hints, ec), end; it != end && !ec; it.increment(ec))
+      {
+        if (llvm::sys::path::extension(it->path()) == ".txt") {
+          files.push_back(it->path());
+        }
+      }
+      std::sort(files.begin(), files.end());
+      options.hints_files.insert(options.hints_files.end(), files.begin(), files.end());
+    }
+    else {
+      options.hints_files.push_back(hints);
+    }
+  }
+  options.only = only_path.empty() ? "" : rr::normalize_path(only_path);
   options.types.assign(types.begin(), types.end());
   std::vector<std::string> external_roots(external_paths.begin(), external_paths.end());
   if (external_roots.empty()) {

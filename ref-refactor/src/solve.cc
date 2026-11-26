@@ -226,6 +226,14 @@ struct Solver::Impl {
     return i;
   }
 
+  /** Slot included in reports, see SolveOptions::only. */
+  bool reported(const Slot &s) const
+  {
+    const std::string &only = options.only;
+    return only.empty() || (s.file.compare(0, only.size(), only) == 0 &&
+                            (s.file.size() == only.size() || s.file[only.size()] == '/'));
+  }
+
   bool in_targets(const std::string &file) const
   {
     for (const std::string &target : options.targets) {
@@ -262,6 +270,7 @@ struct Solver::Impl {
   bool in_inactive_code(const Slot &s) const;
   void prepare();
   void parse_hints();
+  void parse_hints_file(const std::string &path);
   void run();
   bool lit_true(const Lit &lit) const;
   bool edit_active(const EditFact &e) const;
@@ -577,12 +586,16 @@ void Solver::Impl::prepare()
 
 void Solver::Impl::parse_hints()
 {
-  if (options.hints_file.empty()) {
-    return;
+  for (const std::string &path : options.hints_files) {
+    parse_hints_file(path);
   }
-  std::ifstream file(options.hints_file);
+}
+
+void Solver::Impl::parse_hints_file(const std::string &path)
+{
+  std::ifstream file(path);
   if (!file) {
-    llvm::errs() << "Warning: could not read hints file " << options.hints_file << "\n";
+    llvm::errs() << "Warning: could not read hints file " << path << "\n";
     return;
   }
   std::string line;
@@ -601,8 +614,7 @@ void Solver::Impl::parse_hints()
     iss >> arg;
     const std::vector<int> matched = match(target);
     if (matched.empty()) {
-      llvm::errs() << options.hints_file << ":" << line_number << ": no match for " << target
-                   << "\n";
+      llvm::errs() << path << ":" << line_number << ": no match for " << target << "\n";
       continue;
     }
     for (const int i : matched) {
@@ -621,8 +633,7 @@ void Solver::Impl::parse_hints()
         s.skip_ref |= arg.empty() || arg == "ref";
       }
       else {
-        llvm::errs() << options.hints_file << ":" << line_number << ": unknown action " << action
-                     << "\n";
+        llvm::errs() << path << ":" << line_number << ": unknown action " << action << "\n";
       }
     }
   }
@@ -1274,7 +1285,7 @@ std::string Solver::near_misses(int count) const
   };
   for (size_t i = 0; i < n; i++) {
     const Slot &s = im.slots[i];
-    if (!s.in_target || s.kind == 'A' || s.kind == 'I') {
+    if (!s.in_target || s.kind == 'A' || s.kind == 'I' || !im.reported(s)) {
       continue;
     }
     const int root = im.find(int(i));
@@ -1341,7 +1352,9 @@ std::string Solver::json() const
   };
   for (size_t i = 0; i < im.slots.size(); i++) {
     const Slot &s = im.slots[i];
-    if (!s.in_target || s.kind == 'A' || s.kind == 'I' || (!s.const_candidate && !s.ref_candidate)) {
+    if (!s.in_target || s.kind == 'A' || s.kind == 'I' || !im.reported(s) ||
+        (!s.const_candidate && !s.ref_candidate))
+    {
       continue;
     }
     const int root = im.find(int(i));

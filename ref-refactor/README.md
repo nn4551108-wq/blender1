@@ -46,7 +46,9 @@ Options:
   `build*` directories.
 - `--mode const|ref|const,ref`: which conversions to make.
 - `--type <name>`: only convert pointers to this type. Repeatable.
-- `--hints <file>`: hints, see below.
+- `--hints <file or directory>`: hints, see below. Repeatable, a directory
+  uses all `*.txt` files in it.
+- `--only <path>`: only list near misses and json for slots under this path.
 - `--cache <dir>`: fact cache. Unchanged translation units are not parsed again.
 - `--stale-cache`: use cached facts even if sources changed, to explain or
   list near misses after `apply`.
