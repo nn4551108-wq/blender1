@@ -39,6 +39,11 @@ Options:
 - `--scan <path>`: translation units to analyze, defaults to the targets. All
   code calling or overriding target functions must be scanned. Unscanned
   callers are not updated.
+- `--external <path>`: source files outside the scanned paths, lexed for
+  identifiers. Functions whose name and outer scope (namespace or class) appear
+  there are not converted to references, since those callers aren't updated.
+  Defaults to the current directory, minus `lib`, `extern`, `release` and
+  `build*` directories.
 - `--mode const|ref|const,ref`: which conversions to make.
 - `--type <name>`: only convert pointers to this type. Repeatable.
 - `--hints <file>`: hints, see below.
@@ -46,7 +51,15 @@ Options:
 - `--stale-cache`: use cached facts even if sources changed, to explain or
   list near misses after `apply`.
 
-Run `make format` after `apply`.
+Run `make format PATHS=<targets>` after `apply`.
+
+Example for Cycles, where all callers are inside `intern/cycles` except a few C
+API functions caught by `--external`:
+
+```bash
+ref-refactor/build/ref_refactor apply -p ../build_linux --target intern/cycles
+make format PATHS=intern/cycles
+```
 
 ## Agent workflow
 
