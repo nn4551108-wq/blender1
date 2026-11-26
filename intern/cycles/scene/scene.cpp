@@ -140,7 +140,7 @@ void Scene::free_memory(bool final)
   if (device) {
     object_manager->device_free(device, dscene, true);
     geometry_manager->device_free(device, dscene, true);
-    shader_manager->device_free(device, dscene, *this);
+    shader_manager->device_free(*device, dscene, *this);
     osl_manager->device_free(device, &dscene, this);
     light_manager->device_free(device, dscene);
     particle_system_manager->device_free(device, dscene);
@@ -173,10 +173,10 @@ void Scene::free_memory(bool final)
   }
 }
 
-void Scene::device_update(Device *device_, Progress &progress)
+void Scene::device_update(Device &device_, Progress &progress)
 {
   if (!device) {
-    device = device_;
+    device = &device_;
   }
 
   const bool print_stats = need_data_update();
@@ -251,7 +251,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   }
 
   /* Upload shaders to GPU and compile OSL kernels, after kernels have been loaded. */
-  shader_manager->device_update_post(device, dscene, *this, progress);
+  shader_manager->device_update_post(*device, dscene, *this, progress);
   osl_manager->device_update_post(device, this, progress, kernels_reloaded);
 
   if (progress.get_cancel() || device->have_error()) {
@@ -286,7 +286,7 @@ void Scene::device_update(Device *device_, Progress &progress)
     return;
   }
 
-  geometry_manager->device_update_preprocess(device, *this, progress);
+  geometry_manager->device_update_preprocess(*device, *this, progress);
   if (progress.get_cancel() || device->have_error()) {
     return;
   }
@@ -308,7 +308,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Camera and shaders must be ready here for adaptive subdivision and displacement. */
   progress.set_status("Updating Meshes");
-  geometry_manager->device_update(device, dscene, *this, progress);
+  geometry_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -333,7 +333,7 @@ void Scene::device_update(Device *device_, Progress &progress)
   /* Images last, as they should be more likely to use host memory fallback than geometry.
    * Some images may have been uploaded early for displacement already at this point. */
   progress.set_status("Updating Images");
-  image_manager->device_update(device, *this, progress);
+  image_manager->device_update(*device, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -341,7 +341,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Evaluate volume shader to build volume octrees. */
   progress.set_status("Updating Volume");
-  volume_manager->device_update(device, dscene, *this, progress);
+  volume_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -363,7 +363,7 @@ void Scene::device_update(Device *device_, Progress &progress)
 
   /* Light manager needs shaders and final meshes for triangles in light tree. */
   progress.set_status("Updating Lights");
-  light_manager->device_update(device, dscene, *this, progress);
+  light_manager->device_update(*device, dscene, *this, progress);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -657,7 +657,7 @@ bool Scene::update(Progress &progress)
 
   /* Upload scene data to the GPU. */
   progress.set_status("Updating Scene");
-  MEM_GUARDED_CALL(&progress, device_update, device, progress);
+  MEM_GUARDED_CALL(&progress, device_update, *device, progress);
 
   return true;
 }

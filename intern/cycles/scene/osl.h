@@ -126,11 +126,11 @@ class OSLShaderManager : public ShaderManager {
   uint64_t get_attribute_id(ustring name) override;
   uint64_t get_attribute_id(AttributeStandard std) const override;
 
-  void device_update_specific(Device *device,
+  void device_update_specific(Device &device,
                               DeviceScene &dscene,
                               Scene &scene,
                               Progress &progress) override;
-  void device_free(Device *device, DeviceScene &dscene, Scene &scene) override;
+  void device_free(Device &device, DeviceScene &dscene, Scene &scene) override;
 
   /* create OSL node using OSLQuery */
   static OSLNode *osl_node(ShaderGraph *graph,

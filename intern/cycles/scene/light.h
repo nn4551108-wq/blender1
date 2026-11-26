@@ -211,7 +211,7 @@ class LightManager {
   int add_ies_from_file(const string &filename);
   void remove_ies(const int slot);
 
-  void device_update(Device *device, DeviceScene &dscene, Scene &scene, Progress &progress);
+  void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
   void device_free(const Device *device,
                    DeviceScene &dscene,
                    const bool free_background = true) const;
@@ -241,7 +241,7 @@ class LightManager {
                           DeviceScene &dscene,
                           const Scene &scene,
                           Progress &progress) const;
-  void device_update_background(Device *device,
+  void device_update_background(Device &device,
                                 DeviceScene &dscene,
                                 Scene &scene,
                                 Progress &progress) const;

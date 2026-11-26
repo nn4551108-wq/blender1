@@ -38,7 +38,7 @@ class VolumeManager {
   VolumeManager();
   ~VolumeManager();
 
-  void device_update(Device *, DeviceScene &, const Scene &, Progress &);
+  void device_update(Device &, DeviceScene &, const Scene &, Progress &);
   void device_free(DeviceScene *);
 
   /* Tag volume octree for update when scene changes. */

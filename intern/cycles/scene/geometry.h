@@ -163,7 +163,7 @@ class Geometry : public Node {
   int motion_step(const float time) const;
 
   /* BVH */
-  void compute_bvh(Device *device,
+  void compute_bvh(Device &device,
                    const DeviceScene &dscene,
                    const SceneParams &params,
                    Progress *progress,
@@ -272,8 +272,8 @@ class GeometryManager {
   void update_interactive_motion(Scene &scene);
 
   /* Device Updates */
-  void device_update_preprocess(Device *device, Scene &scene, Progress &progress);
-  void device_update(Device *device, DeviceScene &dscene, Scene &scene, Progress &progress);
+  void device_update_preprocess(Device &device, Scene &scene, Progress &progress);
+  void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
   void device_free(Device *device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
@@ -285,7 +285,7 @@ class GeometryManager {
   void collect_statistics(const Scene &scene, RenderStats &stats) const;
 
  protected:
-  bool displace(Device *device, const Scene &scene, Mesh &mesh, Progress &progress) const;
+  bool displace(Device &device, const Scene &scene, Mesh &mesh, Progress &progress) const;
 
   void create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress);
 

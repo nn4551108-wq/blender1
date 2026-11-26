@@ -160,7 +160,7 @@ class ImageManager {
                         const bool builtin = true);
   ImageHandle add_image(vector<unique_ptr<ImageLoader>> &&loaders, const ImageParams &params);
 
-  void device_update(Device *device, Scene &scene, Progress &progress);
+  void device_update(Device &device, Scene &scene, Progress &progress);
   void device_free(Scene &scene);
 
   void device_load_builtin(Device *device, Scene &scene, Progress &progress);

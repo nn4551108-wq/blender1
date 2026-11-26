@@ -682,7 +682,7 @@ uint64_t OSLShaderManager::get_attribute_id(AttributeStandard std) const
   return Attribute::osl_name(std).hash();
 }
 
-void OSLShaderManager::device_update_specific(Device *device,
+void OSLShaderManager::device_update_specific(Device &device,
                                               DeviceScene &dscene,
                                               Scene &scene,
                                               Progress &progress)
@@ -700,7 +700,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   LOG_INFO << "Total " << scene.shaders.size() << " shaders.";
 
   /* setup shader engine */
-  OSLManager::foreach_osl_device(*device, [&scene](const Device *sub_device, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(device, [&scene](const Device *sub_device, OSLGlobals *og) {
     OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
     og->ss = ss;
     og->services = static_cast<OSLRenderServices *>(ss->renderer());
@@ -731,7 +731,7 @@ void OSLShaderManager::device_update_specific(Device *device,
       compiler.compile(*shader);
     };
 
-    task_pool.push([device, compile] { OSLManager::foreach_osl_device(*device, compile); });
+    task_pool.push([&device, compile] { OSLManager::foreach_osl_device(device, compile); });
   }
   task_pool.wait_work();
 
@@ -742,7 +742,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   /* collect shader groups from all shaders */
   for (Shader *shader : scene.shaders) {
     OSLManager::OSLManager::foreach_osl_device(
-        *device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
+        device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
           /* push state to array for lookup */
           const Shader::OSLCache &cache = shader->osl_cache[sub_device];
           og->surface_state.push_back(cache.surface);
@@ -765,7 +765,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   /* set background shader */
   int background_id = scene.shader_manager->get_shader_id(*background_shader);
 
-  OSLManager::foreach_osl_device(*device, [background_id](const Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(device, [background_id](const Device *, OSLGlobals *og) {
     og->background_state = og->surface_state[background_id & SHADER_MASK];
   });
 
@@ -775,15 +775,15 @@ void OSLShaderManager::device_update_specific(Device *device,
 
   update_flags = UPDATE_NONE;
 
-  device_update_common(device, dscene, scene, progress);
+  device_update_common(&device, dscene, scene, progress);
 }
 
-void OSLShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
+void OSLShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &scene)
 {
-  device_free_common(device, dscene, scene);
+  device_free_common(&device, dscene, scene);
 
   /* clear shader engine */
-  OSLManager::foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
+  OSLManager::foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
     og->use_shading = false;
 
     og->surface_state.clear();

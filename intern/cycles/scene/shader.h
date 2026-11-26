@@ -203,8 +203,8 @@ class ShaderManager {
                          DeviceScene &dscene,
                          Scene &scene,
                          const Progress &progress) const;
-  void device_update_post(Device *device, DeviceScene &dscene, Scene &scene, Progress &progress);
-  virtual void device_free(Device *device, DeviceScene &dscene, Scene &scene) = 0;
+  void device_update_post(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
+  virtual void device_free(Device &device, DeviceScene &dscene, Scene &scene) = 0;
 
   /* get globally unique id for a type of attribute */
   virtual uint64_t get_attribute_id(ustring name);
@@ -276,7 +276,7 @@ class ShaderManager {
 
   uint64_t get_graph_kernel_features(ShaderGraph &graph) const;
 
-  virtual void device_update_specific(Device *device,
+  virtual void device_update_specific(Device &device,
                                       DeviceScene &dscene,
                                       Scene &scene,
                                       Progress &progress) = 0;

@@ -447,7 +447,7 @@ void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
   }
 }
 
-void GeometryManager::device_update_preprocess(Device *device, Scene &scene, Progress &progress)
+void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Progress &progress)
 {
   if (!need_update() && !need_flags_update) {
     return;
@@ -551,7 +551,7 @@ void GeometryManager::device_update_preprocess(Device *device, Scene &scene, Pro
       /* Create volume meshes if there is voxel data. */
       if (!volume_images_updated) {
         progress.set_status("Updating Meshes Volume Bounds");
-        device_update_volume_images(*device, scene, progress);
+        device_update_volume_images(device, scene, progress);
         volume_images_updated = true;
       }
 
@@ -833,7 +833,7 @@ void GeometryManager::device_update_volume_images(Device &device,
   image_manager->device_load_images(device, scene, progress, volume_images);
 }
 
-void GeometryManager::device_update(Device *device,
+void GeometryManager::device_update(Device &device,
                                     DeviceScene &dscene,
                                     Scene &scene,
                                     Progress &progress)
@@ -992,15 +992,15 @@ void GeometryManager::device_update(Device *device,
             {"device_update (displacement: load images)", time});
       }
     });
-    device_update_displacement_images(*device, scene, progress);
-    scene.object_manager->device_update_flags(device, dscene, scene, progress, false);
+    device_update_displacement_images(device, scene, progress);
+    scene.object_manager->device_update_flags(&device, dscene, scene, progress, false);
   }
 
   /* Device update. */
-  device_free(device, dscene, false);
+  device_free(&device, dscene, false);
 
   const BVHLayout bvh_layout = BVHParams::best_bvh_layout(
-      scene.params.bvh_layout, device->get_bvh_layout_mask(dscene.data.kernel_features));
+      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
   geom_calc_offset(scene, bvh_layout);
   if (true_displacement_used || curve_need_update_shadow_transparency) {
     const scoped_callback_timer timer([&scene](double time) {
@@ -1009,7 +1009,7 @@ void GeometryManager::device_update(Device *device,
             {"device_update (displacement: copy meshes to device)", time});
       }
     });
-    device_update_mesh(device, dscene, scene, progress);
+    device_update_mesh(&device, dscene, scene, progress);
   }
 
   if (progress.get_cancel()) {
@@ -1045,7 +1045,7 @@ void GeometryManager::device_update(Device *device,
         scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
-    device_update_attributes(device, dscene, scene, progress);
+    device_update_attributes(&device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1055,7 +1055,7 @@ void GeometryManager::device_update(Device *device,
   bool displacement_done = false;
   {
     /* Copy constant data needed by shader evaluation. */
-    device->const_copy_to("data", &dscene.data, sizeof(dscene.data));
+    device.const_copy_to("data", &dscene.data, sizeof(dscene.data));
 
     const scoped_callback_timer timer([&scene](double time) {
       if (scene.update_stats) {
@@ -1117,7 +1117,7 @@ void GeometryManager::device_update(Device *device,
    * data below. Freeing the attribute buffers uploaded earlier also keeps them from
    * overlapping with the temporary BVH building buffers, lowering peak memory usage. */
   if (displacement_done || curve_shadow_transparency_done) {
-    device_free(device, dscene, false);
+    device_free(&device, dscene, false);
   }
 
   /* Update the BVH even when there is no geometry so the kernel's BVH data is still valid,
@@ -1146,7 +1146,7 @@ void GeometryManager::device_update(Device *device,
         }
 
         /* Note the use of #bvh_task_pool_, see its definition for details. */
-        bvh_task_pool_.push([geom, device, &dscene, &scene, &progress, i, &num_bvh] {
+        bvh_task_pool_.push([geom, &device, &dscene, &scene, &progress, i, &num_bvh] {
           geom->compute_bvh(device, dscene, scene.params, &progress, i, num_bvh);
         });
       }
@@ -1190,7 +1190,7 @@ void GeometryManager::device_update(Device *device,
         scene.update_stats->geometry.times.add_entry({"device_update (build scene BVH)", time});
       }
     });
-    device_update_bvh(*device, &dscene, scene, progress);
+    device_update_bvh(device, &dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1199,7 +1199,7 @@ void GeometryManager::device_update(Device *device,
   /* Always set BVH layout again after displacement where it was set to none,
    * to avoid ray-tracing at that stage. */
   dscene.data.bvh.bvh_layout = BVHParams::best_bvh_layout(
-      scene.params.bvh_layout, device->get_bvh_layout_mask(dscene.data.kernel_features));
+      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
 
   /* Upload attributes to the device.
    *
@@ -1211,7 +1211,7 @@ void GeometryManager::device_update(Device *device,
         scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
-    device_update_attributes(device, dscene, scene, progress);
+    device_update_attributes(&device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1224,7 +1224,7 @@ void GeometryManager::device_update(Device *device,
             {"device_update (copy meshes to device)", time});
       }
     });
-    device_update_mesh(device, dscene, scene, progress);
+    device_update_mesh(&device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }

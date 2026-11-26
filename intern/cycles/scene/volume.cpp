@@ -1248,7 +1248,7 @@ void VolumeManager::update_step_size(const Scene &scene, DeviceScene &dscene, Pr
   need_update_step_size = false;
 }
 
-void VolumeManager::device_update(Device *device,
+void VolumeManager::device_update(Device &device,
                                   DeviceScene &dscene,
                                   const Scene &scene,
                                   Progress &progress)
@@ -1267,10 +1267,10 @@ void VolumeManager::device_update(Device *device,
 
   if (need_rebuild_) {
     /* Data needed for volume shader evaluation. */
-    device->const_copy_to("data", &dscene.data, sizeof(dscene.data));
+    device.const_copy_to("data", &dscene.data, sizeof(dscene.data));
 
     initialize_octree(scene, progress);
-    build_octree(device, progress);
+    build_octree(&device, progress);
     flatten_octree(dscene, scene);
 
     update_visualization_ = true;

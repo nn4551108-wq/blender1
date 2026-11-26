@@ -642,7 +642,7 @@ void ImageManager::device_update_udims(const Device * /*device*/, Scene &scene)
   }
 }
 
-void ImageManager::device_update(Device *device, Scene &scene, Progress &progress)
+void ImageManager::device_update(Device &device, Scene &scene, Progress &progress)
 {
   if (!need_update()) {
     return;
@@ -661,7 +661,7 @@ void ImageManager::device_update(Device *device, Scene &scene, Progress &progres
                          0.0f;
 
   /* Update UDIM ids. */
-  device_update_udims(device, scene);
+  device_update_udims(&device, scene);
 
   /* Resize devices arrays to match. */
   device_resize_image_textures(scene);
@@ -673,8 +673,8 @@ void ImageManager::device_update(Device *device, Scene &scene, Progress &progres
       device_free_image(scene, image_texture_id);
     }
     else if (img && img->need_load) {
-      pool.push([this, device, &scene, image_texture_id, &progress] {
-        device_load_image(device, scene, image_texture_id, progress);
+      pool.push([this, &device, &scene, image_texture_id, &progress] {
+        device_load_image(&device, scene, image_texture_id, progress);
       });
     }
   }
@@ -684,7 +684,7 @@ void ImageManager::device_update(Device *device, Scene &scene, Progress &progres
   report_failures();
 
   /* Copy device arrays. */
-  device_copy_image_textures(*device, scene);
+  device_copy_image_textures(device, scene);
 
   /* Load remaining images next update if cancelled. */
   if (!progress.get_cancel()) {

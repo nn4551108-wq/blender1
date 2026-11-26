@@ -534,7 +534,7 @@ bool Hair::need_update_shadow_transparency() const
   return false;
 }
 
-bool Hair::update_shadow_transparency(Device *device, const Scene &scene, Progress &progress)
+bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progress &progress)
 {
   if (!need_shadow_transparency()) {
     /* If no shaders with shadow transparency, remove attribute. */

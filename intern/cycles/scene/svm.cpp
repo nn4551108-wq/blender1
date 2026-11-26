@@ -54,7 +54,7 @@ void SVMShaderManager::device_update_shader(Scene &scene,
             << summary.full_report();
 }
 
-void SVMShaderManager::device_update_specific(Device *device,
+void SVMShaderManager::device_update_specific(Device &device,
                                               DeviceScene &dscene,
                                               Scene &scene,
                                               Progress &progress)
@@ -137,7 +137,7 @@ void SVMShaderManager::device_update_specific(Device *device,
     return;
   }
 
-  device_update_common(device, dscene, scene, progress);
+  device_update_common(&device, dscene, scene, progress);
 
   update_flags = UPDATE_NONE;
 
@@ -145,9 +145,9 @@ void SVMShaderManager::device_update_specific(Device *device,
            << " seconds.";
 }
 
-void SVMShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
+void SVMShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &scene)
 {
-  device_free_common(device, dscene, scene);
+  device_free_common(&device, dscene, scene);
 
   dscene.svm_nodes.free();
 }

@@ -348,7 +348,7 @@ static void recompute_displaced_vertex_normals(Mesh &mesh,
   }
 }
 
-bool GeometryManager::displace(Device *device,
+bool GeometryManager::displace(Device &device,
                                const Scene &scene,
                                Mesh &mesh,
                                Progress &progress) const

@@ -608,7 +608,7 @@ void ShaderManager::device_update_pre(const Device * /*device*/,
   }
 }
 
-void ShaderManager::device_update_post(Device *device,
+void ShaderManager::device_update_post(Device &device,
                                        DeviceScene &dscene,
                                        Scene &scene,
                                        Progress &progress)
