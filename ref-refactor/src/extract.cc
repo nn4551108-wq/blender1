@@ -478,9 +478,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void block_implicit_this(bool implicit, SourceLocation loc);
   std::vector<const FunctionDecl *> function_stack_;
   std::string this_slot(const CXXMethodDecl *md);
-  void const_use_expr(const Expr *e, Level level, const std::string &key, bool deep = false);
-  /** Treat data reached through pointer and reference members as part of the object. */
-  bool deep_const_ = false;
+  void const_use_expr(const Expr *e, Level level, const std::string &key);
   ConstResult const_paren_list_init(const ParenListExpr *ple, const Stmt *arg, Level level);
 
   ASTContext &ctx_;
@@ -1664,7 +1662,10 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
  *
  * Follow an expression upwards through the AST. At Level::Ptr the expression
  * is a pointer whose pointee would become const, at Level::Obj it is an lvalue
- * of the object that would become const. */
+ * of the object that would become const.
+ *
+ * Const is deep: data reached through pointer and reference members, or
+ * returned as non-const by const methods, counts as part of the object. */
 
 void Extractor::const_use(const DeclRefExpr *dre, const VarInfo &vi)
 {
@@ -1673,17 +1674,12 @@ void Extractor::const_use(const DeclRefExpr *dre, const VarInfo &vi)
 }
 
 /** Analyze an expression whose pointee would become const, record facts for the slot. */
-void Extractor::const_use_expr(const Expr *e,
-                               Level level,
-                               const std::string &key,
-                               bool deep)
+void Extractor::const_use_expr(const Expr *e, Level level, const std::string &key)
 {
   extra_const_results_.clear();
-  deep_const_ = deep;
   const auto *dre = dyn_cast<DeclRefExpr>(e);
   walk_origin_ = dre ? dre->getDecl() : nullptr;
   std::vector<ConstResult> results = {const_walk(e, level, 0)};
-  deep_const_ = false;
   results.insert(results.end(), extra_const_results_.begin(), extra_const_results_.end());
   for (const ConstResult &result : results) {
     if (result.kind == ConstResult::Block) {
@@ -1836,7 +1832,7 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
                                                Level &r_level)
 {
   r_next = nullptr;
-  if (md->isConst() && deep_const_) {
+  if (md->isConst()) {
     /* Pointers and references to non-const data returned by const methods,
      * e.g. unique_ptr::get(), are part of the object too. */
     const QualType rt = md->getReturnType();
@@ -2164,8 +2160,7 @@ bool Extractor::VisitCXXThisExpr(CXXThisExpr *te)
   if (key.empty() || md->isTemplateInstantiation()) {
     return true;
   }
-  /* Const methods must not modify data the object owns through pointers. */
-  const_use_expr(te, Level::Ptr, key, true);
+  const_use_expr(te, Level::Ptr, key);
   return true;
 }
 
@@ -2449,7 +2444,7 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       switch (ice->getCastKind()) {
         case CK_LValueToRValue:
           if (level == Level::Obj) {
-            if (deep_const_ && ice->getType()->isPointerType() &&
+            if (ice->getType()->isPointerType() &&
                 !ice->getType()->getPointeeType().isConstQualified())
             {
               /* Pointer member, what it points to is part of the object. */
@@ -2619,7 +2614,7 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
           return {};
         }
         if (field->getType()->isReferenceType() &&
-            (!deep_const_ || field->getType()->getPointeeType().isConstQualified()))
+            field->getType()->getPointeeType().isConstQualified())
         {
           return {};
         }
