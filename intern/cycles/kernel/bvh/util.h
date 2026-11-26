@@ -174,9 +174,9 @@ ccl_device_forceinline int intersection_get_shader_from_isect_prim(KernelGlobals
 }
 
 ccl_device_forceinline int intersection_get_shader(
-    KernelGlobals kg, const ccl_private Intersection *ccl_restrict isect)
+    KernelGlobals kg, const ccl_private Intersection &ccl_restrict isect)
 {
-  return intersection_get_shader_from_isect_prim(kg, isect->prim, isect->type);
+  return intersection_get_shader_from_isect_prim(kg, isect.prim, isect.type);
 }
 
 ccl_device_forceinline uint

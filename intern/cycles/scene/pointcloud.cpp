@@ -35,7 +35,7 @@ void PointCloud::Point::bounds_grow(const float4 &point, BoundBox &bounds) const
 }
 
 float4 PointCloud::Point::motion_key(const float *radius,
-                                     const Attribute *attr_P,
+                                     const Attribute &attr_P,
                                      const Attribute *attr_R,
                                      const size_t num_steps,
                                      const float time,
@@ -54,14 +54,14 @@ float4 PointCloud::Point::motion_key(const float *radius,
 }
 
 float4 PointCloud::Point::point_for_step(const float *radius,
-                                         const Attribute *attr_P,
+                                         const Attribute &attr_P,
                                          const Attribute *attr_R,
                                          const size_t step,
                                          const size_t p) const
 {
-  const int num_steps = attr_P->num_motion_steps();
+  const int num_steps = attr_P.num_motion_steps();
   const float r = attr_R ? attr_R->data_at_time_step<float>(step, num_steps)[p] : radius[p];
-  return make_float4(float3(attr_P->data_at_time_step<packed_float3>(step, num_steps)[p]), r);
+  return make_float4(float3(attr_P.data_at_time_step<packed_float3>(step, num_steps)[p]), r);
 }
 
 /* PointCloud */
@@ -168,7 +168,7 @@ void PointCloud::copy_center_to_motion_step(const int motion_step)
 
 void PointCloud::get_uv_tiles(ustring map, unordered_set<int> &tiles)
 {
-  Attribute *attr;
+  const Attribute *attr;
 
   if (map.empty()) {
     attr = attributes.find(ATTR_STD_UV);
@@ -237,9 +237,9 @@ void PointCloud::compute_bounds()
 void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motion)
 {
   /* compute uniform scale */
-  const float3 c0 = transform_get_column(&tfm, 0);
-  const float3 c1 = transform_get_column(&tfm, 1);
-  const float3 c2 = transform_get_column(&tfm, 2);
+  const float3 c0 = transform_get_column(tfm, 0);
+  const float3 c1 = transform_get_column(tfm, 1);
+  const float3 c2 = transform_get_column(tfm, 2);
   const float scalar = powf(fabsf(dot(cross(c0, c1), c2)), 1.0f / 3.0f);
 
   /* apply transform to points */
@@ -276,23 +276,23 @@ void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motio
   }
 }
 
-void PointCloud::pack(Scene *scene, uint *packed_shader)
+void PointCloud::pack(const Scene *scene, uint *packed_shader)
 {
   const size_t numpoints = num_points();
-  int *shader_data = shader.data();
+  const int *shader_data = shader.data();
 
-  Shader *default_shader = (primitive_type() & PRIMITIVE_GSPLAT) ? scene->default_gsplat :
-                                                                   scene->default_surface;
+  const Shader *default_shader = (primitive_type() & PRIMITIVE_GSPLAT) ? scene->default_gsplat :
+                                                                         scene->default_surface;
 
   uint shader_id = 0;
   uint last_shader = -1;
   for (size_t i = 0; i < numpoints; i++) {
     if (last_shader != shader_data[i]) {
       last_shader = shader_data[i];
-      Shader *shader = (last_shader < used_shaders.size()) ?
-                           static_cast<Shader *>(used_shaders[last_shader]) :
-                           default_shader;
-      shader_id = scene->shader_manager->get_shader_id(shader);
+      const Shader *shader = (last_shader < used_shaders.size()) ?
+                                 static_cast<Shader *>(used_shaders[last_shader]) :
+                                 default_shader;
+      shader_id = scene->shader_manager->get_shader_id(*shader);
     }
     packed_shader[i] = shader_id;
   }
@@ -317,8 +317,8 @@ void PointCloud::update_gsplat_radii()
     return;
   }
 
-  Attribute *attr_radiance_base = attributes.find(ATTR_STD_GSPLAT_RADIANCE_BASE);
-  Attribute *attr_scale = attributes.find(ATTR_STD_GSPLAT_SCALE);
+  const Attribute *attr_radiance_base = attributes.find(ATTR_STD_GSPLAT_RADIANCE_BASE);
+  const Attribute *attr_scale = attributes.find(ATTR_STD_GSPLAT_SCALE);
   if (!attr_radiance_base || !attr_scale) {
     return;
   }

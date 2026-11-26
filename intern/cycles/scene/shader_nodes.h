@@ -38,7 +38,7 @@ class TextureMapping {
 
   SVMStackOffset compile_begin(SVMCompiler &compiler, ShaderInput *vector_in, ShaderNode *node);
   void compile_end(SVMCompiler &compiler,
-                   ShaderInput *vector_in,
+                   const ShaderInput *vector_in,
                    const SVMStackOffset vector_offset);
 
   float3 translation;
@@ -139,7 +139,7 @@ class ImageTextureNode : public ImageSlotTextureNode {
   NODE_SOCKET_API_ARRAY(array<int>, tiles)
 
  protected:
-  void cull_tiles(Scene *scene, ShaderGraph *graph);
+  void cull_tiles(Scene *scene, const ShaderGraph *graph);
 };
 
 class EnvironmentTextureNode : public ImageSlotTextureNode {
@@ -199,7 +199,7 @@ class SkyTextureNode : public TextureNode {
   NODE_SOCKET_API(float3, vector)
   ImageHandle handle;
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
 
   float get_sun_size()
   {
@@ -234,7 +234,7 @@ class OutputNode : public ShaderNode {
 class OutputAOVNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(OutputAOVNode)
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
 
   NODE_SOCKET_API(float, value)
   NODE_SOCKET_API(float3, color)
@@ -609,7 +609,7 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   bool has_surface_emission() override;
   bool has_surface_bssrdf() override;
   bool has_dispersion() override;
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
   void expand(ShaderGraph *graph) override;
   bool has_bump() override;
   bool has_bssrdf_bump() override;
@@ -633,7 +633,7 @@ class PrincipledBsdfNode : public BsdfBaseNode {
   bool subsurface_has_positive_weight();
   bool has_surface_bssrdf() override;
   bool has_bssrdf_bump() override;
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
 
   NODE_SOCKET_API(float3, base_color)
   NODE_SOCKET_API(float, metallic)
@@ -737,7 +737,7 @@ class MetallicBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(MetallicBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
   ClosureType get_closure_type() override
   {
     return closure;
@@ -768,7 +768,7 @@ class GlossyBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlossyBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
   ClosureType get_closure_type() override
   {
     return distribution;
@@ -793,7 +793,7 @@ class GlassBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlassBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene *scene) override;
   ClosureType get_closure_type() override
   {
     return distribution;
@@ -1758,7 +1758,7 @@ class CurvesNode : public ShaderNode {
 
  protected:
   using ShaderNode::constant_fold;
-  void constant_fold(const ConstantFolder &folder, ShaderInput *value_in);
+  void constant_fold(const ConstantFolder &folder, const ShaderInput *value_in);
   void compile(SVMCompiler &compiler, ShaderInput *value_in, ShaderOutput *value_out);
   void compile(OSLCompiler &compiler, const char *name);
   ShaderNodeType shader_node_type() const override
@@ -1992,7 +1992,7 @@ class RaycastNode : public ShaderNode {
   /* Copy constructor for the purposes of the clone() functionality. */
   RaycastNode(const RaycastNode &other);
 
-  void global_attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void global_attributes(const Shader &shader, AttributeRequestSet &attributes) override;
 
   bool has_spatial_varying() override
   {

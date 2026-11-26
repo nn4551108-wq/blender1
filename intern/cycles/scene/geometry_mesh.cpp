@@ -23,9 +23,9 @@
 
 CCL_NAMESPACE_BEGIN
 
-void GeometryManager::device_update_mesh(Device * /*unused*/,
-                                         DeviceScene *dscene,
-                                         Scene *scene,
+void GeometryManager::device_update_mesh(const Device * /*unused*/,
+                                         DeviceScene &dscene,
+                                         Scene &scene,
                                          Progress &progress)
 {
   /* Count. */
@@ -36,20 +36,20 @@ void GeometryManager::device_update_mesh(Device * /*unused*/,
 
   size_t point_size = 0;
 
-  for (Geometry *geom : scene->geometry) {
+  for (Geometry *geom : scene.geometry) {
     if (geom->is_mesh() || geom->is_volume()) {
-      Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh *mesh = static_cast<Mesh *>(geom);
 
       tri_size += mesh->num_triangles();
     }
     else if (geom->is_hair()) {
-      Hair *hair = static_cast<Hair *>(geom);
+      const Hair *hair = static_cast<Hair *>(geom);
 
       curve_size += hair->num_curves();
       curve_segment_size += hair->num_segments();
     }
     else if (geom->is_pointcloud()) {
-      PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+      const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
       point_size += pointcloud->num_points();
     }
   }
@@ -58,13 +58,13 @@ void GeometryManager::device_update_mesh(Device * /*unused*/,
   if (tri_size != 0) {
     progress.set_status("Updating Mesh", "Computing normals");
 
-    uint *tri_shader = dscene->tri_shader.alloc(tri_size);
-    packed_uint3 *tri_vindex = dscene->tri_vindex.alloc(tri_size);
+    uint *tri_shader = dscene.tri_shader.alloc(tri_size);
+    packed_uint3 *tri_vindex = dscene.tri_vindex.alloc(tri_size);
 
-    const bool copy_all_data = dscene->tri_shader.need_realloc() ||
-                               dscene->tri_vindex.need_realloc();
+    const bool copy_all_data = dscene.tri_shader.need_realloc() ||
+                               dscene.tri_vindex.need_realloc();
 
-    for (Geometry *geom : scene->geometry) {
+    for (Geometry *geom : scene.geometry) {
       if (geom->is_mesh() || geom->is_volume()) {
         Mesh *mesh = static_cast<Mesh *>(geom);
 
@@ -87,20 +87,20 @@ void GeometryManager::device_update_mesh(Device * /*unused*/,
     /* vertex coordinates */
     progress.set_status("Updating Mesh", "Copying Mesh to device");
 
-    dscene->tri_shader.copy_to_device_if_modified();
-    dscene->tri_vindex.copy_to_device_if_modified();
+    dscene.tri_shader.copy_to_device_if_modified();
+    dscene.tri_vindex.copy_to_device_if_modified();
   }
 
   if (curve_segment_size != 0) {
     progress.set_status("Updating Mesh", "Copying Curves to device");
 
-    KernelCurve *curves = dscene->curves.alloc(curve_size);
-    KernelCurveSegment *curve_segments = dscene->curve_segments.alloc(curve_segment_size);
+    KernelCurve *curves = dscene.curves.alloc(curve_size);
+    KernelCurveSegment *curve_segments = dscene.curve_segments.alloc(curve_segment_size);
 
-    const bool copy_all_data = dscene->curves.need_realloc() ||
-                               dscene->curve_segments.need_realloc();
+    const bool copy_all_data = dscene.curves.need_realloc() ||
+                               dscene.curve_segments.need_realloc();
 
-    for (Geometry *geom : scene->geometry) {
+    for (Geometry *geom : scene.geometry) {
       if (geom->is_hair()) {
         Hair *hair = static_cast<Hair *>(geom);
 
@@ -119,26 +119,26 @@ void GeometryManager::device_update_mesh(Device * /*unused*/,
       }
     }
 
-    dscene->curves.copy_to_device_if_modified();
-    dscene->curve_segments.copy_to_device_if_modified();
+    dscene.curves.copy_to_device_if_modified();
+    dscene.curve_segments.copy_to_device_if_modified();
   }
 
   if (point_size != 0) {
     progress.set_status("Updating Mesh", "Copying Point clouds to device");
 
-    uint *points_shader = dscene->points_shader.alloc(point_size);
+    uint *points_shader = dscene.points_shader.alloc(point_size);
 
-    for (Geometry *geom : scene->geometry) {
+    for (Geometry *geom : scene.geometry) {
       if (geom->is_pointcloud()) {
         PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-        pointcloud->pack(scene, &points_shader[pointcloud->prim_offset]);
+        pointcloud->pack(&scene, &points_shader[pointcloud->prim_offset]);
         if (progress.get_cancel()) {
           return;
         }
       }
     }
 
-    dscene->points_shader.copy_to_device();
+    dscene.points_shader.copy_to_device();
   }
 }
 

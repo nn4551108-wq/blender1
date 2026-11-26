@@ -41,7 +41,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
                                        ccl_private LocalIntersection &ss_isect)
 
 {
-  float2 rand_disk = path_state_rng_2D(kg, &rng_state, PRNG_SUBSURFACE_DISK);
+  float2 rand_disk = path_state_rng_2D(kg, rng_state, PRNG_SUBSURFACE_DISK);
 
   /* Read shading point info from integrator state. */
   const float3 P = INTEGRATOR_STATE(state, ray, P);
@@ -95,7 +95,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
   float disk_height;
   float disk_r;
 
-  bssrdf_sample(radius, rand_disk.x, &disk_r, &disk_height);
+  bssrdf_sample(radius, rand_disk.x, disk_r, disk_height);
 
   const float3 disk_P = to_global(polar_to_cartesian(disk_r, phi), disk_T, disk_B);
 
@@ -183,7 +183,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
   }
 
   /* Use importance resampling, sampling one of the hits proportional to weight. */
-  const float rand_resample = path_state_rng_1D(kg, &rng_state, PRNG_SUBSURFACE_DISK_RESAMPLE);
+  const float rand_resample = path_state_rng_1D(kg, rng_state, PRNG_SUBSURFACE_DISK_RESAMPLE);
   const float r = rand_resample * sum_weights;
   float partial_sum = 0.0f;
 

@@ -164,8 +164,8 @@ class Geometry : public Node {
 
   /* BVH */
   void compute_bvh(Device *device,
-                   DeviceScene *dscene,
-                   SceneParams *params,
+                   const DeviceScene &dscene,
+                   SceneParams &params,
                    Progress *progress,
                    const size_t n,
                    size_t total);
@@ -269,7 +269,7 @@ class GeometryManager {
   GeometryManager();
   ~GeometryManager();
 
-  void update_interactive_motion(Scene *scene);
+  void update_interactive_motion(Scene &scene);
 
   /* Device Updates */
   void device_update_preprocess(Device *device, Scene *scene, Progress &progress);
@@ -282,38 +282,41 @@ class GeometryManager {
   bool need_update() const;
 
   /* Statistics */
-  void collect_statistics(const Scene *scene, RenderStats *stats);
+  void collect_statistics(const Scene &scene, RenderStats &stats);
 
  protected:
   bool displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress);
 
-  void create_volume_mesh(const Scene *scene, Volume *volume, Progress &progress);
+  void create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress);
 
   /* Attributes */
   void update_osl_globals(Device *device, Scene *scene);
-  void update_svm_attributes(Device *device,
-                             DeviceScene *dscene,
-                             Scene *scene,
-                             vector<AttributeRequestSet> &geom_attributes,
-                             vector<AttributeRequestSet> &object_attributes);
+  void update_svm_attributes(const Device *device,
+                             DeviceScene &dscene,
+                             const Scene &scene,
+                             const vector<AttributeRequestSet> &geom_attributes,
+                             const vector<AttributeRequestSet> &object_attributes);
 
   /* Compute verts/triangles/curves offsets in global arrays. */
-  void geom_calc_offset(Scene *scene, BVHLayout bvh_layout);
+  void geom_calc_offset(Scene &scene, BVHLayout bvh_layout);
 
   void device_update_object(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
-  void device_update_mesh(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_update_mesh(const Device *device,
+                          DeviceScene &dscene,
+                          Scene &scene,
+                          Progress &progress);
 
   void device_update_attributes(Device *device,
-                                DeviceScene *dscene,
-                                Scene *scene,
+                                DeviceScene &dscene,
+                                Scene &scene,
                                 Progress &progress);
 
-  void device_update_bvh(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_update_bvh(Device &device, DeviceScene *dscene, Scene &scene, Progress &progress);
 
-  void device_update_displacement_images(Device *device, Scene *scene, Progress &progress);
+  void device_update_displacement_images(Device &device, Scene &scene, Progress &progress);
 
-  void device_update_volume_images(Device *device, Scene *scene, Progress &progress);
+  void device_update_volume_images(Device *device, Scene &scene, Progress &progress);
 };
 
 CCL_NAMESPACE_END

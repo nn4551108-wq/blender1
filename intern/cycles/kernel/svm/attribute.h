@@ -20,16 +20,16 @@ CCL_NAMESPACE_BEGIN
 /* Attribute Node */
 
 ccl_device AttributeDescriptor svm_node_attr_init(KernelGlobals kg,
-                                                  ccl_private ShaderData *sd,
+                                                  ccl_private const ShaderData &sd,
                                                   const ccl_global SVMNodeAttr &ccl_restrict node,
-                                                  ccl_private NodeAttributeOutputType *type)
+                                                  ccl_private NodeAttributeOutputType &type)
 {
-  *type = node.output_type;
+  type = node.output_type;
 
   AttributeDescriptor desc;
 
-  if (sd->object != OBJECT_NONE) {
-    desc = find_attribute(kg, sd, node.attr);
+  if (sd.object != OBJECT_NONE) {
+    desc = find_attribute(kg, &sd, node.attr);
     if (!is_attribute_found(desc)) {
       desc = attribute_not_found();
       desc.type = (NodeAttributeType)node.output_type;
@@ -68,8 +68,8 @@ ccl_device_inline void svm_node_attr_store(const NodeAttributeOutputType type,
 template<typename Float3Type>
 ccl_device_inline Float3Type
 svm_node_attr_surface_eval(KernelGlobals kg,
-                           ccl_private ShaderData *sd,
-                           ccl_private float *ccl_restrict stack,
+                           ccl_private ShaderData &sd,
+                           ccl_private const float *ccl_restrict stack,
                            const ccl_global SVMNodeAttr &ccl_restrict node,
                            const NodeAttributeOutputType type,
                            const AttributeDescriptor desc)
@@ -77,13 +77,13 @@ svm_node_attr_surface_eval(KernelGlobals kg,
   using FloatType = dual_scalar_t<Float3Type>;
 
 #if defined(__GSPLATS__)
-  if (sd->type & PRIMITIVE_GSPLAT && node.attr == ATTR_STD_GSPLAT_RADIANCE &&
+  if (sd.type & PRIMITIVE_GSPLAT && node.attr == ATTR_STD_GSPLAT_RADIANCE &&
       !is_attribute_found(desc))
   {
     if (type == NODE_ATTR_OUTPUT_FLOAT_ALPHA) {
       return make_float3(FloatType(1.0f));
     }
-    const float3 radiance = gsplat_radiance(kg, *sd);
+    const float3 radiance = gsplat_radiance(kg, sd);
     return Float3Type(radiance);
   }
 #endif
@@ -96,18 +96,18 @@ svm_node_attr_surface_eval(KernelGlobals kg,
     return make_float3(FloatType(value));
   }
 
-  if (sd->type == PRIMITIVE_LAMP && node.attr == ATTR_STD_UV) {
-    Float3Type uv(make_float3(1.0f - sd->u - sd->v, sd->u, 0.0f));
+  if (sd.type == PRIMITIVE_LAMP && node.attr == ATTR_STD_UV) {
+    Float3Type uv(make_float3(1.0f - sd.u - sd.v, sd.u, 0.0f));
     if constexpr (is_dual_v<Float3Type>) {
-      uv.dx = make_float3(-sd->du.dx - sd->dv.dx, sd->du.dx, 0.0f);
-      uv.dy = make_float3(-sd->du.dy - sd->dv.dy, sd->du.dy, 0.0f);
+      uv.dx = make_float3(-sd.du.dx - sd.dv.dx, sd.du.dx, 0.0f);
+      uv.dy = make_float3(-sd.du.dy - sd.dv.dy, sd.du.dy, 0.0f);
     }
     return uv;
   }
 
   if (node.attr == ATTR_STD_GENERATED && !is_attribute_found(desc)) {
-    Float3Type f = shading_position<Float3Type>(sd);
-    object_inverse_position_transform_if_object(kg, sd, &f);
+    Float3Type f = shading_position<Float3Type>(&sd);
+    object_inverse_position_transform_if_object(kg, &sd, &f);
     return f;
   }
 
@@ -120,7 +120,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   /* Surface attribute fetch with output type conversion. */
   if (desc.type == NODE_ATTR_FLOAT) {
-    FloatType f = primitive_surface_attribute<FloatType>(kg, sd, desc);
+    FloatType f = primitive_surface_attribute<FloatType>(kg, &sd, desc);
     if (type == NODE_ATTR_OUTPUT_FLOAT_ALPHA) {
       return make_float3(FloatType(1.0f));
     }
@@ -129,7 +129,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   if (desc.type == NODE_ATTR_FLOAT2) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual2 f = primitive_surface_attribute<dual2>(kg, sd, desc);
+      dual2 f = primitive_surface_attribute<dual2>(kg, &sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(f.x());
       }
@@ -139,7 +139,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(f);
     }
     else {
-      float2 f = primitive_surface_attribute<float2>(kg, sd, desc);
+      float2 f = primitive_surface_attribute<float2>(kg, &sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(f.x);
       }
@@ -152,7 +152,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   if (desc.type == NODE_ATTR_FLOAT4 || desc.type == NODE_ATTR_RGBA) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual4 f = primitive_surface_attribute<dual4>(kg, sd, desc);
+      dual4 f = primitive_surface_attribute<dual4>(kg, &sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
       }
@@ -162,7 +162,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(f);
     }
     else {
-      float4 f = primitive_surface_attribute<float4>(kg, sd, desc);
+      float4 f = primitive_surface_attribute<float4>(kg, &sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
       }
@@ -177,7 +177,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
     /* Conversion from quaternion to RGB is not well defined.
      * Follow the same logic as what it was when quaternions were stored as float4. */
     if constexpr (is_dual_v<Float3Type>) {
-      const dual<Quaternion> q = primitive_surface_attribute<dual<Quaternion>>(kg, sd, desc);
+      const dual<Quaternion> q = primitive_surface_attribute<dual<Quaternion>>(kg, &sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(q)));
       }
@@ -189,7 +189,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(q);
     }
     else {
-      const Quaternion q = primitive_surface_attribute<Quaternion>(kg, sd, desc);
+      const Quaternion q = primitive_surface_attribute<Quaternion>(kg, &sd, desc);
       const float4 f = make_float4(q);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
@@ -201,7 +201,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
     }
   }
 
-  Float3Type f = primitive_surface_attribute<Float3Type>(kg, sd, desc);
+  Float3Type f = primitive_surface_attribute<Float3Type>(kg, &sd, desc);
   if (type == NODE_ATTR_OUTPUT_FLOAT) {
     return make_float3(average(f));
   }
@@ -213,12 +213,12 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
 /* Surface attribute node. */
 ccl_device_noinline void svm_node_attr_surface(KernelGlobals kg,
-                                               ccl_private ShaderData *sd,
+                                               ccl_private ShaderData &sd,
                                                ccl_private float *ccl_restrict stack,
                                                const ccl_global SVMNodeAttr &ccl_restrict node)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, type);
 
   float3 data = svm_node_attr_surface_eval<float3>(kg, sd, stack, node, type, desc);
   svm_node_attr_store(type, stack, node.out_offset, data);
@@ -228,12 +228,12 @@ ccl_device_noinline void svm_node_attr_surface(KernelGlobals kg,
  * Used for derivative tracking and bump mapping. */
 
 ccl_device_noinline void svm_node_attr_derivative(KernelGlobals kg,
-                                                  ccl_private ShaderData *sd,
+                                                  ccl_private ShaderData &sd,
                                                   ccl_private float *ccl_restrict stack,
                                                   const ccl_global SVMNodeAttr &ccl_restrict node)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, type);
 
   dual3 data = svm_node_attr_surface_eval<dual3>(kg, sd, stack, node, type, desc);
   if (node.bump_offset == NODE_BUMP_OFFSET_DX) {
@@ -258,10 +258,10 @@ ccl_device_noinline void svm_node_attr_volume(KernelGlobals kg,
                                               ccl_private float *ccl_restrict stack,
                                               const ccl_global SVMNodeAttr &ccl_restrict node)
 {
-  kernel_assert(primitive_is_volume_attribute(sd));
+  kernel_assert(primitive_is_volume_attribute(*sd));
 
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, *sd, node, type);
   if (!is_attribute_found(desc)) {
     if (type == NODE_ATTR_OUTPUT_FLOAT) {
       const float3 missing = stack_load(stack, node.missing);

@@ -61,9 +61,9 @@ bool BlenderSync::BKE_object_is_modified(blender::Object &b_ob)
   return false;
 }
 
-bool BlenderSync::object_is_geometry(BObjectInfo &b_ob_info)
+bool BlenderSync::object_is_geometry(const BObjectInfo &b_ob_info)
 {
-  blender::ID *b_ob_data = b_ob_info.object_data;
+  const blender::ID *b_ob_data = b_ob_info.object_data;
 
   if (!b_ob_data) {
     return false;
@@ -81,7 +81,7 @@ bool BlenderSync::object_is_geometry(BObjectInfo &b_ob_info)
   return b_ob_data->id_type() == blender::ID_ME;
 }
 
-bool BlenderSync::object_can_have_geometry(blender::Object &b_ob)
+bool BlenderSync::object_can_have_geometry(const blender::Object &b_ob)
 {
   using namespace blender;
 
@@ -89,29 +89,29 @@ bool BlenderSync::object_can_have_geometry(blender::Object &b_ob)
   return OB_TYPE_IS_GEOMETRY(b_ob.type) || b_ob.type == OB_EMPTY;
 }
 
-bool BlenderSync::object_is_light(blender::Object &b_ob)
+bool BlenderSync::object_is_light(const blender::Object &b_ob)
 {
-  blender::ID *b_ob_data = object_get_data(b_ob, true);
+  const blender::ID *b_ob_data = object_get_data(b_ob, true);
 
   return (b_ob_data && b_ob_data->id_type() == blender::ID_LA);
 }
 
-bool BlenderSync::object_is_camera(blender::Object &b_ob)
+bool BlenderSync::object_is_camera(const blender::Object &b_ob)
 {
-  blender::ID *b_ob_data = object_get_data(b_ob, true);
+  const blender::ID *b_ob_data = object_get_data(b_ob, true);
 
   return (b_ob_data && b_ob_data->id_type() == blender::ID_CA);
 }
 
 void BlenderSync::sync_object_motion_init(blender::Object &b_parent,
                                           blender::Object &b_ob,
-                                          Object *object)
+                                          Object &object)
 {
   /* Initialize motion blur for object, detecting if it's enabled and creating motion
    * steps array if so. */
-  array<Transform> motion = object->get_motion();
+  array<Transform> motion = object.get_motion();
 
-  Geometry *geom = object->get_geometry();
+  Geometry *geom = object.get_geometry();
   if (!geom) {
     return;
   }
@@ -135,23 +135,23 @@ void BlenderSync::sync_object_motion_init(blender::Object &b_parent,
   motion.resize(motion_steps, transform_empty());
 
   if (motion_steps) {
-    motion[motion_steps / 2] = object->get_tfm();
+    motion[motion_steps / 2] = object.get_tfm();
 
     /* update motion socket before trying to access object->motion_time */
-    object->set_motion(motion);
+    object.set_motion(motion);
 
     for (size_t step = 0; step < motion_steps; step++) {
-      motion_times.insert(object->motion_time(step));
+      motion_times.insert(object.motion_time(step));
     }
   }
   else {
-    object->set_motion(motion);
+    object.set_motion(motion);
   }
 }
 
 Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
                                  blender::Object &b_ob,
-                                 blender::DEGObjectIterData &b_deg_iter_data,
+                                 const blender::DEGObjectIterData &b_deg_iter_data,
                                  const float motion_time,
                                  bool use_particle_hair,
                                  bool show_lights,
@@ -247,7 +247,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
       /* mesh deformation */
       if (object->get_geometry()) {
         sync_geometry_motion(
-            b_ob_info, object, motion_time, use_particle_hair, object_geom_task_pool);
+            b_ob_info, *object, motion_time, use_particle_hair, object_geom_task_pool);
       }
     }
 
@@ -265,7 +265,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
 
   /* special case not tracked by object update flags */
 
-  if (sync_object_attributes(b_ob, b_deg_iter_data, object)) {
+  if (sync_object_attributes(b_ob, b_deg_iter_data, *object)) {
     object_updated = true;
   }
 
@@ -352,7 +352,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
     object->set_blocker_shadow_set(BlenderLightLink::get_blocker_shadow_set(b_parent, b_ob));
   }
 
-  sync_object_motion_init(*b_parent, b_ob, object);
+  sync_object_motion_init(*b_parent, b_ob, *object);
 
   if (do_sync || object->motion_is_modified()) {
     object->tag_update(scene);
@@ -366,13 +366,13 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
   return object;
 }
 
-static float4 lookup_instance_property(blender::Object &ob,
-                                       blender::DEGObjectIterData &b_deg_iter_data,
+static float4 lookup_instance_property(const blender::Object &ob,
+                                       const blender::DEGObjectIterData &b_deg_iter_data,
                                        const string &name,
                                        bool use_instancer)
 {
-  blender::DupliObject *dupli = nullptr;
-  blender::Object *dupli_parent = nullptr;
+  const blender::DupliObject *dupli = nullptr;
+  const blender::Object *dupli_parent = nullptr;
 
   /* If requesting instance data, check the parent particle system and object. */
   if (use_instancer && b_deg_iter_data.dupli_object_current) {
@@ -386,15 +386,15 @@ static float4 lookup_instance_property(blender::Object &ob,
   return value;
 }
 
-bool BlenderSync::sync_object_attributes(blender::Object &b_ob,
-                                         blender::DEGObjectIterData &b_deg_iter_data,
-                                         Object *object)
+bool BlenderSync::sync_object_attributes(const blender::Object &b_ob,
+                                         const blender::DEGObjectIterData &b_deg_iter_data,
+                                         Object &object)
 {
   /* Find which attributes are needed. */
-  AttributeRequestSet requests = object->get_geometry()->needed_attributes();
+  AttributeRequestSet requests = object.get_geometry()->needed_attributes();
 
   /* Delete attributes that became unnecessary. */
-  vector<ParamValue> &attributes = object->attributes;
+  vector<ParamValue> &attributes = object.attributes;
   bool changed = false;
 
   for (int i = attributes.size() - 1; i >= 0; i--) {
@@ -409,7 +409,7 @@ bool BlenderSync::sync_object_attributes(blender::Object &b_ob,
     const ustring name = req.name;
 
     std::string real_name;
-    const int type = blender_attribute_name_split_type(name, &real_name);
+    const int type = blender_attribute_name_split_type(name, real_name);
 
     if (type == blender::SHD_ATTRIBUTE_OBJECT || type == blender::SHD_ATTRIBUTE_INSTANCER) {
       const bool use_instancer = (type == blender::SHD_ATTRIBUTE_INSTANCER);
@@ -520,7 +520,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
      * the hair processing task to the task pool, calling .to_mesh() on the
      * same object in parallel does not work. */
     const bool sync_hair = (ob_visibility & blender::OB_VISIBLE_PARTICLES) != 0 &&
-                           object_has_particle_hair(b_ob);
+                           object_has_particle_hair(*b_ob);
 
     /* Object itself. */
     if ((ob_visibility & blender::OB_VISIBLE_SELF) != 0) {
@@ -575,11 +575,11 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
   }
 }
 
-void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
+void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
                                           blender::Depsgraph &b_depsgraph,
                                           blender::bScreen *b_screen,
                                           blender::View3D *b_v3d,
-                                          blender::RegionView3D *b_rv3d,
+                                          const blender::RegionView3D *b_rv3d,
                                           const int width,
                                           const int height)
 {

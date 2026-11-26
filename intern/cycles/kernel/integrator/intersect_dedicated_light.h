@@ -29,16 +29,16 @@ CCL_NAMESPACE_BEGIN
  * considered for shadow linking). */
 ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
                                                      IntegratorState state,
-                                                     ccl_private Ray *ccl_restrict ray,
+                                                     ccl_private Ray &ccl_restrict ray,
                                                      const int object_receiver,
-                                                     ccl_private Intersection *ccl_restrict
+                                                     ccl_private Intersection &ccl_restrict
                                                          linked_isect,
                                                      ccl_private uint *lcg_state,
                                                      int num_hits)
 {
   /* The tmin will be offset, so store its current value and restore later on, allowing a separate
    * light intersection loop starting from the actual ray origin. */
-  const float old_tmin = ray->tmin;
+  const float old_tmin = ray.tmin;
 
   const uint visibility = path_state_ray_visibility(state);
 
@@ -52,7 +52,7 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
     current_isect.object = OBJECT_NONE;
     current_isect.prim = PRIM_NONE;
 
-    const bool hit = scene_intersect(kg, ray, visibility, &current_isect);
+    const bool hit = scene_intersect(kg, &ray, visibility, &current_isect);
     if (!hit) {
       break;
     }
@@ -60,7 +60,7 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
     /* Only record primitives that potentially have emission.
      * TODO: optimize with a dedicated ray visibility flag, which could then also be
      * used once lights are in the BVH as geometry? */
-    const int shader = intersection_get_shader(kg, &current_isect);
+    const int shader = intersection_get_shader(kg, current_isect);
     const int shader_flags = kernel_data_fetch(shaders, shader).flags;
     if (light_link_object_match(kg, object_receiver, current_isect.object) &&
         (shader_flags & SD_HAS_EMISSION))
@@ -70,8 +70,8 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
       if (set_membership != LIGHT_LINK_MASK_ALL) {
         ++num_hits;
 
-        if ((linked_isect->prim == PRIM_NONE) || (lcg_step_float(lcg_state) < 1.0f / num_hits)) {
-          *linked_isect = current_isect;
+        if ((linked_isect.prim == PRIM_NONE) || (lcg_step_float(lcg_state) < 1.0f / num_hits)) {
+          linked_isect = current_isect;
         }
       }
     }
@@ -81,7 +81,7 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
     if (!(shader_flags & (SD_HAS_ONLY_VOLUME | SD_HAS_TRANSPARENT_SHADOW))) {
       const uint blocker_set = kernel_data_fetch(objects, current_isect.object).blocker_shadow_set;
       if (blocker_set == 0) {
-        ray->tmax = current_isect.t;
+        ray.tmax = current_isect.t;
         break;
       }
     }
@@ -91,7 +91,7 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
       if (shader_flags & SD_HAS_ONLY_VOLUME) {
         ++volume_bounds_bounce;
         if (volume_bounds_bounce >= VOLUME_BOUNDS_MAX) {
-          ray->tmax = current_isect.t;
+          ray.tmax = current_isect.t;
           break;
         }
       }
@@ -99,17 +99,17 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
         kernel_assert(shader_flags & SD_HAS_TRANSPARENT_SHADOW);
         ++transparent_bounce;
         if (transparent_bounce >= kernel_data.integrator.transparent_max_bounce) {
-          ray->tmax = current_isect.t;
+          ray.tmax = current_isect.t;
           break;
         }
       }
     }
 
     /* Move the ray forward. */
-    ray->tmin = intersection_t_offset(current_isect.t);
+    ray.tmin = intersection_t_offset(current_isect.t);
   }
 
-  ray->tmin = old_tmin;
+  ray.tmin = old_tmin;
 
   return num_hits;
 }
@@ -122,8 +122,8 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
  * considered for shadow linking). */
 ccl_device bool shadow_linking_pick_light_intersection(KernelGlobals kg,
                                                        IntegratorState state,
-                                                       ccl_private Ray *ccl_restrict ray,
-                                                       ccl_private Intersection *ccl_restrict
+                                                       ccl_private Ray &ccl_restrict ray,
+                                                       ccl_private Intersection &ccl_restrict
                                                            linked_isect)
 {
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
@@ -139,7 +139,7 @@ ccl_device bool shadow_linking_pick_light_intersection(KernelGlobals kg,
                                   0x68bc21eb);
 
   /* Indicate that no intersection has been picked yet. */
-  linked_isect->prim = PRIM_NONE;
+  linked_isect.prim = PRIM_NONE;
 
   int num_hits = 0;
 
@@ -154,8 +154,8 @@ ccl_device bool shadow_linking_pick_light_intersection(KernelGlobals kg,
   num_hits = lights_intersect_shadow_linked(kg,
                                             ray,
                                             linked_isect,
-                                            ray->self.prim,
-                                            ray->self.object,
+                                            ray.self.prim,
+                                            ray.self.object,
                                             last_type,
                                             path_visibility,
                                             path_flag,
@@ -193,7 +193,7 @@ ccl_device bool shadow_linking_intersect(KernelGlobals kg, IntegratorState state
   ray.self.light_prim = PRIM_NONE;
 
   Intersection isect ccl_optional_struct_init;
-  if (!shadow_linking_pick_light_intersection(kg, state, &ray, &isect)) {
+  if (!shadow_linking_pick_light_intersection(kg, state, ray, isect)) {
     /* No light is hit, no need in the extra shadow ray for the direct light. */
     return false;
   }

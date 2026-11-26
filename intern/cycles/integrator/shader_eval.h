@@ -36,15 +36,15 @@ class ShaderEval {
             const std::function<void(device_vector<float> &)> &read_output);
 
  protected:
-  bool eval_cpu(Device *device,
+  bool eval_cpu(Device &device,
                 const ShaderEvalType type,
                 device_vector<KernelShaderEvalInput> &input,
                 device_vector<float> &output,
                 const int64_t work_size);
-  bool eval_gpu(Device *device,
+  bool eval_gpu(Device &device,
                 const ShaderEvalType type,
-                device_vector<KernelShaderEvalInput> &input,
-                device_vector<float> &output,
+                const device_vector<KernelShaderEvalInput> &input,
+                const device_vector<float> &output,
                 const int64_t work_size);
 
   Device *device_;

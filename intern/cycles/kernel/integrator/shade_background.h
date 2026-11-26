@@ -54,7 +54,7 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
 
   /* Use fast constant background color if available. */
   Spectrum L = zero_spectrum();
-  if (surface_shader_constant_emission(kg, shader, &L)) {
+  if (surface_shader_constant_emission(kg, shader, L)) {
     result = SHADER_EVAL_OK;
     return L;
   }
@@ -87,7 +87,7 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
       kg, state, emission_sd, render_buffer, path_visibility, path_flag | PATH_RAY_EMISSION);
 
   result = (emission_sd->runtime_flag & SR_CACHE_MISS) ? SHADER_EVAL_CACHE_MISS : SHADER_EVAL_OK;
-  return surface_shader_background(emission_sd);
+  return surface_shader_background(*emission_sd);
 }
 
 ccl_device_inline ShaderEvalResult integrate_background(

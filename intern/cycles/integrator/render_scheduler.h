@@ -239,10 +239,10 @@ class RenderScheduler {
   void update_state_for_render_work(const RenderWork &render_work);
 
   /* Returns true if any work was scheduled. */
-  bool set_postprocess_render_work(RenderWork *render_work);
+  bool set_postprocess_render_work(RenderWork &render_work);
 
   /*  Set work which is to be performed after all tiles has been rendered. */
-  void set_full_frame_render_work(RenderWork *render_work);
+  void set_full_frame_render_work(RenderWork &render_work);
 
   /* Update start resolution divider based on the accumulated timing information, preserving nice
    * feeling navigation feel. */

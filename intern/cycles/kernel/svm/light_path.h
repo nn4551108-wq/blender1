@@ -101,13 +101,13 @@ ccl_device_noinline void svm_node_light_path(KernelGlobals kg,
 
 /* Light Falloff Node */
 
-ccl_device_noinline void svm_node_light_falloff(ccl_private ShaderData *sd,
+ccl_device_noinline void svm_node_light_falloff(ccl_private const ShaderData &sd,
                                                 ccl_private float *ccl_restrict stack,
                                                 const ccl_global SVMNodeLightFalloff &ccl_restrict
                                                     node)
 {
   float strength = stack_load(stack, node.strength);
-  if (sd->ray_length == FLT_MAX) {
+  if (sd.ray_length == FLT_MAX) {
     /* Distant lights (which have a ray_length of FLT_MAX) overflow when using most outputs of
      * the light falloff node. So just ignore the node in that case. */
     stack_store_float(stack, node.out_offset, strength);
@@ -118,17 +118,17 @@ ccl_device_noinline void svm_node_light_falloff(ccl_private ShaderData *sd,
     case NODE_LIGHT_FALLOFF_QUADRATIC:
       break;
     case NODE_LIGHT_FALLOFF_LINEAR:
-      strength *= sd->ray_length;
+      strength *= sd.ray_length;
       break;
     case NODE_LIGHT_FALLOFF_CONSTANT:
-      strength *= sd->ray_length * sd->ray_length;
+      strength *= sd.ray_length * sd.ray_length;
       break;
   }
 
   const float smooth = stack_load(stack, node.smooth);
 
   if (smooth > 0.0f) {
-    const float squared = sd->ray_length * sd->ray_length;
+    const float squared = sd.ray_length * sd.ray_length;
     strength *= squared / (smooth + squared);
   }
 

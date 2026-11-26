@@ -121,17 +121,17 @@ ccl_device float curve_thickness(KernelGlobals kg, const ccl_private ShaderData 
 
   const float normalized_r = r * (1.0f / M_SQRT3_F);
   float3 dir = make_float3(normalized_r, normalized_r, normalized_r);
-  object_dir_transform(kg, sd, &dir);
+  object_dir_transform(kg, *sd, dir);
   return len(dir);
 }
 
 /* Curve random */
 
-ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (sd->type & PRIMITIVE_CURVE) {
-    const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_CURVE_RANDOM);
-    return is_attribute_found(desc) ? curve_attribute<float>(kg, sd, desc) : 0.0f;
+  if (sd.type & PRIMITIVE_CURVE) {
+    const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_CURVE_RANDOM);
+    return is_attribute_found(desc) ? curve_attribute<float>(kg, &sd, desc) : 0.0f;
   }
   return 0.0f;
 }
@@ -176,12 +176,12 @@ ccl_device float3 curve_tangent_normal(const ccl_private ShaderData *sd)
 
 /* Curve bounds utility function */
 
-ccl_device_inline void curvebounds(ccl_private float *lower,
-                                   ccl_private float *upper,
-                                   ccl_private float *extremta,
-                                   ccl_private float *extrema,
-                                   ccl_private float *extremtb,
-                                   ccl_private float *extremb,
+ccl_device_inline void curvebounds(ccl_private float &lower,
+                                   ccl_private float &upper,
+                                   ccl_private float &extremta,
+                                   ccl_private float &extrema,
+                                   ccl_private float &extremtb,
+                                   ccl_private float &extremb,
                                    float p0,
                                    float p1,
                                    float p2,
@@ -191,16 +191,16 @@ ccl_device_inline void curvebounds(ccl_private float *lower,
   float ta = -1.0f;
   float tb = -1.0f;
 
-  *extremta = -1.0f;
-  *extremtb = -1.0f;
-  *upper = p0;
-  *lower = (p0 + p1) + (p2 + p3);
-  *extrema = *upper;
-  *extremb = *lower;
+  extremta = -1.0f;
+  extremtb = -1.0f;
+  upper = p0;
+  lower = (p0 + p1) + (p2 + p3);
+  extrema = upper;
+  extremb = lower;
 
-  if (*lower >= *upper) {
-    *upper = *lower;
-    *lower = p0;
+  if (lower >= upper) {
+    upper = lower;
+    lower = p0;
   }
 
   if (halfdiscroot >= 0) {
@@ -216,21 +216,21 @@ ccl_device_inline void curvebounds(ccl_private float *lower,
   if (ta > 0.0f && ta < 1.0f) {
     t2 = ta * ta;
     t3 = t2 * ta;
-    *extremta = ta;
-    *extrema = p3 * t3 + p2 * t2 + p1 * ta + p0;
+    extremta = ta;
+    extrema = p3 * t3 + p2 * t2 + p1 * ta + p0;
 
-    *upper = fmaxf(*extrema, *upper);
-    *lower = fminf(*extrema, *lower);
+    upper = fmaxf(extrema, upper);
+    lower = fminf(extrema, lower);
   }
 
   if (tb > 0.0f && tb < 1.0f) {
     t2 = tb * tb;
     t3 = t2 * tb;
-    *extremtb = tb;
-    *extremb = p3 * t3 + p2 * t2 + p1 * tb + p0;
+    extremtb = tb;
+    extremb = p3 * t3 + p2 * t2 + p1 * tb + p0;
 
-    *upper = fmaxf(*extremb, *upper);
-    *lower = fminf(*extremb, *lower);
+    upper = fmaxf(extremb, upper);
+    lower = fminf(extremb, lower);
   }
 }
 

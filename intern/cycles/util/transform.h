@@ -384,9 +384,9 @@ ccl_device_inline bool transform_equal_threshold(const Transform &A,
   return true;
 }
 
-ccl_device_inline float3 transform_get_column(const Transform *t, const int column)
+ccl_device_inline float3 transform_get_column(const Transform &t, const int column)
 {
-  return make_float3(t->x[column], t->y[column], t->z[column]);
+  return make_float3(t.x[column], t.y[column], t.z[column]);
 }
 
 ccl_device_inline void transform_set_column(Transform *t, const int column, const float3 value)
@@ -396,7 +396,7 @@ ccl_device_inline void transform_set_column(Transform *t, const int column, cons
   t->z[column] = value.z;
 }
 
-ccl_device_inline float3 transform_get_translation(const Transform *t)
+ccl_device_inline float3 transform_get_translation(const Transform &t)
 {
   return transform_get_column(t, 3);
 }
@@ -412,9 +412,9 @@ ccl_device_inline bool transform_uniform_scale(const Transform &tfm, float &scal
   const float sx = len_squared(make_float3(tfm.x));
   const float sy = len_squared(make_float3(tfm.y));
   const float sz = len_squared(make_float3(tfm.z));
-  const float stx = len_squared(transform_get_column(&tfm, 0));
-  const float sty = len_squared(transform_get_column(&tfm, 1));
-  const float stz = len_squared(transform_get_column(&tfm, 2));
+  const float stx = len_squared(transform_get_column(tfm, 0));
+  const float sty = len_squared(transform_get_column(tfm, 1));
+  const float stz = len_squared(transform_get_column(tfm, 2));
 
   if (fabsf(sx - sy) < eps && fabsf(sx - sz) < eps && fabsf(sx - stx) < eps &&
       fabsf(sx - sty) < eps && fabsf(sx - stz) < eps)
@@ -428,9 +428,9 @@ ccl_device_inline bool transform_uniform_scale(const Transform &tfm, float &scal
 
 ccl_device_inline bool transform_negative_scale(const Transform &tfm)
 {
-  const float3 c0 = transform_get_column(&tfm, 0);
-  const float3 c1 = transform_get_column(&tfm, 1);
-  const float3 c2 = transform_get_column(&tfm, 2);
+  const float3 c0 = transform_get_column(tfm, 0);
+  const float3 c1 = transform_get_column(tfm, 1);
+  const float3 c2 = transform_get_column(tfm, 2);
 
   return (dot(cross(c0, c1), c2) < 0.0f);
 }
@@ -439,9 +439,9 @@ ccl_device_inline Transform transform_clear_scale(const Transform &tfm)
 {
   Transform ntfm = tfm;
 
-  transform_set_column(&ntfm, 0, normalize(transform_get_column(&ntfm, 0)));
-  transform_set_column(&ntfm, 1, normalize(transform_get_column(&ntfm, 1)));
-  transform_set_column(&ntfm, 2, normalize(transform_get_column(&ntfm, 2)));
+  transform_set_column(&ntfm, 0, normalize(transform_get_column(ntfm, 0)));
+  transform_set_column(&ntfm, 1, normalize(transform_get_column(ntfm, 1)));
+  transform_set_column(&ntfm, 2, normalize(transform_get_column(ntfm, 2)));
 
   return ntfm;
 }
@@ -574,8 +574,8 @@ ccl_device_inline Transform transform_inverse(const Transform tfm)
   return transform_inverse_impl(tfm);
 }
 
-ccl_device_inline void transform_compose(ccl_private Transform *tfm,
-                                         const ccl_private DecomposedTransform *decomp)
+ccl_device_inline void transform_compose(ccl_private Transform &tfm,
+                                         const ccl_private DecomposedTransform &decomp)
 {
   /* rotation */
   float q0;
@@ -592,10 +592,10 @@ ccl_device_inline void transform_compose(ccl_private Transform *tfm,
   float qbc;
   float qcc;
 
-  q0 = M_SQRT2_F * decomp->x.w;
-  q1 = M_SQRT2_F * decomp->x.x;
-  q2 = M_SQRT2_F * decomp->x.y;
-  q3 = M_SQRT2_F * decomp->x.z;
+  q0 = M_SQRT2_F * decomp.x.w;
+  q1 = M_SQRT2_F * decomp.x.x;
+  q2 = M_SQRT2_F * decomp.x.y;
+  q3 = M_SQRT2_F * decomp.x.z;
 
   qda = q0 * q1;
   qdb = q0 * q2;
@@ -612,21 +612,21 @@ ccl_device_inline void transform_compose(ccl_private Transform *tfm,
   const float3 rotation_z = make_float3(-qdb + qac, qda + qbc, 1.0f - qaa - qbb);
 
   /* scale */
-  const float3 scale_x = make_float3(decomp->y.w, decomp->z.z, decomp->w.y);
-  const float3 scale_y = make_float3(decomp->z.x, decomp->z.w, decomp->w.z);
-  const float3 scale_z = make_float3(decomp->z.y, decomp->w.x, decomp->w.w);
+  const float3 scale_x = make_float3(decomp.y.w, decomp.z.z, decomp.w.y);
+  const float3 scale_y = make_float3(decomp.z.x, decomp.z.w, decomp.w.z);
+  const float3 scale_z = make_float3(decomp.z.y, decomp.w.x, decomp.w.w);
 
   /* compose with translation */
-  tfm->x = make_float4(
-      dot(rotation_x, scale_x), dot(rotation_x, scale_y), dot(rotation_x, scale_z), decomp->y.x);
-  tfm->y = make_float4(
-      dot(rotation_y, scale_x), dot(rotation_y, scale_y), dot(rotation_y, scale_z), decomp->y.y);
-  tfm->z = make_float4(
-      dot(rotation_z, scale_x), dot(rotation_z, scale_y), dot(rotation_z, scale_z), decomp->y.z);
+  tfm.x = make_float4(
+      dot(rotation_x, scale_x), dot(rotation_x, scale_y), dot(rotation_x, scale_z), decomp.y.x);
+  tfm.y = make_float4(
+      dot(rotation_y, scale_x), dot(rotation_y, scale_y), dot(rotation_y, scale_z), decomp.y.y);
+  tfm.z = make_float4(
+      dot(rotation_z, scale_x), dot(rotation_z, scale_y), dot(rotation_z, scale_z), decomp.y.z);
 }
 
 /* Interpolate from array of decomposed transforms. */
-ccl_device void transform_motion_array_interpolate(ccl_private Transform *tfm,
+ccl_device void transform_motion_array_interpolate(ccl_private Transform &tfm,
                                                    const ccl_global DecomposedTransform *motion,
                                                    const int numsteps,
                                                    const float time)
@@ -647,18 +647,19 @@ ccl_device void transform_motion_array_interpolate(ccl_private Transform *tfm,
   decomp.w = (1.0f - t) * a->w + t * b->w;
 
   /* Compose rotation, translation, scale into matrix. */
-  transform_compose(tfm, &decomp);
+  transform_compose(tfm, decomp);
 }
 
-ccl_device_inline bool transform_isfinite_safe(ccl_private Transform *tfm)
+ccl_device_inline bool transform_isfinite_safe(ccl_private const Transform &tfm)
 {
-  return isfinite_safe(tfm->x) && isfinite_safe(tfm->y) && isfinite_safe(tfm->z);
+  return isfinite_safe(tfm.x) && isfinite_safe(tfm.y) && isfinite_safe(tfm.z);
 }
 
-ccl_device_inline bool transform_decomposed_isfinite_safe(ccl_private DecomposedTransform *decomp)
+ccl_device_inline bool transform_decomposed_isfinite_safe(
+    ccl_private const DecomposedTransform &decomp)
 {
-  return isfinite_safe(decomp->x) && isfinite_safe(decomp->y) && isfinite_safe(decomp->z) &&
-         isfinite_safe(decomp->w);
+  return isfinite_safe(decomp.x) && isfinite_safe(decomp.y) && isfinite_safe(decomp.z) &&
+         isfinite_safe(decomp.w);
 }
 
 #ifndef __KERNEL_GPU__

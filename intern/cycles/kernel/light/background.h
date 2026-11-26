@@ -153,17 +153,17 @@ ccl_device float background_map_pdf(KernelGlobals kg, const float3 direction)
 ccl_device_inline bool background_portal_data_fetch_and_check_side(KernelGlobals kg,
                                                                    const float3 P,
                                                                    const int index,
-                                                                   ccl_private float3 *lightpos,
-                                                                   ccl_private float3 *dir)
+                                                                   ccl_private float3 &lightpos,
+                                                                   ccl_private float3 &dir)
 {
   const int portal = kernel_data.integrator.portal_offset + index;
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, portal);
 
-  *lightpos = klight->co;
-  *dir = klight->area.dir;
+  lightpos = klight->co;
+  dir = klight->area.dir;
 
   /* Check whether portal is on the right side. */
-  if (dot(*dir, P - *lightpos) > 1e-4f) {
+  if (dot(dir, P - lightpos) > 1e-4f) {
     return true;
   }
 
@@ -186,7 +186,7 @@ ccl_device_inline float background_portal_pdf(KernelGlobals kg,
 
     float3 lightpos;
     float3 dir;
-    if (!background_portal_data_fetch_and_check_side(kg, P, p, &lightpos, &dir)) {
+    if (!background_portal_data_fetch_and_check_side(kg, P, p, lightpos, dir)) {
       continue;
     }
 
@@ -227,12 +227,12 @@ ccl_device_inline float background_portal_pdf(KernelGlobals kg,
 
     if (is_round) {
       float t;
-      const float3 D = normalize_len(lightpos - P, &t);
+      const float3 D = normalize_len(lightpos - P, t);
       portal_pdf += fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
     }
     else {
       portal_pdf += area_light_rect_sample(
-          P, &lightpos, axis_u, len_u, axis_v, len_v, zero_float2(), false);
+          P, lightpos, axis_u, len_u, axis_v, len_v, zero_float2(), false);
     }
   }
 
@@ -250,7 +250,7 @@ ccl_device int background_num_possible_portals(KernelGlobals kg, const float3 P)
   for (int p = 0; p < kernel_data.integrator.num_portals; p++) {
     float3 lightpos;
     float3 dir;
-    if (background_portal_data_fetch_and_check_side(kg, P, p, &lightpos, &dir)) {
+    if (background_portal_data_fetch_and_check_side(kg, P, p, lightpos, dir)) {
       num_possible_portals++;
     }
   }
@@ -261,7 +261,7 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
                                            const float3 P,
                                            float2 rand,
                                            const int num_possible,
-                                           ccl_private int *sampled_portal,
+                                           ccl_private int &sampled_portal,
                                            ccl_private float *pdf)
 {
   /* Pick a portal, then re-normalize rand.y. */
@@ -276,7 +276,7 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
     /* Search for the sampled portal. */
     float3 lightpos;
     float3 dir;
-    if (!background_portal_data_fetch_and_check_side(kg, P, p, &lightpos, &dir)) {
+    if (!background_portal_data_fetch_and_check_side(kg, P, p, lightpos, dir)) {
       continue;
     }
 
@@ -294,16 +294,16 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
       if (is_round) {
         lightpos += ellipse_sample(axis_u * len_u * 0.5f, axis_v * len_v * 0.5f, rand);
         float t;
-        D = normalize_len(lightpos - P, &t);
+        D = normalize_len(lightpos - P, t);
         *pdf = fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
       }
       else {
-        *pdf = area_light_rect_sample(P, &lightpos, axis_u, len_u, axis_v, len_v, rand, true);
+        *pdf = area_light_rect_sample(P, lightpos, axis_u, len_u, axis_v, len_v, rand, true);
         D = normalize(lightpos - P);
       }
 
       *pdf /= num_possible;
-      *sampled_portal = p;
+      sampled_portal = p;
       return D;
     }
 
@@ -320,7 +320,7 @@ ccl_device_inline float3 background_sun_sample(KernelGlobals kg,
   const float3 N = make_float3(kernel_data.background.sun);
   const float angle = kernel_data.background.sun.w;
   float unused;
-  return sample_uniform_cone(N, one_minus_cos(angle), rand, &unused, pdf);
+  return sample_uniform_cone(N, one_minus_cos(angle), rand, unused, pdf);
 }
 
 ccl_device_inline float background_sun_pdf(KernelGlobals kg, const float3 D)
@@ -377,7 +377,7 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
 
     /* Sample a portal. */
     int portal;
-    D = background_portal_sample(kg, P, rand, num_portals, &portal, pdf);
+    D = background_portal_sample(kg, P, rand, num_portals, portal, pdf);
     if (num_portals > 1) {
       /* Ignore the chosen portal, its pdf is already included. */
       *pdf += background_portal_pdf(kg, P, D, portal, nullptr);

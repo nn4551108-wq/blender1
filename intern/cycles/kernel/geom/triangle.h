@@ -68,9 +68,9 @@ ccl_device_inline void triangle_point_normal(KernelGlobals kg,
                                              const int prim,
                                              const float u,
                                              const float v,
-                                             ccl_private float3 *P,
-                                             ccl_private float3 *Ng,
-                                             ccl_private int *shader)
+                                             ccl_private float3 &P,
+                                             ccl_private float3 &Ng,
+                                             ccl_private int &shader)
 {
   /* load triangle vertices */
   const int position_offset = kernel_data_fetch(objects, object).position_offset;
@@ -81,18 +81,18 @@ ccl_device_inline void triangle_point_normal(KernelGlobals kg,
 
   /* compute point */
   const float w = 1.0f - u - v;
-  *P = (w * v0 + u * v1 + v * v2);
+  P = (w * v0 + u * v1 + v * v2);
   /* get object flags */
   const uint object_flag = kernel_data_fetch(object_flag, object);
   /* compute normal */
   if (object_negative_scale_applied(object_flag)) {
-    *Ng = normalize(cross(v2 - v0, v1 - v0));
+    Ng = normalize(cross(v2 - v0, v1 - v0));
   }
   else {
-    *Ng = normalize(cross(v1 - v0, v2 - v0));
+    Ng = normalize(cross(v1 - v0, v2 - v0));
   }
   /* shader */
-  *shader = kernel_data_fetch(tri_shader, prim);
+  shader = kernel_data_fetch(tri_shader, prim);
 }
 
 /* Triangle vertex locations */
@@ -244,8 +244,8 @@ ccl_device_inline float3 triangle_smooth_normal_unnormalized_object_space(
 ccl_device_inline void triangle_dPdudv(KernelGlobals kg,
                                        const int object,
                                        const int prim,
-                                       ccl_private float3 *dPdu,
-                                       ccl_private float3 *dPdv)
+                                       ccl_private float3 &dPdu,
+                                       ccl_private float3 &dPdv)
 {
   /* fetch triangle vertex coordinates */
   const int position_offset = kernel_data_fetch(objects, object).position_offset;
@@ -255,8 +255,8 @@ ccl_device_inline void triangle_dPdudv(KernelGlobals kg,
   const float3 p2 = kernel_data_fetch(tri_verts, position_offset + tri_vindex.z);
 
   /* compute derivatives of P w.r.t. uv */
-  *dPdu = (p1 - p0);
-  *dPdv = (p2 - p0);
+  dPdu = (p1 - p0);
+  dPdv = (p2 - p0);
 }
 
 /* Partial derivative of f w.r.t. x, namely ∂f/∂x.

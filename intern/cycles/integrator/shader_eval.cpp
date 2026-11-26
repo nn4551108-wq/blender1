@@ -60,8 +60,8 @@ bool ShaderEval::eval(const ShaderEvalType type,
 
     /* Evaluate on CPU or GPU. */
     success = (device->info.type == DEVICE_CPU) ?
-                  eval_cpu(device, type, input, output, num_points) :
-                  eval_gpu(device, type, input, output, num_points);
+                  eval_cpu(*device, type, input, output, num_points) :
+                  eval_gpu(*device, type, input, output, num_points);
 
     /* Copy data back from device if not canceled. */
     if (success) {
@@ -76,15 +76,15 @@ bool ShaderEval::eval(const ShaderEvalType type,
   return success;
 }
 
-bool ShaderEval::eval_cpu(Device *device,
+bool ShaderEval::eval_cpu(Device &device,
                           const ShaderEvalType type,
                           device_vector<KernelShaderEvalInput> &input,
                           device_vector<float> &output,
                           const int64_t work_size)
 {
-  vector<ThreadKernelGlobalsCPU> *kernel_thread_globals =
-      device->acquire_cpu_kernel_thread_globals();
-  SCOPED_DEFER(device->release_cpu_kernel_thread_globals());
+  const vector<ThreadKernelGlobalsCPU> *kernel_thread_globals =
+      device.acquire_cpu_kernel_thread_globals();
+  SCOPED_DEFER(device.release_cpu_kernel_thread_globals());
 
   /* Find required kernel function. */
   const CPUKernels &kernels = Device::get_cpu_kernels();
@@ -94,7 +94,7 @@ bool ShaderEval::eval_cpu(Device *device,
   float *output_data = output.data();
   bool success = true;
 
-  tbb::task_arena local_arena(device->info.cpu_threads);
+  tbb::task_arena local_arena(device.info.cpu_threads);
   local_arena.execute([&]() {
     parallel_for(int64_t(0), work_size, [&](int64_t work_index) {
       /* TODO: is this fast enough? */
@@ -126,10 +126,10 @@ bool ShaderEval::eval_cpu(Device *device,
   return success;
 }
 
-bool ShaderEval::eval_gpu(Device *device,
+bool ShaderEval::eval_gpu(Device &device,
                           const ShaderEvalType type,
-                          device_vector<KernelShaderEvalInput> &input,
-                          device_vector<float> &output,
+                          const device_vector<KernelShaderEvalInput> &input,
+                          const device_vector<float> &output,
                           const int64_t work_size)
 {
   /* Find required kernel function. */
@@ -149,10 +149,10 @@ bool ShaderEval::eval_gpu(Device *device,
   };
 
   /* Create device queue. */
-  unique_ptr<DeviceQueue> queue = device->gpu_queue_create();
+  unique_ptr<DeviceQueue> queue = device.gpu_queue_create();
   queue->init_execution();
 
-  device_vector<uint> cache_miss(device, "ShaderEval cache_miss", MEM_READ_WRITE);
+  device_vector<uint> cache_miss(&device, "ShaderEval cache_miss", MEM_READ_WRITE);
   cache_miss.alloc(1);
   cache_miss[0] = false;
 
@@ -168,16 +168,16 @@ bool ShaderEval::eval_gpu(Device *device,
     int32_t d_work_size = std::min(chunk_size, int32_t(work_size) - d_offset);
 
     do {
-      if (device->have_error() || progress_.get_cancel()) {
+      if (device.have_error() || progress_.get_cancel()) {
         return false;
       }
 
       if (cache_miss[0]) {
         /* Update image cache if needed. */
-        device->image_load_requested_gpu(*queue);
+        device.image_load_requested_gpu(*queue);
         cache_miss[0] = false;
 
-        if (device->have_error() || progress_.get_cancel()) {
+        if (device.have_error() || progress_.get_cancel()) {
           return false;
         }
       }

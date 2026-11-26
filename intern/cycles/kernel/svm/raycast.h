@@ -23,7 +23,7 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device bool svm_raycast(KernelGlobals kg,
                             ConstIntegratorState /*state*/,
-                            ccl_private ShaderData *sd,
+                            ccl_private const ShaderData *sd,
                             const float3 position,
                             const float3 direction,
                             const float distance,
@@ -93,10 +93,10 @@ ccl_device_inline void svm_raycast_attr_eval_and_store(
     ccl_private ShaderData &hit_sd)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, &hit_sd, attribute_node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, hit_sd, attribute_node, type);
 
   const float3 data = svm_node_attr_surface_eval<float3>(
-      kg, &hit_sd, stack, attribute_node, type, desc);
+      kg, hit_sd, stack, attribute_node, type, desc);
   svm_node_attr_store(type, stack, attribute_node.out_offset, data);
 }
 

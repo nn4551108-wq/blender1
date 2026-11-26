@@ -24,7 +24,7 @@ void Profiler::run()
   auto start_time = std::chrono::system_clock::now();
   while (!do_stop_worker) {
     thread_scoped_lock lock(mutex);
-    for (ProfilingState *state : states) {
+    for (const ProfilingState *state : states) {
       const uint32_t cur_event = state->event;
       const int32_t cur_shader = state->shader;
       const int32_t cur_object = state->object;

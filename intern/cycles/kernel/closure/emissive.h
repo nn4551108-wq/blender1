@@ -13,27 +13,27 @@ CCL_NAMESPACE_BEGIN
 
 /* BACKGROUND CLOSURE */
 
-ccl_device void background_setup(ccl_private ShaderData *sd, const Spectrum weight)
+ccl_device void background_setup(ccl_private ShaderData &sd, const Spectrum weight)
 {
-  if (sd->runtime_flag & SR_EMISSION) {
-    sd->closure_emission_background += weight;
+  if (sd.runtime_flag & SR_EMISSION) {
+    sd.closure_emission_background += weight;
   }
   else {
-    sd->runtime_flag |= SR_EMISSION;
-    sd->closure_emission_background = weight;
+    sd.runtime_flag |= SR_EMISSION;
+    sd.closure_emission_background = weight;
   }
 }
 
 /* EMISSION CLOSURE */
 
-ccl_device void emission_setup(ccl_private ShaderData *sd, const Spectrum weight)
+ccl_device void emission_setup(ccl_private ShaderData &sd, const Spectrum weight)
 {
-  if (sd->runtime_flag & SR_EMISSION) {
-    sd->closure_emission_background += weight;
+  if (sd.runtime_flag & SR_EMISSION) {
+    sd.closure_emission_background += weight;
   }
   else {
-    sd->runtime_flag |= SR_EMISSION;
-    sd->closure_emission_background = weight;
+    sd.runtime_flag |= SR_EMISSION;
+    sd.closure_emission_background = weight;
   }
 }
 
@@ -49,8 +49,8 @@ ccl_device float emissive_pdf(const float3 Ng, const float3 wi)
 ccl_device void emissive_sample(const float3 /*Ng*/,
                                 const float /*randu*/,
                                 const float /*randv*/,
-                                ccl_private float3 * /*wi*/,
-                                ccl_private float * /*pdf*/)
+                                ccl_private const float3 * /*wi*/,
+                                ccl_private const float * /*pdf*/)
 {
   /* todo: not implemented and used yet */
 }

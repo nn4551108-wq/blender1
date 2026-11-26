@@ -77,7 +77,7 @@ bool PathTraceWork::has_multiple_works() const
            effective_big_tile_params_.full_y == effective_buffer_params_.full_y);
 }
 
-void PathTraceWork::copy_to_render_buffers(RenderBuffers *render_buffers)
+void PathTraceWork::copy_to_render_buffers(RenderBuffers &render_buffers)
 {
   copy_render_buffers_from_device();
 
@@ -91,12 +91,12 @@ void PathTraceWork::copy_to_render_buffers(RenderBuffers *render_buffers)
   const int64_t offset_in_floats = offset_y * row_stride;
 
   const float *src = buffers_->buffer.data();
-  float *dst = render_buffers->buffer.data() + offset_in_floats;
+  float *dst = render_buffers.buffer.data() + offset_in_floats;
 
   memcpy(dst, src, data_size);
 }
 
-void PathTraceWork::copy_from_render_buffers(const RenderBuffers *render_buffers)
+void PathTraceWork::copy_from_render_buffers(const RenderBuffers &render_buffers)
 {
   const int64_t width = effective_buffer_params_.width;
   const int64_t height = effective_buffer_params_.height;
@@ -107,7 +107,7 @@ void PathTraceWork::copy_from_render_buffers(const RenderBuffers *render_buffers
   const int64_t offset_y = effective_buffer_params_.full_y - effective_big_tile_params_.full_y;
   const int64_t offset_in_floats = offset_y * row_stride;
 
-  const float *src = render_buffers->buffer.data() + offset_in_floats;
+  const float *src = render_buffers.buffer.data() + offset_in_floats;
   float *dst = buffers_->buffer.data();
 
   memcpy(dst, src, data_size);
@@ -115,14 +115,14 @@ void PathTraceWork::copy_from_render_buffers(const RenderBuffers *render_buffers
   copy_render_buffers_to_device();
 }
 
-void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers *render_buffers)
+void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers &render_buffers)
 {
   const int64_t width = effective_denoised_buffer_params_.width;
   const int64_t offset_y = effective_denoised_buffer_params_.full_y -
                            effective_denoised_big_tile_params_.full_y;
   const int64_t offset = offset_y * width;
 
-  render_buffers_host_copy_denoised(buffers_.get(),
+  render_buffers_host_copy_denoised(*buffers_.get(),
                                     effective_denoised_buffer_params_,
                                     render_buffers,
                                     effective_denoised_buffer_params_,
@@ -204,7 +204,7 @@ PassAccessor::PassAccessInfo PathTraceWork::get_display_pass_access_info(PassMod
 }
 
 PassAccessor::Destination PathTraceWork::get_display_destination_template(
-    const PathTraceDisplay *display, const PassMode mode) const
+    const PathTraceDisplay &display, const PassMode mode) const
 {
   PassAccessor::Destination destination(film_->get_display_pass(), mode);
 
@@ -215,7 +215,7 @@ PassAccessor::Destination PathTraceWork::get_display_destination_template(
                                                     effective_denoised_buffer_params_ :
                                                     effective_buffer_params_;
 
-  const int2 display_texture_size = display->get_texture_size();
+  const int2 display_texture_size = display.get_texture_size();
   const int texture_x = effective_buffer_params.full_x - effective_big_tile_params.full_x +
                         effective_buffer_params.window_x - effective_big_tile_params.window_x;
   const int texture_y = effective_buffer_params.full_y - effective_big_tile_params.full_y +

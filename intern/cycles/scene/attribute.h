@@ -100,7 +100,7 @@ class Attribute {
   void resize(const size_t num_elements);
 
   /* Allocate or free motion steps, matching the geometry's motion_steps. */
-  void add_motion(const Geometry *geom);
+  void add_motion(const Geometry &geom);
   void remove_motion();
   bool has_motion() const
   {
@@ -193,7 +193,7 @@ class Attribute {
   static ustring osl_name(AttributeStandard std);
   static ustring osl_name(ustring name);
 
-  bool matches_standard(const Geometry *geometry, AttributeStandard std) const;
+  bool matches_standard(const Geometry &geometry, AttributeStandard std) const;
 
   static AttrKernelDataType kernel_type(const Attribute &attr);
 

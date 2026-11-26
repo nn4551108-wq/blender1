@@ -170,18 +170,18 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       }
       break;
       SVM_CASE(NODE_CLOSURE_SET_WEIGHT)
-      svm_node_closure_set_weight(&closure_weight,
+      svm_node_closure_set_weight(closure_weight,
                                   svm_node_get<SVMNodeClosureSetWeight>(kg, &offset));
       break;
       SVM_CASE(NODE_CLOSURE_WEIGHT)
       svm_node_closure_weight(
-          stack, &closure_weight, svm_node_get<SVMNodeClosureWeight>(kg, &offset));
+          stack, closure_weight, svm_node_get<SVMNodeClosureWeight>(kg, &offset));
       break;
       SVM_CASE(NODE_EMISSION_WEIGHT)
       {
         const ccl_global auto &node = svm_node_get<SVMNodeEmissionWeight>(kg, &offset);
         IF_KERNEL_NODES_FEATURE (EMISSION) {
-          svm_node_emission_weight(stack, &closure_weight, node);
+          svm_node_emission_weight(stack, closure_weight, node);
         }
       }
       break;
@@ -274,7 +274,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
 #endif
         }
         else {
-          svm_node_attr_surface(kg, sd, stack, node);
+          svm_node_attr_surface(kg, *sd, stack, node);
         }
       }
       break;
@@ -282,7 +282,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       {
         const ccl_global auto &node = svm_node_get<SVMNodeAttr>(kg, &offset);
         IF_NOT_KERNEL_NODES_FEATURE (VOLUME) {
-          svm_node_attr_derivative(kg, sd, stack, node);
+          svm_node_attr_derivative(kg, *sd, stack, node);
         }
       }
       break;
@@ -331,7 +331,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       {
         const ccl_global auto &node = svm_node_get<SVMNodeClosureSetNormal>(kg, &offset);
         IF_KERNEL_NODES_FEATURE (BUMP) {
-          svm_node_set_normal(sd, stack, node);
+          svm_node_set_normal(*sd, stack, node);
         }
       }
       break;
@@ -339,7 +339,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       {
         const ccl_global auto &node = svm_node_get<SVMNodeEnterBumpEval>(kg, &offset);
         IF_KERNEL_NODES_FEATURE (BUMP_STATE) {
-          svm_node_enter_bump_eval(kg, sd, stack, node);
+          svm_node_enter_bump_eval(kg, *sd, stack, node);
         }
       }
       break;
@@ -347,7 +347,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       {
         const ccl_global auto &node = svm_node_get<SVMNodeLeaveBumpEval>(kg, &offset);
         IF_KERNEL_NODES_FEATURE (BUMP_STATE) {
-          svm_node_leave_bump_eval(sd, stack, node);
+          svm_node_leave_bump_eval(*sd, stack, node);
         }
       }
       break;
@@ -359,10 +359,10 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
           sd, stack, closure_weight, svm_node_get<SVMNodeClosureHoldout>(kg, &offset));
       break;
       SVM_CASE(NODE_FRESNEL)
-      svm_node_fresnel(sd, stack, svm_node_get<SVMNodeFresnel>(kg, &offset));
+      svm_node_fresnel(*sd, stack, svm_node_get<SVMNodeFresnel>(kg, &offset));
       break;
       SVM_CASE(NODE_LAYER_WEIGHT)
-      svm_node_layer_weight(sd, stack, svm_node_get<SVMNodeLayerWeight>(kg, &offset));
+      svm_node_layer_weight(*sd, stack, svm_node_get<SVMNodeLayerWeight>(kg, &offset));
       break;
       SVM_CASE(NODE_CLOSURE_VOLUME)
       {
@@ -471,7 +471,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_min_max(stack, svm_node_get<SVMNodeMinMax>(kg, &offset));
       break;
       SVM_CASE(NODE_CAMERA)
-      svm_node_camera(kg, sd, stack, svm_node_get<SVMNodeCamera>(kg, &offset));
+      svm_node_camera(kg, *sd, stack, svm_node_get<SVMNodeCamera>(kg, &offset));
       break;
       SVM_CASE(NODE_TEX_ENVIRONMENT)
       svm_node_tex_environment<float3>(
@@ -519,7 +519,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_normal(stack, svm_node_get<SVMNodeNormal>(kg, &offset));
       break;
       SVM_CASE(NODE_LIGHT_FALLOFF)
-      svm_node_light_falloff(sd, stack, svm_node_get<SVMNodeLightFalloff>(kg, &offset));
+      svm_node_light_falloff(*sd, stack, svm_node_get<SVMNodeLightFalloff>(kg, &offset));
       break;
       SVM_CASE(NODE_IES)
       svm_node_ies(kg, sd, stack, svm_node_get<SVMNodeIES>(kg, &offset));
@@ -542,7 +542,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       }
       break;
       SVM_CASE(NODE_NORMAL_MAP)
-      svm_node_normal_map(kg, sd, stack, svm_node_get<SVMNodeNormalMap>(kg, &offset));
+      svm_node_normal_map(kg, *sd, stack, svm_node_get<SVMNodeNormalMap>(kg, &offset));
       break;
       SVM_CASE(NODE_RADIAL_TILING)
       svm_node_radial_tiling<node_feature_mask>(stack,
@@ -598,10 +598,10 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_vector_rotate(stack, svm_node_get<SVMNodeVectorRotate>(kg, &offset));
       break;
       SVM_CASE(NODE_VECTOR_TRANSFORM)
-      svm_node_vector_transform(kg, sd, stack, svm_node_get<SVMNodeVectorTransform>(kg, &offset));
+      svm_node_vector_transform(kg, *sd, stack, svm_node_get<SVMNodeVectorTransform>(kg, &offset));
       break;
       SVM_CASE(NODE_WIREFRAME)
-      svm_node_wireframe(kg, sd, stack, svm_node_get<SVMNodeWireframe>(kg, &offset));
+      svm_node_wireframe(kg, *sd, stack, svm_node_get<SVMNodeWireframe>(kg, &offset));
       break;
       SVM_CASE(NODE_WAVELENGTH)
       svm_node_wavelength(kg, stack, svm_node_get<SVMNodeWavelength>(kg, &offset));

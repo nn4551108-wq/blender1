@@ -22,98 +22,98 @@ CCL_NAMESPACE_BEGIN
  * that only one of those can happen at a bounce, and so do not need to accumulate
  * them separately. */
 
-ccl_device_inline void bsdf_eval_init(ccl_private BsdfEval *eval,
-                                      const ccl_private ShaderClosure *sc,
+ccl_device_inline void bsdf_eval_init(ccl_private BsdfEval &eval,
+                                      const ccl_private ShaderClosure &sc,
                                       const float3 wo,
                                       Spectrum value)
 {
-  eval->diffuse = zero_spectrum();
-  eval->glossy = zero_spectrum();
+  eval.diffuse = zero_spectrum();
+  eval.glossy = zero_spectrum();
 
-  if (CLOSURE_IS_BSDF_DIFFUSE(sc->type)) {
-    eval->diffuse = value;
+  if (CLOSURE_IS_BSDF_DIFFUSE(sc.type)) {
+    eval.diffuse = value;
   }
-  else if (CLOSURE_IS_BSDF_GLOSSY(sc->type)) {
-    eval->glossy = value;
+  else if (CLOSURE_IS_BSDF_GLOSSY(sc.type)) {
+    eval.glossy = value;
   }
-  else if (CLOSURE_IS_GLASS(sc->type)) {
+  else if (CLOSURE_IS_GLASS(sc.type)) {
     /* Glass can count as glossy or transmission, depending on which side we end up on. */
-    if (dot(sc->N, wo) > 0.0f) {
-      eval->glossy = value;
+    if (dot(sc.N, wo) > 0.0f) {
+      eval.glossy = value;
     }
   }
 
-  eval->sum = value;
+  eval.sum = value;
 }
 
-ccl_device_inline void bsdf_eval_init(ccl_private BsdfEval *eval, Spectrum value)
+ccl_device_inline void bsdf_eval_init(ccl_private BsdfEval &eval, Spectrum value)
 {
-  eval->diffuse = zero_spectrum();
-  eval->glossy = zero_spectrum();
-  eval->sum = value;
+  eval.diffuse = zero_spectrum();
+  eval.glossy = zero_spectrum();
+  eval.sum = value;
 }
 
-ccl_device_inline void bsdf_eval_accum(ccl_private BsdfEval *eval,
-                                       const ccl_private ShaderClosure *sc,
+ccl_device_inline void bsdf_eval_accum(ccl_private BsdfEval &eval,
+                                       const ccl_private ShaderClosure &sc,
                                        const float3 wo,
                                        Spectrum value)
 {
-  if (CLOSURE_IS_BSDF_DIFFUSE(sc->type)) {
-    eval->diffuse += value;
+  if (CLOSURE_IS_BSDF_DIFFUSE(sc.type)) {
+    eval.diffuse += value;
   }
-  else if (CLOSURE_IS_BSDF_GLOSSY(sc->type)) {
-    eval->glossy += value;
+  else if (CLOSURE_IS_BSDF_GLOSSY(sc.type)) {
+    eval.glossy += value;
   }
-  else if (CLOSURE_IS_GLASS(sc->type)) {
-    if (dot(sc->N, wo) > 0.0f) {
-      eval->glossy += value;
+  else if (CLOSURE_IS_GLASS(sc.type)) {
+    if (dot(sc.N, wo) > 0.0f) {
+      eval.glossy += value;
     }
   }
 
-  eval->sum += value;
+  eval.sum += value;
 }
 
-ccl_device_inline void bsdf_eval_accum(ccl_private BsdfEval *eval, Spectrum value)
+ccl_device_inline void bsdf_eval_accum(ccl_private BsdfEval &eval, Spectrum value)
 {
-  eval->sum += value;
+  eval.sum += value;
 }
 
-ccl_device_inline bool bsdf_eval_is_zero(ccl_private BsdfEval *eval)
+ccl_device_inline bool bsdf_eval_is_zero(ccl_private const BsdfEval &eval)
 {
-  return is_zero(eval->sum);
+  return is_zero(eval.sum);
 }
 
-ccl_device_inline void bsdf_eval_mul(ccl_private BsdfEval *eval, const float value)
+ccl_device_inline void bsdf_eval_mul(ccl_private BsdfEval &eval, const float value)
 {
-  eval->diffuse *= value;
-  eval->glossy *= value;
-  eval->sum *= value;
+  eval.diffuse *= value;
+  eval.glossy *= value;
+  eval.sum *= value;
 }
 
-ccl_device_inline void bsdf_eval_mul(ccl_private BsdfEval *eval, Spectrum value)
+ccl_device_inline void bsdf_eval_mul(ccl_private BsdfEval &eval, Spectrum value)
 {
-  eval->diffuse *= value;
-  eval->glossy *= value;
-  eval->sum *= value;
+  eval.diffuse *= value;
+  eval.glossy *= value;
+  eval.sum *= value;
 }
 
-ccl_device_inline Spectrum bsdf_eval_sum(const ccl_private BsdfEval *eval)
+ccl_device_inline Spectrum bsdf_eval_sum(const ccl_private BsdfEval &eval)
 {
-  return eval->sum;
+  return eval.sum;
 }
 
-ccl_device_inline Spectrum bsdf_eval_pass_diffuse_weight(const ccl_private BsdfEval *eval)
+ccl_device_inline Spectrum bsdf_eval_pass_diffuse_weight(const ccl_private BsdfEval &eval)
 {
   /* Ratio of diffuse weight to recover proportions for writing to render pass.
    * We assume reflection, transmission and volume scatter to be exclusive. */
-  return safe_divide(eval->diffuse, eval->sum);
+  return safe_divide(eval.diffuse, eval.sum);
 }
 
-ccl_device_inline Spectrum bsdf_eval_pass_glossy_weight(const ccl_private BsdfEval *eval)
+ccl_device_inline Spectrum bsdf_eval_pass_glossy_weight(const ccl_private BsdfEval &eval)
 {
   /* Ratio of glossy weight to recover proportions for writing to render pass.
    * We assume reflection, transmission and volume scatter to be exclusive. */
-  return safe_divide(eval->glossy, eval->sum);
+  return safe_divide(eval.glossy, eval.sum);
 }
 
 /* --------------------------------------------------------------------

@@ -104,7 +104,7 @@ NODE_DEFINE(Film)
   SOCKET_FLOAT(mist_depth, "Mist Depth", 100.0f);
   SOCKET_FLOAT(mist_falloff, "Mist Falloff", 1.0f);
 
-  const NodeEnum *pass_type_enum = Pass::get_type_enum();
+  const NodeEnum *pass_type_enum = &Pass::get_type_enum();
   SOCKET_ENUM(display_pass, "Display Pass", *pass_type_enum, PASS_COMBINED);
 
   SOCKET_BOOLEAN(show_active_pixels, "Show Active Pixels", false);
@@ -135,13 +135,13 @@ Film::Film() : Node(get_node_type()), filter_table_offset_(TABLE_OFFSET_INVALID)
 
 Film::~Film() = default;
 
-void Film::add_default(Scene *scene)
+void Film::add_default(Scene &scene)
 {
-  Pass *pass = scene->create_node<Pass>();
+  Pass *pass = scene.create_node<Pass>();
   pass->set_type(PASS_COMBINED);
 }
 
-void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
+void Film::device_update(Device *device, DeviceScene &dscene, Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -153,9 +153,9 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
     }
   });
 
-  device_free(device, dscene, scene);
+  device_free(device, &dscene, scene);
 
-  KernelFilm *kfilm = &dscene->data.film;
+  KernelFilm *kfilm = &dscene.data.film;
 
   /* update data */
   kfilm->exposure = exposure;
@@ -460,9 +460,9 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
 
   /* update filter table */
   vector<float> table = filter_table(filter_type, filter_width);
-  scene->lookup_tables->remove_table(&filter_table_offset_);
+  scene->lookup_tables->remove_table(filter_table_offset_);
   filter_table_offset_ = scene->lookup_tables->add_table(dscene, table);
-  dscene->data.tables.filter_table_offset = (int)filter_table_offset_;
+  dscene.data.tables.filter_table_offset = (int)filter_table_offset_;
 
   /* mist pass parameters */
   kfilm->mist_start = mist_start;
@@ -486,14 +486,14 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
 
 void Film::device_free(Device * /*device*/, DeviceScene * /*dscene*/, Scene *scene)
 {
-  scene->lookup_tables->remove_table(&filter_table_offset_);
+  scene->lookup_tables->remove_table(filter_table_offset_);
 }
 
-int Film::get_aov_offset(Scene *scene, string name, bool &is_color)
+int Film::get_aov_offset(const Scene &scene, string name, bool &is_color)
 {
   int offset_color = 0;
   int offset_value = 0;
-  for (const Pass *pass : scene->passes) {
+  for (const Pass *pass : scene.passes) {
     if (pass->get_name() == name) {
       if (pass->get_type() == PASS_AOV_VALUE) {
         is_color = false;
@@ -516,11 +516,11 @@ int Film::get_aov_offset(Scene *scene, string name, bool &is_color)
   return -1;
 }
 
-bool Film::update_lightgroups(Scene *scene)
+bool Film::update_lightgroups(Scene &scene)
 {
   map<ustring, int> lightgroups;
   int i = 0;
-  for (const Pass *pass : scene->passes) {
+  for (const Pass *pass : scene.passes) {
     const ustring lightgroup = pass->get_lightgroup();
     if (!lightgroup.empty()) {
       if (!lightgroups.contains(lightgroup)) {
@@ -528,23 +528,23 @@ bool Film::update_lightgroups(Scene *scene)
       }
     }
   }
-  if (scene->lightgroups != lightgroups) {
-    scene->lightgroups = lightgroups;
+  if (scene.lightgroups != lightgroups) {
+    scene.lightgroups = lightgroups;
     return true;
   }
 
   return false;
 }
 
-void Film::update_passes(Scene *scene)
+void Film::update_passes(Scene &scene)
 {
-  const Background *background = scene->background;
-  const BakeManager *bake_manager = scene->bake_manager.get();
-  const ObjectManager *object_manager = scene->object_manager.get();
-  Integrator *integrator = scene->integrator;
+  const Background *background = scene.background;
+  const BakeManager *bake_manager = scene.bake_manager.get();
+  const ObjectManager *object_manager = scene.object_manager.get();
+  const Integrator *integrator = scene.integrator;
 
   if (!is_modified() && !object_manager->need_update() && !integrator->is_modified() &&
-      !background->is_modified() && !scene->has_volume_modified())
+      !background->is_modified() && !scene.has_volume_modified())
   {
     return;
   }
@@ -599,7 +599,7 @@ void Film::update_passes(Scene *scene)
   }
 
   /* Create passes for shadow catcher. */
-  if (scene->has_shadow_catcher()) {
+  if (scene.has_shadow_catcher()) {
     const bool need_background = get_use_approximate_shadow_catcher() &&
                                  !background->get_transparent();
 
@@ -611,12 +611,12 @@ void Film::update_passes(Scene *scene)
       add_auto_pass(scene, PASS_BACKGROUND);
     }
   }
-  else if (Pass::contains(scene->passes, PASS_SHADOW_CATCHER)) {
+  else if (Pass::contains(scene.passes, PASS_SHADOW_CATCHER)) {
     add_auto_pass(scene, PASS_SHADOW_CATCHER);
     add_auto_pass(scene, PASS_SHADOW_CATCHER_SAMPLE_COUNT);
   }
 
-  const vector<Pass *> passes_immutable = scene->passes;
+  const vector<Pass *> passes_immutable = scene.passes;
   for (const Pass *pass : passes_immutable) {
     const PassInfo info = pass->get_info();
     /* Add utility passes needed to generate some light passes. */
@@ -647,20 +647,20 @@ void Film::update_passes(Scene *scene)
 
   /* Add sample count pass for tiled rendering. */
   if (use_sample_count) {
-    if (!Pass::contains(scene->passes, PASS_SAMPLE_COUNT)) {
+    if (!Pass::contains(scene.passes, PASS_SAMPLE_COUNT)) {
       add_auto_pass(scene, PASS_SAMPLE_COUNT);
     }
   }
 
-  if (scene->has_volume()) {
+  if (scene.has_volume()) {
     add_auto_pass(scene, PASS_VOLUME_SCATTER);
     add_auto_pass(scene, PASS_VOLUME_SCATTER, PassMode::DENOISED, "Volume Scatter");
     add_auto_pass(scene, PASS_VOLUME_TRANSMIT);
     add_auto_pass(scene, PASS_VOLUME_TRANSMIT, PassMode::DENOISED, "Volume Transmit");
-    if (!Pass::contains(scene->passes, PASS_SAMPLE_COUNT)) {
+    if (!Pass::contains(scene.passes, PASS_SAMPLE_COUNT)) {
       add_auto_pass(scene, PASS_SAMPLE_COUNT);
     }
-    if (!Pass::contains(scene->passes, PASS_VOLUME_MAJORANT)) {
+    if (!Pass::contains(scene.passes, PASS_VOLUME_MAJORANT)) {
       add_auto_pass(scene, PASS_VOLUME_MAJORANT, "Volume Majorant");
     }
     add_auto_pass(scene, PASS_VOLUME_MAJORANT_SAMPLE_COUNT);
@@ -670,23 +670,23 @@ void Film::update_passes(Scene *scene)
   finalize_passes(scene, use_denoise);
 
   /* Flush scene updates. */
-  const bool have_uv_pass = Pass::contains(scene->passes, PASS_UV);
-  const bool have_motion_pass = Pass::contains(scene->passes, PASS_MOTION) ||
-                                Pass::contains(scene->passes, PASS_DENOISING_BACKWARD_MOTION) ||
-                                Pass::contains(scene->passes, PASS_DENOISING_SPECULAR_MOTION);
-  const bool have_ao_pass = Pass::contains(scene->passes, PASS_AO);
+  const bool have_uv_pass = Pass::contains(scene.passes, PASS_UV);
+  const bool have_motion_pass = Pass::contains(scene.passes, PASS_MOTION) ||
+                                Pass::contains(scene.passes, PASS_DENOISING_BACKWARD_MOTION) ||
+                                Pass::contains(scene.passes, PASS_DENOISING_SPECULAR_MOTION);
+  const bool have_ao_pass = Pass::contains(scene.passes, PASS_AO);
 
   if (have_uv_pass != prev_have_uv_pass) {
-    scene->geometry_manager->tag_update(scene, GeometryManager::UV_PASS_NEEDED);
-    for (Shader *shader : scene->shaders) {
+    scene.geometry_manager->tag_update(&scene, GeometryManager::UV_PASS_NEEDED);
+    for (Shader *shader : scene.shaders) {
       shader->need_update_uvs = true;
     }
   }
   if (have_motion_pass != prev_have_motion_pass) {
-    scene->geometry_manager->tag_update(scene, GeometryManager::MOTION_PASS_NEEDED);
+    scene.geometry_manager->tag_update(&scene, GeometryManager::MOTION_PASS_NEEDED);
   }
   if (have_ao_pass != prev_have_ao_pass) {
-    scene->integrator->tag_update(scene, Integrator::AO_PASS_MODIFIED);
+    scene.integrator->tag_update(&scene, Integrator::AO_PASS_MODIFIED);
   }
 
   prev_have_uv_pass = have_uv_pass;
@@ -698,18 +698,18 @@ void Film::update_passes(Scene *scene)
   /* Debug logging. */
   if (LOG_IS_ON(LOG_LEVEL_INFO)) {
     LOG_INFO << "Effective scene passes:";
-    for (const Pass *pass : scene->passes) {
+    for (const Pass *pass : scene.passes) {
       LOG_INFO << "- " << *pass;
     }
   }
 }
 
-void Film::add_auto_pass(Scene *scene, PassType type, const char *name)
+void Film::add_auto_pass(Scene &scene, PassType type, const char *name)
 {
   add_auto_pass(scene, type, PassMode::NOISY, name);
 }
 
-void Film::add_auto_pass(Scene *scene, PassType type, PassMode mode, const char *name)
+void Film::add_auto_pass(Scene &scene, PassType type, PassMode mode, const char *name)
 {
   unique_ptr<Pass> pass = make_unique<Pass>();
   pass->set_type(type);
@@ -717,23 +717,23 @@ void Film::add_auto_pass(Scene *scene, PassType type, PassMode mode, const char 
   pass->set_name(ustring((name) ? name : ""));
   pass->is_auto_ = true;
 
-  pass->set_owner(scene);
-  scene->passes.push_back(std::move(pass));
+  pass->set_owner(&scene);
+  scene.passes.push_back(std::move(pass));
 }
 
-void Film::remove_auto_passes(Scene *scene)
+void Film::remove_auto_passes(Scene &scene)
 {
   /* Remove all passes which were automatically created. */
   unique_ptr_vector<Pass> new_passes;
 
-  for (size_t i = 0; i < scene->passes.size(); i++) {
-    unique_ptr<Pass> pass = scene->passes.steal(i);
+  for (size_t i = 0; i < scene.passes.size(); i++) {
+    unique_ptr<Pass> pass = scene.passes.steal(i);
     if (!pass->is_auto_) {
       new_passes.push_back(std::move(pass));
     }
   }
 
-  scene->passes = std::move(new_passes);
+  scene.passes = std::move(new_passes);
 }
 
 static bool compare_pass_order(const Pass *a, const Pass *b)
@@ -756,13 +756,13 @@ static bool compare_pass_order(const Pass *a, const Pass *b)
   return num_components_a > num_components_b;
 }
 
-void Film::finalize_passes(Scene *scene, const bool use_denoise)
+void Film::finalize_passes(Scene &scene, const bool use_denoise)
 {
   /* Remove duplicate passes. */
   unique_ptr_vector<Pass> new_passes;
 
-  for (size_t i = 0; i < scene->passes.size(); i++) {
-    unique_ptr<Pass> pass = scene->passes.steal(i);
+  for (size_t i = 0; i < scene.passes.size(); i++) {
+    unique_ptr<Pass> pass = scene.passes.steal(i);
 
     /* Disable denoising on passes if denoising is disabled, or if the
      * pass does not support it. */
@@ -805,14 +805,14 @@ void Film::finalize_passes(Scene *scene, const bool use_denoise)
    * passes remain in the right order. */
   new_passes.stable_sort(compare_pass_order);
 
-  scene->passes = std::move(new_passes);
+  scene.passes = std::move(new_passes);
 }
 
-uint64_t Film::get_kernel_features(const Scene *scene) const
+uint64_t Film::get_kernel_features(const Scene &scene) const
 {
   uint64_t kernel_features = 0;
 
-  for (const Pass *pass : scene->passes) {
+  for (const Pass *pass : scene.passes) {
     if (!pass->is_written()) {
       continue;
     }

@@ -40,17 +40,17 @@ ccl_device float3 bsdf_phong_ramp_get_color(const float3 colors[8], float pos)
   return colors[ipos] * (1.0f - offset) + colors[ipos + 1] * offset;
 }
 
-ccl_device int bsdf_phong_ramp_setup(ccl_private PhongRampBsdf *bsdf)
+ccl_device int bsdf_phong_ramp_setup(ccl_private PhongRampBsdf &bsdf)
 {
-  bsdf->type = CLOSURE_BSDF_PHONG_RAMP_ID;
-  bsdf->exponent = max(bsdf->exponent, 0.0f);
+  bsdf.type = CLOSURE_BSDF_PHONG_RAMP_ID;
+  bsdf.exponent = max(bsdf.exponent, 0.0f);
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
 ccl_device Spectrum bsdf_phong_ramp_eval(const ccl_private ShaderClosure *sc,
                                          const float3 wi,
                                          const float3 wo,
-                                         ccl_private float *pdf)
+                                         ccl_private float &pdf)
 {
   const ccl_private PhongRampBsdf *bsdf = (const ccl_private PhongRampBsdf *)sc;
   const float m_exponent = bsdf->exponent;
@@ -65,11 +65,11 @@ ccl_device Spectrum bsdf_phong_ramp_eval(const ccl_private ShaderClosure *sc,
       const float cosp = powf(cosRO, m_exponent);
       const float common = 0.5f * M_1_PI_F * cosp;
       const float out = cosNO * (m_exponent + 2) * common;
-      *pdf = (m_exponent + 1) * common;
+      pdf = (m_exponent + 1) * common;
       return rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf->colors, cosp) * out);
     }
   }
-  *pdf = 0.0f;
+  pdf = 0.0f;
   return zero_spectrum();
 }
 
@@ -82,16 +82,16 @@ ccl_device int bsdf_phong_ramp_sample(const ccl_private ShaderClosure *sc,
                                       const float3 Ng,
                                       const float3 wi,
                                       const float2 rand,
-                                      ccl_private Spectrum *eval,
-                                      ccl_private float3 *wo,
-                                      ccl_private float *pdf,
-                                      ccl_private float2 *sampled_roughness)
+                                      ccl_private Spectrum &eval,
+                                      ccl_private float3 &wo,
+                                      ccl_private float &pdf,
+                                      ccl_private float2 &sampled_roughness)
 {
   const ccl_private PhongRampBsdf *bsdf = (const ccl_private PhongRampBsdf *)sc;
   const float cosNI = dot(bsdf->N, wi);
   const float m_exponent = bsdf->exponent;
   const float m_roughness = phong_ramp_exponent_to_roughness(m_exponent);
-  *sampled_roughness = make_float2(m_roughness, m_roughness);
+  sampled_roughness = make_float2(m_roughness, m_roughness);
 
   if (cosNI > 0) {
     // reflect the view vector
@@ -101,23 +101,23 @@ ccl_device int bsdf_phong_ramp_sample(const ccl_private ShaderClosure *sc,
     make_orthonormals(R, &T, &B);
     const float phi = M_2PI_F * rand.x;
     const float cosTheta = powf(rand.y, 1 / (m_exponent + 1));
-    *wo = to_global(spherical_cos_to_direction(cosTheta, phi), T, B, R);
-    if (dot(Ng, *wo) > 0.0f) {
+    wo = to_global(spherical_cos_to_direction(cosTheta, phi), T, B, R);
+    if (dot(Ng, wo) > 0.0f) {
       // common terms for pdf and eval
-      const float cosNO = dot(bsdf->N, *wo);
+      const float cosNO = dot(bsdf->N, wo);
       // make sure the direction we chose is still in the right hemisphere
       if (cosNO > 0) {
         const float cosp = powf(cosTheta, m_exponent);
         const float common = 0.5f * M_1_PI_F * cosp;
-        *pdf = (m_exponent + 1) * common;
+        pdf = (m_exponent + 1) * common;
         const float out = cosNO * (m_exponent + 2) * common;
-        *eval = rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf->colors, cosp) * out);
+        eval = rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf->colors, cosp) * out);
       }
     }
   }
   else {
-    *eval = zero_spectrum();
-    *pdf = 0.0f;
+    eval = zero_spectrum();
+    pdf = 0.0f;
   }
   return LABEL_REFLECT | LABEL_GLOSSY;
 }

@@ -85,7 +85,7 @@ static int validate_enum_value(const int value, const int num_values, const int 
   return value;
 }
 
-static DisplacementMethod get_displacement_method(blender::Material &b_mat)
+static DisplacementMethod get_displacement_method(const blender::Material &b_mat)
 {
   const int value = b_mat.displacement_method;
   return (DisplacementMethod)validate_enum_value(value, DISPLACE_NUM_METHODS, DISPLACE_BUMP);
@@ -104,7 +104,7 @@ template<typename NodeType> static ExtensionType get_image_extension(NodeType &b
   return (ExtensionType)validate_enum_value(value, EXTENSION_NUM_TYPES, EXTENSION_REPEAT);
 }
 
-static ImageAlphaType get_image_alpha_type(blender::Image &b_image)
+static ImageAlphaType get_image_alpha_type(const blender::Image &b_image)
 {
   const int value = b_image.alpha_mode;
   return (ImageAlphaType)validate_enum_value(value, IMAGE_ALPHA_NUM_TYPES, IMAGE_ALPHA_AUTO);
@@ -143,22 +143,22 @@ static ustring blender_attribute_name_add_type(const string &name, int type)
   }
 }
 
-int blender_attribute_name_split_type(ustring name, string *r_real_name)
+int blender_attribute_name_split_type(ustring name, string &r_real_name)
 {
   const string_view sname(name);
 
   if (sname.substr(0, object_attr_prefix.size()) == object_attr_prefix) {
-    *r_real_name = sname.substr(object_attr_prefix.size());
+    r_real_name = sname.substr(object_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_OBJECT;
   }
 
   if (sname.substr(0, instancer_attr_prefix.size()) == instancer_attr_prefix) {
-    *r_real_name = sname.substr(instancer_attr_prefix.size());
+    r_real_name = sname.substr(instancer_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_INSTANCER;
   }
 
   if (sname.substr(0, view_layer_attr_prefix.size()) == view_layer_attr_prefix) {
-    *r_real_name = sname.substr(view_layer_attr_prefix.size());
+    r_real_name = sname.substr(view_layer_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_VIEW_LAYER;
   }
 
@@ -221,16 +221,16 @@ static SocketType::Type convert_socket_type(const blender::bNodeSocket &b_socket
   }
 }
 
-static void set_default_value(ShaderInput *input,
+static void set_default_value(const ShaderInput &input,
                               blender::bNodeSocket &b_sock,
-                              blender::Main &b_data,
-                              blender::ID &b_id)
+                              const blender::Main &b_data,
+                              const blender::ID &b_id)
 {
-  Node *node = input->parent;
-  const SocketType &socket = input->socket_type;
+  Node *node = input.parent;
+  const SocketType &socket = input.socket_type;
 
   /* copy values for non linked inputs */
-  switch (input->type()) {
+  switch (input.type()) {
     case SocketType::FLOAT: {
       const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueFloat>();
       node->set(socket, default_value.value);
@@ -295,7 +295,7 @@ static void get_tex_mapping(TextureNode *mapping, const blender::TexMapping *b_m
 }
 
 static bool is_image_animated(blender::eImageSource b_image_source,
-                              blender::ImageUser &b_image_user)
+                              const blender::ImageUser &b_image_user)
 {
   return (b_image_source == blender::IMA_SRC_MOVIE ||
           b_image_source == blender::IMA_SRC_SEQUENCE) &&
@@ -321,7 +321,7 @@ static std::optional<RaycastNode::AttributeOutputType> raycast_get_attribute_out
 static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
                                                  const blender::bNode &b_node)
 {
-  auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
+  const auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
   for (const blender::NodeRaycastSampleAttributeItem &item :
        blender::Span(storage->sample_attribute_items, storage->sample_attribute_items_num))
   {
@@ -373,7 +373,7 @@ static ShaderNode *add_node(Scene *scene,
     float min_x;
     float max_x;
     curvemapping_color_to_array(mapping, curve_mapping_curves, RAMP_TABLE_SIZE, true);
-    curvemapping_minmax(mapping, 4, &min_x, &max_x);
+    curvemapping_minmax(mapping, 4, min_x, max_x);
     curves->set_min_x(min_x);
     curves->set_max_x(max_x);
     curves->set_curves(curve_mapping_curves);
@@ -387,7 +387,7 @@ static ShaderNode *add_node(Scene *scene,
     float min_x;
     float max_x;
     curvemapping_color_to_array(mapping, curve_mapping_curves, RAMP_TABLE_SIZE, false);
-    curvemapping_minmax(mapping, 3, &min_x, &max_x);
+    curvemapping_minmax(mapping, 3, min_x, max_x);
     curves->set_min_x(min_x);
     curves->set_max_x(max_x);
     curves->set_curves(curve_mapping_curves);
@@ -401,7 +401,7 @@ static ShaderNode *add_node(Scene *scene,
     float min_x;
     float max_x;
     curvemapping_float_to_array(mapping, curve_mapping_curve, RAMP_TABLE_SIZE);
-    curvemapping_minmax(mapping, 1, &min_x, &max_x);
+    curvemapping_minmax(mapping, 1, min_x, max_x);
     curve->set_min_x(min_x);
     curve->set_max_x(max_x);
     curve->set_curve(curve_mapping_curve);
@@ -933,7 +933,7 @@ static ShaderNode *add_node(Scene *scene,
 
       if (b_image_source == blender::IMA_SRC_TILED) {
         array<int> tiles;
-        for (blender::ImageTile &b_tile : b_image->tiles) {
+        for (const blender::ImageTile &b_tile : b_image->tiles) {
           tiles.push_back_slow(b_tile.tile_number);
         }
         image->set_tiles(tiles);
@@ -1217,9 +1217,9 @@ static ShaderNode *add_node(Scene *scene,
   return node;
 }
 
-static bool node_use_modified_socket_name(ShaderNode *node)
+static bool node_use_modified_socket_name(const ShaderNode &node)
 {
-  if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
+  if (node.special_type == SHADER_SPECIAL_TYPE_OSL) {
     return false;
   }
 
@@ -1227,12 +1227,12 @@ static bool node_use_modified_socket_name(ShaderNode *node)
 }
 
 static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
-                                            ShaderNode *node,
-                                            blender::bNodeSocket &b_socket)
+                                            ShaderNode &node,
+                                            const blender::bNodeSocket &b_socket)
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderInput *input = node->input(name.c_str());
+  ShaderInput *input = node.input(name.c_str());
 
   if (!input && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
@@ -1268,7 +1268,7 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
       }
     }
 
-    input = node->input(name.c_str());
+    input = node.input(name.c_str());
 
     if (!input) {
       /* Different internal numbering of two sockets with same name.
@@ -1290,40 +1290,40 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
         name += "1";
       }
 
-      input = node->input(name.c_str());
+      input = node.input(name.c_str());
     }
   }
 
   return input;
 }
 
-static ShaderOutput *node_find_output_by_name(blender::bNode &b_node,
-                                              ShaderNode *node,
-                                              blender::bNodeSocket &b_socket)
+static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
+                                              ShaderNode &node,
+                                              const blender::bNodeSocket &b_socket)
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderOutput *output = node->output(name.c_str());
+  ShaderOutput *output = node.output(name.c_str());
 
   if (!output && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
     if (name == "Shader") {
       name = "Closure";
-      output = node->output(name.c_str());
+      output = node.output(name.c_str());
     }
     /* Map internal name for shader. */
     if (b_node.is_type("ShaderNodeMix"_ustr)) {
       if (string_endswith(name, "Result_Float")) {
         string_replace(name, "Result_Float", "Result");
-        output = node->output(name.c_str());
+        output = node.output(name.c_str());
       }
       else if (string_endswith(name, "Result_Color")) {
         string_replace(name, "Result_Color", "Result");
-        output = node->output(name.c_str());
+        output = node.output(name.c_str());
       }
       else if (string_endswith(name, "Result_Vector")) {
         string_replace(name, "Result_Vector", "Result");
-        output = node->output(name.c_str());
+        output = node.output(name.c_str());
       }
     }
     else if (b_node.is_type("FunctionNodeInputVector"_ustr)) {
@@ -1331,7 +1331,7 @@ static ShaderOutput *node_find_output_by_name(blender::bNode &b_node,
        * that has an output called "Color". */
       if (name == "Vector") {
         name = "Color";
-        output = node->output(name.c_str());
+        output = node.output(name.c_str());
       }
     }
   }
@@ -1343,9 +1343,9 @@ static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
-                      blender::Depsgraph &b_depsgraph,
+                      const blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      blender::bNodeTree &b_ntree,
+                      const blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map);
 
@@ -1353,7 +1353,7 @@ static void add_nodes_inlined(Scene *scene,
                               blender::RenderEngine &b_engine,
                               blender::Main &b_data,
                               blender::Scene &b_scene,
-                              blender::Depsgraph &b_depsgraph,
+                              const blender::Depsgraph &b_depsgraph,
                               ShaderGraph *graph,
                               blender::bNodeTree &b_ntree,
                               const ProxyMap &proxy_input_map,
@@ -1372,13 +1372,14 @@ static void add_nodes_inlined(Scene *scene,
     if (b_node->is_muted() || b_node->is_reroute()) {
       /* replace muted node with internal links */
       for (blender::bNodeInternalLink &b_link : b_node->runtime->internal_links) {
-        blender::bNodeSocket *to_socket = b_link.out;
+        const blender::bNodeSocket *to_socket = b_link.out;
         const SocketType::Type to_socket_type = convert_socket_type(*to_socket);
         if (to_socket_type == SocketType::UNDEFINED) {
           continue;
         }
 
-        ConvertNode *proxy = graph->create_node<ConvertNode>(to_socket_type, to_socket_type, true);
+        const ConvertNode *proxy = graph->create_node<ConvertNode>(
+            to_socket_type, to_socket_type, true);
 
         /* Muted nodes can result in multiple Cycles input sockets mapping to the same Blender
          * input socket, so this needs to be a multimap. */
@@ -1387,7 +1388,7 @@ static void add_nodes_inlined(Scene *scene,
       }
     }
     else if (b_node->is_group()) {
-      blender::bNodeTree *b_group_ntree = blender::id_cast<blender::bNodeTree *>(b_node->id);
+      const blender::bNodeTree *b_group_ntree = blender::id_cast<blender::bNodeTree *>(b_node->id);
 
       ProxyMap group_proxy_input_map;
       ProxyMap group_proxy_output_map;
@@ -1409,7 +1410,7 @@ static void add_nodes_inlined(Scene *scene,
 
         input_map.emplace(b_input, proxy->inputs[0]);
 
-        set_default_value(proxy->inputs[0], *b_input, b_data, b_ntree.id);
+        set_default_value(*proxy->inputs[0], *b_input, b_data, b_ntree.id);
       }
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const SocketType::Type output_type = convert_socket_type(*b_output);
@@ -1442,7 +1443,7 @@ static void add_nodes_inlined(Scene *scene,
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const ProxyMap::const_iterator proxy_it = proxy_input_map.find(b_output->identifier);
         if (proxy_it != proxy_input_map.end()) {
-          ConvertNode *proxy = proxy_it->second;
+          const ConvertNode *proxy = proxy_it->second;
 
           output_map[b_output] = proxy->outputs[0];
         }
@@ -1455,11 +1456,11 @@ static void add_nodes_inlined(Scene *scene,
         for (blender::bNodeSocket *b_input : b_node->input_sockets()) {
           const ProxyMap::const_iterator proxy_it = proxy_output_map.find(b_input->identifier);
           if (proxy_it != proxy_output_map.end()) {
-            ConvertNode *proxy = proxy_it->second;
+            const ConvertNode *proxy = proxy_it->second;
 
             input_map.emplace(b_input, proxy->inputs[0]);
 
-            set_default_value(proxy->inputs[0], *b_input, b_data, b_ntree.id);
+            set_default_value(*proxy->inputs[0], *b_input, b_data, b_ntree.id);
           }
         }
       }
@@ -1482,21 +1483,21 @@ static void add_nodes_inlined(Scene *scene,
             /* Skip unavailable sockets. */
             continue;
           }
-          ShaderInput *input = node_find_input_by_name(*b_node, node, *b_input);
+          ShaderInput *input = node_find_input_by_name(*b_node, *node, *b_input);
           if (!input) {
             /* XXX should not happen, report error? */
             continue;
           }
           input_map.emplace(b_input, input);
 
-          set_default_value(input, *b_input, b_data, b_ntree.id);
+          set_default_value(*input, *b_input, b_data, b_ntree.id);
         }
         for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
           if (!b_output->is_available()) {
             /* Skip unavailable sockets. */
             continue;
           }
-          ShaderOutput *output = node_find_output_by_name(*b_node, node, *b_output);
+          ShaderOutput *output = node_find_output_by_name(*b_node, *node, *b_output);
           if (!output) {
             /* XXX should not happen, report error? */
             continue;
@@ -1508,7 +1509,7 @@ static void add_nodes_inlined(Scene *scene,
   }
 
   /* connect nodes */
-  for (blender::bNodeLink *b_link : b_ntree.all_links()) {
+  for (const blender::bNodeLink *b_link : b_ntree.all_links()) {
     /* Ignore invalid links to avoid unwanted cycles created in graph.
      * Also ignore links with unavailable sockets. */
     if (!((b_link->flag & blender::NODE_LINK_VALID) != 0 && b_link->fromsock->is_available() &&
@@ -1521,7 +1522,7 @@ static void add_nodes_inlined(Scene *scene,
     blender::bNodeSocket *b_from_sock = b_link->fromsock;
     blender::bNodeSocket *b_to_sock = b_link->tosock;
 
-    ShaderOutput *output = nullptr;
+    const ShaderOutput *output = nullptr;
     const PtrOutputMap::iterator output_it = output_map.find(b_from_sock);
     if (output_it != output_map.end()) {
       output = output_it->second;
@@ -1543,7 +1544,7 @@ static void add_nodes_inlined(Scene *scene,
 }
 
 static void store_shader_node_errors(
-    blender::Depsgraph &b_depsgraph,
+    const blender::Depsgraph &b_depsgraph,
     const blender::Span<blender::nodes::InlineShaderNodeTreeParams::ErrorMessage> errors)
 {
   if (!DEG_is_active(&b_depsgraph)) {
@@ -1563,9 +1564,9 @@ static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
-                      blender::Depsgraph &b_depsgraph,
+                      const blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      blender::bNodeTree &b_ntree,
+                      const blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map)
 {
@@ -1595,9 +1596,9 @@ static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
-                      blender::Depsgraph &b_depsgraph,
+                      const blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      blender::bNodeTree &b_ntree)
+                      const blender::bNodeTree &b_ntree)
 {
   static const ProxyMap empty_proxy_map;
   add_nodes(scene,
@@ -1613,17 +1614,17 @@ static void add_nodes(Scene *scene,
 
 /* Look up and constant fold all references to View Layer attributes. */
 void BlenderSync::resolve_view_layer_attributes(Shader *shader,
-                                                ShaderGraph *graph,
-                                                blender::Depsgraph &b_depsgraph)
+                                                ShaderGraph &graph,
+                                                const blender::Depsgraph &b_depsgraph)
 {
   bool updated = false;
 
-  for (ShaderNode *node : graph->nodes) {
+  for (ShaderNode *node : graph.nodes) {
     if (node->is_a(AttributeNode::get_node_type())) {
       AttributeNode *attr_node = static_cast<AttributeNode *>(node);
 
       std::string real_name;
-      const int type = blender_attribute_name_split_type(attr_node->get_attribute(), &real_name);
+      const int type = blender_attribute_name_split_type(attr_node->get_attribute(), real_name);
 
       if (type == blender::SHD_ATTRIBUTE_VIEW_LAYER) {
         /* Look up the value. */
@@ -1660,7 +1661,7 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
             sock->constant_folded_in = true;
           }
 
-          graph->disconnect(output);
+          graph.disconnect(output);
         }
 
         /* Clear the attribute name to avoid further attempts to look up. */
@@ -1678,10 +1679,10 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
   }
 }
 
-bool BlenderSync::scene_attr_needs_recalc(Shader *shader, blender::Depsgraph &b_depsgraph)
+bool BlenderSync::scene_attr_needs_recalc(Shader *shader, const blender::Depsgraph &b_depsgraph)
 {
   if (shader && shader_map.test_flag(shader, SHADER_WITH_LAYER_ATTRS)) {
-    blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
+    const blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
 
     return shader_map.check_recalc(&scene->id) ||
            shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->world)) ||
@@ -1761,7 +1762,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         graph->connect(diffuse->output("BSDF"), out->input("Surface"));
       }
 
-      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
+      resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
       /* settings */
       blender::PointerRNA mat_rna_ptr = RNA_id_pointer_create(&b_mat.id);
@@ -1814,7 +1815,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 
 /* Sync World */
 
-void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
+void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
                              blender::bScreen *b_screen,
                              blender::View3D *b_v3d,
                              bool update_all,
@@ -1927,7 +1928,7 @@ void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
       background->set_visibility(visibility);
     }
 
-    resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
+    resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
     shader->set_graph(std::move(graph));
     shader->tag_update(scene);
@@ -2025,7 +2026,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         graph->connect(emission->output("Emission"), out->input("Surface"));
       }
 
-      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
+      resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
       shader->set_graph(std::move(graph));
       shader->tag_update(scene);

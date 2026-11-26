@@ -300,7 +300,7 @@ const array<Node *> &Node::get_node_array(const SocketType &input) const
 bool Node::has_default_value(const SocketType &input) const
 {
   const void *src = input.default_value;
-  void *dst = &get_socket_value<char>(this, input);
+  const void *dst = &get_socket_value<char>(this, input);
   return memcmp(dst, src, input.packed_size()) == 0;
 }
 

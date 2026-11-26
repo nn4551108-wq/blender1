@@ -28,7 +28,7 @@ class BVHObjectBinning : public BVHRange {
   __forceinline BVHObjectBinning() : leafSAH(FLT_MAX) {}
 
   BVHObjectBinning(const BVHRange &job,
-                   BVHReference *prims,
+                   const BVHReference *prims,
                    const BVHUnaligned *unaligned_heuristic = nullptr,
                    const Transform *aligned_space = nullptr);
 

@@ -24,7 +24,10 @@ class BakeManager {
   void set_use_seed(bool use_seed);
   bool get_use_seed() const;
 
-  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_update(const Device *device,
+                     DeviceScene &dscene,
+                     const Scene *scene,
+                     const Progress &progress);
   void device_free(Device *device, DeviceScene *dscene);
 
   void tag_update();

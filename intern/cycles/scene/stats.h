@@ -201,7 +201,7 @@ class RenderStats {
   string full_report();
 
   /* Collect kernel sampling information from Stats. */
-  void collect_profiling(Scene *scene, Profiler &prof);
+  void collect_profiling(const Scene &scene, Profiler &prof);
 
   bool has_profiling;
 

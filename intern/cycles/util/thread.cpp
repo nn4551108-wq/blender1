@@ -40,7 +40,7 @@ thread::~thread()
 
 void *thread::run(void *arg)
 {
-  thread *self = (thread *)(arg);
+  const thread *self = (thread *)(arg);
   self->run_cb_();
   return nullptr;
 }

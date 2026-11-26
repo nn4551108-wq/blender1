@@ -23,7 +23,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   Intersection isect ccl_optional_struct_init;
   integrator_state_read_isect(state, &isect);
 
-  guiding_record_light_surface_segment(kg, state, &isect);
+  guiding_record_light_surface_segment(kg, state, isect);
 
   const float3 ray_P = INTEGRATOR_STATE(state, ray, P);
   const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
@@ -116,8 +116,8 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 {
   /* Read intersection and ray. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, &ray);
-  integrator_state_read_shadow_ray_self(state, &ray);
+  integrator_state_read_shadow_ray(state, ray);
+  integrator_state_read_shadow_ray_self(state, ray);
 
   Intersection isect = {};
 
@@ -223,14 +223,14 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   }
 
   /* Evaluate emission closures. */
-  eval = (is_background) ? surface_shader_background(emission_sd) :
-                           surface_shader_emission(emission_sd);
+  eval = (is_background) ? surface_shader_background(*emission_sd) :
+                           surface_shader_emission(*emission_sd);
 
   /* Probabilistic light termination.
    * Light threshold is only used without light tree. */
   if (!(kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE)) {
     RNGState rng_state;
-    shadow_path_state_rng_load(state, &rng_state);
+    shadow_path_state_rng_load(state, rng_state);
     const float rand_terminate = path_state_rng_light_termination(kg, &rng_state);
     const float bsdf_eval_average = INTEGRATOR_STATE(state, shadow_path, bsdf_eval_average);
     if (light_sample_terminate(kg, eval, bsdf_eval_average, rand_terminate)) {

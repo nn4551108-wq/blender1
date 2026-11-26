@@ -72,31 +72,31 @@ ccl_device_forceinline void integrator_state_read_ray(ConstIntegratorState state
 /* Shadow Ray */
 
 ccl_device_forceinline void integrator_state_write_shadow_ray(
-    IntegratorShadowState state, const ccl_private Ray *ccl_restrict ray)
+    IntegratorShadowState state, const ccl_private Ray &ccl_restrict ray)
 {
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, P) = ray->P;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, D) = ray->D;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, tmin) = ray->tmin;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, tmax) = ray->tmax;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, time) = ray->time;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, dP) = ray->dP;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, dD) = ray->dD;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, P) = ray.P;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, D) = ray.D;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, tmin) = ray.tmin;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, tmax) = ray.tmax;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, time) = ray.time;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, dP) = ray.dP;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, dD) = ray.dD;
 }
 
 ccl_device_forceinline void integrator_state_read_shadow_ray(ConstIntegratorShadowState state,
-                                                             ccl_private Ray *ccl_restrict ray)
+                                                             ccl_private Ray &ccl_restrict ray)
 {
-  ray->P = INTEGRATOR_STATE(state, shadow_ray, P);
-  ray->D = INTEGRATOR_STATE(state, shadow_ray, D);
-  ray->tmin = INTEGRATOR_STATE(state, shadow_ray, tmin);
-  ray->tmax = INTEGRATOR_STATE(state, shadow_ray, tmax);
-  ray->time = INTEGRATOR_STATE(state, shadow_ray, time);
-  ray->dP = INTEGRATOR_STATE(state, shadow_ray, dP);
-  ray->dD = INTEGRATOR_STATE(state, shadow_ray, dD);
+  ray.P = INTEGRATOR_STATE(state, shadow_ray, P);
+  ray.D = INTEGRATOR_STATE(state, shadow_ray, D);
+  ray.tmin = INTEGRATOR_STATE(state, shadow_ray, tmin);
+  ray.tmax = INTEGRATOR_STATE(state, shadow_ray, tmax);
+  ray.time = INTEGRATOR_STATE(state, shadow_ray, time);
+  ray.dP = INTEGRATOR_STATE(state, shadow_ray, dP);
+  ray.dD = INTEGRATOR_STATE(state, shadow_ray, dD);
 }
 
 ccl_device_forceinline void integrator_state_write_shadow_ray_self(
-    IntegratorShadowState state, const ccl_private Ray *ccl_restrict ray)
+    IntegratorShadowState state, const ccl_private Ray &ccl_restrict ray)
 {
   /* There is a bit of implicit knowledge about the way how the kernels are invoked and what the
    * state is actually storing. Special logic here is needed because the intersect_shadow kernel
@@ -125,23 +125,23 @@ ccl_device_forceinline void integrator_state_write_shadow_ray_self(
    * not harm. */
 
   INTEGRATOR_STATE_ARRAY_WRITE(
-      state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, object) = ray->self.object;
+      state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, object) = ray.self.object;
   INTEGRATOR_STATE_ARRAY_WRITE(
-      state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, prim) = ray->self.prim;
+      state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, prim) = ray.self.prim;
 
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, self_light_object) = ray->self.light_object;
-  INTEGRATOR_STATE_WRITE(state, shadow_ray, self_light_prim) = ray->self.light_prim;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, self_light_object) = ray.self.light_object;
+  INTEGRATOR_STATE_WRITE(state, shadow_ray, self_light_prim) = ray.self.light_prim;
 }
 
 ccl_device_forceinline void integrator_state_read_shadow_ray_self(
-    ConstIntegratorShadowState state, ccl_private Ray *ccl_restrict ray)
+    ConstIntegratorShadowState state, ccl_private Ray &ccl_restrict ray)
 {
-  ray->self.object = INTEGRATOR_STATE_ARRAY(
+  ray.self.object = INTEGRATOR_STATE_ARRAY(
       state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, object);
-  ray->self.prim = INTEGRATOR_STATE_ARRAY(
+  ray.self.prim = INTEGRATOR_STATE_ARRAY(
       state, shadow_isect, INTEGRATOR_SHADOW_ISECT_SIZE - 1, prim);
-  ray->self.light_object = INTEGRATOR_STATE(state, shadow_ray, self_light_object);
-  ray->self.light_prim = INTEGRATOR_STATE(state, shadow_ray, self_light_prim);
+  ray.self.light_object = INTEGRATOR_STATE(state, shadow_ray, self_light_object);
+  ray.self.light_prim = INTEGRATOR_STATE(state, shadow_ray, self_light_prim);
 }
 
 /* Intersection */
@@ -364,8 +364,8 @@ integrator_state_read_mnee_shadow_owner(ConstIntegratorShadowState shadow_state)
 
 ccl_device_forceinline void integrator_state_write_mnee(IntegratorState state,
                                                         IntegratorShadowState shadow_state,
-                                                        const ccl_private LightSample *ls,
-                                                        const ccl_private Ray *ray,
+                                                        const ccl_private LightSample &ls,
+                                                        const ccl_private Ray &ray,
                                                         const int mnee_vertex_count,
                                                         const Spectrum mnee_throughput,
                                                         const float3 mnee_wo)
@@ -378,92 +378,92 @@ ccl_device_forceinline void integrator_state_write_mnee(IntegratorState state,
 #  endif
 
   /* Light sample. */
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, t) = ls->P.x;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, u) = ls->P.y;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, v) = ls->P.z;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, t) = ls.P.x;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, u) = ls.P.y;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, v) = ls.P.z;
   /* When the integrate_surface_direct_light() reads the MNEE state it should read mnee_wo as the
    * light sample direction. */
   INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, t) = mnee_wo.x;
   INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, u) = mnee_wo.y;
   INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, v) = mnee_wo.z;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, tmin) = ls->t;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, tmax) = ls->pdf;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 2, t) = ls->eval_fac;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, self_light_object) = ls->object;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, self_light_prim) = ls->prim;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, object) = ls->shader;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, prim) = ls->group + 1;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, type) = (int)ls->type;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, tmin) = ls.t;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, tmax) = ls.pdf;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 2, t) = ls.eval_fac;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, self_light_object) = ls.object;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, self_light_prim) = ls.prim;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, object) = ls.shader;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, prim) = ls.group + 1;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 0, type) = (int)ls.type;
 
   /* Ray. */
   INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, prim) = mnee_vertex_count;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, throughput) = mnee_throughput;
   /* The ray direction becomes the original light sample's direction for the shadow ray tracing. */
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, D) = ls->D;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, P) = ray->P;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, dP) = ray->dP;
-  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, dD) = ray->dD;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, object) = ray->self.object;
-  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, type) = ray->self.prim;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, D) = ls.D;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, P) = ray.P;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, dP) = ray.dP;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_ray, dD) = ray.dD;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, object) = ray.self.object;
+  INTEGRATOR_STATE_ARRAY_WRITE(shadow_state, shadow_isect, 1, type) = ray.self.prim;
 
   INTEGRATOR_STATE_WRITE(state, path, mnee) |= PATH_MNEE_SAMPLED;
 }
 
 ccl_device_forceinline void integrator_state_read_mnee(ConstIntegratorState state,
-                                                       ccl_private LightSample *ls,
-                                                       ccl_private int *mnee_vertex_count)
+                                                       ccl_private LightSample &ls,
+                                                       ccl_private int &mnee_vertex_count)
 {
   static_assert(INTEGRATOR_SHADOW_ISECT_SIZE >= 3);
 
   ConstIntegratorShadowState shadow_state = integrator_state_get_mnee_shadow_state(state);
 
-  ls->P = make_float3(INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, t),
-                      INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, u),
-                      INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, v));
-  ls->D = make_float3(INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, t),
-                      INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, u),
-                      INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, v));
-  ls->t = INTEGRATOR_STATE(shadow_state, shadow_ray, tmin);
-  ls->pdf = INTEGRATOR_STATE(shadow_state, shadow_ray, tmax);
-  ls->eval_fac = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 2, t);
-  ls->object = INTEGRATOR_STATE(shadow_state, shadow_ray, self_light_object);
-  ls->prim = INTEGRATOR_STATE(shadow_state, shadow_ray, self_light_prim);
-  ls->shader = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, object);
-  ls->group = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, prim) - 1;
-  ls->type = (LightType)INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, type);
-  ls->pdf_selection = 0.0f;
-  ls->emitter_id = EMITTER_NONE;
+  ls.P = make_float3(INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, t),
+                     INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, u),
+                     INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, v));
+  ls.D = make_float3(INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, t),
+                     INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, u),
+                     INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, v));
+  ls.t = INTEGRATOR_STATE(shadow_state, shadow_ray, tmin);
+  ls.pdf = INTEGRATOR_STATE(shadow_state, shadow_ray, tmax);
+  ls.eval_fac = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 2, t);
+  ls.object = INTEGRATOR_STATE(shadow_state, shadow_ray, self_light_object);
+  ls.prim = INTEGRATOR_STATE(shadow_state, shadow_ray, self_light_prim);
+  ls.shader = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, object);
+  ls.group = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, prim) - 1;
+  ls.type = (LightType)INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 0, type);
+  ls.pdf_selection = 0.0f;
+  ls.emitter_id = EMITTER_NONE;
 
-  *mnee_vertex_count = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, prim);
+  mnee_vertex_count = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, prim);
 }
 
 ccl_device_forceinline void integrator_state_read_mnee_ray(ConstIntegratorState state,
-                                                           const ccl_private LightSample *ls,
-                                                           ccl_private Ray *ray)
+                                                           const ccl_private LightSample &ls,
+                                                           ccl_private Ray &ray)
 {
   static_assert(INTEGRATOR_SHADOW_ISECT_SIZE >= 2);
 
   ConstIntegratorShadowState shadow_state = integrator_state_get_mnee_shadow_state(state);
 
-  ray->P = INTEGRATOR_STATE(shadow_state, shadow_ray, P);
-  if (ls->t == FLT_MAX) {
+  ray.P = INTEGRATOR_STATE(shadow_state, shadow_ray, P);
+  if (ls.t == FLT_MAX) {
     /* Distant light. */
-    ray->D = INTEGRATOR_STATE(shadow_state, shadow_ray, D);
-    ray->tmax = ls->t;
+    ray.D = INTEGRATOR_STATE(shadow_state, shadow_ray, D);
+    ray.tmax = ls.t;
   }
   else {
     /* Other lights. */
-    ray->D = ls->P - ray->P;
-    ray->D = safe_normalize_len(ray->D, &ray->tmax);
+    ray.D = ls.P - ray.P;
+    ray.D = safe_normalize_len(ray.D, ray.tmax);
   }
-  ray->tmin = ((ls->shader & SHADER_CAST_SHADOW) == 0) ? ray->tmax : 0.0f;
-  ray->time = INTEGRATOR_STATE(state, ray, time);
-  ray->dP = INTEGRATOR_STATE(shadow_state, shadow_ray, dP);
-  ray->dD = INTEGRATOR_STATE(shadow_state, shadow_ray, dD);
-  ray->self.object = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, object);
-  ray->self.prim = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, type);
-  ray->self.light_object = ls->object;
-  ray->self.light_prim = ls->prim;
+  ray.tmin = ((ls.shader & SHADER_CAST_SHADOW) == 0) ? ray.tmax : 0.0f;
+  ray.time = INTEGRATOR_STATE(state, ray, time);
+  ray.dP = INTEGRATOR_STATE(shadow_state, shadow_ray, dP);
+  ray.dD = INTEGRATOR_STATE(shadow_state, shadow_ray, dD);
+  ray.self.object = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, object);
+  ray.self.prim = INTEGRATOR_STATE_ARRAY(shadow_state, shadow_isect, 1, type);
+  ray.self.light_object = ls.object;
+  ray.self.light_prim = ls.prim;
 }
 
 ccl_device_forceinline Spectrum integrator_state_read_mnee_throughput(ConstIntegratorState state)

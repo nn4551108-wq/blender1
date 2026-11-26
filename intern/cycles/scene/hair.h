@@ -43,8 +43,8 @@ class Hair : public Geometry {
                      size_t k0,
                      size_t k1,
                      float4 r_keys[2]) const;
-    void cardinal_motion_keys(const Attribute *attr_P,
-                              const Attribute *attr_R,
+    void cardinal_motion_keys(const Attribute &attr_P,
+                              const Attribute &attr_R,
                               const size_t num_steps,
                               const float time,
                               size_t k0,
@@ -53,14 +53,14 @@ class Hair : public Geometry {
                               size_t k3,
                               float4 r_keys[4]) const;
 
-    void keys_for_step(const Attribute *attr_P,
-                       const Attribute *attr_R,
+    void keys_for_step(const Attribute &attr_P,
+                       const Attribute &attr_R,
                        const size_t step,
                        size_t k0,
                        size_t k1,
                        float4 r_keys[2]) const;
-    void cardinal_keys_for_step(const Attribute *attr_P,
-                                const Attribute *attr_R,
+    void cardinal_keys_for_step(const Attribute &attr_P,
+                                const Attribute &attr_R,
                                 const size_t step,
                                 size_t k0,
                                 size_t k1,
@@ -125,14 +125,14 @@ class Hair : public Geometry {
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
 
   /* BVH */
-  void pack_curves(Scene *scene, KernelCurve *curve, KernelCurveSegment *curve_segments);
+  void pack_curves(const Scene &scene, KernelCurve *curve, KernelCurveSegment *curve_segments);
 
   PrimitiveType primitive_type() const override;
 
   /* Attributes */
   bool need_shadow_transparency() const;
   bool need_update_shadow_transparency() const;
-  bool update_shadow_transparency(Device *device, Scene *scene, Progress &progress);
+  bool update_shadow_transparency(Device *device, const Scene &scene, Progress &progress);
 
  private:
   void add_builtin_attributes();

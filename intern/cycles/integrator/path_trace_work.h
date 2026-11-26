@@ -91,18 +91,18 @@ class PathTraceWork {
    * - Copies work's render buffer from the device.
    * - Copies CPU-side buffer of the given buffer
    * - Does not copy the buffer to its device. */
-  void copy_to_render_buffers(RenderBuffers *render_buffers);
+  void copy_to_render_buffers(RenderBuffers &render_buffers);
 
   /* Notes:
    * - Does not copy given render buffers from the device.
    * - Copies work's render buffer to its device. */
-  void copy_from_render_buffers(const RenderBuffers *render_buffers);
+  void copy_from_render_buffers(const RenderBuffers &render_buffers);
 
   /* Special version of the `copy_from_render_buffers()` which only copies denoised passes from the
    * given render buffers, leaving rest of the passes.
    *
    * Same notes about device copying applies to this call as well. */
-  void copy_from_denoised_render_buffers(const RenderBuffers *render_buffers);
+  void copy_from_denoised_render_buffers(const RenderBuffers &render_buffers);
 
   /* Copy render buffers to/from device using an appropriate device queue when needed so that
    * things are executed in order with the `render_samples()`. */
@@ -169,7 +169,7 @@ class PathTraceWork {
 
   /* Get destination which offset and stride are configured so that writing to it will write to a
    * proper location of GPU display texture, taking current tile and device slice into account. */
-  PassAccessor::Destination get_display_destination_template(const PathTraceDisplay *display,
+  PassAccessor::Destination get_display_destination_template(const PathTraceDisplay &display,
                                                              const PassMode mode) const;
 
   /* Device which will be used for path tracing.

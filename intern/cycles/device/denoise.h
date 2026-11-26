@@ -89,9 +89,9 @@ class DenoiseParams : public Node {
   DenoiserQuality quality = DENOISER_QUALITY_HIGH;
   float upscale_factor = 1.0f;
 
-  static const NodeEnum *get_type_enum();
-  static const NodeEnum *get_prefilter_enum();
-  static const NodeEnum *get_quality_enum();
+  static const NodeEnum &get_type_enum();
+  static const NodeEnum &get_prefilter_enum();
+  static const NodeEnum &get_quality_enum();
 
   DenoiseParams();
 };

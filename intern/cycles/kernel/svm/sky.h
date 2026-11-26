@@ -51,9 +51,9 @@ ccl_device float3 sky_radiance_preetham(KernelGlobals kg,
                                         const float radiance_x,
                                         const float radiance_y,
                                         const float radiance_z,
-                                        ccl_private float *config_x,
-                                        ccl_private float *config_y,
-                                        ccl_private float *config_z)
+                                        ccl_private const float *config_x,
+                                        ccl_private const float *config_y,
+                                        ccl_private const float *config_z)
 {
   /* convert vector to spherical coordinates */
   const float2 spherical = direction_to_spherical(dir);
@@ -106,9 +106,9 @@ ccl_device float3 sky_radiance_hosek(KernelGlobals kg,
                                      const float radiance_x,
                                      const float radiance_y,
                                      const float radiance_z,
-                                     ccl_private float *config_x,
-                                     ccl_private float *config_y,
-                                     ccl_private float *config_z)
+                                     ccl_private const float *config_x,
+                                     ccl_private const float *config_y,
+                                     ccl_private const float *config_z)
 {
   /* convert vector to spherical coordinates */
   const float2 spherical = direction_to_spherical(dir);

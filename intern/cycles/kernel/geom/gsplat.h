@@ -48,7 +48,7 @@ ccl_device_inline float3 gsplat_radiance(KernelGlobals kg, const ccl_private Sha
    *
    * Use safe_normalize() to avoid possible NaN values appearing in color channels. */
   float3 direction = -sd.wi;
-  object_inverse_dir_transform(kg, &sd, &direction);
+  object_inverse_dir_transform(kg, sd, direction);
   direction = safe_normalize(direction);
   kernel_assert((kernel_data_fetch(object_flag, sd.object) & SD_OBJECT_TRANSFORM_APPLIED) == 0);
 

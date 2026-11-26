@@ -50,16 +50,16 @@ bool BakeManager::get_use_seed() const
   return use_seed_;
 }
 
-void BakeManager::device_update(Device * /*device*/,
-                                DeviceScene *dscene,
-                                Scene *scene,
-                                Progress & /* progress */)
+void BakeManager::device_update(const Device * /*device*/,
+                                DeviceScene &dscene,
+                                const Scene *scene,
+                                const Progress & /* progress */)
 {
   if (!need_update()) {
     return;
   }
 
-  KernelBake *kbake = &dscene->data.bake;
+  KernelBake *kbake = &dscene.data.bake;
   memset(kbake, 0, sizeof(*kbake));
 
   kbake->use_camera = use_camera_;
@@ -74,7 +74,7 @@ void BakeManager::device_update(Device * /*device*/,
     kbake->use = true;
 
     int object_index = 0;
-    for (Object *object : scene->objects) {
+    for (const Object *object : scene->objects) {
       const Geometry *geom = object->get_geometry();
       if (object->get_is_bake_target() && geom->is_mesh()) {
         kbake->object_index = object_index;

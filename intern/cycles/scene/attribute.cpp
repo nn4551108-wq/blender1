@@ -160,14 +160,14 @@ void Attribute::resize(const size_t num_elements)
   size = num_elements;
 }
 
-void Attribute::add_motion(const Geometry *geom)
+void Attribute::add_motion(const Geometry &geom)
 {
-  const int motion_steps = geom->get_motion_steps();
+  const int motion_steps = geom.get_motion_steps();
   if (motion_steps <= 0) {
     return;
   }
 
-  const int motion_size = geom->get_motion_steps() - 1;
+  const int motion_size = geom.get_motion_steps() - 1;
   if (motion_size == motion.size()) {
     return;
   }
@@ -374,7 +374,7 @@ size_t Attribute::element_size(Geometry *geom,
     case ATTR_ELEMENT_VERTEX:
     case ATTR_ELEMENT_VERTEX_NORMAL:
       if (geom->is_mesh() || geom->is_volume()) {
-        Mesh *mesh = static_cast<Mesh *>(geom);
+        const Mesh *mesh = static_cast<Mesh *>(geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_num_subd_base_verts();
         }
@@ -383,14 +383,14 @@ size_t Attribute::element_size(Geometry *geom,
         }
       }
       else if (geom->is_pointcloud()) {
-        PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+        const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
         size = pointcloud->num_points();
       }
       break;
 
     case ATTR_ELEMENT_FACE:
       if (geom->is_mesh() || geom->is_volume()) {
-        Mesh *mesh = static_cast<Mesh *>(geom);
+        const Mesh *mesh = static_cast<Mesh *>(geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_num_subd_faces();
         }
@@ -403,7 +403,7 @@ size_t Attribute::element_size(Geometry *geom,
     case ATTR_ELEMENT_CORNER_BYTE:
     case ATTR_ELEMENT_CORNER_NORMAL:
       if (geom->is_mesh()) {
-        Mesh *mesh = static_cast<Mesh *>(geom);
+        const Mesh *mesh = static_cast<Mesh *>(geom);
         if (prim == ATTR_PRIM_SUBD) {
           size = mesh->get_subd_face_corners().size();
         }
@@ -414,14 +414,14 @@ size_t Attribute::element_size(Geometry *geom,
       break;
     case ATTR_ELEMENT_CURVE:
       if (geom->is_hair()) {
-        Hair *hair = static_cast<Hair *>(geom);
+        const Hair *hair = static_cast<Hair *>(geom);
         size = hair->num_curves();
       }
       break;
     case ATTR_ELEMENT_CURVE_KEY:
     case ATTR_ELEMENT_CURVE_KEY_NORMAL:
       if (geom->is_hair()) {
-        Hair *hair = static_cast<Hair *>(geom);
+        const Hair *hair = static_cast<Hair *>(geom);
         size = hair->num_keys();
       }
       break;
@@ -699,7 +699,7 @@ Attribute *AttributeSet::add_shared(ustring name,
                                     const int size,
                                     ImplicitSharingInfo sharing_info)
 {
-  Attribute *attr = find(name);
+  const Attribute *attr = find(name);
 
   if (attr) {
     /* overwrite attribute with same name but different type/element */
@@ -743,7 +743,7 @@ Attribute *AttributeSet::find(ustring name) const
 
 void AttributeSet::remove(ustring name)
 {
-  Attribute *attr = find(name);
+  const Attribute *attr = find(name);
 
   if (attr) {
     list<Attribute>::iterator it;
@@ -759,12 +759,12 @@ void AttributeSet::remove(ustring name)
 
 /* Type and domain that a standard attribute is required to have on the given
  * geometry. Returns false if the geometry type has no such standard attribute. */
-static bool standard_type_element(const Geometry *geometry,
+static bool standard_type_element(const Geometry &geometry,
                                   const AttributeStandard std,
                                   TypeDesc &type,
                                   AttributeElement &element)
 {
-  if (geometry->is_mesh()) {
+  if (geometry.is_mesh()) {
     switch (std) {
       case ATTR_STD_POSITION:
       case ATTR_STD_GENERATED:
@@ -818,7 +818,7 @@ static bool standard_type_element(const Geometry *geometry,
         return false;
     }
   }
-  else if (geometry->is_pointcloud()) {
+  else if (geometry.is_pointcloud()) {
     switch (std) {
       case ATTR_STD_POSITION:
       case ATTR_STD_GENERATED:
@@ -862,7 +862,7 @@ static bool standard_type_element(const Geometry *geometry,
         return false;
     }
   }
-  else if (geometry->is_volume()) {
+  else if (geometry.is_volume()) {
     switch (std) {
       case ATTR_STD_POSITION:
         type = TypePoint;
@@ -902,7 +902,7 @@ static bool standard_type_element(const Geometry *geometry,
         return false;
     }
   }
-  else if (geometry->is_hair()) {
+  else if (geometry.is_hair()) {
     switch (std) {
       case ATTR_STD_POSITION:
         type = TypePoint;
@@ -954,7 +954,7 @@ static bool standard_type_element(const Geometry *geometry,
   return false;
 }
 
-bool Attribute::matches_standard(const Geometry *geometry, const AttributeStandard std) const
+bool Attribute::matches_standard(const Geometry &geometry, const AttributeStandard std) const
 {
   TypeDesc std_type;
   AttributeElement std_element;
@@ -975,7 +975,7 @@ Attribute *AttributeSet::add(AttributeStandard std, ustring name)
 
   TypeDesc type = TypeFloat;
   AttributeElement element = ATTR_ELEMENT_NONE;
-  const bool supported = standard_type_element(geometry, std, type, element);
+  const bool supported = standard_type_element(*geometry, std, type, element);
   assert(supported);
   (void)supported;
 
@@ -1000,7 +1000,7 @@ Attribute *AttributeSet::add_shared(AttributeStandard std,
 
   TypeDesc type = TypeFloat;
   AttributeElement element = ATTR_ELEMENT_NONE;
-  const bool supported = standard_type_element(geometry, std, type, element);
+  const bool supported = standard_type_element(*geometry, std, type, element);
   assert(supported);
   (void)supported;
 
@@ -1016,7 +1016,7 @@ Attribute &AttributeSet::copy(const Attribute &attr)
   Attribute &copy_attr = *add(attr.name, attr.type, attr.element);
   copy_attr.std = attr.std;
   if (attr.has_motion()) {
-    copy_attr.add_motion(geometry);
+    copy_attr.add_motion(*geometry);
   }
   return copy_attr;
 }
@@ -1054,7 +1054,7 @@ Attribute *AttributeSet::find_matching(const Attribute &other)
 
 void AttributeSet::remove(AttributeStandard std)
 {
-  Attribute *attr = find(std);
+  const Attribute *attr = find(std);
 
   if (attr) {
     list<Attribute>::iterator it;
@@ -1089,7 +1089,7 @@ Attribute *AttributeSet::find(AttributeRequest &req)
       /* Attribute not marked standard with matching name, data type and
        * domain is accepted as well. */
       attr = find(ustring(Attribute::standard_name(req.std)));
-      if (attr && attr->matches_standard(geometry, req.std)) {
+      if (attr && attr->matches_standard(*geometry, req.std)) {
         return attr;
       }
     }

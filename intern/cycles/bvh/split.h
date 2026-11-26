@@ -29,7 +29,7 @@ class BVHObjectSplit {
   BoundBox right_bounds;
 
   BVHObjectSplit() = default;
-  BVHObjectSplit(BVHBuild *builder,
+  BVHObjectSplit(const BVHBuild &builder,
                  BVHSpatialStorage *storage,
                  const BVHRange &range,
                  vector<BVHReference> &references,
@@ -71,7 +71,7 @@ class BVHSpatialSplit {
                   const BVHUnaligned *unaligned_heuristic = nullptr,
                   const Transform *aligned_space = nullptr);
 
-  void split(BVHBuild *builder, BVHRange &left, BVHRange &right, const BVHRange &range);
+  void split(const BVHBuild *builder, BVHRange &left, BVHRange &right, const BVHRange &range);
 
   void split_reference(const BVHBuild &builder,
                        BVHReference &left,
@@ -92,14 +92,14 @@ class BVHSpatialSplit {
    * Operates directly with primitive specified by its index, reused by higher
    * level splitting functions.
    */
-  void split_triangle_primitive(const Mesh *mesh,
+  void split_triangle_primitive(const Mesh &mesh,
                                 const Transform *tfm,
                                 const int prim_index,
                                 const int dim,
                                 const float pos,
                                 BoundBox &left_bounds,
                                 BoundBox &right_bounds);
-  void split_curve_primitive(const Hair *hair,
+  void split_curve_primitive(const Hair &hair,
                              const Transform *tfm,
                              const int prim_index,
                              const int segment_index,
@@ -107,7 +107,7 @@ class BVHSpatialSplit {
                              const float pos,
                              BoundBox &left_bounds,
                              BoundBox &right_bounds);
-  void split_point_primitive(const PointCloud *pointcloud,
+  void split_point_primitive(const PointCloud &pointcloud,
                              const Transform *tfm,
                              const int prim_index,
                              const int dim,
@@ -121,24 +121,24 @@ class BVHSpatialSplit {
    * Operates with BVHReference, internally uses lower level API functions.
    */
   void split_triangle_reference(const BVHReference &ref,
-                                const Mesh *mesh,
+                                const Mesh &mesh,
                                 const int dim,
                                 const float pos,
                                 BoundBox &left_bounds,
                                 BoundBox &right_bounds);
   void split_curve_reference(const BVHReference &ref,
-                             const Hair *hair,
+                             const Hair &hair,
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
                              BoundBox &right_bounds);
   void split_point_reference(const BVHReference &ref,
-                             const PointCloud *pointcloud,
+                             const PointCloud &pointcloud,
                              const int dim,
                              const float pos,
                              BoundBox &left_bounds,
                              BoundBox &right_bounds);
-  void split_object_reference(const Object *object,
+  void split_object_reference(const Object &object,
                               const int dim,
                               const float pos,
                               BoundBox &left_bounds,
@@ -178,7 +178,7 @@ class BVHMixedSplit {
 
   BVHMixedSplit() = default;
 
-  __forceinline BVHMixedSplit(BVHBuild *builder,
+  __forceinline BVHMixedSplit(const BVHBuild &builder,
                               BVHSpatialStorage *storage,
                               const BVHRange &range,
                               vector<BVHReference> &references,
@@ -196,28 +196,28 @@ class BVHMixedSplit {
     /* find split candidates. */
     const float area = bounds.safe_area();
 
-    leafSAH = area * builder->params.primitive_cost(range.size());
-    nodeSAH = area * builder->params.node_cost(2);
+    leafSAH = area * builder.params.primitive_cost(range.size());
+    nodeSAH = area * builder.params.node_cost(2);
 
     object = BVHObjectSplit(
         builder, storage, range, references, nodeSAH, unaligned_heuristic, aligned_space);
 
-    if (builder->params.use_spatial_split && level < BVHParams::MAX_SPATIAL_DEPTH) {
+    if (builder.params.use_spatial_split && level < BVHParams::MAX_SPATIAL_DEPTH) {
       BoundBox overlap = object.left_bounds;
       overlap.intersect(object.right_bounds);
 
-      if (overlap.safe_area() >= builder->spatial_min_overlap) {
+      if (overlap.safe_area() >= builder.spatial_min_overlap) {
         spatial = BVHSpatialSplit(
-            *builder, storage, range, references, nodeSAH, unaligned_heuristic, aligned_space);
+            builder, storage, range, references, nodeSAH, unaligned_heuristic, aligned_space);
       }
     }
 
     /* leaf SAH is the lowest => create leaf. */
     minSAH = min(min(leafSAH, object.sah), spatial.sah);
-    no_split = (minSAH == leafSAH && builder->range_within_max_leaf_size(range, references));
+    no_split = (minSAH == leafSAH && builder.range_within_max_leaf_size(range, references));
   }
 
-  __forceinline void split(BVHBuild *builder,
+  __forceinline void split(const BVHBuild *builder,
                            BVHRange &left,
                            BVHRange &right,
                            const BVHRange &range)
