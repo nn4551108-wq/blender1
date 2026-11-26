@@ -1068,6 +1068,16 @@ void Extractor::declare_function(const FunctionDecl *fd)
     }
   }
 
+  /* Methods of a class with a dependent base may override unknown methods. */
+  if (md && !md->isStatic() && !isa<CXXConstructorDecl>(md)) {
+    for (const CXXBaseSpecifier &base : md->getParent()->bases()) {
+      if (base.getType()->isDependentType()) {
+        fact({"FB", fkey, "class has dependent base class", loc_str(sf->getLocation())});
+        break;
+      }
+    }
+  }
+
   /* Overridden methods are decided together. */
   if (md) {
     for (const CXXMethodDecl *overridden : md->overridden_methods()) {
@@ -1666,6 +1676,20 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
     bool TraverseDecl(Decl *d)
     {
       const auto *fd = dyn_cast_or_null<FunctionDecl>(d);
+      if (fd && ex.is_slot_function(fd)) {
+        /* Explicit instantiations repeat the signature, which is not edited. */
+        const TemplateSpecializationKind tsk = fd->getTemplateSpecializationKind();
+        if (tsk == TSK_ExplicitInstantiationDeclaration ||
+            tsk == TSK_ExplicitInstantiationDefinition)
+        {
+          ex.fact({"FB",
+                   ex.function_key(fd),
+                   "explicitly instantiated",
+                   ex.loc_str(fd->getPointOfInstantiation().isValid() ?
+                                  fd->getPointOfInstantiation() :
+                                  fd->getLocation())});
+        }
+      }
       const bool instantiation = fd && fd->isTemplateInstantiation();
       depth += instantiation;
       const bool result = RecursiveASTVisitor<Visitor>::TraverseDecl(d);
@@ -1707,6 +1731,25 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
     bool VisitCallExpr(CallExpr *ce)
     {
       call(ce->getDirectCallee(), ce);
+      return true;
+    }
+    bool VisitCXXMethodDecl(CXXMethodDecl *md)
+    {
+      /* Overrides through a dependent base are only known in instantiations,
+       * link them to the overridden methods. */
+      if (!in_instantiation(md) || !ex.is_slot_function(md)) {
+        return true;
+      }
+      for (const CXXMethodDecl *overridden : md->overridden_methods()) {
+        if (!ex.is_slot_function(overridden)) {
+          continue;
+        }
+        for (unsigned i = 0; i < md->getNumParams() && i < overridden->getNumParams(); i++) {
+          ex.fact({"G", ex.param_key(md, i), ex.param_key(overridden, i)});
+        }
+        ex.fact({"G", ex.return_key(md), ex.return_key(overridden)});
+        ex.fact({"G", ex.function_key(md) + "#this", ex.function_key(overridden) + "#this"});
+      }
       return true;
     }
     bool VisitCXXConstructExpr(CXXConstructExpr *ce)
