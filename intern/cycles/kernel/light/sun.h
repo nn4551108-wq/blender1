@@ -36,7 +36,7 @@ ccl_device_inline bool sun_light_sample(const ccl_global KernelLight *klight,
                                         ccl_private LightSample &ls)
 {
   float unused;
-  ls.Ng = sample_uniform_cone(klight->co, klight->sun.one_minus_cosangle, rand, unused, &ls.pdf);
+  ls.Ng = sample_uniform_cone(klight->co, klight->sun.one_minus_cosangle, rand, unused, ls.pdf);
 
   ls.P = ls.Ng;
   ls.D = -ls.Ng;

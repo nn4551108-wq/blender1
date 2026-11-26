@@ -126,7 +126,7 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
                                              const float one_minus_cos_angle,
                                              const float2 rand,
                                              ccl_private float &cos_theta,
-                                             ccl_private float *pdf)
+                                             ccl_private float &pdf)
 {
   if (one_minus_cos_angle > 0) {
     /* Remap radius to get a uniform distribution w.r.t. solid angle on the cone.
@@ -160,7 +160,7 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
     /* Remap disk radius to cone radius, equivalent to `xy *= sin_theta / sqrt(r2)`. */
     xy *= safe_sqrtf(one_minus_cos_angle * (2.0f - one_minus_cos_angle * r2));
 
-    *pdf = M_1_2PI_F / one_minus_cos_angle;
+    pdf = M_1_2PI_F / one_minus_cos_angle;
 
     float3 T;
     float3 B;
@@ -169,7 +169,7 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
   }
 
   cos_theta = 1.0f;
-  *pdf = 1.0f;
+  pdf = 1.0f;
 
   return N;
 }
