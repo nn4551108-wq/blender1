@@ -3928,10 +3928,12 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
     return;
   }
   const std::string r = "R:" + ret_key;
+  /* Climb through parens, conversions and full expressions: a call with
+   * temporaries in its arguments is wrapped in ExprWithCleanups. */
   const Expr *cur = ce;
   const Stmt *p = parent_stmt(cur);
-  while (p && (isa<ParenExpr>(p) || (isa<ImplicitCastExpr>(p) &&
-                                     cast<ImplicitCastExpr>(p)->getType()->isPointerType())))
+  while (p && (isa<ParenExpr>(p) || isa<FullExpr>(p) ||
+               (isa<ImplicitCastExpr>(p) && cast<ImplicitCastExpr>(p)->getType()->isPointerType())))
   {
     cur = cast<Expr>(p);
     p = parent_stmt(cur);
@@ -3993,7 +3995,8 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
     block_ref(ret_key, "return value in sizeof", loc);
     return;
   }
-  if (isa<CompoundStmt>(p) || isa<FullExpr>(p)) {
+  if (isa<CompoundStmt>(p)) {
+    /* Discarded result. */
     return;
   }
   if (const auto *co = dyn_cast<ConditionalOperator>(p)) {
