@@ -1134,14 +1134,14 @@ bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
   return true;
 }
 
-void PathTraceWorkGPU::destroy_gpu_resources(PathTraceDisplay *display)
+void PathTraceWorkGPU::destroy_gpu_resources(PathTraceDisplay &display)
 {
   if (!device_graphics_interop_) {
     return;
   }
-  display->graphics_interop_activate();
+  display.graphics_interop_activate();
   device_graphics_interop_ = nullptr;
-  display->graphics_interop_deactivate();
+  display.graphics_interop_deactivate();
 }
 
 void PathTraceWorkGPU::get_render_tile_film_pixels(const PassAccessor::Destination &destination,

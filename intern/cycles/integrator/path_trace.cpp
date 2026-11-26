@@ -1309,11 +1309,11 @@ void PathTrace::destroy_gpu_resources()
    * is used for interop. */
   if (display_) {
     for (auto &&path_trace_work : path_trace_works_) {
-      path_trace_work->destroy_gpu_resources(display_.get());
+      path_trace_work->destroy_gpu_resources(*display_.get());
     }
 
     if (big_tile_denoise_work_) {
-      big_tile_denoise_work_->destroy_gpu_resources(display_.get());
+      big_tile_denoise_work_->destroy_gpu_resources(*display_.get());
     }
   }
 }

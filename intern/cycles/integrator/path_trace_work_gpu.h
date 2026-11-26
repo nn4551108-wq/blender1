@@ -40,7 +40,7 @@ class PathTraceWorkGPU : public PathTraceWork {
   void copy_to_display(PathTraceDisplay &display,
                        PassMode pass_mode,
                        const int num_samples) override;
-  void destroy_gpu_resources(PathTraceDisplay *display) override;
+  void destroy_gpu_resources(PathTraceDisplay &display) override;
 
   bool copy_render_buffers_from_device() override;
   bool copy_render_buffers_to_device() override;
