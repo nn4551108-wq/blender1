@@ -7,11 +7,13 @@
  * Slot keys identify a parameter, return value or local variable:
  *   <function key>#<index>   parameter
  *   <function key>#ret       return value
+ *   <function key>#this      method object, for const methods
  *   L@<file>:<offset>:<name> local variable or lambda parameter
  *
  * Fact types:
  *   S   key kind fkey fname qualname pname file line flags pointee class
- *         kind: P param, R return, L local, A auto-deduced local (no edits)
+ *         kind: P param, R return, T method, L local,
+ *               A auto-deduced local (no edits)
  *         flags: c const candidate, r ref candidate, v pure virtual
  *   B   key                       definition analyzed
  *   CB  key reason loc            const blocked

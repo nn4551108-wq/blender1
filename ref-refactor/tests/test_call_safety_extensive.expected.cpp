@@ -1,11 +1,11 @@
 struct Simple {
   int x;
-  void method(int *p) { if (p) *p = 1; }
+  void method(int *p) const { if (p) *p = 1; }
   static void static_method(int *p) { if (p) *p = 2; }
 };
 
 struct Derived : Simple {
-  void method_derived(int *p) { if (p) *p = 3; }
+  void method_derived(int *p) const { if (p) *p = 3; }
 };
 
 struct CtorTest {
@@ -38,10 +38,10 @@ void test_all() {
 }
 
 struct ThisTest {
-  void call_with_this() {
+  void call_with_this() const {
     external_func(this);
   }
-  void external_func(const ThisTest *t) {
+  void external_func(const ThisTest *t) const {
     if (t) (void)t;
   }
 };

@@ -495,7 +495,7 @@ void Solver::Impl::prepare()
     }
   }
   for (Slot &s : slots) {
-    if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R')) {
+    if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R' || s.kind == 'T')) {
       if (in_inactive_code(s)) {
         const Reason reason{"function name appears in inactive preprocessor code or unparsed file",
                             relative_path(s.file) + ":" + std::to_string(s.line)};
@@ -1025,6 +1025,7 @@ void Solver::Impl::explain_slot(int i, std::ostringstream &out) const
   const int root = find(i);
   const char *kind = s.kind == 'P' ? "parameter" :
                      s.kind == 'R' ? "return value" :
+                     s.kind == 'T' ? "method" :
                                      "local";
   out << display(i) << " (" << kind << ", " << location(i) << ")\n";
 
@@ -1118,7 +1119,7 @@ std::vector<Edit> Solver::edits() const
 std::string Solver::summary() const
 {
   const Impl &im = *impl_;
-  int const_params = 0, const_locals = 0, ref_params = 0, ref_returns = 0;
+  int const_params = 0, const_locals = 0, const_methods = 0, ref_params = 0, ref_returns = 0;
   int const_cands = 0, ref_cands = 0;
   for (size_t i = 0; i < im.slots.size(); i++) {
     const Slot &s = im.slots[i];
@@ -1129,7 +1130,7 @@ std::string Solver::summary() const
     if (s.const_candidate && s.kind != 'A') {
       const_cands++;
       if (im.is_const[root]) {
-        (s.kind == 'P' ? const_params : const_locals)++;
+        (s.kind == 'P' ? const_params : s.kind == 'T' ? const_methods : const_locals)++;
       }
     }
     if (s.ref_candidate) {
@@ -1140,8 +1141,8 @@ std::string Solver::summary() const
     }
   }
   std::ostringstream out;
-  out << "const:     " << const_params << " parameters, " << const_locals << " locals (of "
-      << const_cands << " candidates)\n";
+  out << "const:     " << const_params << " parameters, " << const_locals << " locals, "
+      << const_methods << " methods (of " << const_cands << " candidates)\n";
   out << "reference: " << ref_params << " parameters, " << ref_returns << " return values (of "
       << ref_cands << " candidates)\n";
   return out.str();

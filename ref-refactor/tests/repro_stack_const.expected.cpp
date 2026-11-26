@@ -5,7 +5,7 @@ public:
     T *begin;
   };
 
-  void push(const T &value) {
+  void push(const T &value) const {
     void *data_buffer = nullptr;
     Chunk &new_chunk = *new Chunk();
     new_chunk.begin = static_cast<T *>(data_buffer);

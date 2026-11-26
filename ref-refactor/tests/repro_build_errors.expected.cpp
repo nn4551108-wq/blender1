@@ -27,7 +27,7 @@ void test_alloc_cast(Allocator &alloc) {
 
 template <typename T>
 struct Container {
-    void clear() {}
+    void clear() const {}
 };
 
 template <typename T>

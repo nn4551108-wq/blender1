@@ -351,6 +351,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitReturnStmt(ReturnStmt *rs);
   bool VisitBinaryOperator(BinaryOperator *bo);
   bool VisitLambdaExpr(LambdaExpr *le);
+  bool VisitCXXThisExpr(CXXThisExpr *te);
   bool VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e);
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
@@ -454,6 +455,11 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
                            const Expr *&r_next,
                            Level &r_level);
   ConstResult const_range_for(const CXXForRangeStmt *frs, Level level);
+  const CXXMethodDecl *const_overload(const CXXMethodDecl *md);
+  std::string this_slot(const CXXMethodDecl *md);
+  void const_use_expr(const Expr *e, Level level, const std::string &key, bool deep = false);
+  /** Treat data reached through pointer and reference members as part of the object. */
+  bool deep_const_ = false;
   ConstResult const_paren_list_init(const ParenListExpr *ple, const Stmt *arg, Level level);
 
   ASTContext &ctx_;
@@ -853,6 +859,26 @@ void Extractor::declare_function(const FunctionDecl *fd)
   }
   fact({"O", qualname, signature, fkey});
 
+  /* The method itself, "this" may become const. */
+  const std::string this_key = this_slot(md);
+  if (!this_key.empty()) {
+    fact({"S",
+          this_key,
+          "T",
+          fkey,
+          fname,
+          qualname,
+          "this",
+          file,
+          line,
+          pure ? "cv" : "c",
+          class_name,
+          class_name});
+    if (const_overload(md)) {
+      block_const(this_key, "const overload exists", sf->getLocation());
+    }
+  }
+
   /* Overridden methods are decided together. */
   if (md) {
     for (const CXXMethodDecl *overridden : md->overridden_methods()) {
@@ -866,6 +892,9 @@ void Extractor::declare_function(const FunctionDecl *fd)
         fact({"G", param_key(sf, i), param_key(osf, i)});
       }
       fact({"G", return_key(sf), return_key(osf)});
+      if (!this_key.empty()) {
+        fact({"G", this_key, function_key(osf) + "#this"});
+      }
     }
   }
 }
@@ -874,6 +903,19 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
 {
   const FunctionDecl *sf = slot_function(fd);
   const bool cplusplus = ctx_.getLangOpts().CPlusPlus;
+
+  /* Const method: ")" becomes ") const". */
+  const std::string this_key = this_slot(dyn_cast<CXXMethodDecl>(sf));
+  if (!this_key.empty()) {
+    const FunctionTypeLoc ftl = fd->getFunctionTypeLoc();
+    if (ftl.isNull() || ftl.getRParenLoc().isInvalid()) {
+      fact({"E", "", "0", "0", ") const", loc_str(fd->getLocation()), "C:" + this_key});
+    }
+    else {
+      declare_location(this_key, ftl.getRParenLoc());
+      edit(ftl.getRParenLoc(), 1, ") const", {"C:" + this_key});
+    }
+  }
 
   for (unsigned i = 0; i < fd->getNumParams(); i++) {
     const ParmVarDecl *pvd = fd->getParamDecl(i);
@@ -1036,6 +1078,23 @@ void Extractor::analyze_body(const FunctionDecl *fd)
   }
   if (is_ref_candidate_type(sf->getReturnType())) {
     fact({"B", return_key(sf)});
+  }
+  const std::string this_key = this_slot(dyn_cast<CXXMethodDecl>(sf));
+  if (!this_key.empty()) {
+    fact({"B", this_key});
+    /* Inactive code in the body may modify members. */
+    const SourceLocation begin = sm_.getExpansionLoc(fd->getBody()->getBeginLoc());
+    const SourceLocation end = sm_.getExpansionLoc(fd->getBody()->getEndLoc());
+    const auto [fid, begin_offset] = sm_.getDecomposedLoc(begin);
+    const unsigned end_offset = sm_.getDecomposedLoc(end).second;
+    for (const SkippedRange &range : skipped_) {
+      if (range.fid == fid && range.begin >= begin_offset && range.end <= end_offset &&
+          !range.identifiers.empty())
+      {
+        block_const(this_key, "inactive preprocessor block in method", fd->getLocation());
+        break;
+      }
+    }
   }
 
   /* Unconditional dereference: a block that post-dominates the entry
@@ -1533,15 +1592,26 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
 void Extractor::const_use(const DeclRefExpr *dre, const VarInfo &vi)
 {
   const Level level = dre->getDecl()->getType()->isPointerType() ? Level::Ptr : Level::Obj;
+  const_use_expr(dre, level, vi.key);
+}
+
+/** Analyze an expression whose pointee would become const, record facts for the slot. */
+void Extractor::const_use_expr(const Expr *e,
+                               Level level,
+                               const std::string &key,
+                               bool deep)
+{
   extra_const_results_.clear();
-  std::vector<ConstResult> results = {const_walk(dre, level, 0)};
+  deep_const_ = deep;
+  std::vector<ConstResult> results = {const_walk(e, level, 0)};
+  deep_const_ = false;
   results.insert(results.end(), extra_const_results_.begin(), extra_const_results_.end());
   for (const ConstResult &result : results) {
     if (result.kind == ConstResult::Block) {
-      block_const(vi.key, result.text, result.loc.isValid() ? result.loc : dre->getLocation());
+      block_const(key, result.text, result.loc.isValid() ? result.loc : e->getExprLoc());
     }
-    else if (result.kind == ConstResult::Dep && result.text != vi.key) {
-      fact({"CD", vi.key, result.text, loc_str(dre->getLocation())});
+    else if (result.kind == ConstResult::Dep && result.text != key) {
+      fact({"CD", key, result.text, loc_str(e->getExprLoc())});
     }
   }
 }
@@ -1627,29 +1697,26 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
                                                Level &r_level)
 {
   r_next = nullptr;
+  if (md->isConst() && deep_const_) {
+    /* Pointers and references to non-const data returned by const methods,
+     * e.g. unique_ptr::get(), are part of the object too. */
+    const QualType rt = md->getReturnType();
+    if (rt->isPointerType() && !rt->getPointeeType().isConstQualified()) {
+      r_next = call;
+      r_level = Level::Ptr;
+      return {};
+    }
+    if (rt->isLValueReferenceType() && !rt->getPointeeType().isConstQualified()) {
+      r_next = call;
+      r_level = Level::Obj;
+      return {};
+    }
+  }
   if (md->isStatic() || md->isConst() || isa<CXXDestructorDecl>(md)) {
     return {};
   }
   const SourceLocation loc = call->getExprLoc();
-  for (const NamedDecl *nd : md->getParent()->lookup(md->getDeclName())) {
-    const auto *other = dyn_cast<CXXMethodDecl>(nd);
-    if (other == nullptr || other == md || !other->isConst() ||
-        other->getNumParams() != md->getNumParams() ||
-        other->getRefQualifier() != md->getRefQualifier())
-    {
-      continue;
-    }
-    bool same = true;
-    for (unsigned i = 0; i < md->getNumParams(); i++) {
-      if (ctx_.getCanonicalType(other->getParamDecl(i)->getType()) !=
-          ctx_.getCanonicalType(md->getParamDecl(i)->getType()))
-      {
-        same = false;
-      }
-    }
-    if (!same) {
-      continue;
-    }
+  if (const CXXMethodDecl *other = const_overload(md)) {
     /* The const overload is used instead, follow its result. */
     const QualType rt = other->getReturnType();
     if (rt->isLValueReferenceType() && rt->getPointeeType().isConstQualified()) {
@@ -1671,7 +1738,67 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
             "const overload of " + md->getNameAsString() + " returns different type",
             loc};
   }
+  /* The method itself may become const. */
+  const std::string slot = this_slot(md);
+  if (!slot.empty()) {
+    return {ConstResult::Dep, slot, loc};
+  }
   return {ConstResult::Block, "calls non-const method " + md->getNameAsString(), loc};
+}
+
+/** Const method with the same parameters, if any. */
+const CXXMethodDecl *Extractor::const_overload(const CXXMethodDecl *md)
+{
+  for (const NamedDecl *nd : md->getParent()->lookup(md->getDeclName())) {
+    const auto *other = dyn_cast<CXXMethodDecl>(nd->getUnderlyingDecl());
+    if (other == nullptr || other == md || !other->isConst() ||
+        other->getNumParams() != md->getNumParams() ||
+        other->getRefQualifier() != md->getRefQualifier())
+    {
+      continue;
+    }
+    bool same = true;
+    for (unsigned i = 0; i < md->getNumParams(); i++) {
+      if (ctx_.getCanonicalType(other->getParamDecl(i)->getType()) !=
+          ctx_.getCanonicalType(md->getParamDecl(i)->getType()))
+      {
+        same = false;
+      }
+    }
+    if (same) {
+      return other;
+    }
+  }
+  return nullptr;
+}
+
+/** Slot for making a method const, empty if not possible. */
+std::string Extractor::this_slot(const CXXMethodDecl *md)
+{
+  if (md == nullptr || !is_slot_function(md) || md->isStatic() || md->isConst() ||
+      md->isVolatile() || isa<CXXConstructorDecl>(md) || isa<CXXDestructorDecl>(md))
+  {
+    return "";
+  }
+  return function_key(md) + "#this";
+}
+
+/** Uses of "this" in a method that may become const. */
+bool Extractor::VisitCXXThisExpr(CXXThisExpr *te)
+{
+  const FunctionDecl *fd = enclosing_function(te);
+  /* In a lambda, "this" is the one of the enclosing method. */
+  while (fd && is_lambda_function(fd)) {
+    fd = dyn_cast_or_null<FunctionDecl>(
+        cast<CXXMethodDecl>(fd)->getParent()->getParentFunctionOrMethod());
+  }
+  const std::string key = this_slot(dyn_cast_or_null<CXXMethodDecl>(fd));
+  if (key.empty() || cast<CXXMethodDecl>(fd)->isTemplateInstantiation()) {
+    return true;
+  }
+  /* Const methods must not modify data the object owns through pointers. */
+  const_use_expr(te, Level::Ptr, key, true);
+  return true;
 }
 
 Extractor::ConstResult Extractor::const_range_for(const CXXForRangeStmt *frs, Level level)
@@ -1947,6 +2074,13 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       switch (ice->getCastKind()) {
         case CK_LValueToRValue:
           if (level == Level::Obj) {
+            if (deep_const_ && ice->getType()->isPointerType() &&
+                !ice->getType()->getPointeeType().isConstQualified())
+            {
+              /* Pointer member, what it points to is part of the object. */
+              level = Level::Ptr;
+              break;
+            }
             return {}; /* Copy of the value. */
           }
           break;
@@ -2105,7 +2239,12 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       }
       const ValueDecl *member = me->getMemberDecl();
       if (const auto *field = dyn_cast<FieldDecl>(member)) {
-        if (field->isMutable() || field->getType()->isReferenceType()) {
+        if (field->isMutable()) {
+          return {};
+        }
+        if (field->getType()->isReferenceType() &&
+            (!deep_const_ || field->getType()->getPointeeType().isConstQualified()))
+        {
           return {};
         }
         level = Level::Obj;

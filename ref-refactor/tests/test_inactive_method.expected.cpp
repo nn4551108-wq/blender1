@@ -4,7 +4,7 @@ struct Item {
 
 /* "find" appears in inactive code, but not together with "Set". */
 struct Set {
-  int find(const Item &item)
+  int find(const Item &item) const
   {
     return item.value;
   }

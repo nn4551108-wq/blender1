@@ -1,6 +1,6 @@
 struct NodeType {
   static NodeType *add(const char *, const void *) { return nullptr; }
-  void register_input(int) {}
+  void register_input(int) const {}
 };
 
 /* Simulates NODE_DEFINE macro: expands to function definitions
@@ -22,13 +22,13 @@ struct MyNode {
 
 NODE_DEFINE(MyNode)
 {
-  NodeType &type = *NodeType::add("mynode", nullptr);
+  const NodeType &type = *NodeType::add("mynode", nullptr);
   type.register_input(42);
   return &type;
 }
 
 /* Regular function that should still be converted. */
-void use_node(NodeType &t)
+void use_node(const NodeType &t)
 {
   t.register_input(1);
 }
