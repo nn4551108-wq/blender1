@@ -5,3 +5,4 @@ nonnull ccl::ShaderGraph::constant_fold:node  # queue only gets elements of the 
 nonnull ccl::ShaderGraph::constant_fold:output  # range-for over node->outputs, a unique_ptr_vector (shader_graph.cpp:561)
 nonnull ccl::ConstantFolder::bypass:new_output  # asserted and dereferenced (constant_fold.cpp:114,117); callers pass an input->link checked or implied by non-constant inputs (constant_fold.cpp:145,168; shader_nodes.cpp:2074,5988,7956,7988,8147) or geom->output("Normal") (:7953)
 nonnull ccl::CurvesNode::constant_fold:value_in  # only callers pass input("Color")/input("Vector"), sockets defined in NODE_DEFINE (shader_nodes.cpp:8060,8097); remove_input is never called
+nonnull ccl::CurvesNode::compile:value_in  # only callers pass input("Color")/input("Vector") defined in NODE_DEFINE (shader_nodes.cpp:8065,8101)
