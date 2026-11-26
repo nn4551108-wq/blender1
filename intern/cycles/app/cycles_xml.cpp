@@ -291,7 +291,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
             filepath = path_join(state.base, filepath);
           }
 
-          snode = OSLShaderManager::osl_node(graph.get(), *state.scene, filepath, "");
+          snode = OSLShaderManager::osl_node(*graph.get(), *state.scene, filepath, "");
 
           if (!snode) {
             LOG_ERROR << "Failed to create OSL node from \"" << filepath << "\"";

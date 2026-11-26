@@ -133,7 +133,7 @@ class OSLShaderManager : public ShaderManager {
   void device_free(Device &device, DeviceScene &dscene, Scene &scene) override;
 
   /* create OSL node using OSLQuery */
-  static OSLNode *osl_node(ShaderGraph *graph,
+  static OSLNode *osl_node(ShaderGraph &graph,
                            Scene &scene,
                            const std::string &filepath,
                            const std::string &bytecode_hash = "",

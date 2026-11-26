@@ -796,7 +796,7 @@ void OSLShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &s
 
 /* This is a static function to avoid RTTI link errors with only this
  * file being compiled without RTTI to match OSL and LLVM libraries. */
-OSLNode *OSLShaderManager::osl_node(ShaderGraph *graph,
+OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
                                     Scene &scene,
                                     const std::string &filepath,
                                     const std::string &bytecode_hash,

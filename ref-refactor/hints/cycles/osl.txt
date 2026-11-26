@@ -1,2 +1,3 @@
 nonnull ccl::OSLManager::get_shading_system:return  # every caller dereferences immediately (osl.cpp:233,351,704-705,727-729); ss_map entries are only assigned non-null shared_ptrs (osl.cpp:510)
 nonnull ccl::OSLCompiler::node_skip_input:node  # dereferenced unconditionally (osl.cpp:1108); callers pass node already dereferenced via node->inputs (osl.cpp:1150,1196,1508,1529) and find_dependencies checks node != nullptr (osl.cpp:1504-1508)
+nonnull ccl::OSLShaderManager::osl_node:graph  # passed to OSLNode::create which dereferences graph on both paths (shader_nodes.cpp:8342,8347); callers pass the graph being built (blender/shader.cpp:900,905), which add_node dereferences everywhere (shader.cpp:370)

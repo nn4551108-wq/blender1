@@ -897,12 +897,12 @@ static ShaderNode *add_node(Scene *scene,
     if (scene->shader_manager->use_osl()) {
       const string bytecode_hash = storage.bytecode_hash;
       if (!bytecode_hash.empty()) {
-        node = OSLShaderManager::osl_node(graph, *scene, "", bytecode_hash, storage.bytecode);
+        node = OSLShaderManager::osl_node(*graph, *scene, "", bytecode_hash, storage.bytecode);
       }
       else {
         const string absolute_filepath = blender_absolute_path(
             b_data, &b_ntree.id, storage.filepath);
-        node = OSLShaderManager::osl_node(graph, *scene, absolute_filepath, "");
+        node = OSLShaderManager::osl_node(*graph, *scene, absolute_filepath, "");
       }
     }
 #else
