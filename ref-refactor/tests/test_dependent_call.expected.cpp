@@ -31,6 +31,23 @@ void Light::sync(Scene *scene) const
   scene->value = 1;
 }
 
+/* Called from a generic lambda in an instantiated template. */
+struct Object {
+  Object *process(Scene *scene);
+};
+
+Object *Object::process(Scene *scene)
+{
+  scene->value = 2;
+  return this;
+}
+
+template<typename T> void process_all(T &object, Scene *scene)
+{
+  auto kernel = [&](auto *s) { object.process(s); };
+  kernel(scene);
+}
+
 template<typename T> void tag_all(T &geom, Scene *scene)
 {
   geom.tag_update(scene, true);
@@ -53,6 +70,8 @@ int main()
   Geometry geom;
   Integrator integrator;
   Light light;
+  Object object;
+  process_all(object, &scene);
   update(geom, integrator, scene);
   light.sync(&scene);
   return 0;

@@ -491,7 +491,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
  private:
   const CXXMethodDecl *current_method();
   std::string pattern_key(const FunctionDecl *fd);
-  std::string dependent_pattern();
+  std::string dependent_pattern(const Expr *e);
   void block_implicit_this(bool implicit, SourceLocation loc);
   std::vector<const FunctionDecl *> function_stack_;
   std::string this_slot(const CXXMethodDecl *md);
@@ -1616,13 +1616,13 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
       return true;
     }
   }
-  fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc()), dependent_pattern()});
+  fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc()), dependent_pattern(e)});
   return true;
 }
 
 bool Extractor::VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e)
 {
-  fact({"DN", e->getMemberName().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern()});
+  fact({"DN", e->getMemberName().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern(e)});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
@@ -1638,7 +1638,7 @@ void Extractor::block_implicit_this(bool implicit, SourceLocation loc)
 
 bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 {
-  fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern()});
+  fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern(e)});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
 }
@@ -2397,15 +2397,17 @@ std::string Extractor::pattern_key(const FunctionDecl *fd)
   return loc_str(fd->getCanonicalDecl()->getLocation());
 }
 
-/** Outermost templated function being traversed, empty if none. */
-std::string Extractor::dependent_pattern()
+/**
+ * Templated function containing the expression, empty if none. Also empty in
+ * lambdas, as instantiations of generic lambdas are not scanned.
+ */
+std::string Extractor::dependent_pattern(const Expr *e)
 {
-  for (const FunctionDecl *fd : function_stack_) {
-    if (fd->isDependentContext()) {
-      return pattern_key(fd);
-    }
+  const FunctionDecl *fd = enclosing_function(e);
+  if (fd == nullptr || is_lambda_function(fd) || !fd->isDependentContext()) {
+    return "";
   }
-  return "";
+  return pattern_key(fd);
 }
 
 bool Extractor::TraverseDecl(Decl *d)
