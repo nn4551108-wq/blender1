@@ -609,6 +609,11 @@ bool Extractor::is_slot_function(const FunctionDecl *fd)
 
 std::string Extractor::param_slot(const FunctionDecl *callee, unsigned index, bool want_ref)
 {
+  /* Lambda parameters are locals, only const applies. */
+  if (callee && !want_ref && is_lambda_function(callee) && index < callee->getNumParams()) {
+    const VarInfo &vi = var_info(callee->getParamDecl(index));
+    return (vi.tracked && vi.const_candidate) ? vi.key : "";
+  }
   if (!is_slot_function(callee)) {
     return "";
   }
