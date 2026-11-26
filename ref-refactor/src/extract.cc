@@ -3520,7 +3520,9 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     return;
   }
   if (pnode.get<CXXCtorInitializer>() || pnode.get<CXXConstructorDecl>()) {
+    /* Stored in a member, which counts as a use. */
     insert_before(dre, "&", {r});
+    fact({"RU", vi.key});
     return;
   }
   if (p == nullptr) {
@@ -3605,6 +3607,12 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     if (bo->getOpcode() == BO_Comma && bo->getLHS() == cur) {
       return;
     }
+    if (bo->getOpcode() == BO_Assign &&
+        isa<MemberExpr>(bo->getLHS()->IgnoreParenImpCasts()))
+    {
+      /* Stored in a member, which counts as a use. */
+      fact({"RU", vi.key});
+    }
     insert_before(dre, "&", {r});
     return;
   }
@@ -3652,6 +3660,10 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     return;
   }
   if (isa<CompoundStmt>(p) || isa<FullExpr>(p)) {
+    return;
+  }
+  if (isa<LambdaExpr>(p)) {
+    /* Capture by copy, rewritten in VisitLambdaExpr(). */
     return;
   }
   block_ref(vi.key, std::string("used in ") + p->getStmtClassName(), loc);
