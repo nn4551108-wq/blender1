@@ -3,3 +3,4 @@ nonnull ccl::PathTraceWork::get_render_buffers:return  # buffers_ created in con
 nonnull ccl::DiagSplit::alloc_edge:return  # address of set element (subd/split.cpp:36)
 nonnull ccl::ShaderGraph::output:return  # nodes[0] is the OutputNode created in constructor (shader_graph.cpp:226); clean()/remove_proxy_nodes() keep it (visited root, not a proxy)
 nonnull ccl::ShaderGraph::create_node:return  # node just created by make_unique / NodeType::create (shader_graph.h:375, 393)
+nonnull ccl::Scene::create_node:return  # all specializations return node just created by make_unique (scene.cpp:885-1030)
