@@ -3,3 +3,4 @@ nonnull HdCycles::SceneLock::scene  # only set in ctor init list from session->s
 nonnull ccl::ImageManager::add_image_texture:return  # either an existing non-null image (image.cpp:366-368, 409) or the entry just replaced into images/image_udims (image.cpp:393-395, 429-431)
 nonnull ccl::ShaderGraph::constant_fold:node  # queue only gets elements of the nodes set (shader_graph.cpp:545-549) or input->parent (shader_graph.cpp:571-572), never null
 nonnull ccl::ShaderGraph::constant_fold:output  # range-for over node->outputs, a unique_ptr_vector (shader_graph.cpp:561)
+nonnull ccl::ConstantFolder::bypass:new_output  # asserted and dereferenced (constant_fold.cpp:114,117); callers pass an input->link checked or implied by non-constant inputs (constant_fold.cpp:145,168; shader_nodes.cpp:2074,5988,7956,7988,8147) or geom->output("Normal") (:7953)

@@ -2071,7 +2071,7 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
       if (SocketType::is_float3(from) && (to == SocketType::FLOAT || SocketType::is_float3(to)) &&
           prev_in->link)
       {
-        folder.bypass(prev_in->link);
+        folder.bypass(*prev_in->link);
       }
     }
   }
@@ -5985,7 +5985,7 @@ void InvertNode::constant_fold(const ConstantFolder &folder)
     }
     /* remove no-op node */
     else if (fac == 0.0f) {
-      folder.bypass(color_in->link);
+      folder.bypass(*color_in->link);
     }
   }
 }
@@ -7950,10 +7950,10 @@ void BumpNode::constant_fold(const ConstantFolder &folder)
   if (input("Height")->link == nullptr) {
     if (normal_in->link == nullptr) {
       GeometryNode *geom = folder.graph->create_node<GeometryNode>();
-      folder.bypass(geom->output("Normal"));
+      folder.bypass(*geom->output("Normal"));
     }
     else {
-      folder.bypass(normal_in->link);
+      folder.bypass(*normal_in->link);
     }
   }
 
@@ -7985,7 +7985,7 @@ void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput *value_
   /* remove no-op node */
   else if (!input("Fac")->link && fac == 0.0f) {
     /* link is not null because otherwise all inputs are constant */
-    folder.bypass(value_in->link);
+    folder.bypass(*value_in->link);
   }
 }
 
@@ -8144,7 +8144,7 @@ void FloatCurveNode::constant_fold(const ConstantFolder &folder)
   /* remove no-op node */
   else if (!input("Factor")->link && fac == 0.0f) {
     /* link is not null because otherwise all inputs are constant */
-    folder.bypass(input("Value")->link);
+    folder.bypass(*input("Value")->link);
   }
 }
 

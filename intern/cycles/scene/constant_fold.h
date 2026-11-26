@@ -37,7 +37,7 @@ class ConstantFolder {
   void make_one() const;
 
   /* Bypass node, relinking to another output socket. */
-  void bypass(ShaderOutput *output) const;
+  void bypass(ShaderOutput &output) const;
 
   /* For closure nodes, discard node entirely or bypass to one of its inputs. */
   void discard() const;

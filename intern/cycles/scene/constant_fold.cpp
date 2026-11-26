@@ -109,12 +109,11 @@ void ConstantFolder::make_one() const
   }
 }
 
-void ConstantFolder::bypass(ShaderOutput *new_output) const
+void ConstantFolder::bypass(ShaderOutput &new_output) const
 {
-  assert(new_output);
 
   LOG_TRACE << "Folding " << node->name << "::" << output->name() << " to socket "
-            << new_output->parent->name << "::" << new_output->name() << ".";
+            << new_output.parent->name << "::" << new_output.name() << ".";
 
   /* Remove all outgoing links from socket and connect them to new_output instead.
    * The graph->relink method affects node inputs, so it's not safe to use in constant
@@ -124,7 +123,7 @@ void ConstantFolder::bypass(ShaderOutput *new_output) const
   graph->disconnect(output);
 
   for (ShaderInput *sock : outputs) {
-    graph->connect(new_output, sock);
+    graph->connect(&new_output, sock);
   }
 }
 
@@ -142,7 +141,7 @@ void ConstantFolder::bypass_or_discard(ShaderInput &input) const
   assert(input.type() == SocketType::CLOSURE);
 
   if (input.link) {
-    bypass(input.link);
+    bypass(*input.link);
   }
   else {
     discard();
@@ -165,7 +164,7 @@ bool ConstantFolder::try_bypass_or_make_constant(ShaderInput &input, bool clamp)
     }
   }
   else if (!clamp) {
-    bypass(input.link);
+    bypass(*input.link);
     return true;
   }
   else {
