@@ -28,6 +28,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <unordered_set>
 
 namespace cl = llvm::cl;
 
@@ -60,6 +61,11 @@ static cl::opt<std::string> mode("mode",
 static cl::list<std::string> types("type",
                                    cl::desc("Only convert pointers to this type (repeatable)"),
                                    cl::cat(category));
+static cl::list<std::string> external_paths(
+    "external",
+    cl::desc("Paths with code calling into the targets that is not scanned, lexed for "
+             "identifiers (repeatable, default: current directory)"),
+    cl::cat(category));
 static cl::opt<unsigned> jobs("j", cl::desc("Parallel jobs"), cl::init(0), cl::cat(category));
 static cl::opt<int> count("n", cl::desc("Number of near misses to list"), cl::init(50),
                           cl::cat(category));
@@ -291,6 +297,76 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
   return facts;
 }
 
+/**
+ * Identifiers in source files outside the scanned paths, cached until any
+ * file changes. Third party and build directories are skipped.
+ */
+static std::unordered_set<std::string> collect_external_names(
+    const std::vector<std::string> &roots, const std::vector<std::string> &scan)
+{
+  static const std::set<std::string> extensions = {
+      ".h", ".hh", ".hpp", ".c", ".cc", ".cpp", ".cxx", ".cu", ".cl", ".metal", ".mm", ".m"};
+  static const std::set<std::string> skip_dirs = {".git", "lib", "extern", "release"};
+
+  std::vector<std::string> files;
+  for (const std::string &root : roots) {
+    std::error_code ec;
+    for (llvm::sys::fs::recursive_directory_iterator it(root, ec), end; it != end && !ec;
+         it.increment(ec))
+    {
+      const std::string path = it->path();
+      const std::string name = llvm::sys::path::filename(path).str();
+      if (it->type() == llvm::sys::fs::file_type::directory_file) {
+        if (skip_dirs.count(name) || name.rfind("build", 0) == 0 ||
+            in_paths(rr::normalize_path(path), scan))
+        {
+          it.no_push();
+        }
+        continue;
+      }
+      if (extensions.count(llvm::sys::path::extension(path).str())) {
+        files.push_back(path);
+      }
+    }
+  }
+  std::sort(files.begin(), files.end());
+
+  std::string stamp_text;
+  for (const std::string &file : files) {
+    stamp_text += file + "\t" + file_stamp(file) + "\n";
+  }
+  const std::string stamp = std::string(fact_version) + ":" + sha1_hex(stamp_text);
+  const std::string cache_path = cache_dir + "/external.names";
+
+  std::unordered_set<std::string> names;
+  std::ifstream in(cache_path);
+  std::string line;
+  if (in && std::getline(in, line) && line == stamp) {
+    while (std::getline(in, line)) {
+      names.insert(line);
+    }
+    return names;
+  }
+
+  for (const std::string &file : files) {
+    auto buffer = llvm::MemoryBuffer::getFile(file);
+    if (!buffer) {
+      continue;
+    }
+    for (std::string &name : rr::lex_identifiers((*buffer)->getBuffer())) {
+      names.insert(std::move(name));
+    }
+  }
+  llvm::sys::fs::create_directories(cache_dir);
+  std::ofstream out(cache_path);
+  out << stamp << "\n";
+  for (const std::string &name : names) {
+    out << name << "\n";
+  }
+  llvm::errs() << "External source files: " << files.size() << "\n";
+  return names;
+}
+
 int main(int argc, const char **argv)
 {
   cl::HideUnrelatedOptions(category);
@@ -329,6 +405,11 @@ int main(int argc, const char **argv)
   }
   options.hints_file = hints_file;
   options.types.assign(types.begin(), types.end());
+  std::vector<std::string> external_roots(external_paths.begin(), external_paths.end());
+  if (external_roots.empty()) {
+    external_roots.push_back(".");
+  }
+  options.external_names = collect_external_names(external_roots, scan);
   options.enable_const = mode.find("const") != std::string::npos;
   options.enable_ref = mode.find("ref") != std::string::npos;
 

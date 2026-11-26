@@ -58,6 +58,10 @@ def main():
             extra_args += ["--target", tmp]
         if not any(arg.startswith("--scan") for arg in extra_args):
             extra_args += ["--scan", tmp]
+        if not any(arg.startswith("--external") for arg in extra_args):
+            external = os.path.join(tmp, "external")
+            os.makedirs(external)
+            extra_args += ["--external", external]
         cmd += extra_args
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:

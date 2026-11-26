@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace rr {
@@ -14,6 +15,11 @@ struct SolveOptions {
   bool enable_ref = true;
   /** Only convert pointers to these types, all when empty. */
   std::vector<std::string> types;
+  /**
+   * Identifiers in source files outside the scanned paths. Functions that may
+   * be called from there can't become references, the callers are not seen.
+   */
+  std::unordered_set<std::string> external_names;
 };
 
 struct Edit {

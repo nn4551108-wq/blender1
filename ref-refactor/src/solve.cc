@@ -452,6 +452,17 @@ void Solver::Impl::prepare()
         s.const_blocks.push_back(reason);
         s.ref_blocks.push_back(reason);
       }
+      /* Callers outside the scanned code would need edits too. Code outside
+       * can only reach the function if it also mentions its outer scope. */
+      const size_t scope_end = s.qualname.find("::");
+      const std::string scope = scope_end == std::string::npos ? "" :
+                                                                 s.qualname.substr(0, scope_end);
+      if (options.external_names.count(s.fname) &&
+          (scope.empty() || options.external_names.count(scope)))
+      {
+        s.ref_blocks.push_back({"name referenced outside scanned code (add --scan paths)",
+                                relative_path(s.file) + ":" + std::to_string(s.line)});
+      }
       if (dependent_names.count(s.fname)) {
         s.ref_blocks.push_back({"function name used in dependent call",
                                 relative_path(s.file) + ":" + std::to_string(s.line)});
