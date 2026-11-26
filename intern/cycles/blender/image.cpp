@@ -256,7 +256,7 @@ void BlenderSession::builtin_images_load()
    * instead of through callbacks whose timing is difficult to control. */
   ImageManager *manager = session->scene->image_manager.get();
   Device *device = session->device.get();
-  manager->device_load_builtin(device, session->scene.get(), session->progress);
+  manager->device_load_builtin(device, *session->scene.get(), session->progress);
 }
 
 CCL_NAMESPACE_END

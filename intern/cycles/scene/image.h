@@ -163,7 +163,7 @@ class ImageManager {
   void device_update(Device *device, Scene &scene, Progress &progress);
   void device_free(Scene &scene);
 
-  void device_load_builtin(Device *device, Scene *scene, Progress &progress);
+  void device_load_builtin(Device *device, Scene &scene, Progress &progress);
   void device_free_builtin(Scene &scene);
 
   void device_load_images(Device &device,
@@ -221,7 +221,7 @@ class ImageManager {
                                  KernelTileDescriptor &tile_descriptor);
 
   void device_load_image(Device *device,
-                         Scene *scene,
+                         Scene &scene,
                          const size_t image_texture_id,
                          Progress &progress);
   void device_load_tiled_descriptors(Scene &scene);

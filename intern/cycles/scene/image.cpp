@@ -471,7 +471,7 @@ void ImageManager::device_copy_image_textures(Device &device, Scene &scene)
 }
 
 void ImageManager::device_load_image(Device *device,
-                                     Scene *scene,
+                                     Scene &scene,
                                      const size_t image_texture_id,
                                      Progress &progress)
 {
@@ -503,7 +503,7 @@ void ImageManager::device_load_image(Device *device,
 
   if (use_texture_cache && img->metadata.has_tiles_and_mipmaps && img->metadata.tile_size) {
     /* Apply texture size limit by skipping the highest mip levels. */
-    const int texture_limit = scene->params.texture_limit;
+    const int texture_limit = scene.params.texture_limit;
     img->miplevel_offset = 0;
     while (texture_limit > 0 && max_dim > texture_limit) {
       img->miplevel_offset++;
@@ -515,8 +515,8 @@ void ImageManager::device_load_image(Device *device,
   }
   else {
     /* Compute texture resolution scale factor from texture size limit. */
-    float texture_resolution = scene->params.texture_resolution;
-    const int texture_limit = scene->params.texture_limit;
+    float texture_resolution = scene.params.texture_resolution;
+    const int texture_limit = scene.params.texture_limit;
     if (texture_limit > 0 && max_dim > texture_limit) {
       texture_resolution = std::min(texture_resolution, float(texture_limit) / float(max_dim));
     }
@@ -525,8 +525,8 @@ void ImageManager::device_load_image(Device *device,
   }
 
   /* Update image texture device data. */
-  scene->dscene.image_textures[image_texture_id] = tex;
-  scene->dscene.image_textures.tag_modified();
+  scene.dscene.image_textures[image_texture_id] = tex;
+  scene.dscene.image_textures.tag_modified();
 
   /* Cleanup memory in image loader. */
   img->loader->cleanup();
@@ -674,7 +674,7 @@ void ImageManager::device_update(Device *device, Scene &scene, Progress &progres
     }
     else if (img && img->need_load) {
       pool.push([this, device, &scene, image_texture_id, &progress] {
-        device_load_image(device, &scene, image_texture_id, progress);
+        device_load_image(device, scene, image_texture_id, progress);
       });
     }
   }
@@ -718,7 +718,7 @@ void ImageManager::device_load_images(Device &device,
         device_free_image(scene, img->image_texture_id);
       }
       else if (img->need_load) {
-        device_load_image(&device, &scene, img->image_texture_id, progress);
+        device_load_image(&device, scene, img->image_texture_id, progress);
       }
     });
   }
@@ -730,7 +730,7 @@ void ImageManager::device_load_images(Device &device,
   device_copy_image_textures(device, scene);
 }
 
-void ImageManager::device_load_builtin(Device *device, Scene *scene, Progress &progress)
+void ImageManager::device_load_builtin(Device *device, Scene &scene, Progress &progress)
 {
   /* Load only builtin images, Blender needs this to load evaluated
    * scene data from depsgraph before it is freed. */
@@ -738,19 +738,19 @@ void ImageManager::device_load_builtin(Device *device, Scene *scene, Progress &p
     return;
   }
 
-  device_resize_image_textures(*scene);
+  device_resize_image_textures(scene);
 
   TaskPool pool;
   for (auto [image_texture_id, img] : images.enumerate()) {
     if (img && img->need_load && img->builtin) {
-      pool.push([this, device, scene, image_texture_id, &progress] {
+      pool.push([this, device, &scene, image_texture_id, &progress] {
         device_load_image(device, scene, image_texture_id, progress);
       });
     }
   }
 
   pool.wait_work();
-  device_load_tiled_descriptors(*scene);
+  device_load_tiled_descriptors(scene);
   report_failures();
 }
 
