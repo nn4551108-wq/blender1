@@ -135,6 +135,8 @@ struct Slot {
   std::vector<Dep> const_deps;
   std::vector<Flow> flows;
   std::vector<std::string> macros;
+  /* Macros only affecting const, the variable is dereferenced in the argument. */
+  std::vector<std::string> const_macros;
 
   /* Hints. */
   bool force_const = false;
@@ -395,6 +397,9 @@ void Solver::Impl::add_line(const std::string &line)
   else if (type == "MU") {
     slots[slot(str(1))].macros.push_back(str(2));
   }
+  else if (type == "MUC") {
+    slots[slot(str(1))].const_macros.push_back(str(2));
+  }
   else if (type == "O") {
     overloads[str(1) + "\t" + str(2)].insert(str(3));
   }
@@ -524,6 +529,12 @@ void Solver::Impl::prepare()
                             relative_path(s.file) + ":" + std::to_string(s.line)};
         s.const_blocks.push_back(reason);
         s.ref_blocks.push_back(reason);
+      }
+    }
+    for (const std::string &macro : s.const_macros) {
+      if (skipped_defines.count(macro)) {
+        s.const_blocks.push_back({"used in macro " + macro + " which has other definitions",
+                                  relative_path(s.file) + ":" + std::to_string(s.line)});
       }
     }
   }

@@ -31,6 +31,7 @@
  *         edit, active when all literals hold: C:key, R:key, !R:key.
  *         Empty file means the location is not editable (macro body).
  *   MU  key macro                 slot used as argument of macro
+ *   MUC key macro                 dereferenced within a macro argument, affects const only
  *   O   qualname arity fkey       overload information
  *   DN  name                      name used in dependent call
  *   SKR id names                  identifiers (space separated) in an inactive

@@ -1353,12 +1353,40 @@ bool Extractor::VisitDeclRefExpr(DeclRefExpr *dre)
 /** Record macros a variable is passed through, their other definitions are not visible. */
 void Extractor::macro_uses(const DeclRefExpr *dre, const VarInfo &vi)
 {
+  /* Dereferenced inside the macro argument, like "kernel_data_fetch(x, sd->object)":
+   * any macro definition receives the same value, so references are fine.
+   * Another definition could still write to it, which affects const. */
+  const Stmt *cur = dre;
+  const Stmt *p = parent_stmt(cur);
+  while (p && (isa<ParenExpr>(p) || isa<ImplicitCastExpr>(p))) {
+    cur = p;
+    p = parent_stmt(cur);
+  }
+  SourceLocation op_loc;
+  bool const_only = false;
+  if (const auto *me = dyn_cast_or_null<MemberExpr>(p)) {
+    if (me->isArrow() && me->getBase() == cur && isa<FieldDecl>(me->getMemberDecl())) {
+      op_loc = me->getOperatorLoc();
+    }
+  }
+  else if (const auto *uo = dyn_cast_or_null<UnaryOperator>(p)) {
+    if (uo->getOpcode() == UO_Deref) {
+      op_loc = uo->getOperatorLoc();
+    }
+  }
+  if (op_loc.isValid() && op_loc.isMacroID() && sm_.isMacroArgExpansion(op_loc) &&
+      sm_.isMacroArgExpansion(dre->getLocation()) &&
+      sm_.getExpansionLoc(op_loc) == sm_.getExpansionLoc(dre->getLocation()))
+  {
+    const_only = true;
+  }
+
   SourceLocation loc = dre->getLocation();
   for (int depth = 0; loc.isMacroID() && depth < 100; depth++) {
     if (sm_.isMacroArgExpansion(loc)) {
       const StringRef name = Lexer::getImmediateMacroName(loc, sm_, ctx_.getLangOpts());
       if (!name.empty()) {
-        fact({"MU", vi.key, std::string(name)});
+        fact({const_only ? "MUC" : "MU", vi.key, std::string(name)});
       }
     }
     loc = sm_.getImmediateMacroCallerLoc(loc);
