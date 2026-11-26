@@ -10,7 +10,7 @@ struct Emitter {
   int id;
 };
 
-void build(std::vector<Emitter> &emitters, Object *object)
+void build(std::vector<Emitter> &emitters, const Object *object)
 {
   emitters.emplace_back(object, 0);
 }

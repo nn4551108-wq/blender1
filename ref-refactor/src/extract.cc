@@ -310,6 +310,11 @@ static std::string overload_type_key(QualType type)
 
 namespace {
 
+bool in_instantiation(const Decl *d);
+bool has_template_subst(QualType type);
+bool derives_from(const Expr *e, const ValueDecl *decl);
+const VarDecl *origin_var(const Expr *e);
+
 enum class Level { Ptr, Obj };
 
 struct VarInfo {
@@ -456,6 +461,22 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
                            Level &r_level);
   ConstResult const_range_for(const CXXForRangeStmt *frs, Level level);
   const CXXMethodDecl *const_overload(const CXXMethodDecl *md);
+  using TemplateParamSet = std::set<std::tuple<const Decl *, unsigned, int>>;
+  TemplateParamSet deduced_params(const FunctionDecl *callee, int index);
+  /* Arguments of the call being analyzed and the variable the walk started from. */
+  const Expr *const *current_call_args_ = nullptr;
+  unsigned current_call_num_args_ = 0;
+  const ValueDecl *walk_origin_ = nullptr;
+  /* Set by const_param_use() when the call result must be followed too. */
+  bool continue_with_call_ = false;
+  std::string hypothetical_slot(const FunctionDecl *fd, const VarDecl *vd);
+  std::unordered_map<const VarDecl *, std::string> hypothetical_keys_;
+  std::vector<std::tuple<const FunctionDecl *, const VarDecl *, std::string>> hypothetical_queue_;
+
+ public:
+  void process_hypothetical();
+
+ private:
   std::string this_slot(const CXXMethodDecl *md);
   void const_use_expr(const Expr *e, Level level, const std::string &key, bool deep = false);
   /** Treat data reached through pointer and reference members as part of the object. */
@@ -693,7 +714,7 @@ const VarInfo &Extractor::var_info(const VarDecl *vd)
   if (!type->isPointerType() && !type->isLValueReferenceType()) {
     return vi;
   }
-  if (sm_.isInSystemHeader(vd->getLocation()) || vd->isImplicit()) {
+  if (sm_.isInSystemHeader(vd->getLocation()) || vd->isImplicit() || in_instantiation(vd)) {
     return vi;
   }
 
@@ -1603,6 +1624,8 @@ void Extractor::const_use_expr(const Expr *e,
 {
   extra_const_results_.clear();
   deep_const_ = deep;
+  const auto *dre = dyn_cast<DeclRefExpr>(e);
+  walk_origin_ = dre ? dre->getDecl() : nullptr;
   std::vector<ConstResult> results = {const_walk(e, level, 0)};
   deep_const_ = false;
   results.insert(results.end(), extra_const_results_.begin(), extra_const_results_.end());
@@ -1627,23 +1650,83 @@ Extractor::ConstResult Extractor::const_param_use(const FunctionDecl *callee,
   }
   const std::string name = callee->getNameAsString();
 
-  /* Template argument deduction would change with a const argument. */
-  if (const FunctionDecl *pattern = callee->getTemplateInstantiationPattern()) {
-    if (param < pattern->getNumParams()) {
-      const QualType ptype = pattern->getParamDecl(param)->getType();
-      if (ptype->isDependentType()) {
-        if (level == Level::Obj && ptype->isLValueReferenceType() &&
-            ptype->getPointeeType().isConstQualified())
-        {
-          return {};
+  /* Template parameters deduced from a const argument change. Analyze the
+   * instantiated body as if the argument was const. */
+  const QualType type = callee->getParamDecl(param)->getType();
+  const TemplateParamSet deduced = deduced_params(callee, int(param));
+  if (!deduced.empty()) {
+    if (level == Level::Obj && !type->isReferenceType()) {
+      return {}; /* Copy. */
+    }
+    if (level == Level::Obj && type->isLValueReferenceType() &&
+        type->getPointeeType().isConstQualified())
+    {
+      return {};
+    }
+    /* Deduction from other arguments could conflict, unless they come from
+     * the same variable, e.g. std::find(v, v + n, x). */
+    auto shared = [&](const int other) {
+      for (const auto &p : deduced_params(callee, other)) {
+        if (deduced.count(p)) {
+          return true;
         }
-        block.text = "passed to template " + name + " with deduced type";
+      }
+      return false;
+    };
+    for (unsigned j = 0; j < callee->getNumParams(); j++) {
+      if (j == param || !shared(int(j))) {
+        continue;
+      }
+      const Expr *arg = (current_call_args_ && j < current_call_num_args_) ?
+                            current_call_args_[j] :
+                            nullptr;
+      if (arg && walk_origin_ && derives_from(arg, walk_origin_)) {
+        continue;
+      }
+      /* Another variable, it must become const too. */
+      const VarDecl *other = arg ? origin_var(arg) : nullptr;
+      std::string other_key;
+      if (other) {
+        const VarInfo &vi = var_info(other);
+        if (vi.tracked && vi.const_candidate) {
+          other_key = vi.key;
+        }
+        else if (in_instantiation(other)) {
+          if (const auto *fd = dyn_cast_or_null<FunctionDecl>(other->getParentFunctionOrMethod())) {
+            other_key = hypothetical_slot(fd, other);
+          }
+        }
+      }
+      if (other_key.empty()) {
+        block.text = "passed to template " + name + " with type shared by other parameters";
         return block;
       }
+      extra_const_results_.push_back({ConstResult::Dep, other_key, loc});
     }
+    if (shared(-1)) {
+      /* Returning the argument type unchanged, like std::find: the result is
+       * a pointer to the same data, follow it. Otherwise the return type
+       * could change in other ways. */
+      const FunctionDecl *pattern = callee->getPrimaryTemplate()->getTemplatedDecl();
+      const QualType pattern_return = pattern->getReturnType();
+      const bool same = param < pattern->getNumParams() &&
+                        !pattern->getParamDecl(param)->isParameterPack() &&
+                        ctx_.hasSameType(pattern_return, pattern->getParamDecl(param)->getType()) &&
+                        !pattern_return->isReferenceType();
+      if (!same) {
+        block.text = "passed to template " + name + " with type used in return type";
+        return block;
+      }
+      continue_with_call_ = true;
+    }
+    const FunctionDecl *def = nullptr;
+    if (!callee->hasBody(def) || def == nullptr) {
+      block.text = "passed to template " + name + " without instantiated body";
+      return block;
+    }
+    return {ConstResult::Dep, hypothetical_slot(def, def->getParamDecl(param)), loc};
   }
 
-  const QualType type = callee->getParamDecl(param)->getType();
   if (type->isDependentType()) {
     /* Template called with explicit template arguments, see callee_of(). */
     block.text = "passed to " + name + " with dependent parameter type";
@@ -1744,6 +1827,219 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
     return {ConstResult::Dep, slot, loc};
   }
   return {ConstResult::Block, "calls non-const method " + md->getNameAsString(), loc};
+}
+
+/**
+ * Template parameters of a function template specialization that appear in
+ * the type of a parameter (or the return type for index -1) and are deduced,
+ * as (template, index, pack element). Uses the template pattern, since
+ * reference collapsing loses this in the instantiated types.
+ */
+Extractor::TemplateParamSet Extractor::deduced_params(const FunctionDecl *callee, int index)
+{
+  TemplateParamSet result;
+  const FunctionTemplateDecl *ftd = callee->getPrimaryTemplate();
+  if (ftd == nullptr) {
+    return result;
+  }
+  const FunctionDecl *pattern = ftd->getTemplatedDecl();
+  unsigned explicit_count = 0;
+  if (const ASTTemplateArgumentListInfo *args = callee->getTemplateSpecializationArgsAsWritten())
+  {
+    explicit_count = args->NumTemplateArgs;
+  }
+
+  /* Map the argument to the pattern parameter, expanding a parameter pack. */
+  QualType type;
+  int pack_element = -1;
+  if (index < 0) {
+    type = pattern->getReturnType();
+  }
+  else {
+    const int num_pattern = int(pattern->getNumParams());
+    const int expansion = int(callee->getNumParams()) - num_pattern + 1;
+    int pi = 0;
+    int i = 0;
+    for (; pi < num_pattern; pi++) {
+      const bool pack = pattern->getParamDecl(pi)->isParameterPack();
+      const int count = pack ? expansion : 1;
+      if (index < i + count) {
+        pack_element = pack ? index - i : -1;
+        break;
+      }
+      i += count;
+    }
+    if (pi >= num_pattern) {
+      return result;
+    }
+    type = pattern->getParamDecl(pi)->getType();
+  }
+
+  struct Visitor : public RecursiveASTVisitor<Visitor> {
+    unsigned depth;
+    unsigned explicit_count;
+    int pack_element;
+    const Decl *templ;
+    TemplateParamSet &result;
+    Visitor(unsigned depth,
+            unsigned explicit_count,
+            int pack_element,
+            const Decl *templ,
+            TemplateParamSet &result)
+        : depth(depth),
+          explicit_count(explicit_count),
+          pack_element(pack_element),
+          templ(templ),
+          result(result)
+    {
+    }
+    bool VisitTemplateTypeParmType(TemplateTypeParmType *t)
+    {
+      if (t->getDepth() == depth && t->getIndex() >= explicit_count) {
+        result.insert({templ, t->getIndex(), t->isParameterPack() ? pack_element : -1});
+      }
+      return true;
+    }
+  } visitor(ftd->getTemplateParameters()->getDepth(),
+            explicit_count,
+            pack_element,
+            ftd->getCanonicalDecl(),
+            result);
+  visitor.TraverseType(type);
+  return result;
+}
+
+/** Variable a pointer expression is derived from, like "v" or "v + n". */
+const VarDecl *origin_var(const Expr *e)
+{
+  e = e->IgnoreParenImpCasts();
+  if (const auto *dre = dyn_cast<DeclRefExpr>(e)) {
+    return dyn_cast<VarDecl>(dre->getDecl());
+  }
+  if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
+    if (bo->isAdditiveOp()) {
+      return origin_var(bo->getLHS()->getType()->isPointerType() ? bo->getLHS() : bo->getRHS());
+    }
+  }
+  if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
+    if (uo->isIncrementDecrementOp()) {
+      return origin_var(uo->getSubExpr());
+    }
+  }
+  return nullptr;
+}
+
+/** Expression is a pointer derived from the variable, like "v" or "v + n". */
+bool derives_from(const Expr *e, const ValueDecl *decl)
+{
+  e = e->IgnoreParenImpCasts();
+  if (const auto *dre = dyn_cast<DeclRefExpr>(e)) {
+    return dre->getDecl() == decl;
+  }
+  if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
+    if (bo->isAdditiveOp()) {
+      return derives_from(bo->getLHS()->getType()->isPointerType() ? bo->getLHS() : bo->getRHS(),
+                          decl);
+    }
+  }
+  if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
+    if (uo->isIncrementDecrementOp()) {
+      return derives_from(uo->getSubExpr(), decl);
+    }
+  }
+  return false;
+}
+
+/** Type contains a template parameter substituted by instantiation. */
+bool has_template_subst(QualType type)
+{
+  struct Visitor : public RecursiveASTVisitor<Visitor> {
+    bool found = false;
+    bool VisitSubstTemplateTypeParmType(SubstTemplateTypeParmType * /*t*/)
+    {
+      found = true;
+      return false;
+    }
+  } visitor;
+  visitor.TraverseType(type);
+  return visitor.found;
+}
+
+/** Whether a declaration is inside a template instantiation. */
+bool in_instantiation(const Decl *d)
+{
+  for (const DeclContext *dc = d->getDeclContext(); dc; dc = dc->getParent()) {
+    if (const auto *fd = dyn_cast<FunctionDecl>(dc)) {
+      if (fd->isTemplateInstantiation()) {
+        return true;
+      }
+    }
+    if (const auto *spec = dyn_cast<ClassTemplateSpecializationDecl>(dc)) {
+      if (spec->getSpecializationKind() == TSK_ImplicitInstantiation) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Slot analyzing a variable in a template instantiation as if its type was
+ * const, for arguments whose deduced type would change. Has no edits.
+ */
+std::string Extractor::hypothetical_slot(const FunctionDecl *fd, const VarDecl *vd)
+{
+  auto it = hypothetical_keys_.find(vd);
+  if (it != hypothetical_keys_.end()) {
+    return it->second;
+  }
+  llvm::SmallString<256> usr;
+  index::generateUSRForDecl(fd, usr);
+  const std::string key = "I@" + std::string(usr) + "@" + vd->getNameAsString() + "@" +
+                          std::to_string(vd->getLocation().getRawEncoding());
+  hypothetical_keys_[vd] = key;
+  hypothetical_queue_.push_back({fd, vd, key});
+  return key;
+}
+
+void Extractor::process_hypothetical()
+{
+  /* Analysis may queue more slots, bounded for deep template code. */
+  for (size_t i = 0; i < hypothetical_queue_.size() && i < 20000; i++) {
+    const auto [fd, vd, key] = hypothetical_queue_[i];
+    const SourceLocation loc = sm_.getExpansionLoc(vd->getLocation());
+    fact({"S",
+          key,
+          "I",
+          "",
+          fd->getNameAsString(),
+          fd->getQualifiedNameAsString(),
+          vd->getNameAsString(),
+          file_path(sm_.getFileID(loc)),
+          std::to_string(sm_.getExpansionLineNumber(loc)),
+          "c",
+          "",
+          ""});
+    fact({"B", key});
+
+    struct Finder : public RecursiveASTVisitor<Finder> {
+      const VarDecl *vd;
+      std::vector<const DeclRefExpr *> found;
+      bool VisitDeclRefExpr(DeclRefExpr *dre)
+      {
+        if (dre->getDecl() == vd) {
+          found.push_back(dre);
+        }
+        return true;
+      }
+    } finder;
+    finder.vd = vd;
+    finder.TraverseDecl(const_cast<FunctionDecl *>(fd));
+    for (const DeclRefExpr *dre : finder.found) {
+      const Level level = dre->getType()->isPointerType() ? Level::Ptr : Level::Obj;
+      const_use_expr(dre, level, key);
+    }
+  }
 }
 
 /** Const method with the same parameters, if any. */
@@ -1995,6 +2291,13 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       }
       const QualType type = vd->getType();
       const VarInfo &vi = var_info(vd);
+      /* Variable in a template instantiation with a template or deduced type,
+       * whose type would change too. */
+      if (in_instantiation(vd) && (type->getContainedAutoType() || has_template_subst(type))) {
+        if (const auto *fd = dyn_cast_or_null<FunctionDecl>(vd->getParentFunctionOrMethod())) {
+          return {ConstResult::Dep, hypothetical_slot(fd, vd), cur_loc};
+        }
+      }
       if (level == Level::Ptr) {
         if (type->isPointerType()) {
           if (type->getPointeeType().isConstQualified()) {
@@ -2275,6 +2578,16 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       if (ce->getCallee() == cur) {
         return block("called", cur_loc);
       }
+      /* std::forward and std::move pass the argument through. */
+      if (const FunctionDecl *callee = callee_of(ce)) {
+        if (callee->isInStdNamespace() && callee->getIdentifier() &&
+            (callee->getName() == "forward" || callee->getName() == "move") &&
+            ce->getNumArgs() == 1)
+        {
+          cur = p;
+          continue;
+        }
+      }
       unsigned offset = 0;
       const auto *callee_md = dyn_cast_or_null<CXXMethodDecl>(callee_of(ce));
       if (isa<CXXOperatorCallExpr>(ce) && callee_md && !callee_md->isStatic()) {
@@ -2299,7 +2612,20 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
         return block("used in call", cur_loc);
       }
       if (const FunctionDecl *callee = callee_of(ce)) {
-        return const_param_use(callee, index - offset, level, cur_loc);
+        current_call_args_ = ce->getArgs() + offset;
+        current_call_num_args_ = ce->getNumArgs() - offset;
+        continue_with_call_ = false;
+        const ConstResult result = const_param_use(callee, index - offset, level, cur_loc);
+        current_call_args_ = nullptr;
+        if (continue_with_call_ && result.kind != ConstResult::Block) {
+          continue_with_call_ = false;
+          if (result.kind == ConstResult::Dep) {
+            extra_const_results_.push_back(result);
+          }
+          cur = p;
+          continue;
+        }
+        return result;
       }
       /* Call through function pointer. */
       const QualType callee_type = ce->getCallee()->getType();
@@ -2325,7 +2651,11 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
     if (const auto *cce = dyn_cast<CXXConstructExpr>(p)) {
       for (unsigned i = 0; i < cce->getNumArgs(); i++) {
         if (cce->getArg(i) == cur) {
-          return const_param_use(cce->getConstructor(), i, level, cur_loc);
+          current_call_args_ = cce->getArgs();
+          current_call_num_args_ = cce->getNumArgs();
+          const ConstResult result = const_param_use(cce->getConstructor(), i, level, cur_loc);
+          current_call_args_ = nullptr;
+          return result;
         }
       }
       return block("used in construction", cur_loc);
@@ -2346,6 +2676,11 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       const FunctionDecl *fd = enclosing_function(p);
       if (fd == nullptr) {
         return block("returned", cur_loc);
+      }
+      /* Template return type deduced from the argument changes along with it,
+       * callers check it is the same type and follow the result. */
+      if (fd->isTemplateInstantiation() && has_template_subst(fd->getReturnType())) {
+        return {};
       }
       if (fd->getDeclaredReturnType()->getContainedAutoType()) {
         return block("returned from function with deduced return type", cur_loc);
@@ -3023,6 +3358,7 @@ class ExtractConsumer : public ASTConsumer {
     Extractor extractor(ctx, skipped_, facts);
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
+    extractor.process_hypothetical();
 
     for (const SkippedRange &range : skipped_) {
       facts.insert(region_fact(range.loc, range.identifiers));
