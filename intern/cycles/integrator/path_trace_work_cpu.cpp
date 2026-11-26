@@ -46,14 +46,14 @@ static inline ThreadKernelGlobalsCPU &kernel_thread_globals_get(
   return kernel_thread_globals[thread_index];
 }
 
-PathTraceWorkCPU::PathTraceWorkCPU(Device *device,
+PathTraceWorkCPU::PathTraceWorkCPU(Device &device,
                                    Film *film,
                                    DeviceScene *device_scene,
                                    const bool *cancel_requested_flag)
     : PathTraceWork(device, film, device_scene, cancel_requested_flag),
       kernels_(Device::get_cpu_kernels())
 {
-  DCHECK_EQ(device->info.type, DEVICE_CPU);
+  DCHECK_EQ(device.info.type, DEVICE_CPU);
 }
 
 void PathTraceWorkCPU::init_execution()
@@ -270,7 +270,7 @@ int PathTraceWorkCPU::adaptive_sampling_converge_filter_count_active(const float
   /* Check convergency and do x-filter in a single `parallel_for`, to reduce threading overhead. */
   local_arena.execute([&]() {
     parallel_for(full_y, full_y + height, [&](int y) {
-      ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
+      const ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
 
       bool row_converged = true;
       uint num_row_pixels_active = 0;
@@ -295,7 +295,7 @@ int PathTraceWorkCPU::adaptive_sampling_converge_filter_count_active(const float
   if (num_active_pixels.load()) {
     local_arena.execute([&]() {
       parallel_for(full_x, full_x + width, [&](int x) {
-        ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
+        const ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
         kernels_.adaptive_sampling_filter_y(
             kernel_globals, render_buffer, x, full_y, height, offset, stride);
       });
@@ -317,7 +317,7 @@ void PathTraceWorkCPU::cryptomatte_postproces()
   /* Check convergency and do x-filter in a single `parallel_for`, to reduce threading overhead. */
   local_arena.execute([&]() {
     parallel_for(0, height, [&](int y) {
-      ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
+      const ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
       int pixel_index = y * width;
 
       for (int x = 0; x < width; ++x, ++pixel_index) {
@@ -345,7 +345,7 @@ void PathTraceWorkCPU::denoise_volume_guiding_buffers()
   /* Filter in x direction. */
   local_arena.execute([&]() {
     parallel_for(range, [&](const blocked_range2d<int> r) {
-      ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
+      const ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
       for (int y = r.cols().begin(); y < r.cols().end(); ++y) {
         for (int x = r.rows().begin(); x < r.rows().end(); ++x) {
           kernels_.volume_guiding_filter_x(
@@ -359,7 +359,7 @@ void PathTraceWorkCPU::denoise_volume_guiding_buffers()
    * the kernel, to avoid the need of intermediate buffers. */
   local_arena.execute([&]() {
     parallel_for(min_x, max_x, [&](int x) {
-      ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
+      const ThreadKernelGlobalsCPU *kernel_globals = kernel_thread_globals_->data();
       kernels_.volume_guiding_filter_y(
           kernel_globals, render_buffer, x, min_y, max_y, offset, stride);
     });

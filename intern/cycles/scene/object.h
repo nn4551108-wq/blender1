@@ -85,7 +85,7 @@ class Object : public Node {
   Object();
   ~Object() override;
 
-  void tag_update(Scene *scene);
+  void tag_update(Scene &scene);
 
   void compute_bounds(bool motion_blur);
   void apply_transform(bool apply_to_motion);
@@ -169,23 +169,23 @@ class ObjectManager {
 
   void update_interactive_motion(Scene &scene);
 
-  void device_update(const Device *device,
+  void device_update(const Device &device,
                      DeviceScene &dscene,
                      Scene &scene,
                      Progress &progress) const;
   void device_update_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress) const;
-  void device_update_prim_offsets(const Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update_prim_offsets(const Device &device, DeviceScene *dscene, Scene *scene);
 
-  void device_update_flags(const Device *device,
+  void device_update_flags(const Device &device,
                            DeviceScene &dscene,
                            Scene &scene,
                            const Progress &progress,
                            bool bounds_valid = true);
-  void device_update_geom_offsets(const Device *device, DeviceScene &dscene, Scene &scene) const;
+  void device_update_geom_offsets(const Device &device, DeviceScene &dscene, Scene &scene) const;
 
-  void device_free(const Device *device, DeviceScene &dscene, bool force_free) const;
+  void device_free(const Device &device, DeviceScene &dscene, bool force_free) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 

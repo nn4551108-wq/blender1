@@ -193,7 +193,7 @@ static void xml_read_camera(XMLReadState &state, const xml_node node)
   cam->set_matrix(state.tfm);
 
   cam->need_flags_update = true;
-  cam->update(state.scene);
+  cam->update(*state.scene);
 }
 
 /* Shader */
@@ -332,7 +332,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
         continue;
       }
 
-      snode = graph->create_node(node_type);
+      snode = &graph->create_node(*node_type);
     }
 
     xml_read_node(graph_reader, *snode, node);
@@ -350,7 +350,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
   }
 
   shader.set_graph(std::move(graph));
-  shader.tag_update(state.scene);
+  shader.tag_update(*state.scene);
 }
 
 static void xml_read_shader(XMLReadState &state, const xml_node node)

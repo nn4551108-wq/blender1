@@ -277,7 +277,7 @@ class GeometryManager {
   void device_free(Device *device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 
@@ -291,7 +291,7 @@ class GeometryManager {
 
   /* Attributes */
   void update_osl_globals(Device *device, Scene *scene);
-  void update_svm_attributes(const Device *device,
+  void update_svm_attributes(const Device &device,
                              DeviceScene &dscene,
                              Scene &scene,
                              const vector<AttributeRequestSet> &geom_attributes,
@@ -302,12 +302,12 @@ class GeometryManager {
 
   void device_update_object(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
-  void device_update_mesh(const Device *device,
+  void device_update_mesh(const Device &device,
                           DeviceScene &dscene,
                           Scene &scene,
                           Progress &progress) const;
 
-  void device_update_attributes(Device *device,
+  void device_update_attributes(Device &device,
                                 DeviceScene &dscene,
                                 Scene &scene,
                                 Progress &progress);

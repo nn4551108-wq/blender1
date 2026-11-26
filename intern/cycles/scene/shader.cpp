@@ -327,28 +327,28 @@ bool Shader::has_surface_shadow_transparency() const
   return false;
 }
 
-void Shader::tag_update(Scene *scene)
+void Shader::tag_update(Scene &scene)
 {
   /* update tag */
   tag_modified();
 
-  scene->shader_manager->tag_update(scene, ShaderManager::SHADER_MODIFIED);
+  scene.shader_manager->tag_update(&scene, ShaderManager::SHADER_MODIFIED);
 
   /* if the shader previously was emissive, update light distribution,
    * if the new shader is emissive, a light manager update tag will be
    * done in the shader manager device update. */
   if (emission_sampling != EMISSION_SAMPLING_NONE) {
-    scene->light_manager->tag_update(scene, LightManager::SHADER_MODIFIED);
+    scene.light_manager->tag_update(&scene, LightManager::SHADER_MODIFIED);
   }
 
   /* Special handle of background MIS light for now: for some reason it
    * has use_mis set to false. We are quite close to release now, so
    * better to be safe.
    */
-  if (this == scene->background->get_shader(*scene)) {
-    scene->light_manager->need_update_background = true;
-    if (scene->light_manager->has_background_light(*scene)) {
-      scene->light_manager->tag_update(scene, LightManager::SHADER_MODIFIED);
+  if (this == scene.background->get_shader(scene)) {
+    scene.light_manager->need_update_background = true;
+    if (scene.light_manager->has_background_light(scene)) {
+      scene.light_manager->tag_update(&scene, LightManager::SHADER_MODIFIED);
     }
   }
 
@@ -391,7 +391,7 @@ void Shader::tag_update(Scene *scene)
   global_attributes.clear();
   for (ShaderNode *node : graph->nodes) {
     node->attributes(this, &attributes);
-    node->global_attributes(*this, &global_attributes);
+    node->global_attributes(*this, global_attributes);
   }
 
   if (has_displacement) {
@@ -401,8 +401,8 @@ void Shader::tag_update(Scene *scene)
     }
     if (displacement_method_is_modified()) {
       need_update_displacement = true;
-      scene->geometry_manager->tag_update(scene, GeometryManager::SHADER_DISPLACEMENT_MODIFIED);
-      scene->object_manager->need_flags_update = true;
+      scene.geometry_manager->tag_update(scene, GeometryManager::SHADER_DISPLACEMENT_MODIFIED);
+      scene.object_manager->need_flags_update = true;
     }
   }
 
@@ -410,8 +410,8 @@ void Shader::tag_update(Scene *scene)
    * need_update_attribute, update the relevant meshes and clear it. */
   if (attributes.modified(prev_attributes) || global_attributes.modified(prev_global_attributes)) {
     need_update_attribute = true;
-    scene->geometry_manager->tag_update(scene, GeometryManager::SHADER_ATTRIBUTE_MODIFIED);
-    scene->procedural_manager->tag_update();
+    scene.geometry_manager->tag_update(scene, GeometryManager::SHADER_ATTRIBUTE_MODIFIED);
+    scene.procedural_manager->tag_update();
   }
 
   if (prev_has_surface_shadow_transparency != has_surface_shadow_transparency()) {
@@ -422,9 +422,9 @@ void Shader::tag_update(Scene *scene)
   need_update_shadow_transparency = prev_has_surface_shadow_transparency;
 
   if (volume_step_rate != prev_volume_step_rate) {
-    scene->geometry_manager->need_flags_update = true;
-    scene->object_manager->need_flags_update = true;
-    scene->volume_manager->need_update_step_size = true;
+    scene.geometry_manager->need_flags_update = true;
+    scene.object_manager->need_flags_update = true;
+    scene.volume_manager->need_update_step_size = true;
     prev_volume_step_rate = volume_step_rate;
   }
 }
@@ -512,7 +512,7 @@ int ShaderManager::get_shader_id(const Shader &shader, bool smooth) const
   return id;
 }
 
-void ShaderManager::device_update_pre(const Device * /*device*/,
+void ShaderManager::device_update_pre(const Device & /*device*/,
                                       DeviceScene &dscene,
                                       Scene &scene,
                                       const Progress & /*progress*/) const
@@ -620,10 +620,10 @@ void ShaderManager::device_update_post(Device &device,
   dscene.svm_nodes.copy_to_device_if_modified();
 }
 
-void ShaderManager::device_update_common(const Device * /*device*/,
+void ShaderManager::device_update_common(const Device & /*device*/,
                                          DeviceScene &dscene,
                                          Scene &scene,
-                                         Progress & /*progress*/)
+                                         const Progress & /*progress*/)
 {
   dscene.shaders.free();
 
@@ -760,7 +760,7 @@ void ShaderManager::device_update_common(const Device * /*device*/,
   kfilm->is_rec709 = scene_linear_interop_id == "lin_rec709_scene";
 }
 
-void ShaderManager::device_free_common(const Device * /*device*/,
+void ShaderManager::device_free_common(const Device & /*device*/,
                                        DeviceScene &dscene,
                                        Scene &scene)
 {
@@ -788,7 +788,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->set_graph(std::move(graph));
     shader->reference();
     scene.default_surface = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
   }
 
   /* default volume */
@@ -803,7 +803,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->name = "default_volume";
     shader->set_graph(std::move(graph));
     scene.default_volume = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
     /* No default reference for the volume to avoid compiling volume kernels if there are no
      * actual volumes in the scene */
   }
@@ -823,7 +823,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->set_graph(std::move(graph));
     shader->reference();
     scene.default_light = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
   }
 
   /* default background */
@@ -835,7 +835,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->set_graph(std::move(graph));
     shader->reference();
     scene.default_background = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
   }
 
   /* default empty */
@@ -847,7 +847,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->set_graph(std::move(graph));
     shader->reference();
     scene.default_empty = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
   }
 
   /* Default Gaussian splat. */
@@ -866,7 +866,7 @@ void ShaderManager::add_default(Scene &scene)
     shader->set_graph(std::move(graph));
     shader->reference();
     scene.default_gsplat = shader;
-    shader->tag_update(&scene);
+    shader->tag_update(scene);
   }
 }
 

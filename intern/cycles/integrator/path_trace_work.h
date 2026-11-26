@@ -29,7 +29,7 @@ class PathTraceWork {
    * The cancel request flag is used for a cheap check whether cancel is to be performed as soon as
    * possible. This could be, for example, request to cancel rendering on camera navigation in
    * viewport. */
-  static unique_ptr<PathTraceWork> create(Device *device,
+  static unique_ptr<PathTraceWork> create(Device &device,
                                           Film *film,
                                           DeviceScene *device_scene,
                                           const bool *cancel_requested_flag);
@@ -161,7 +161,7 @@ class PathTraceWork {
 #endif
 
  protected:
-  PathTraceWork(Device *device,
+  PathTraceWork(Device &device,
                 Film *film,
                 DeviceScene *device_scene,
                 const bool *cancel_requested_flag);

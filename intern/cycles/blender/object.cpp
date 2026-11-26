@@ -355,7 +355,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
   sync_object_motion_init(*b_parent, b_ob, *object);
 
   if (do_sync || object->motion_is_modified()) {
-    object->tag_update(scene);
+    object->tag_update(*scene);
   }
 
   if (is_instance) {

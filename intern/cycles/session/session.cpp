@@ -60,7 +60,7 @@ Session::Session(const SessionParams &params_, const SceneParams &scene_params)
   }
 
   /* Configure path tracer. */
-  path_trace_ = make_unique<PathTrace>(device.get(),
+  path_trace_ = make_unique<PathTrace>(*device.get(),
                                        denoise_device(),
                                        scene->film,
                                        &scene->dscene,

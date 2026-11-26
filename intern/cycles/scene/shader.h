@@ -157,7 +157,7 @@ class Shader : public Node {
   void estimate_emission();
 
   void set_graph(unique_ptr<ShaderGraph> &&graph);
-  void tag_update(Scene *scene);
+  void tag_update(Scene &scene);
   void tag_used(Scene *scene);
 
   /* Return true when either of the surface or displacement socket of the output node is linked.
@@ -199,7 +199,7 @@ class ShaderManager {
   }
 
   /* device update */
-  void device_update_pre(const Device *device,
+  void device_update_pre(const Device &device,
                          DeviceScene &dscene,
                          Scene &scene,
                          const Progress &progress) const;
@@ -281,11 +281,11 @@ class ShaderManager {
                                       Scene &scene,
                                       Progress &progress) = 0;
 
-  void device_update_common(const Device *device,
+  void device_update_common(const Device &device,
                             DeviceScene &dscene,
                             Scene &scene,
-                            Progress &progress);
-  void device_free_common(const Device *device, DeviceScene &dscene, Scene &scene);
+                            const Progress &progress);
+  void device_free_common(const Device &device, DeviceScene &dscene, Scene &scene);
 };
 
 CCL_NAMESPACE_END

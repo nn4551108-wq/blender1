@@ -28,7 +28,7 @@ class CPUKernels;
  * queues on the render device which makes this work be only usable on CPU. */
 class PathTraceWorkCPU : public PathTraceWork {
  public:
-  PathTraceWorkCPU(Device *device,
+  PathTraceWorkCPU(Device &device,
                    Film *film,
                    DeviceScene *device_scene,
                    const bool *cancel_requested_flag);

@@ -58,7 +58,7 @@ class ProceduralManager {
   ProceduralManager();
   ~ProceduralManager();
 
-  void update(Scene *scene, Progress &progress);
+  void update(Scene &scene, Progress &progress);
 
   void tag_update();
 

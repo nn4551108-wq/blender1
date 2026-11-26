@@ -218,7 +218,7 @@ void Geometry::tag_update(Scene *scene, bool rebuild)
     }
   }
 
-  scene->geometry_manager->tag_update(scene, GeometryManager::GEOMETRY_MODIFIED);
+  scene->geometry_manager->tag_update(*scene, GeometryManager::GEOMETRY_MODIFIED);
 }
 
 /* Geometry Manager */
@@ -267,7 +267,7 @@ void GeometryManager::update_interactive_motion(Scene &scene)
                });
 
   if (update) {
-    tag_update(&scene, TRANSFORM_MODIFIED);
+    tag_update(scene, TRANSFORM_MODIFIED);
   }
 }
 
@@ -928,7 +928,7 @@ void GeometryManager::device_update(Device &device,
   if (num_tessellation) {
     dicing_camera->set_screen_size(dicing_camera->get_full_width(),
                                    dicing_camera->get_full_height());
-    dicing_camera->update(&scene);
+    dicing_camera->update(scene);
   }
 
   size_t i = 0;
@@ -993,7 +993,7 @@ void GeometryManager::device_update(Device &device,
       }
     });
     device_update_displacement_images(device, scene, progress);
-    scene.object_manager->device_update_flags(&device, dscene, scene, progress, false);
+    scene.object_manager->device_update_flags(device, dscene, scene, progress, false);
   }
 
   /* Device update. */
@@ -1009,7 +1009,7 @@ void GeometryManager::device_update(Device &device,
             {"device_update (displacement: copy meshes to device)", time});
       }
     });
-    device_update_mesh(&device, dscene, scene, progress);
+    device_update_mesh(device, dscene, scene, progress);
   }
 
   if (progress.get_cancel()) {
@@ -1045,7 +1045,7 @@ void GeometryManager::device_update(Device &device,
         scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
-    device_update_attributes(&device, dscene, scene, progress);
+    device_update_attributes(device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1211,7 +1211,7 @@ void GeometryManager::device_update(Device &device,
         scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
-    device_update_attributes(&device, dscene, scene, progress);
+    device_update_attributes(device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1224,7 +1224,7 @@ void GeometryManager::device_update(Device &device,
             {"device_update (copy meshes to device)", time});
       }
     });
-    device_update_mesh(&device, dscene, scene, progress);
+    device_update_mesh(device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }
@@ -1314,13 +1314,13 @@ void GeometryManager::device_free(Device *device, DeviceScene &dscene, bool forc
 #endif
 }
 
-void GeometryManager::tag_update(Scene *scene, const uint32_t flag)
+void GeometryManager::tag_update(Scene &scene, const uint32_t flag)
 {
   update_flags |= flag;
 
   /* do not tag the object manager for an update if it is the one who tagged us */
   if ((flag & OBJECT_MANAGER) == 0) {
-    scene->object_manager->tag_update(scene, ObjectManager::GEOMETRY_MANAGER);
+    scene.object_manager->tag_update(scene, ObjectManager::GEOMETRY_MANAGER);
   }
 }
 

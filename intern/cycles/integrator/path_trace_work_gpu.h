@@ -24,7 +24,7 @@ struct KernelWorkTile;
  * This implementation suits best devices which have a lot of integrator states, such as GPU. */
 class PathTraceWorkGPU : public PathTraceWork {
  public:
-  PathTraceWorkGPU(Device *device,
+  PathTraceWorkGPU(Device &device,
                    Film *film,
                    DeviceScene *device_scene,
                    const bool *cancel_requested_flag);

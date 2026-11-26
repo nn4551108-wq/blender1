@@ -307,7 +307,7 @@ class BlenderVolumeLoader : public VDBImageLoader {
 #endif
 };
 
-static void sync_volume_object(blender::Main &b_data,
+static void sync_volume_object(const blender::Main &b_data,
                                const blender::Scene &b_scene,
                                BObjectInfo &b_ob_info,
                                Scene &scene,
@@ -316,7 +316,7 @@ static void sync_volume_object(blender::Main &b_data,
   blender::Volume &b_volume = *blender::id_cast<blender::Volume *>(b_ob_info.object_data);
   BKE_volume_load(&b_volume, &b_data);
 
-  blender::VolumeRender &b_render = b_volume.render;
+  const blender::VolumeRender &b_render = b_volume.render;
 
   volume.set_step_size(b_render.step_size);
   volume.set_object_space((b_render.space == blender::VOLUME_SPACE_OBJECT));

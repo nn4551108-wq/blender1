@@ -220,7 +220,7 @@ void Object::apply_transform(bool apply_to_motion)
    * transform_applied boolean */
 }
 
-void Object::tag_update(Scene *scene)
+void Object::tag_update(Scene &scene)
 {
   uint32_t flag = ObjectManager::UPDATE_NONE;
 
@@ -232,7 +232,7 @@ void Object::tag_update(Scene *scene)
     }
 
     if (is_shadow_catcher_is_modified()) {
-      scene->tag_shadow_catcher_modified();
+      scene.tag_shadow_catcher_modified();
       flag |= ObjectManager::VISIBILITY_MODIFIED;
     }
   }
@@ -241,7 +241,7 @@ void Object::tag_update(Scene *scene)
     if (tfm_is_modified() || motion_is_modified()) {
       flag |= ObjectManager::TRANSFORM_MODIFIED;
       if (geometry->has_volume) {
-        scene->volume_manager->tag_update({this}, flag);
+        scene.volume_manager->tag_update({this}, flag);
       }
     }
 
@@ -252,13 +252,13 @@ void Object::tag_update(Scene *scene)
     for (Node *node : geometry->get_used_shaders()) {
       const Shader *shader = static_cast<Shader *>(node);
       if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
-        scene->light_manager->tag_update(scene, LightManager::EMISSIVE_MESH_MODIFIED);
+        scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
       }
     }
   }
 
-  scene->camera->need_flags_update = true;
-  scene->object_manager->tag_update(scene, flag);
+  scene.camera->need_flags_update = true;
+  scene.object_manager->tag_update(scene, flag);
 }
 
 bool Object::use_motion() const
@@ -536,7 +536,7 @@ void ObjectManager::update_interactive_motion(Scene &scene)
                });
 
   if (update) {
-    tag_update(&scene, TRANSFORM_MODIFIED);
+    tag_update(scene, TRANSFORM_MODIFIED);
   }
 }
 
@@ -773,7 +773,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   }
 }
 
-void ObjectManager::device_update_prim_offsets(const Device * /*device*/,
+void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
                                                DeviceScene *dscene,
                                                Scene *scene)
 {
@@ -901,7 +901,7 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
   dscene.object_motion.clear_modified();
 }
 
-void ObjectManager::device_update(const Device *device,
+void ObjectManager::device_update(const Device &device,
                                   DeviceScene &dscene,
                                   Scene &scene,
                                   Progress &progress) const
@@ -990,7 +990,7 @@ void ObjectManager::device_update(const Device *device,
   }
 }
 
-void ObjectManager::device_update_flags(const Device * /*unused*/,
+void ObjectManager::device_update_flags(const Device & /*unused*/,
                                         DeviceScene &dscene,
                                         Scene &scene,
                                         const Progress & /*progress*/,
@@ -1134,7 +1134,7 @@ static bool update_gsplat_std_point_attribute_offset(const DeviceScene &dscene,
   return true;
 }
 
-void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
+void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
                                                DeviceScene &dscene,
                                                Scene &scene) const
 {
@@ -1253,7 +1253,7 @@ void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
   }
 }
 
-void ObjectManager::device_free(const Device * /*unused*/,
+void ObjectManager::device_free(const Device & /*unused*/,
                                 DeviceScene &dscene,
                                 bool force_free) const
 {
@@ -1344,7 +1344,7 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
   }
 }
 
-void ObjectManager::tag_update(Scene *scene, const uint32_t flag)
+void ObjectManager::tag_update(Scene &scene, const uint32_t flag)
 {
   update_flags |= flag;
 
@@ -1366,19 +1366,19 @@ void ObjectManager::tag_update(Scene *scene, const uint32_t flag)
       geometry_flag |= GeometryManager::VISIBILITY_MODIFIED;
     }
 
-    scene->geometry_manager->tag_update(scene, geometry_flag);
+    scene.geometry_manager->tag_update(scene, geometry_flag);
   }
 
-  scene->light_manager->tag_update(scene, LightManager::OBJECT_MANAGER);
+  scene.light_manager->tag_update(&scene, LightManager::OBJECT_MANAGER);
 
   /* Integrator's shadow catcher settings depends on object visibility settings. */
   if (flag & (OBJECT_ADDED | OBJECT_REMOVED | OBJECT_MODIFIED)) {
-    scene->integrator->tag_update(scene, Integrator::OBJECT_MANAGER);
+    scene.integrator->tag_update(scene, Integrator::OBJECT_MANAGER);
   }
 
   if (flag & OBJECT_REMOVED) {
     /* Camera inside volume detection depends on the objects in the scene. */
-    scene->camera->need_flags_update = true;
+    scene.camera->need_flags_update = true;
   }
 }
 

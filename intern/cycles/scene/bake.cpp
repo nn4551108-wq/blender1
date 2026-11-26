@@ -27,7 +27,7 @@ void BakeManager::set_baking(Scene *scene, const bool use)
 
   /* create device and update scene */
   scene->film->tag_modified();
-  scene->integrator->tag_update(scene, Integrator::UPDATE_ALL);
+  scene->integrator->tag_update(*scene, Integrator::UPDATE_ALL);
 
   need_update_ = true;
 }
@@ -50,10 +50,10 @@ bool BakeManager::get_use_seed() const
   return use_seed_;
 }
 
-void BakeManager::device_update(const Device * /*device*/,
+void BakeManager::device_update(const Device & /*device*/,
                                 DeviceScene &dscene,
                                 Scene &scene,
-                                Progress & /* progress */)
+                                const Progress & /* progress */)
 {
   if (!need_update()) {
     return;
@@ -89,7 +89,7 @@ void BakeManager::device_update(const Device * /*device*/,
   need_update_ = false;
 }
 
-void BakeManager::device_free(const Device * /*device*/, const DeviceScene * /*dscene*/) const {}
+void BakeManager::device_free(const Device & /*device*/, const DeviceScene & /*dscene*/) const {}
 
 void BakeManager::tag_update()
 {

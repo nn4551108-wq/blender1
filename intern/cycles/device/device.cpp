@@ -94,7 +94,7 @@ void Device::build_bvh(BVH *bvh, Progress &progress, bool refit)
     bvh2->refit(progress);
   }
   else {
-    bvh2->build(progress, &stats);
+    bvh2->build(progress, stats);
   }
 }
 
@@ -953,7 +953,7 @@ void GPUDevice::generic_copy_to(device_memory &mem)
 
 bool GPUDevice::is_shared(const void *shared_pointer,
                           const device_ptr device_pointer,
-                          Device * /*sub_device*/)
+                          const Device * /*sub_device*/)
 {
   return (shared_pointer && device_pointer &&
           (device_ptr)shared_to_device_pointer(shared_pointer) == device_pointer);

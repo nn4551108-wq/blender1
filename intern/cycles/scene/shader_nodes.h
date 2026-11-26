@@ -199,7 +199,7 @@ class SkyTextureNode : public TextureNode {
   NODE_SOCKET_API(float3, vector)
   ImageHandle handle;
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
 
   float get_sun_size()
   {
@@ -234,7 +234,7 @@ class OutputNode : public ShaderNode {
 class OutputAOVNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(OutputAOVNode)
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
 
   NODE_SOCKET_API(float, value)
   NODE_SOCKET_API(float3, color)
@@ -609,8 +609,8 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   bool has_surface_emission() override;
   bool has_surface_bssrdf() override;
   bool has_dispersion() override;
-  void simplify_settings(Scene *scene) override;
-  void expand(ShaderGraph *graph) override;
+  void simplify_settings(const Scene &scene) override;
+  void expand(ShaderGraph &graph) override;
   bool has_bump() override;
   bool has_bssrdf_bump() override;
 
@@ -633,7 +633,7 @@ class PrincipledBsdfNode : public BsdfBaseNode {
   bool subsurface_has_positive_weight();
   bool has_surface_bssrdf() override;
   bool has_bssrdf_bump() override;
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
 
   NODE_SOCKET_API(float3, base_color)
   NODE_SOCKET_API(float, metallic)
@@ -737,7 +737,7 @@ class MetallicBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(MetallicBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
   ClosureType get_closure_type() const override
   {
     return closure;
@@ -768,7 +768,7 @@ class GlossyBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlossyBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
   ClosureType get_closure_type() const override
   {
     return distribution;
@@ -793,7 +793,7 @@ class GlassBsdfNode : public BsdfNode {
  public:
   SHADER_NODE_CLASS(GlassBsdfNode)
 
-  void simplify_settings(Scene *scene) override;
+  void simplify_settings(const Scene &scene) override;
   ClosureType get_closure_type() const override
   {
     return distribution;
@@ -1237,7 +1237,7 @@ class VolumeInfoNode : public ShaderNode {
   {
     return true;
   }
-  void expand(ShaderGraph *graph) override;
+  void expand(ShaderGraph &graph) override;
 };
 
 class VertexColorNode : public ShaderNode {
@@ -1252,7 +1252,7 @@ class VertexColorNode : public ShaderNode {
   {
     return true;
   }
-  void expand(ShaderGraph *graph) override;
+  void expand(ShaderGraph &graph) override;
 
   NODE_SOCKET_API(ustring, layer_name)
 };
@@ -1583,7 +1583,7 @@ class BlackbodyNode : public ShaderNode {
 class VectorMapRangeNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VectorMapRangeNode)
-  void expand(ShaderGraph *graph) override;
+  void expand(ShaderGraph &graph) override;
   bool is_linear_operation() override;
 
   NODE_SOCKET_API(float3, vector)
@@ -1599,7 +1599,7 @@ class VectorMapRangeNode : public ShaderNode {
 class MapRangeNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(MapRangeNode)
-  void expand(ShaderGraph *graph) override;
+  void expand(ShaderGraph &graph) override;
   bool is_linear_operation() override;
 
   NODE_SOCKET_API(float, value)
@@ -1625,7 +1625,7 @@ class ClampNode : public ShaderNode {
 class MathNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(MathNode)
-  void expand(ShaderGraph *graph) override;
+  void expand(ShaderGraph &graph) override;
   void constant_fold(const ConstantFolder &folder) override;
   bool is_linear_operation() override;
 
@@ -1992,7 +1992,7 @@ class RaycastNode : public ShaderNode {
   /* Copy constructor for the purposes of the clone() functionality. */
   RaycastNode(const RaycastNode &other);
 
-  void global_attributes(const Shader &shader, AttributeRequestSet *attributes) override;
+  void global_attributes(const Shader &shader, AttributeRequestSet &attributes) const override;
 
   bool has_spatial_varying() const override
   {

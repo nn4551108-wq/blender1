@@ -533,7 +533,9 @@ class MultiDevice : public Device {
     stats.mem_alloc(mem.device_size - existing_size);
   }
 
-  bool is_shared(const void *shared_pointer, const device_ptr key, Device *sub_device) override
+  bool is_shared(const void *shared_pointer,
+                 const device_ptr key,
+                 const Device *sub_device) override
   {
     if (key == 0) {
       return false;

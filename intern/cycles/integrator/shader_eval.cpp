@@ -78,7 +78,7 @@ bool ShaderEval::eval(const ShaderEvalType type,
 
 bool ShaderEval::eval_cpu(Device &device,
                           const ShaderEvalType type,
-                          device_vector<KernelShaderEvalInput> &input,
+                          const device_vector<KernelShaderEvalInput> &input,
                           device_vector<float> &output,
                           const int64_t work_size) const
 {
@@ -90,7 +90,7 @@ bool ShaderEval::eval_cpu(Device &device,
   const CPUKernels &kernels = Device::get_cpu_kernels();
 
   /* Simple parallel_for over all work items. */
-  KernelShaderEvalInput *input_data = input.data();
+  const KernelShaderEvalInput *input_data = input.data();
   float *output_data = output.data();
   bool success = true;
 

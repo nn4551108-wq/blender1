@@ -225,7 +225,7 @@ ccl_device_inline int bsdf_sample(KernelGlobals kg,
       eta = 1.0f;
       break;
     case CLOSURE_BSDF_TRANSPARENT_ID:
-      label = bsdf_transparent_sample(&sc, Ng, sd.wi, *eval, wo, pdf);
+      label = bsdf_transparent_sample(sc, Ng, sd.wi, *eval, wo, pdf);
       sampled_roughness = zero_float2();
       eta = 1.0f;
       break;
@@ -591,10 +591,10 @@ ccl_device_inline
       eval = bsdf_translucent_eval(&sc, sd.wi, wo, pdf);
       break;
     case CLOSURE_BSDF_TRANSPARENT_ID:
-      eval = bsdf_transparent_eval(&sc, sd.wi, wo, pdf);
+      eval = bsdf_transparent_eval(sc, sd.wi, wo, pdf);
       break;
     case CLOSURE_BSDF_RAY_PORTAL_ID:
-      eval = bsdf_ray_portal_eval(&sc, sd.wi, wo, pdf);
+      eval = bsdf_ray_portal_eval(sc, sd.wi, wo, pdf);
       break;
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
     case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:

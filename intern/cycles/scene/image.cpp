@@ -609,7 +609,7 @@ void ImageManager::device_gpu_load_requested(Device &device, DeviceQueue &queue,
   image_cache.copy_to_device(dscene, queue);
 }
 
-void ImageManager::device_update_udims(const Device * /*device*/, Scene &scene)
+void ImageManager::device_update_udims(const Device & /*device*/, Scene &scene)
 {
   const thread_scoped_lock device_lock(device_mutex);
   device_vector<KernelImageUDIM> &device_udims = scene.dscene.image_texture_udims;
@@ -661,7 +661,7 @@ void ImageManager::device_update(Device &device, Scene &scene, Progress &progres
                          0.0f;
 
   /* Update UDIM ids. */
-  device_update_udims(&device, scene);
+  device_update_udims(device, scene);
 
   /* Resize devices arrays to match. */
   device_resize_image_textures(scene);
@@ -704,7 +704,7 @@ void ImageManager::device_load_images(Device &device,
                          0.0f;
 
   /* Update UDIM ids. */
-  device_update_udims(&device, scene);
+  device_update_udims(device, scene);
 
   /* Resize devices arrays to match number of images. */
   device_resize_image_textures(scene);

@@ -41,7 +41,7 @@ class BVH2 : public BVH {
        const vector<Geometry *> &geometry,
        const vector<Object *> &objects);
 
-  void build(Progress &progress, Stats *stats);
+  void build(Progress &progress, const Stats &stats);
   void refit(Progress &progress);
 
   PackedBVH pack;

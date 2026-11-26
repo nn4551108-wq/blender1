@@ -264,7 +264,7 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
 
     if (network && !_nodes.empty() && !dirtyResource) {
       UpdateParameters(network);
-      _shader->tag_update(lock.scene);
+      _shader->tag_update(*lock.scene);
     }
     else {
       unique_ptr<ShaderGraph> graph;
@@ -292,7 +292,7 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
       }
 
       _shader->set_graph(std::move(graph));
-      _shader->tag_update(lock.scene);
+      _shader->tag_update(*lock.scene);
     }
   }
 
@@ -504,7 +504,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
 
       /* If it's a native Cycles' node-type, just do the lookup now. */
       if (const NodeType *nodeType = NodeType::find(cyclesType)) {
-        nodeDesc.node = graph->create_node(nodeType);
+        nodeDesc.node = &graph->create_node(*nodeType);
         _nodes.emplace(nodePath, nodeDesc);
       }
       else {

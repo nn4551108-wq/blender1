@@ -143,10 +143,10 @@ class Integrator : public Node {
   Integrator();
   ~Integrator() override;
 
-  void device_update(const Device *device, DeviceScene &dscene, Scene &scene);
-  void device_free(const Device *device, DeviceScene &dscene, bool force_free = false) const;
+  void device_update(const Device &device, DeviceScene &dscene, Scene &scene);
+  void device_free(const Device &device, DeviceScene &dscene, bool force_free = false) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(Scene &scene, const uint32_t flag);
 
   uint64_t get_kernel_features() const;
 

@@ -28,13 +28,13 @@
 
 CCL_NAMESPACE_BEGIN
 
-PathTrace::PathTrace(Device *device,
+PathTrace::PathTrace(Device &device,
                      Device *denoise_device,
                      Film *film,
                      DeviceScene *device_scene,
                      RenderScheduler &render_scheduler,
                      TileManager &tile_manager)
-    : device_(device),
+    : device_(&device),
       denoise_device_(denoise_device),
       film_(film),
       device_scene_(device_scene),
@@ -48,14 +48,14 @@ PathTrace::PathTrace(Device *device,
     device_cpu_info(cpu_devices);
 
     cpu_device_ = device_cpu_create(
-        cpu_devices[0], device->stats, device->profiler, device_->headless);
+        cpu_devices[0], device.stats, device.profiler, device_->headless);
   }
 
   /* Create path tracing work in advance, so that it can be reused by incremental sampling as much
    * as possible. */
   device_->foreach_device([&](Device *path_trace_device) {
     unique_ptr<PathTraceWork> work = PathTraceWork::create(
-        path_trace_device, film, device_scene, &render_cancel_.is_requested);
+        *path_trace_device, film, device_scene, &render_cancel_.is_requested);
     if (work) {
       path_trace_works_.emplace_back(std::move(work));
     }
@@ -677,7 +677,8 @@ void PathTrace::denoise(const RenderWork &render_work)
 
   Device *denoiser_device = denoiser_->get_denoiser_device();
   if (path_trace_works_.size() > 1 && denoiser_device && !big_tile_denoise_work_) {
-    big_tile_denoise_work_ = PathTraceWork::create(denoiser_device, film_, device_scene_, nullptr);
+    big_tile_denoise_work_ = PathTraceWork::create(
+        *denoiser_device, film_, device_scene_, nullptr);
   }
 
   if (big_tile_denoise_work_) {

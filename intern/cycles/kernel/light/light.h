@@ -163,7 +163,7 @@ ccl_device bool light_sample(KernelGlobals kg,
                              const int runtime_flags,
                              const int bounce,
                              const uint32_t path_flag,
-                             ccl_private LightSample *ls)
+                             ccl_private LightSample &ls)
 {
   /* The first two dimensions of the Sobol sequence have better stratification, use them to sample
    * position on the light. */
@@ -175,16 +175,16 @@ ccl_device bool light_sample(KernelGlobals kg,
 #ifdef __LIGHT_TREE__
   if (kernel_data.integrator.use_light_tree) {
     const ccl_global KernelLightTreeEmitter *kemitter = &kernel_data_fetch(light_tree_emitters,
-                                                                           ls->emitter_id);
+                                                                           ls.emitter_id);
     prim = kemitter->light.id;
     visibility_flag = kemitter->visibility_flag;
-    object_id = (prim >= 0) ? ls->object : kemitter->object_id;
+    object_id = (prim >= 0) ? ls.object : kemitter->object_id;
   }
   else
 #endif
   {
     const ccl_global KernelLightDistribution *kdistribution = &kernel_data_fetch(
-        light_distribution, ls->emitter_id);
+        light_distribution, ls.emitter_id);
     prim = kdistribution->prim;
     object_id = kdistribution->object_id;
     visibility_flag = kdistribution->visibility_flag;
@@ -204,10 +204,10 @@ ccl_device bool light_sample(KernelGlobals kg,
       return false;
     }
 
-    if (!triangle_light_sample<in_volume_segment>(kg, prim, object_id, rand, time, *ls, P)) {
+    if (!triangle_light_sample<in_volume_segment>(kg, prim, object_id, rand, time, ls, P)) {
       return false;
     }
-    ls->shader |= visibility_flag;
+    ls.shader |= visibility_flag;
   }
   else {
     const int light = ~prim;
@@ -216,13 +216,13 @@ ccl_device bool light_sample(KernelGlobals kg,
       return false;
     }
 
-    if (!light_sample<in_volume_segment>(kg, light, rand, P, N, runtime_flags, path_flag, ls)) {
+    if (!light_sample<in_volume_segment>(kg, light, rand, P, N, runtime_flags, path_flag, &ls)) {
       return false;
     }
   }
 
-  ls->pdf *= ls->pdf_selection;
-  return in_volume_segment || (ls->pdf > 0.0f);
+  ls.pdf *= ls.pdf_selection;
+  return in_volume_segment || (ls.pdf > 0.0f);
 }
 
 /* Intersect ray with individual light. */

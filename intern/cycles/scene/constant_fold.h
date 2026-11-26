@@ -47,7 +47,7 @@ class ConstantFolder {
   bool try_bypass_or_make_constant(ShaderInput &input, bool clamp = false) const;
 
   /* Test if shader inputs of the current nodes have fixed values. */
-  bool is_zero(const ShaderInput *input) const;
+  bool is_zero(const ShaderInput &input) const;
   bool is_one(const ShaderInput &input) const;
 
   /* Specific nodes. */

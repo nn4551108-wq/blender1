@@ -2480,7 +2480,7 @@ ccl_device_forceinline void integrate_volume_direct_light(
     const int runtime_flags = SR_BSDF_HAS_TRANSMISSION;
 
     if (!light_sample<false>(
-            kg, rand_light, sd.time, P, N, object_receiver, runtime_flags, bounce, path_flag, &ls))
+            kg, rand_light, sd.time, P, N, object_receiver, runtime_flags, bounce, path_flag, ls))
     {
       return;
     }

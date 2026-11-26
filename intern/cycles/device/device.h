@@ -292,7 +292,7 @@ class Device {
 
   virtual bool is_shared(const void * /*shared_pointer*/,
                          const device_ptr /*device_pointer*/,
-                         Device * /*sub_device*/)
+                         const Device * /*sub_device*/)
   {
     return false;
   }
@@ -454,7 +454,7 @@ class GPUDevice : public Device {
   virtual void shared_free(void *shared_pointer, const size_t size) = 0;
   bool is_shared(const void *shared_pointer,
                  const device_ptr device_pointer,
-                 Device *sub_device) override;
+                 const Device *sub_device) override;
   /* This function should return device pointer corresponding to shared pointer, which
    * is host buffer, allocated in `shared_alloc`. */
   virtual void *shared_to_device_pointer(const void *shared_pointer) = 0;

@@ -410,7 +410,7 @@ class LightTree {
     right = 1,
   };
 
-  LightTree(const Scene *scene,
+  LightTree(const Scene &scene,
             const DeviceScene &dscene,
             Progress &progress,
             const uint max_lights_in_leaf);

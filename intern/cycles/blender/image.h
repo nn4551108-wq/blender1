@@ -18,7 +18,7 @@ CCL_NAMESPACE_BEGIN
 
 class BlenderImageLoader : public ImageLoader {
  public:
-  BlenderImageLoader(blender::Image *b_image,
+  BlenderImageLoader(blender::Image &b_image,
                      const blender::ImageUser *b_iuser,
                      const int frame,
                      const int tile_number,

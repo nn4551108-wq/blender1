@@ -278,7 +278,7 @@ void LightTree::add_mesh(const Scene *scene, Mesh &mesh, const int object_id)
   }
 }
 
-LightTree::LightTree(const Scene *scene,
+LightTree::LightTree(const Scene &scene,
                      const DeviceScene &dscene,
                      Progress &progress,
                      const uint max_lights_in_leaf)
@@ -293,7 +293,7 @@ LightTree::LightTree(const Scene *scene,
    * Therefore, we want to keep track of the light's index on the device.
    * However, we also need the light's index in the scene when we're constructing the tree. */
   int device_light_index = 0;
-  for (const Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (progress_.get_cancel()) {
       return;
     }
@@ -303,10 +303,10 @@ LightTree::LightTree(const Scene *scene,
       const Light *light = static_cast<Light *>(object->get_geometry());
       if (light->is_enabled) {
         if (light->is_distant_light()) {
-          distant_lights_.emplace_back(scene, ~device_light_index, object->index);
+          distant_lights_.emplace_back(&scene, ~device_light_index, object->index);
         }
         else {
-          local_lights_.emplace_back(scene, ~device_light_index, object->index);
+          local_lights_.emplace_back(&scene, ~device_light_index, object->index);
         }
 
         device_light_index++;

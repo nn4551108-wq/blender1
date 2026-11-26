@@ -198,7 +198,7 @@ Integrator::Integrator() : Node(get_node_type()) {}
 
 Integrator::~Integrator() = default;
 
-void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
+void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
@@ -297,7 +297,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
     kintegrator->filter_closures |= FILTER_CLOSURE_TRANSPARENT;
   }
 
-  const GuidingParams guiding_params = get_guiding_params(device);
+  const GuidingParams guiding_params = get_guiding_params(&device);
   kintegrator->use_guiding = guiding_params.use;
   kintegrator->train_guiding = kintegrator->use_guiding;
   kintegrator->use_surface_guiding = guiding_params.use_surface_guiding;
@@ -410,7 +410,7 @@ void Integrator::device_update(const Device *device, DeviceScene &dscene, Scene 
   clear_modified();
 }
 
-void Integrator::device_free(const Device * /*unused*/, DeviceScene &dscene, bool force_free) const
+void Integrator::device_free(const Device & /*unused*/, DeviceScene &dscene, bool force_free) const
 {
   dscene.sample_pattern_lut.free_if_need_realloc(force_free);
 }
@@ -426,7 +426,7 @@ void Integrator::clear_modified()
   shadow_catcher_needs_recalc_ = false;
 }
 
-void Integrator::tag_update(Scene *scene, const uint32_t flag)
+void Integrator::tag_update(Scene &scene, const uint32_t flag)
 {
   if (flag == UPDATE_ALL) {
     tag_modified();
@@ -443,13 +443,13 @@ void Integrator::tag_update(Scene *scene, const uint32_t flag)
   }
 
   if (motion_blur_is_modified()) {
-    scene->object_manager->tag_update(scene, ObjectManager::MOTION_BLUR_MODIFIED);
-    scene->camera->tag_modified();
+    scene.object_manager->tag_update(scene, ObjectManager::MOTION_BLUR_MODIFIED);
+    scene.camera->tag_modified();
   }
 
   if (volume_ray_marching_is_modified()) {
-    scene->volume_manager->tag_update_algorithm();
-    scene->geometry_manager->tag_update(scene, GeometryManager::VOLUME_MODIFIED);
+    scene.volume_manager->tag_update_algorithm();
+    scene.geometry_manager->tag_update(scene, GeometryManager::VOLUME_MODIFIED);
   }
 }
 

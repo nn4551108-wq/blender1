@@ -1297,12 +1297,12 @@ void VolumeManager::device_update(Device &device,
   }
 }
 
-void VolumeManager::device_free(DeviceScene *dscene)
+void VolumeManager::device_free(DeviceScene &dscene) const
 {
-  dscene->volume_tree_nodes.free();
-  dscene->volume_tree_roots.free();
-  dscene->volume_tree_root_ids.free();
-  dscene->volume_step_size.free();
+  dscene.volume_tree_nodes.free();
+  dscene.volume_tree_roots.free();
+  dscene.volume_tree_root_ids.free();
+  dscene.volume_step_size.free();
 }
 
 VolumeManager::~VolumeManager()

@@ -24,9 +24,9 @@ ParticleSystem::ParticleSystem() : Node(get_node_type()) {}
 
 ParticleSystem::~ParticleSystem() = default;
 
-void ParticleSystem::tag_update(Scene *scene) const
+void ParticleSystem::tag_update(Scene &scene) const
 {
-  scene->particle_system_manager->tag_update(scene);
+  scene.particle_system_manager->tag_update(scene);
 }
 
 /* Particle System Manager */
@@ -38,7 +38,7 @@ ParticleSystemManager::ParticleSystemManager()
 
 ParticleSystemManager::~ParticleSystemManager() = default;
 
-void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
+void ParticleSystemManager::device_update_particles(const Device & /*unused*/,
                                                     DeviceScene &dscene,
                                                     const Scene &scene,
                                                     const Progress &progress) const
@@ -84,7 +84,7 @@ void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
   dscene.particles.copy_to_device();
 }
 
-void ParticleSystemManager::device_update(const Device *device,
+void ParticleSystemManager::device_update(const Device &device,
                                           DeviceScene &dscene,
                                           Scene &scene,
                                           Progress &progress)
@@ -113,12 +113,12 @@ void ParticleSystemManager::device_update(const Device *device,
   need_update_ = false;
 }
 
-void ParticleSystemManager::device_free(const Device * /*unused*/, DeviceScene &dscene) const
+void ParticleSystemManager::device_free(const Device & /*unused*/, DeviceScene &dscene) const
 {
   dscene.particles.free();
 }
 
-void ParticleSystemManager::tag_update(Scene * /*scene*/)
+void ParticleSystemManager::tag_update(const Scene & /*scene*/)
 {
   need_update_ = true;
 }

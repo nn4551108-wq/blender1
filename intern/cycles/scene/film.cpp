@@ -141,7 +141,7 @@ void Film::add_default(Scene &scene)
   pass->set_type(PASS_COMBINED);
 }
 
-void Film::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
+void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
@@ -153,7 +153,7 @@ void Film::device_update(const Device *device, DeviceScene &dscene, Scene &scene
     }
   });
 
-  device_free(device, &dscene, scene);
+  device_free(device, dscene, scene);
 
   KernelFilm *kfilm = &dscene.data.film;
 
@@ -484,7 +484,7 @@ void Film::device_update(const Device *device, DeviceScene &dscene, Scene &scene
   clear_modified();
 }
 
-void Film::device_free(const Device * /*device*/, const DeviceScene * /*dscene*/, Scene &scene)
+void Film::device_free(const Device & /*device*/, const DeviceScene & /*dscene*/, Scene &scene)
 {
   scene.lookup_tables->remove_table(filter_table_offset_);
 }
@@ -677,16 +677,16 @@ void Film::update_passes(Scene &scene)
   const bool have_ao_pass = Pass::contains(scene.passes, PASS_AO);
 
   if (have_uv_pass != prev_have_uv_pass) {
-    scene.geometry_manager->tag_update(&scene, GeometryManager::UV_PASS_NEEDED);
+    scene.geometry_manager->tag_update(scene, GeometryManager::UV_PASS_NEEDED);
     for (Shader *shader : scene.shaders) {
       shader->need_update_uvs = true;
     }
   }
   if (have_motion_pass != prev_have_motion_pass) {
-    scene.geometry_manager->tag_update(&scene, GeometryManager::MOTION_PASS_NEEDED);
+    scene.geometry_manager->tag_update(scene, GeometryManager::MOTION_PASS_NEEDED);
   }
   if (have_ao_pass != prev_have_ao_pass) {
-    scene.integrator->tag_update(&scene, Integrator::AO_PASS_MODIFIED);
+    scene.integrator->tag_update(scene, Integrator::AO_PASS_MODIFIED);
   }
 
   prev_have_uv_pass = have_uv_pass;

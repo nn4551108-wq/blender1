@@ -23,7 +23,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-void GeometryManager::device_update_mesh(const Device * /*unused*/,
+void GeometryManager::device_update_mesh(const Device & /*unused*/,
                                          DeviceScene &dscene,
                                          Scene &scene,
                                          Progress &progress) const

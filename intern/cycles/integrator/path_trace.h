@@ -45,7 +45,7 @@ class PathTrace {
  public:
   /* Render scheduler is used to report timing information and access things like start/finish
    * sample. */
-  PathTrace(Device *device,
+  PathTrace(Device &device,
             Device *denoise_device,
             Film *film,
             DeviceScene *device_scene,

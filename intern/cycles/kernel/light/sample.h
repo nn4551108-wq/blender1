@@ -388,7 +388,7 @@ ccl_device_inline bool light_sample_from_volume_segment(KernelGlobals kg,
 
   /* Sample position on the selected light. */
   return light_sample<true>(
-      kg, rand, time, P, D, object_receiver, runtime_flags, bounce, path_flag, &ls);
+      kg, rand, time, P, D, object_receiver, runtime_flags, bounce, path_flag, ls);
 }
 
 ccl_device bool light_sample_from_position(KernelGlobals kg,
@@ -419,7 +419,7 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
 
   /* Sample position on the selected light. */
   return light_sample<false>(
-      kg, rand, time, P, N, object_receiver, runtime_flags, bounce, path_flag, &ls);
+      kg, rand, time, P, N, object_receiver, runtime_flags, bounce, path_flag, ls);
 }
 
 /* Update light sample with new shading point position for MNEE. The position on the light is fixed

@@ -27,7 +27,7 @@ ProceduralManager::ProceduralManager()
 
 ProceduralManager::~ProceduralManager() = default;
 
-void ProceduralManager::update(Scene *scene, Progress &progress)
+void ProceduralManager::update(Scene &scene, Progress &progress)
 {
   if (!need_update()) {
     return;
@@ -35,18 +35,18 @@ void ProceduralManager::update(Scene *scene, Progress &progress)
 
   progress.set_status("Updating Procedurals");
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->procedurals.times.add_entry({"update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->procedurals.times.add_entry({"update", time});
     }
   });
 
-  for (const Procedural *procedural : scene->procedurals) {
+  for (const Procedural *procedural : scene.procedurals) {
     if (progress.get_cancel()) {
       return;
     }
 
-    procedural->generate(*scene, progress);
+    procedural->generate(scene, progress);
   }
 
   if (progress.get_cancel()) {

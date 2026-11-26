@@ -224,9 +224,9 @@ void Camera::compute_auto_viewplane()
   }
 }
 
-void Camera::update(Scene *scene)
+void Camera::update(Scene &scene)
 {
-  const Scene::MotionType need_motion = scene->need_motion();
+  const Scene::MotionType need_motion = scene.need_motion();
 
   if (previous_need_motion != need_motion) {
     /* scene's motion model could have been changed since previous device
@@ -239,9 +239,9 @@ void Camera::update(Scene *scene)
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->camera.times.add_entry({"update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->camera.times.add_entry({"update", time});
     }
   });
 
@@ -556,9 +556,9 @@ void Camera::update_interactive_motion()
   set_viewplane_pre_top(viewplane.top);
 }
 
-void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene &scene)
+void Camera::device_update(const Device & /*device*/, DeviceScene &dscene, Scene &scene)
 {
-  update(&scene);
+  update(scene);
 
   if (!need_device_update) {
     return;
@@ -597,7 +597,7 @@ void Camera::device_update(const Device * /*device*/, DeviceScene &dscene, Scene
   }
 }
 
-void Camera::device_update_volume(const Device * /*device*/,
+void Camera::device_update_volume(const Device & /*device*/,
                                   DeviceScene &dscene,
                                   const Scene &scene)
 {
@@ -647,7 +647,7 @@ void Camera::device_update_volume(const Device * /*device*/,
   need_flags_update = false;
 }
 
-void Camera::device_free(const Device * /*device*/, DeviceScene &dscene, Scene &scene)
+void Camera::device_free(const Device & /*device*/, DeviceScene &dscene, Scene &scene)
 {
   scene.lookup_tables->remove_table(shutter_table_offset);
   dscene.camera_motion.free();

@@ -180,14 +180,14 @@ bool ConstantFolder::try_bypass_or_make_constant(ShaderInput &input, bool clamp)
   return false;
 }
 
-bool ConstantFolder::is_zero(const ShaderInput *input) const
+bool ConstantFolder::is_zero(const ShaderInput &input) const
 {
-  if (!input->link) {
-    if (input->type() == SocketType::FLOAT) {
-      return node->get_float(input->socket_type) == 0.0f;
+  if (!input.link) {
+    if (input.type() == SocketType::FLOAT) {
+      return node->get_float(input.socket_type) == 0.0f;
     }
-    if (SocketType::is_float3(input->type())) {
-      return node->get_float3(input->socket_type) == zero_float3();
+    if (SocketType::is_float3(input.type())) {
+      return node->get_float3(input.socket_type) == zero_float3();
     }
   }
 
@@ -255,17 +255,17 @@ void ConstantFolder::fold_mix(NodeMix type, bool clamp) const
       break;
     case NODE_MIX_ADD:
       /* 0 + X (fac 1) == X */
-      if (is_zero(color1_in) && fac_is_one) {
+      if (is_zero(*color1_in) && fac_is_one) {
         try_bypass_or_make_constant(*color2_in, clamp);
       }
       /* X + 0 (fac ?) == X */
-      else if (is_zero(color2_in)) {
+      else if (is_zero(*color2_in)) {
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       break;
     case NODE_MIX_SUB:
       /* X - 0 (fac ?) == X */
-      if (is_zero(color2_in)) {
+      if (is_zero(*color2_in)) {
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* X - X (fac 1) == 0 */
@@ -282,10 +282,10 @@ void ConstantFolder::fold_mix(NodeMix type, bool clamp) const
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* 0 * ? (fac ?) == 0, ? * 0 (fac 1) == 0 */
-      else if (is_zero(color1_in)) {
+      else if (is_zero(*color1_in)) {
         make_zero();
       }
-      else if (is_zero(color2_in) && fac_is_one) {
+      else if (is_zero(*color2_in) && fac_is_one) {
         make_zero();
       }
       break;
@@ -295,7 +295,7 @@ void ConstantFolder::fold_mix(NodeMix type, bool clamp) const
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* 0 / ? (fac ?) == 0 */
-      else if (is_zero(color1_in)) {
+      else if (is_zero(*color1_in)) {
         make_zero();
       }
       break;
@@ -353,17 +353,17 @@ void ConstantFolder::fold_mix_color(NodeMix type, bool clamp_factor, bool clamp)
       break;
     case NODE_MIX_ADD:
       /* 0 + X (fac 1) == X */
-      if (is_zero(color1_in) && fac_is_one) {
+      if (is_zero(*color1_in) && fac_is_one) {
         try_bypass_or_make_constant(*color2_in, clamp);
       }
       /* X + 0 (fac ?) == X */
-      else if (is_zero(color2_in)) {
+      else if (is_zero(*color2_in)) {
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       break;
     case NODE_MIX_SUB:
       /* X - 0 (fac ?) == X */
-      if (is_zero(color2_in)) {
+      if (is_zero(*color2_in)) {
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* X - X (fac 1) == 0 */
@@ -380,10 +380,10 @@ void ConstantFolder::fold_mix_color(NodeMix type, bool clamp_factor, bool clamp)
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* 0 * ? (fac ?) == 0, ? * 0 (fac 1) == 0 */
-      else if (is_zero(color1_in)) {
+      else if (is_zero(*color1_in)) {
         make_zero();
       }
-      else if (is_zero(color2_in) && fac_is_one) {
+      else if (is_zero(*color2_in) && fac_is_one) {
         make_zero();
       }
       break;
@@ -393,7 +393,7 @@ void ConstantFolder::fold_mix_color(NodeMix type, bool clamp_factor, bool clamp)
         try_bypass_or_make_constant(*color1_in, clamp);
       }
       /* 0 / ? (fac ?) == 0 */
-      else if (is_zero(color1_in)) {
+      else if (is_zero(*color1_in)) {
         make_zero();
       }
       break;
@@ -450,16 +450,16 @@ void ConstantFolder::fold_math(NodeMathType type) const
   switch (type) {
     case NODE_MATH_ADD:
       /* X + 0 == 0 + X == X */
-      if (is_zero(value1_in)) {
+      if (is_zero(*value1_in)) {
         try_bypass_or_make_constant(*value2_in);
       }
-      else if (is_zero(value2_in)) {
+      else if (is_zero(*value2_in)) {
         try_bypass_or_make_constant(*value1_in);
       }
       break;
     case NODE_MATH_SUBTRACT:
       /* X - 0 == X */
-      if (is_zero(value2_in)) {
+      if (is_zero(*value2_in)) {
         try_bypass_or_make_constant(*value1_in);
       }
       break;
@@ -472,7 +472,7 @@ void ConstantFolder::fold_math(NodeMathType type) const
         try_bypass_or_make_constant(*value1_in);
       }
       /* X * 0 == 0 * X == 0 */
-      else if (is_zero(value1_in) || is_zero(value2_in)) {
+      else if (is_zero(*value1_in) || is_zero(*value2_in)) {
         make_zero();
       }
       break;
@@ -482,13 +482,13 @@ void ConstantFolder::fold_math(NodeMathType type) const
         try_bypass_or_make_constant(*value1_in);
       }
       /* 0 / X == 0 */
-      else if (is_zero(value1_in)) {
+      else if (is_zero(*value1_in)) {
         make_zero();
       }
       break;
     case NODE_MATH_POWER:
       /* 1 ^ X == X ^ 0 == 1 */
-      if (is_one(*value1_in) || is_zero(value2_in)) {
+      if (is_one(*value1_in) || is_zero(*value2_in)) {
         make_one();
       }
       /* X ^ 1 == X */
@@ -509,22 +509,22 @@ void ConstantFolder::fold_vector_math(NodeVectorMathType type) const
   switch (type) {
     case NODE_VECTOR_MATH_ADD:
       /* X + 0 == 0 + X == X */
-      if (is_zero(vector1_in)) {
+      if (is_zero(*vector1_in)) {
         try_bypass_or_make_constant(*vector2_in);
       }
-      else if (is_zero(vector2_in)) {
+      else if (is_zero(*vector2_in)) {
         try_bypass_or_make_constant(*vector1_in);
       }
       break;
     case NODE_VECTOR_MATH_SUBTRACT:
       /* X - 0 == X */
-      if (is_zero(vector2_in)) {
+      if (is_zero(*vector2_in)) {
         try_bypass_or_make_constant(*vector1_in);
       }
       break;
     case NODE_VECTOR_MATH_MULTIPLY:
       /* X * 0 == 0 * X == 0 */
-      if (is_zero(vector1_in) || is_zero(vector2_in)) {
+      if (is_zero(*vector1_in) || is_zero(*vector2_in)) {
         make_zero();
       } /* X * 1 == 1 * X == X */
       else if (is_one(*vector1_in)) {
@@ -536,7 +536,7 @@ void ConstantFolder::fold_vector_math(NodeVectorMathType type) const
       break;
     case NODE_VECTOR_MATH_DIVIDE:
       /* X / 0 == 0 / X == 0 */
-      if (is_zero(vector1_in) || is_zero(vector2_in)) {
+      if (is_zero(*vector1_in) || is_zero(*vector2_in)) {
         make_zero();
       } /* X / 1 == X */
       else if (is_one(*vector2_in)) {
@@ -546,19 +546,19 @@ void ConstantFolder::fold_vector_math(NodeVectorMathType type) const
     case NODE_VECTOR_MATH_DOT_PRODUCT:
     case NODE_VECTOR_MATH_CROSS_PRODUCT:
       /* X * 0 == 0 * X == 0 */
-      if (is_zero(vector1_in) || is_zero(vector2_in)) {
+      if (is_zero(*vector1_in) || is_zero(*vector2_in)) {
         make_zero();
       }
       break;
     case NODE_VECTOR_MATH_LENGTH:
     case NODE_VECTOR_MATH_ABSOLUTE:
-      if (is_zero(vector1_in)) {
+      if (is_zero(*vector1_in)) {
         make_zero();
       }
       break;
     case NODE_VECTOR_MATH_SCALE:
       /* X * 0 == 0 * X == 0 */
-      if (is_zero(vector1_in) || is_zero(scale_in)) {
+      if (is_zero(*vector1_in) || is_zero(*scale_in)) {
         make_zero();
       } /* X * 1 == X */
       else if (is_one(*scale_in)) {
@@ -577,16 +577,16 @@ void ConstantFolder::fold_mapping(NodeMappingType type) const
   const ShaderInput *rotation_in = node->input("Rotation");
   const ShaderInput *scale_in = node->input("Scale");
 
-  if (is_zero(scale_in)) {
+  if (is_zero(*scale_in)) {
     make_zero();
   }
   else if (
       /* Can't constant fold since we always need to normalize the output. */
       (type != NODE_MAPPING_TYPE_NORMAL) &&
       /* Check all use values are zero, note location is not used by vector and normal types. */
-      (is_zero(location_in) || type == NODE_MAPPING_TYPE_VECTOR ||
+      (is_zero(*location_in) || type == NODE_MAPPING_TYPE_VECTOR ||
        type == NODE_MAPPING_TYPE_NORMAL) &&
-      is_zero(rotation_in) && is_one(*scale_in))
+      is_zero(*rotation_in) && is_one(*scale_in))
   {
     try_bypass_or_make_constant(*vector_in);
   }

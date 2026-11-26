@@ -20,22 +20,22 @@ CCL_NAMESPACE_BEGIN
 
 /* Packed Images */
 
-BlenderImageLoader::BlenderImageLoader(blender::Image *b_image,
+BlenderImageLoader::BlenderImageLoader(blender::Image &b_image,
                                        const blender::ImageUser *b_iuser,
                                        const int frame,
                                        const int tile_number,
                                        const bool is_preview_render)
-    : b_image(b_image),
+    : b_image(&b_image),
       b_iuser(*b_iuser),
       /* Don't free cache for preview render to avoid race condition from #93560, to be fixed
        * properly later as we are close to release. */
-      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(b_image)),
-      cached_update_count(b_image->runtime->update_count)
+      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(&b_image)),
+      cached_update_count(b_image.runtime->update_count)
 {
   this->b_iuser.framenr = frame;
-  if (b_image->source != blender::IMA_SRC_TILED) {
+  if (b_image.source != blender::IMA_SRC_TILED) {
     /* Image sequences currently not supported by this image loader. */
-    assert(b_image->source != blender::IMA_SRC_SEQUENCE);
+    assert(b_image.source != blender::IMA_SRC_SEQUENCE);
   }
   else {
     /* Set UDIM tile, each can have different resolution. */

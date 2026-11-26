@@ -566,7 +566,7 @@ void LightManager::test_enabled_lights(Scene &scene)
   }
 }
 
-void LightManager::device_update_distribution(const Device * /*unused*/,
+void LightManager::device_update_distribution(const Device & /*unused*/,
                                               DeviceScene &dscene,
                                               const Scene &scene,
                                               Progress &progress) const
@@ -1051,7 +1051,7 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
   return std::make_pair(node_index, new_node.measure);
 }
 
-void LightManager::device_update_tree(const Device * /*unused*/,
+void LightManager::device_update_tree(const Device & /*unused*/,
                                       DeviceScene &dscene,
                                       const Scene &scene,
                                       Progress &progress) const
@@ -1067,7 +1067,7 @@ void LightManager::device_update_tree(const Device * /*unused*/,
 
   /* TODO: For now, we'll start with a smaller number of max lights in a node.
    * More benchmarking is needed to determine what number works best. */
-  LightTree light_tree(&scene, dscene, progress, 8);
+  LightTree light_tree(scene, dscene, progress, 8);
   LightTreeNode *root = light_tree.build(scene, dscene);
   if (progress.get_cancel()) {
     return;
@@ -1468,7 +1468,7 @@ void LightManager::device_update(Device &device,
   /* Detect which lights are enabled, also determines if we need to update the background. */
   test_enabled_lights(scene);
 
-  device_free(&device, dscene, need_update_background);
+  device_free(device, dscene, need_update_background);
 
   device_update_lights(dscene, scene);
   if (progress.get_cancel()) {
@@ -1482,12 +1482,12 @@ void LightManager::device_update(Device &device,
     }
   }
 
-  device_update_distribution(&device, dscene, scene, progress);
+  device_update_distribution(device, dscene, scene, progress);
   if (progress.get_cancel()) {
     return;
   }
 
-  device_update_tree(&device, dscene, scene, progress);
+  device_update_tree(device, dscene, scene, progress);
   if (progress.get_cancel()) {
     return;
   }
@@ -1501,7 +1501,7 @@ void LightManager::device_update(Device &device,
   need_update_background = false;
 }
 
-void LightManager::device_free(const Device * /*unused*/,
+void LightManager::device_free(const Device & /*unused*/,
                                DeviceScene &dscene,
                                const bool free_background) const
 {

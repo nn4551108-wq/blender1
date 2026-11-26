@@ -173,11 +173,11 @@ ccl_device_inline dual3 transform_direction(const ccl_private Transform *t, cons
 }
 
 template<class T>
-ccl_device_inline T transform_direction_transposed(const ccl_private Transform *t, const T a)
+ccl_device_inline T transform_direction_transposed(const ccl_private Transform &t, const T a)
 {
-  const float3 x = make_float3(t->x.x, t->y.x, t->z.x);
-  const float3 y = make_float3(t->x.y, t->y.y, t->z.y);
-  const float3 z = make_float3(t->x.z, t->y.z, t->z.z);
+  const float3 x = make_float3(t.x.x, t.y.x, t.z.x);
+  const float3 y = make_float3(t.x.y, t.y.y, t.z.y);
+  const float3 z = make_float3(t.x.z, t.y.z, t.z.z);
 
   return to_local(a, x, y, z);
 }

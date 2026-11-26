@@ -56,7 +56,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     graph->connect(bgNode->output("Background"), graph->output().input("Surface"));
 
     scene->default_background->set_graph(std::move(graph));
-    scene->default_background->tag_update(scene);
+    scene->default_background->tag_update(*scene);
   }
 
   // Wire up object color in default surface material
@@ -82,7 +82,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     graph->connect(instanceIdNode->output("Fac"), aovNode->input("Value"));
 
     scene->default_surface->set_graph(std::move(graph));
-    scene->default_surface->tag_update(scene);
+    scene->default_surface->tag_update(*scene);
   }
 }
 
@@ -133,7 +133,7 @@ void HdCyclesSession::UpdateScene()
       scene->background->set_transparent(false);
     }
 
-    scene->background->tag_update(scene);
+    scene->background->tag_update(*scene);
   }
 }
 

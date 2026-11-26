@@ -24,7 +24,7 @@ ccl_device Float3Type svm_mapping(NodeMappingType type,
     case NODE_MAPPING_TYPE_POINT:
       return transform_direction(&rotationTransform, (vector * scale)) + location;
     case NODE_MAPPING_TYPE_TEXTURE:
-      return safe_divide(transform_direction_transposed(&rotationTransform, (vector - location)),
+      return safe_divide(transform_direction_transposed(rotationTransform, (vector - location)),
                          scale);
     case NODE_MAPPING_TYPE_VECTOR:
       return transform_direction(&rotationTransform, (vector * scale));

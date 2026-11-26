@@ -157,12 +157,12 @@ class ShaderNode : public Node {
 
   virtual ShaderNode *clone(ShaderGraph *graph) const = 0;
   virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
-  virtual void global_attributes(const Shader &shader, AttributeRequestSet *attributes);
+  virtual void global_attributes(const Shader &shader, AttributeRequestSet &attributes) const;
   virtual void compile(SVMCompiler &compiler) = 0;
   virtual void compile(OSLCompiler &compiler) = 0;
 
   /* Expand node into additional nodes. */
-  virtual void expand(ShaderGraph * /* graph */) {}
+  virtual void expand(ShaderGraph & /* graph */) {}
 
   /* ** Node optimization ** */
   /* Check whether the node can be replaced with single constant. */
@@ -171,7 +171,7 @@ class ShaderNode : public Node {
   /* Simplify settings used by artists to the ones which are simpler to
    * evaluate in the kernel but keep the final result unchanged.
    */
-  virtual void simplify_settings(Scene * /*scene*/) {};
+  virtual void simplify_settings(const Scene & /*scene*/) {};
 
   virtual bool has_surface_emission()
   {
@@ -388,13 +388,13 @@ class ShaderGraph : public NodeOwner {
   }
 
   /* Create node from node type and add it to the shader graph. */
-  ShaderNode *create_node(const NodeType *node_type)
+  ShaderNode &create_node(const NodeType &node_type)
   {
-    unique_ptr<Node> node = node_type->create(node_type);
+    unique_ptr<Node> node = node_type.create(&node_type);
     unique_ptr<ShaderNode> shader_node(static_cast<ShaderNode *>(node.release()));
     ShaderNode *shader_node_ptr = shader_node.get();
     this->add_node(std::move(shader_node));
-    return shader_node_ptr;
+    return *shader_node_ptr;
   }
 
  protected:
@@ -416,7 +416,7 @@ class ShaderGraph : public NodeOwner {
   /* Graph simplification routines. */
   void clean(Scene &scene);
   void constant_fold(Scene &scene);
-  void simplify_settings(Scene *scene);
+  void simplify_settings(const Scene &scene);
   void deduplicate_nodes();
   void optimize_volume_output();
 };

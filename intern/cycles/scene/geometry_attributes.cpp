@@ -151,7 +151,7 @@ static void emit_attribute_mapping(AttributeMap *attr_map,
 }
 
 void GeometryManager::update_svm_attributes(
-    const Device * /*unused*/,
+    const Device & /*unused*/,
     DeviceScene &dscene,
     Scene &scene,
     const vector<AttributeRequestSet> &geom_attributes,
@@ -461,7 +461,7 @@ class AttributeTableBuilder {
     }
   }
 
-  void reserve(Geometry *geom, const Attribute *mattr, AttributePrimitive prim)
+  void reserve(Geometry &geom, const Attribute *mattr, AttributePrimitive prim)
   {
     if (mattr == nullptr) {
       return;
@@ -470,7 +470,7 @@ class AttributeTableBuilder {
     /* Must match the number of steps written by add(), which is derived from
      * the attribute's own stored motion steps rather than geom->get_motion_steps(). */
     const int steps = mattr->num_motion_steps();
-    const size_t size = Attribute::element_size(*geom, mattr->element, prim) * steps;
+    const size_t size = Attribute::element_size(geom, mattr->element, prim) * steps;
 
     if (mattr->element & ATTR_ELEMENT_VOXEL) {
       /* pass */
@@ -580,7 +580,7 @@ class AttributeTableBuilder {
   }
 };
 
-void GeometryManager::device_update_attributes(Device *device,
+void GeometryManager::device_update_attributes(Device &device,
                                                DeviceScene &dscene,
                                                Scene &scene,
                                                Progress &progress)
@@ -695,7 +695,7 @@ void GeometryManager::device_update_attributes(Device *device,
           continue;
         }
       }
-      builder.reserve(geom, attr, ATTR_PRIM_GEOMETRY);
+      builder.reserve(*geom, attr, ATTR_PRIM_GEOMETRY);
     }
   }
 
@@ -703,7 +703,7 @@ void GeometryManager::device_update_attributes(Device *device,
     Object *object = scene.objects[i];
 
     for (const Attribute &attr : object_attribute_values[i].attributes) {
-      builder.reserve(object->geometry, &attr, ATTR_PRIM_GEOMETRY);
+      builder.reserve(*object->geometry, &attr, ATTR_PRIM_GEOMETRY);
     }
   }
 
@@ -786,7 +786,7 @@ void GeometryManager::device_update_attributes(Device *device,
 
   /* create attribute lookup maps */
   if (scene.shader_manager->use_osl()) {
-    update_osl_globals(device, &scene);
+    update_osl_globals(&device, &scene);
   }
 
   update_svm_attributes(device, dscene, scene, geom_attributes, object_attributes);

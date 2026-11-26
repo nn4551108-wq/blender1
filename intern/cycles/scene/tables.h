@@ -30,8 +30,8 @@ class LookupTables {
   LookupTables();
   ~LookupTables();
 
-  void device_update(const Device *device, DeviceScene &dscene, Scene &scene);
-  void device_free(const Device *device, DeviceScene &dscene) const;
+  void device_update(const Device &device, DeviceScene &dscene, Scene &scene);
+  void device_free(const Device &device, DeviceScene &dscene) const;
 
   bool need_update() const;
 

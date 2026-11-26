@@ -45,7 +45,7 @@ Background::~Background()
   dereference_all_used_nodes();
 }
 
-void Background::device_update(const Device *device, DeviceScene &dscene, Scene &scene)
+void Background::device_update(const Device &device, DeviceScene &dscene, Scene &scene)
 {
   if (!is_modified()) {
     return;
@@ -57,7 +57,7 @@ void Background::device_update(const Device *device, DeviceScene &dscene, Scene 
     }
   });
 
-  device_free(device, &dscene);
+  device_free(device, dscene);
 
   const Shader *bg_shader = get_shader(scene);
 
@@ -119,11 +119,11 @@ void Background::device_update(const Device *device, DeviceScene &dscene, Scene 
   clear_modified();
 }
 
-void Background::device_free(const Device * /*device*/, const DeviceScene * /*dscene*/) const {}
+void Background::device_free(const Device & /*device*/, const DeviceScene & /*dscene*/) const {}
 
-void Background::tag_update(const Scene *scene)
+void Background::tag_update(const Scene &scene)
 {
-  const Shader *bg_shader = get_shader(*scene);
+  const Shader *bg_shader = get_shader(scene);
   if (bg_shader && bg_shader->is_modified()) {
     /* Tag as modified to update the KernelBackground visibility information.
      * We only tag the use_shader socket as modified as it is related to the shader

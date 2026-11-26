@@ -36,7 +36,7 @@ BVH2::BVH2(const BVHParams &params_,
 {
 }
 
-void BVH2::build(Progress &progress, Stats * /*unused*/)
+void BVH2::build(Progress &progress, const Stats & /*unused*/)
 {
   progress.set_substatus("Building BVH");
 

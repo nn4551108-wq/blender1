@@ -593,7 +593,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
 
   /* UPDATE_NONE as we don't want to tag the integrator as modified (this was done by the
    * set calls above), but we need to make sure that the dependent things are tagged. */
-  integrator->tag_update(scene, Integrator::UPDATE_NONE);
+  integrator->tag_update(*scene, Integrator::UPDATE_NONE);
 }
 
 /* Scene Attributes */

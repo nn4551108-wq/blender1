@@ -951,7 +951,7 @@ NODE_DEFINE(SkyTextureNode)
 
 SkyTextureNode::SkyTextureNode() : TextureNode(get_node_type()) {}
 
-void SkyTextureNode::simplify_settings(Scene * /* scene */)
+void SkyTextureNode::simplify_settings(const Scene & /* scene */)
 {
   /* Patch Sun position so users are able to animate the daylight cycle while keeping the shading
    * code simple. */
@@ -2293,7 +2293,7 @@ void MetallicBsdfNode::attributes(Shader *shader, AttributeRequestSet *attribute
   ShaderNode::attributes(shader, attributes);
 }
 
-void MetallicBsdfNode::simplify_settings(Scene * /* scene */)
+void MetallicBsdfNode::simplify_settings(const Scene & /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2384,7 +2384,7 @@ void GlossyBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-void GlossyBsdfNode::simplify_settings(Scene * /* scene */)
+void GlossyBsdfNode::simplify_settings(const Scene & /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2470,7 +2470,7 @@ void GlassBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-void GlassBsdfNode::simplify_settings(Scene * /* scene */)
+void GlassBsdfNode::simplify_settings(const Scene & /* scene */)
 {
   /* If the anisotropy is close enough to zero, fall back to the isotropic case. */
   if (is_isotropic()) {
@@ -2917,7 +2917,7 @@ bool OpenPBRBsdfNode::is_possibly_nonzero(const char *name)
   return true;
 }
 
-void OpenPBRBsdfNode::simplify_settings(Scene * /* scene */)
+void OpenPBRBsdfNode::simplify_settings(const Scene & /* scene */)
 {
   if (!has_surface_emission()) {
     /* Emission will be zero, so optimize away any connected emission input. */
@@ -2985,15 +2985,15 @@ void OpenPBRBsdfNode::simplify_settings(Scene * /* scene */)
  * When the sockets are not linked, we convert them to volume coefficients based on OpenPBR Surface
  * specification v1.1, Eq. (50-53).
  * When the sockets are linked, we create math nodes that give the equivalent conversion. */
-void OpenPBRBsdfNode::expand(ShaderGraph *graph)
+void OpenPBRBsdfNode::expand(ShaderGraph &graph)
 {
   if (!has_volume() || output("BSDF")->links.empty()) {
     return;
   }
 
   /* Create a volume node for non-zero transmission depth. */
-  VolumeCoefficientsNode *volume = graph->create_node<VolumeCoefficientsNode>();
-  graph->relink(*input("Transmission Scatter Anisotropy"), *volume->input("Anisotropy"));
+  VolumeCoefficientsNode *volume = graph.create_node<VolumeCoefficientsNode>();
+  graph.relink(*input("Transmission Scatter Anisotropy"), *volume->input("Anisotropy"));
 
   ShaderInput *scatter_in = input("Transmission Scatter");
   ShaderInput *depth_in = input("Transmission Depth");
@@ -3007,10 +3007,10 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
     transmission_depth = max(transmission_depth, 0.0f);
   }
   else {
-    MathNode *max = graph->create_node<MathNode>();
+    MathNode *max = graph.create_node<MathNode>();
     max->set_math_type(NODE_MATH_MAXIMUM);
     max->set_value2(0.0f);
-    graph->relink(*depth_in, *max->input("Value1"));
+    graph.relink(*depth_in, *max->input("Value1"));
 
     depth_out = max->output("Value");
   }
@@ -3024,25 +3024,25 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   }
   else {
     /* Clamp. */
-    VectorMathNode *min = graph->create_node<VectorMathNode>();
+    VectorMathNode *min = graph.create_node<VectorMathNode>();
     min->set_math_type(NODE_VECTOR_MATH_MINIMUM);
-    graph->connect(color_in->link, min->input("Vector1"));
-    graph->disconnect(color_in);
+    graph.connect(color_in->link, min->input("Vector1"));
+    graph.disconnect(color_in);
     min->set_vector2(one_float3());
 
-    VectorMathNode *max = graph->create_node<VectorMathNode>();
+    VectorMathNode *max = graph.create_node<VectorMathNode>();
     max->set_math_type(NODE_VECTOR_MATH_MAXIMUM);
-    graph->connect(min->output("Vector"), max->input("Vector1"));
+    graph.connect(min->output("Vector"), max->input("Vector1"));
     max->set_vector2(make_float3(1e-5f));
 
     /* Log. */
-    VectorMathNode *log = graph->create_node<VectorMathNode>();
+    VectorMathNode *log = graph.create_node<VectorMathNode>();
     log->set_math_type(NODE_VECTOR_MATH_LOGARITHM);
-    graph->connect(max->output("Vector"), log->input("Vector1"));
+    graph.connect(max->output("Vector"), log->input("Vector1"));
 
-    VectorMathNode *neg = graph->create_node<VectorMathNode>();
+    VectorMathNode *neg = graph.create_node<VectorMathNode>();
     neg->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-    graph->connect(log->output("Vector"), neg->input("Vector2"));
+    graph.connect(log->output("Vector"), neg->input("Vector2"));
     neg->set_vector1(zero_float3());
 
     color_out = neg->output("Vector");
@@ -3061,89 +3061,89 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   }
   else {
     /* Scatter Coefficients. */
-    MixColorNode *sigma_s = graph->create_node<MixColorNode>();
+    MixColorNode *sigma_s = graph.create_node<MixColorNode>();
     sigma_s->set_blend_type(NODE_MIX_DIV);
     sigma_s->set_use_clamp(true);
     sigma_s->set_fac(1.0f);
-    graph->relink(*scatter_in, *sigma_s->input("A"));
+    graph.relink(*scatter_in, *sigma_s->input("A"));
     if (depth_out) {
-      graph->connect(depth_out, sigma_s->input("B"));
+      graph.connect(depth_out, sigma_s->input("B"));
     }
     else {
       sigma_s->set_b(make_float3(transmission_depth));
     }
-    graph->connect(sigma_s->output("Result"), volume->input("Scatter Coefficients"));
+    graph.connect(sigma_s->output("Result"), volume->input("Scatter Coefficients"));
 
     /* Extinction Coefficients. */
-    VectorMathNode *sigma_t = graph->create_node<VectorMathNode>();
+    VectorMathNode *sigma_t = graph.create_node<VectorMathNode>();
     sigma_t->set_math_type(NODE_VECTOR_MATH_DIVIDE);
 
     if (color_out) {
-      graph->connect(color_out, sigma_t->input("Vector1"));
+      graph.connect(color_out, sigma_t->input("Vector1"));
     }
     else {
       sigma_t->set_vector1(transmission_color);
     }
     if (depth_out) {
-      graph->connect(depth_out, sigma_t->input("Vector2"));
+      graph.connect(depth_out, sigma_t->input("Vector2"));
     }
     else {
       sigma_t->set_vector2(make_float3(transmission_depth));
     }
 
     /* Absorption Coefficients. */
-    VectorMathNode *sigma_a = graph->create_node<VectorMathNode>();
+    VectorMathNode *sigma_a = graph.create_node<VectorMathNode>();
     sigma_a->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-    graph->connect(sigma_t->output("Vector"), sigma_a->input("Vector1"));
-    graph->connect(sigma_s->output("Result"), sigma_a->input("Vector2"));
+    graph.connect(sigma_t->output("Vector"), sigma_a->input("Vector1"));
+    graph.connect(sigma_s->output("Result"), sigma_a->input("Vector2"));
 
     /* Clamp */
-    SeparateXYZNode *xyz = graph->create_node<SeparateXYZNode>();
-    graph->connect(sigma_a->output("Vector"), xyz->input("Vector"));
+    SeparateXYZNode *xyz = graph.create_node<SeparateXYZNode>();
+    graph.connect(sigma_a->output("Vector"), xyz->input("Vector"));
 
-    MathNode *min_temp = graph->create_node<MathNode>();
+    MathNode *min_temp = graph.create_node<MathNode>();
     min_temp->set_math_type(NODE_MATH_MINIMUM);
-    graph->connect(xyz->output("X"), min_temp->input("Value1"));
-    graph->connect(xyz->output("Y"), min_temp->input("Value2"));
+    graph.connect(xyz->output("X"), min_temp->input("Value1"));
+    graph.connect(xyz->output("Y"), min_temp->input("Value2"));
 
-    MathNode *sigma_a_min = graph->create_node<MathNode>();
+    MathNode *sigma_a_min = graph.create_node<MathNode>();
     sigma_a_min->set_math_type(NODE_MATH_MINIMUM);
-    graph->connect(xyz->output("Z"), sigma_a_min->input("Value1"));
-    graph->connect(min_temp->output("Value"), sigma_a_min->input("Value2"));
+    graph.connect(xyz->output("Z"), sigma_a_min->input("Value1"));
+    graph.connect(min_temp->output("Value"), sigma_a_min->input("Value2"));
 
-    MathNode *neg = graph->create_node<MathNode>();
+    MathNode *neg = graph.create_node<MathNode>();
     neg->set_math_type(NODE_MATH_SUBTRACT);
     neg->set_value1(0.0f);
-    graph->connect(sigma_a_min->output("Value"), neg->input("Value2"));
+    graph.connect(sigma_a_min->output("Value"), neg->input("Value2"));
 
-    MathNode *less_than = graph->create_node<MathNode>();
+    MathNode *less_than = graph.create_node<MathNode>();
     less_than->set_math_type(NODE_MATH_LESS_THAN);
-    graph->connect(sigma_a_min->output("Value"), less_than->input("Value1"));
+    graph.connect(sigma_a_min->output("Value"), less_than->input("Value1"));
     less_than->set_value2(0.0f);
 
-    VectorMathNode *clamped_sigma_a = graph->create_node<VectorMathNode>();
+    VectorMathNode *clamped_sigma_a = graph.create_node<VectorMathNode>();
     clamped_sigma_a->set_math_type(NODE_VECTOR_MATH_MULTIPLY_ADD);
-    graph->connect(less_than->output("Value"), clamped_sigma_a->input("Vector1"));
-    graph->connect(neg->output("Value"), clamped_sigma_a->input("Vector2"));
-    graph->connect(sigma_a->output("Vector"), clamped_sigma_a->input("Vector3"));
+    graph.connect(less_than->output("Value"), clamped_sigma_a->input("Vector1"));
+    graph.connect(neg->output("Value"), clamped_sigma_a->input("Vector2"));
+    graph.connect(sigma_a->output("Vector"), clamped_sigma_a->input("Vector3"));
 
-    graph->connect(clamped_sigma_a->output("Vector"), volume->input("Absorption Coefficients"));
+    graph.connect(clamped_sigma_a->output("Vector"), volume->input("Absorption Coefficients"));
   }
 
   /* Copy mix weight. */
-  ShaderInput *surface_in = graph->output().input("Surface");
+  ShaderInput *surface_in = graph.output().input("Surface");
   ShaderOutput *openpbr_out = output("BSDF");
-  ShaderInput *volume_in = graph->output().input("Volume");
+  ShaderInput *volume_in = graph.output().input("Volume");
   ShaderOutput *volume_out = nullptr;
   if (surface_in->link && surface_in->link != openpbr_out) {
     const vector<ShaderInput *> inputs = openpbr_out->links;
-    graph->disconnect(openpbr_out);
+    graph.disconnect(openpbr_out);
 
     for (ShaderInput *input : inputs) {
-      AddClosureNode *add = graph->create_node<AddClosureNode>();
-      graph->connect(openpbr_out, add->input("Closure1"));
-      graph->connect(volume->output("Volume"), add->input("Closure2"));
-      graph->connect(add->output("Closure"), input);
+      AddClosureNode *add = graph.create_node<AddClosureNode>();
+      graph.connect(openpbr_out, add->input("Closure1"));
+      graph.connect(volume->output("Volume"), add->input("Closure2"));
+      graph.connect(add->output("Closure"), input);
     }
 
     volume_out = surface_in->link;
@@ -3153,20 +3153,20 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   }
 
   /* Connect newly created volume node to the Material Output. */
-  if (graph->interior_medium_connected) {
+  if (graph.interior_medium_connected) {
     /* Already connected by another OpenPBR node. */
   }
   else if (volume_in->link) {
-    AddClosureNode *add = graph->create_node<AddClosureNode>();
-    graph->relink(*volume_in, *add->input("Closure1"));
-    graph->connect(volume_out, add->input("Closure2"));
-    graph->connect(add->output("Closure"), volume_in);
+    AddClosureNode *add = graph.create_node<AddClosureNode>();
+    graph.relink(*volume_in, *add->input("Closure1"));
+    graph.connect(volume_out, add->input("Closure2"));
+    graph.connect(add->output("Closure"), volume_in);
   }
   else {
-    graph->connect(volume_out, volume_in);
+    graph.connect(volume_out, volume_in);
   }
 
-  graph->interior_medium_connected = true;
+  graph.interior_medium_connected = true;
 
   /* Clear transmission color. */
   set_transmission_color(one_float3());
@@ -3250,7 +3250,7 @@ PrincipledBsdfNode::PrincipledBsdfNode() : BsdfBaseNode(get_node_type())
   distribution = CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID;
 }
 
-void PrincipledBsdfNode::simplify_settings(Scene * /* scene */)
+void PrincipledBsdfNode::simplify_settings(const Scene & /* scene */)
 {
   if (!has_surface_emission()) {
     /* Emission will be zero, so optimize away any connected emission input. */
@@ -5680,34 +5680,34 @@ void VolumeInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   ShaderNode::attributes(shader, attributes);
 }
 
-void VolumeInfoNode::expand(ShaderGraph *graph)
+void VolumeInfoNode::expand(ShaderGraph &graph)
 {
   const ShaderOutput *color_out = output("Color");
   if (!color_out->links.empty()) {
-    AttributeNode *attr = graph->create_node<AttributeNode>();
+    AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("color"));
-    graph->relink(*color_out, attr->output("Color"));
+    graph.relink(*color_out, attr->output("Color"));
   }
 
   const ShaderOutput *density_out = output("Density");
   if (!density_out->links.empty()) {
-    AttributeNode *attr = graph->create_node<AttributeNode>();
+    AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("density"));
-    graph->relink(*density_out, attr->output("Fac"));
+    graph.relink(*density_out, attr->output("Fac"));
   }
 
   const ShaderOutput *flame_out = output("Flame");
   if (!flame_out->links.empty()) {
-    AttributeNode *attr = graph->create_node<AttributeNode>();
+    AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("flame"));
-    graph->relink(*flame_out, attr->output("Fac"));
+    graph.relink(*flame_out, attr->output("Fac"));
   }
 
   const ShaderOutput *temperature_out = output("Temperature");
   if (!temperature_out->links.empty()) {
-    AttributeNode *attr = graph->create_node<AttributeNode>();
+    AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("temperature"));
-    graph->relink(*temperature_out, attr->output("Fac"));
+    graph.relink(*temperature_out, attr->output("Fac"));
   }
 }
 
@@ -5741,7 +5741,7 @@ void VertexColorNode::attributes(Shader *shader, AttributeRequestSet *attributes
   ShaderNode::attributes(shader, attributes);
 }
 
-void VertexColorNode::expand(ShaderGraph *graph)
+void VertexColorNode::expand(ShaderGraph &graph)
 {
   /* Replace with an attribute node, which has the same functionality. */
   const ShaderOutput *color_out = output("Color");
@@ -5750,14 +5750,14 @@ void VertexColorNode::expand(ShaderGraph *graph)
     return;
   }
 
-  AttributeNode *attr = graph->create_node<AttributeNode>();
+  AttributeNode *attr = graph.create_node<AttributeNode>();
   attr->set_attribute(
       layer_name.empty() ? ustring(Attribute::standard_name(ATTR_STD_VERTEX_COLOR)) : layer_name);
   attr->set_missing(zero_float3());
   attr->set_missing_alpha(0.0f);
 
-  graph->relink(*color_out, attr->output("Color"));
-  graph->relink(*alpha_out, attr->output("Alpha"));
+  graph.relink(*color_out, attr->output("Color"));
+  graph.relink(*alpha_out, attr->output("Alpha"));
 }
 
 void VertexColorNode::compile(SVMCompiler & /*compiler*/) {}
@@ -6486,7 +6486,7 @@ void GammaNode::constant_fold(const ConstantFolder &folder)
     const ShaderInput *gamma_in = input("Gamma");
 
     /* 1 ^ X == X ^ 0 == 1 */
-    if (folder.is_one(*color_in) || folder.is_zero(gamma_in)) {
+    if (folder.is_one(*color_in) || folder.is_zero(*gamma_in)) {
       folder.make_one();
     }
     /* X ^ 1 == X */
@@ -7192,23 +7192,23 @@ NODE_DEFINE(MapRangeNode)
 
 MapRangeNode::MapRangeNode() : ShaderNode(get_node_type()) {}
 
-void MapRangeNode::expand(ShaderGraph *graph)
+void MapRangeNode::expand(ShaderGraph &graph)
 {
   if (clamp) {
     ShaderOutput *result_out = output("Result");
     if (!result_out->links.empty()) {
-      ClampNode *clamp_node = graph->create_node<ClampNode>();
+      ClampNode *clamp_node = graph.create_node<ClampNode>();
       clamp_node->set_clamp_type(NODE_CLAMP_RANGE);
-      graph->relink(*result_out, clamp_node->output("Result"));
-      graph->connect(result_out, clamp_node->input("Value"));
+      graph.relink(*result_out, clamp_node->output("Result"));
+      graph.connect(result_out, clamp_node->input("Value"));
       if (input("To Min")->link) {
-        graph->connect(input("To Min")->link, clamp_node->input("Min"));
+        graph.connect(input("To Min")->link, clamp_node->input("Min"));
       }
       else {
         clamp_node->set_min(to_min);
       }
       if (input("To Max")->link) {
-        graph->connect(input("To Max")->link, clamp_node->input("Max"));
+        graph.connect(input("To Max")->link, clamp_node->input("Max"));
       }
       else {
         clamp_node->set_max(to_max);
@@ -7276,7 +7276,7 @@ NODE_DEFINE(VectorMapRangeNode)
 
 VectorMapRangeNode::VectorMapRangeNode() : ShaderNode(get_node_type()) {}
 
-void VectorMapRangeNode::expand(ShaderGraph * /*graph*/) {}
+void VectorMapRangeNode::expand(ShaderGraph & /*graph*/) {}
 
 bool VectorMapRangeNode::is_linear_operation()
 {
@@ -7384,9 +7384,9 @@ OutputAOVNode::OutputAOVNode() : ShaderNode(get_node_type())
   offset = -1;
 }
 
-void OutputAOVNode::simplify_settings(Scene *scene)
+void OutputAOVNode::simplify_settings(const Scene &scene)
 {
-  offset = scene->film->get_aov_offset(*scene, name.string(), is_color);
+  offset = scene.film->get_aov_offset(scene, name.string(), is_color);
 
   if (offset == -1 || is_color) {
     input("Value")->disconnect();
@@ -7486,17 +7486,17 @@ NODE_DEFINE(MathNode)
 
 MathNode::MathNode() : ShaderNode(get_node_type()) {}
 
-void MathNode::expand(ShaderGraph *graph)
+void MathNode::expand(ShaderGraph &graph)
 {
   if (use_clamp) {
     ShaderOutput *result_out = output("Value");
     if (!result_out->links.empty()) {
-      ClampNode *clamp_node = graph->create_node<ClampNode>();
+      ClampNode *clamp_node = graph.create_node<ClampNode>();
       clamp_node->set_clamp_type(NODE_CLAMP_MINMAX);
       clamp_node->set_min(0.0f);
       clamp_node->set_max(1.0f);
-      graph->relink(*result_out, clamp_node->output("Result"));
-      graph->connect(result_out, clamp_node->input("Value"));
+      graph.relink(*result_out, clamp_node->output("Result"));
+      graph.connect(result_out, clamp_node->input("Value"));
     }
   }
 }
@@ -8928,10 +8928,10 @@ RaycastNode::RaycastNode(const RaycastNode &other)
   }
 }
 
-void RaycastNode::global_attributes(const Shader &shader, AttributeRequestSet *attributes)
+void RaycastNode::global_attributes(const Shader &shader, AttributeRequestSet &attributes) const
 {
   for (const AttributeOutput &attribute_output : attribute_outputs_) {
-    attributes->add_name_or_standard(attribute_output.attribute_name);
+    attributes.add_name_or_standard(attribute_output.attribute_name);
   }
 
   ShaderNode::global_attributes(shader, attributes);

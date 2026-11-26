@@ -148,17 +148,17 @@ class OSLThreadInfoPool {
     }
   }
 
-  OSL::PerThreadInfo *acquire(OSL::ShadingSystem *ss)
+  OSL::PerThreadInfo *acquire(OSL::ShadingSystem &ss)
   {
     const thread_scoped_lock lock(mutex_);
     for (auto it = thread_infos_.begin(); it != thread_infos_.end(); ++it) {
-      if (it->first == ss) {
+      if (it->first == &ss) {
         OSL::PerThreadInfo *thread_info = it->second;
         thread_infos_.erase(it);
         return thread_info;
       }
     }
-    return ss->create_thread_info();
+    return ss.create_thread_info();
   }
 
   void release(OSL::ShadingSystem *ss, OSL::PerThreadInfo *thread_info)
@@ -180,7 +180,7 @@ static void optimize_group(OSLThreadInfoPool &thread_infos,
   /* Shading context for this group only, as it can't be shared between threads. It
    * identifies the image manager in #OSLRenderServices::get_texture_handle(). */
   OSLRenderServices *services = static_cast<OSLRenderServices *>(ss->renderer());
-  OSL::PerThreadInfo *thread_info = thread_infos.acquire(ss);
+  OSL::PerThreadInfo *thread_info = thread_infos.acquire(*ss);
   OSL::ShadingContext *context = ss->get_context(thread_info);
   services->image_manager_add(context, image_manager);
 
@@ -775,12 +775,12 @@ void OSLShaderManager::device_update_specific(Device &device,
 
   update_flags = UPDATE_NONE;
 
-  device_update_common(&device, dscene, scene, progress);
+  device_update_common(device, dscene, scene, progress);
 }
 
 void OSLShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &scene)
 {
-  device_free_common(&device, dscene, scene);
+  device_free_common(device, dscene, scene);
 
   /* clear shader engine */
   OSLManager::foreach_osl_device(device, [](const Device *, OSLGlobals *og) {

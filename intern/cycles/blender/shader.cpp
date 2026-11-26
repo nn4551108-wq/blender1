@@ -954,7 +954,7 @@ static ShaderNode *add_node(Scene *scene,
         const int image_frame = image_user_frame_number(b_image_user, *b_image, scene_frame);
         if (b_image_source != blender::IMA_SRC_TILED) {
           image->handle = scene->image_manager->add_image(
-              make_unique<BlenderImageLoader>(b_image,
+              make_unique<BlenderImageLoader>(*b_image,
                                               &b_image_user,
                                               image_frame,
                                               0,
@@ -966,7 +966,7 @@ static ShaderNode *add_node(Scene *scene,
           loaders.reserve(image->get_tiles().size());
           for (const int tile_number : image->get_tiles()) {
             loaders.push_back(make_unique<BlenderImageLoader>(
-                b_image,
+                *b_image,
                 &b_image_user,
                 image_frame,
                 tile_number,
@@ -1009,7 +1009,7 @@ static ShaderNode *add_node(Scene *scene,
         const int scene_frame = b_scene.r.cfra;
         const int image_frame = image_user_frame_number(b_image_user, *b_image, scene_frame);
         env->handle = scene->image_manager->add_image(
-            make_unique<BlenderImageLoader>(b_image,
+            make_unique<BlenderImageLoader>(*b_image,
                                             &b_image_user,
                                             image_frame,
                                             0,
@@ -1795,7 +1795,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         /* NOTE: Update tagging can access links which are being
          * optimized out.
          */
-        shader->tag_update(scene);
+        shader->tag_update(*scene);
       }
     }
   }
@@ -1807,7 +1807,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
   shader_view_layer_aovs = std::move(new_shader_view_layer_aovs);
 
   for (Shader *shader : updated_shaders) {
-    shader->tag_update(scene);
+    shader->tag_update(*scene);
   }
 }
 
@@ -1930,7 +1930,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
     resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
     shader->set_graph(std::move(graph));
-    shader->tag_update(scene);
+    shader->tag_update(*scene);
   }
 
   /* Fast GI */
@@ -1977,7 +1977,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
   background->set_lightgroup(
       ustring((b_world && b_world->lightgroup) ? b_world->lightgroup->name : ""));
 
-  background->tag_update(scene);
+  background->tag_update(*scene);
 }
 
 /* Sync Lights */
@@ -2028,7 +2028,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
       resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
       shader->set_graph(std::move(graph));
-      shader->tag_update(scene);
+      shader->tag_update(*scene);
     }
   }
   ITER_END;

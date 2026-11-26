@@ -177,7 +177,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   }
 
   for (Object *instance : _instances) {
-    instance->tag_update(lock.scene);
+    instance->tag_update(*lock.scene);
   }
 
   *dirtyBits = HdChangeTracker::Clean;

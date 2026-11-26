@@ -169,7 +169,8 @@ void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
   }
 }
 
-void ShaderNode::global_attributes(const Shader & /*shader*/, AttributeRequestSet * /*attributes*/)
+void ShaderNode::global_attributes(const Shader & /*shader*/,
+                                   AttributeRequestSet & /*attributes*/) const
 {
 }
 
@@ -592,7 +593,7 @@ void ShaderGraph::constant_fold(Scene &scene)
 }
 
 /* Simplification. */
-void ShaderGraph::simplify_settings(Scene *scene)
+void ShaderGraph::simplify_settings(const Scene &scene)
 {
   for (ShaderNode *node : nodes) {
     node->simplify_settings(scene);
@@ -807,7 +808,7 @@ void ShaderGraph::clean(Scene &scene)
 
   /* NOTE: Remove proxy nodes was already done. */
   constant_fold(scene);
-  simplify_settings(&scene);
+  simplify_settings(scene);
   deduplicate_nodes();
   optimize_volume_output();
 
@@ -860,7 +861,7 @@ void ShaderGraph::expand()
    * newly generated nodes too. */
   for (size_t i = 0; i < nodes.size(); i++) {
     ShaderNode *node = nodes[i];
-    node->expand(this);
+    node->expand(*this);
   }
 }
 

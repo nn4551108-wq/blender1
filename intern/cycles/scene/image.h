@@ -227,7 +227,7 @@ class ImageManager {
   void device_load_tiled_descriptors(Scene &scene);
   void device_free_image(Scene &scene, const size_t image_texture_id);
 
-  void device_update_udims(const Device *device, Scene &scene);
+  void device_update_udims(const Device &device, Scene &scene);
 
   void device_resize_image_textures(Scene &scene);
   void device_copy_image_textures(Device &device, Scene &scene);

@@ -24,7 +24,7 @@ LookupTables::~LookupTables()
   assert(lookup_tables.empty());
 }
 
-void LookupTables::device_update(const Device * /*unused*/, DeviceScene &dscene, Scene &scene)
+void LookupTables::device_update(const Device & /*unused*/, DeviceScene &dscene, Scene &scene)
 {
   if (!need_update()) {
     return;
@@ -45,7 +45,7 @@ void LookupTables::device_update(const Device * /*unused*/, DeviceScene &dscene,
   need_update_ = false;
 }
 
-void LookupTables::device_free(const Device * /*unused*/, DeviceScene &dscene) const
+void LookupTables::device_free(const Device & /*unused*/, DeviceScene &dscene) const
 {
   dscene.lookup_table.free();
 }
