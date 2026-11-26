@@ -39,7 +39,7 @@ class SVMShaderManager : public ShaderManager {
 
  protected:
   void device_update_shader(Scene &scene,
-                            Shader *shader,
+                            Shader &shader,
                             Progress &progress,
                             array<int> &svm_nodes) const;
 };

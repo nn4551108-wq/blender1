@@ -35,22 +35,22 @@ SVMShaderManager::SVMShaderManager() = default;
 SVMShaderManager::~SVMShaderManager() = default;
 
 void SVMShaderManager::device_update_shader(Scene &scene,
-                                            Shader *shader,
+                                            Shader &shader,
                                             Progress &progress,
                                             array<int> &svm_nodes) const
 {
   if (progress.get_cancel()) {
     return;
   }
-  assert(shader->graph);
+  assert(shader.graph);
 
   SVMCompiler::Summary summary;
   SVMCompiler compiler(scene, progress);
-  compiler.background = (shader == scene.background->get_shader(scene));
-  compiler.compile(*shader, svm_nodes, 0, &summary);
+  compiler.background = (&shader == scene.background->get_shader(scene));
+  compiler.compile(shader, svm_nodes, 0, &summary);
 
   LOG_DEBUG << "Compilation summary:\n"
-            << "Shader name: " << shader->name << "\n"
+            << "Shader name: " << shader.name << "\n"
             << summary.full_report();
 }
 
@@ -83,7 +83,7 @@ void SVMShaderManager::device_update_specific(Device *device,
   vector<array<int>> shader_svm_nodes(num_shaders);
   for (int i = 0; i < num_shaders; i++) {
     task_pool.push([this, &scene, &progress, &shader_svm_nodes, i] {
-      device_update_shader(scene, scene.shaders[i], progress, shader_svm_nodes[i]);
+      device_update_shader(scene, *scene.shaders[i], progress, shader_svm_nodes[i]);
     });
   }
   task_pool.wait_work();
