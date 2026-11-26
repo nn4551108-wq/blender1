@@ -1,1 +1,2 @@
 nonnull ccl::PathTrace::PathTrace:film  # only caller session/session.cpp:63 passes scene->film, created in Scene ctor (scene/scene.cpp:76), nulled only in teardown (scene.cpp:130); film_ deref at path_trace.cpp:818
+nonnull ccl::PathTrace::PathTrace:device_scene  # only caller session/session.cpp:65 passes &scene->dscene; device_scene_ deref unconditionally at path_trace.cpp:191,208,213

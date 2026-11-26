@@ -63,7 +63,7 @@ Session::Session(const SessionParams &params_, const SceneParams &scene_params)
   path_trace_ = make_unique<PathTrace>(*device.get(),
                                        denoise_device(),
                                        *scene->film,
-                                       &scene->dscene,
+                                       scene->dscene,
                                        render_scheduler_,
                                        tile_manager_);
   path_trace_->set_progress(progress);

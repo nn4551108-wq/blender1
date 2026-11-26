@@ -31,7 +31,7 @@ class PathTraceWork {
    * viewport. */
   static unique_ptr<PathTraceWork> create(Device &device,
                                           Film &film,
-                                          DeviceScene *device_scene,
+                                          DeviceScene &device_scene,
                                           const bool *cancel_requested_flag);
 
   virtual ~PathTraceWork();
@@ -163,7 +163,7 @@ class PathTraceWork {
  protected:
   PathTraceWork(Device &device,
                 Film &film,
-                DeviceScene *device_scene,
+                DeviceScene &device_scene,
                 const bool *cancel_requested_flag);
 
   PassAccessor::PassAccessInfo get_display_pass_access_info(PassMode pass_mode) const;

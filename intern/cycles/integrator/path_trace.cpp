@@ -31,13 +31,13 @@ CCL_NAMESPACE_BEGIN
 PathTrace::PathTrace(Device &device,
                      Device *denoise_device,
                      Film &film,
-                     DeviceScene *device_scene,
+                     DeviceScene &device_scene,
                      RenderScheduler &render_scheduler,
                      TileManager &tile_manager)
     : device_(&device),
       denoise_device_(denoise_device),
       film_(&film),
-      device_scene_(device_scene),
+      device_scene_(&device_scene),
       render_scheduler_(render_scheduler),
       tile_manager_(tile_manager)
 {
@@ -678,7 +678,7 @@ void PathTrace::denoise(const RenderWork &render_work)
   Device *denoiser_device = denoiser_->get_denoiser_device();
   if (path_trace_works_.size() > 1 && denoiser_device && !big_tile_denoise_work_) {
     big_tile_denoise_work_ = PathTraceWork::create(
-        *denoiser_device, *film_, device_scene_, nullptr);
+        *denoiser_device, *film_, *device_scene_, nullptr);
   }
 
   if (big_tile_denoise_work_) {
