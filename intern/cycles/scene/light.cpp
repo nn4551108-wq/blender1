@@ -508,7 +508,7 @@ bool LightManager::has_background_light(const Scene &scene) const
   return false;
 }
 
-void LightManager::test_enabled_lights(const Scene &scene)
+void LightManager::test_enabled_lights(Scene &scene)
 {
   /* Make all lights enabled by default, and perform some preliminary checks
    * needed for finer-tuning of settings (for example, check whether we've
@@ -595,7 +595,7 @@ void LightManager::device_update_distribution(const Device * /*unused*/,
     }
 
     /* Count emissive triangles. */
-    const Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
     const int mesh_num_triangles = static_cast<int>(mesh->num_triangles());
 
     for (int i = 0; i < mesh_num_triangles; i++) {
@@ -639,7 +639,7 @@ void LightManager::device_update_distribution(const Device * /*unused*/,
       continue;
     }
     /* Sum area. */
-    const Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
     const bool transform_applied = mesh->transform_applied;
     const Transform tfm = object->get_tfm();
     const int visibility_flag = light_object_visibility_flags(*object);
@@ -816,7 +816,7 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
     if (emitter.is_triangle()) {
       /* Triangle. */
       const Object *object = flatten.scene->objects[emitter.object_id];
-      const Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+      Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
       const Shader *shader = static_cast<Shader *>(
           mesh->get_used_shaders()[mesh->get_shader()[emitter.prim_id]]);
 
@@ -1199,7 +1199,7 @@ static void background_cdf(int start,
 
 void LightManager::device_update_background(Device *device,
                                             DeviceScene &dscene,
-                                            const Scene &scene,
+                                            Scene &scene,
                                             Progress &progress) const
 {
   const KernelIntegrator *kintegrator = &dscene.data.integrator;
@@ -1237,7 +1237,7 @@ void LightManager::device_update_background(Device *device,
   progress.set_status("Updating Lights", "Importance map");
 
   int2 environment_res = make_int2(0, 0);
-  const Shader *shader = scene.background->get_shader(&scene);
+  Shader *shader = scene.background->get_shader(&scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
   for (ShaderNode *node : shader->graph->nodes) {
@@ -1452,7 +1452,7 @@ void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
 
 void LightManager::device_update(Device *device,
                                  DeviceScene &dscene,
-                                 const Scene *scene,
+                                 Scene *scene,
                                  Progress &progress)
 {
   if (!need_update()) {

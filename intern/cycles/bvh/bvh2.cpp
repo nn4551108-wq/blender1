@@ -492,7 +492,7 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
   size_t pack_leaf_nodes_offset = leaf_nodes_size;
   size_t object_offset = 0;
 
-  for (const Geometry *geom : geometry) {
+  for (Geometry *geom : geometry) {
     const BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
 
     if (geom->need_build_bvh(params.bvh_layout)) {

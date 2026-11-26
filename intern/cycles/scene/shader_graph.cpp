@@ -388,8 +388,8 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
       bump_from_displacement(bump_in_object_space);
     }
 
-    const ShaderInput *surface_in = output()->input("Surface");
-    const ShaderInput *volume_in = output()->input("Volume");
+    ShaderInput *surface_in = output()->input("Surface");
+    ShaderInput *volume_in = output()->input("Volume");
 
     /* todo: make this work when surface and volume closures are tangled up */
 
@@ -404,13 +404,13 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
   }
 }
 
-void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const
+void ShaderGraph::find_dependencies(ShaderNodeSet &dependencies, ShaderInput &input) const
 {
   /* find all nodes that this input depends on directly and indirectly */
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
 
   if (node != nullptr && !dependencies.contains(node)) {
-    for (const ShaderInput *in : node->inputs) {
+    for (ShaderInput *in : node->inputs) {
       find_dependencies(dependencies, *in);
     }
 
@@ -467,7 +467,7 @@ void ShaderGraph::remove_proxy_nodes()
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_PROXY) {
       ConvertNode *proxy = static_cast<ConvertNode *>(node);
-      const ShaderInput *input = proxy->inputs[0];
+      ShaderInput *input = proxy->inputs[0];
       const ShaderOutput *output = proxy->outputs[0];
 
       /* bypass the proxy node */
@@ -652,8 +652,8 @@ void ShaderGraph::deduplicate_nodes()
       continue;
     }
     /* Try to merge this node with another one. */
-    const ShaderNode *merge_with = nullptr;
-    for (const ShaderNode *other_node : candidates[node->type->name]) {
+    ShaderNode *merge_with = nullptr;
+    for (ShaderNode *other_node : candidates[node->type->name]) {
       if (node != other_node && node->equals(*other_node)) {
         merge_with = other_node;
         break;
@@ -713,7 +713,7 @@ void ShaderGraph::optimize_volume_output()
       has_valid_volume = true;
     }
 
-    for (const ShaderInput *input : node->inputs) {
+    for (ShaderInput *input : node->inputs) {
       if (input->link == nullptr) {
         continue;
       }
@@ -771,7 +771,7 @@ void ShaderGraph::compute_displacement_hash()
 {
   /* Compute hash of all nodes linked to displacement, to detect if we need
    * to recompute displacement when shader nodes change. */
-  const ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output()->input("Displacement");
 
   if (!displacement_in->link) {
     displacement_hash = "";
@@ -1020,7 +1020,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
    * these 3 displacement values are then fed into the bump node, which will
    * output the perturbed normal. */
 
-  const ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output()->input("Displacement");
 
   if (!displacement_in->link) {
     return;
@@ -1109,9 +1109,9 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
    * directly to an array */
 
   if (node.special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
-    const ShaderInput *fin = node.input("Fac");
-    const ShaderInput *cl1in = node.input("Closure1");
-    const ShaderInput *cl2in = node.input("Closure2");
+    ShaderInput *fin = node.input("Fac");
+    ShaderInput *cl1in = node.input("Closure1");
+    ShaderInput *cl2in = node.input("Closure2");
     ShaderOutput *weight1_out;
     ShaderOutput *weight2_out;
 

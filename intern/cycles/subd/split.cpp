@@ -237,7 +237,7 @@ void DiagSplit::resolve_edge_factors(const SubPatch &sub)
 }
 
 float2 DiagSplit::split_edge(const Patch *patch,
-                             const SubPatch::Edge &subedge,
+                             SubPatch::Edge &subedge,
                              SubPatch::Edge &subedge_a,
                              SubPatch::Edge &subedge_b,
                              float2 uv_start,
@@ -399,8 +399,8 @@ void DiagSplit::split_quad(SubPatch &&sub)
   }
 
   /* Pointers to various subpatch elements. */
-  const SubPatch::Edge *sub_across_0;
-  const SubPatch::Edge *sub_across_1;
+  SubPatch::Edge *sub_across_0;
+  SubPatch::Edge *sub_across_1;
   SubPatch::Edge *sub_a_across_0;
   SubPatch::Edge *sub_a_across_1;
   SubPatch::Edge *sub_b_across_0;

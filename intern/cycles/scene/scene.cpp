@@ -746,7 +746,7 @@ int Scene::get_max_closure_count()
 
   int max_closures = 0;
   for (int i = 0; i < shaders.size(); i++) {
-    const Shader *shader = shaders[i];
+    Shader *shader = shaders[i];
     if (shader->reference_count()) {
       const int num_closures = shader->graph->get_num_closures();
       max_closures = max(max_closures, num_closures);

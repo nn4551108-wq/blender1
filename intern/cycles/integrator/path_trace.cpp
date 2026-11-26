@@ -89,7 +89,7 @@ void PathTrace::load_kernels()
   }
 }
 
-void PathTrace::alloc_work_memory() const
+void PathTrace::alloc_work_memory()
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->alloc_work_memory();
@@ -257,14 +257,14 @@ void PathTrace::render_pipeline(RenderWork render_work)
   finalize_full_buffer_on_disk(render_work);
 }
 
-void PathTrace::render_init_kernel_execution() const
+void PathTrace::render_init_kernel_execution()
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->init_execution();
   }
 }
 
-void PathTrace::render_deinit_kernel_execution() const
+void PathTrace::render_deinit_kernel_execution()
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->deinit_execution();
@@ -443,7 +443,7 @@ void PathTrace::init_render_buffers(const RenderWork &render_work)
 
   /* Handle initialization scheduled by the render scheduler. */
   if (render_work.init_render_buffers) {
-    parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+    parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
       path_trace_work->zero_render_buffers();
     });
 
@@ -521,7 +521,7 @@ void PathTrace::adaptive_sample(RenderWork &render_work)
     const double start_time = time_dt();
 
     std::atomic<uint> num_active_pixels = 0;
-    parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+    parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
       const uint num_active_pixels_in_work =
           path_trace_work->adaptive_sampling_converge_filter_count_active(
               render_work.adaptive_sampling.threshold, render_work.adaptive_sampling.reset);
@@ -652,7 +652,7 @@ void PathTrace::cryptomatte_postprocess(const RenderWork &render_work)
   }
   LOG_DEBUG << "Perform cryptomatte work.";
 
-  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     path_trace_work->cryptomatte_postproces();
   });
 }
@@ -726,7 +726,7 @@ void PathTrace::denoise_volume_guiding_buffers(const RenderWork &render_work,
 
   /* TODO: in the multi-GPU case, we can denoise on one device and copy to the rest, instead of
    * denoising on each device separately. */
-  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     path_trace_work->denoise_volume_guiding_buffers();
   });
 
@@ -1021,7 +1021,7 @@ void PathTrace::tile_buffer_read()
   }
 
   /* Read buffers back from device. */
-  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     path_trace_work->copy_render_buffers_from_device();
   });
 
@@ -1029,7 +1029,7 @@ void PathTrace::tile_buffer_read()
   const PathTraceTile tile(*this);
   if (output_driver_->read_render_tile(tile)) {
     /* Copy buffers to device again. */
-    parallel_for_each(path_trace_works_, [](const unique_ptr<PathTraceWork> &path_trace_work) {
+    parallel_for_each(path_trace_works_, [](unique_ptr<PathTraceWork> &path_trace_work) {
       path_trace_work->copy_render_buffers_to_device();
     });
   }
@@ -1092,7 +1092,7 @@ void PathTrace::progress_set_status(const string &status, const string &substatu
 void PathTrace::copy_to_render_buffers(RenderBuffers *render_buffers)
 {
   parallel_for_each(path_trace_works_,
-                    [&render_buffers](const unique_ptr<PathTraceWork> &path_trace_work) {
+                    [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
                       path_trace_work->copy_to_render_buffers(*render_buffers);
                     });
   render_buffers->copy_to_device();
@@ -1102,7 +1102,7 @@ void PathTrace::copy_from_render_buffers(RenderBuffers *render_buffers)
 {
   render_buffers->copy_from_device();
   parallel_for_each(path_trace_works_,
-                    [&render_buffers](const unique_ptr<PathTraceWork> &path_trace_work) {
+                    [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
                       path_trace_work->copy_from_render_buffers(*render_buffers);
                     });
 }
@@ -1120,7 +1120,7 @@ bool PathTrace::copy_render_tile_from_device()
 
   bool success = true;
 
-  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     if (!success) {
       return;
     }
@@ -1249,7 +1249,7 @@ bool PathTrace::set_render_tile_pixels(const PassAccessor &pass_accessor,
 {
   bool success = true;
 
-  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     if (!success) {
       return;
     }

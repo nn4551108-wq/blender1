@@ -122,7 +122,7 @@ Shader::Shader() : Node(get_node_type())
   shadow_transparency_needs_realloc = true;
 }
 
-static float3 output_estimate_emission(const ShaderOutput *output, bool &is_constant)
+static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
 {
   /* Only supports a few nodes for now, not arbitrary shader graphs. */
   ShaderNode *node = (output) ? output->parent : nullptr;
@@ -137,7 +137,7 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
     const bool is_principled = (node->type == PrincipledBsdfNode::get_node_type());
     /* Emission and Background node. */
     const ShaderInput *color_in = node->input(is_principled ? "Emission Color" : "Color");
-    const ShaderInput *strength_in = node->input(is_principled ? "Emission Strength" : "Strength");
+    ShaderInput *strength_in = node->input(is_principled ? "Emission Strength" : "Strength");
 
     if (is_principled) {
       /* Too many parameters (coat, sheen, alpha) influence Emission for the Principled BSDF. */
@@ -167,7 +167,7 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
       node->type == IESLightNode::get_node_type())
   {
     /* Get strength from Light Falloff and IES texture node. */
-    const ShaderInput *strength_in = node->input("Strength");
+    ShaderInput *strength_in = node->input("Strength");
     is_constant = false;
 
     return (strength_in->link) ? output_estimate_emission(strength_in->link, is_constant) :
@@ -175,8 +175,8 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
   }
   if (node->type == AddClosureNode::get_node_type()) {
     /* Add Closure. */
-    const ShaderInput *closure1_in = node->input("Closure1");
-    const ShaderInput *closure2_in = node->input("Closure2");
+    ShaderInput *closure1_in = node->input("Closure1");
+    ShaderInput *closure2_in = node->input("Closure2");
 
     const float3 estimate1 = (closure1_in->link) ?
                                  output_estimate_emission(closure1_in->link, is_constant) :
@@ -190,8 +190,8 @@ static float3 output_estimate_emission(const ShaderOutput *output, bool &is_cons
   if (node->type == MixClosureNode::get_node_type()) {
     /* Mix Closure. */
     const ShaderInput *fac_in = node->input("Fac");
-    const ShaderInput *closure1_in = node->input("Closure1");
-    const ShaderInput *closure2_in = node->input("Closure2");
+    ShaderInput *closure1_in = node->input("Closure1");
+    ShaderInput *closure2_in = node->input("Closure2");
 
     const float3 estimate1 = (closure1_in->link) ?
                                  output_estimate_emission(closure1_in->link, is_constant) :
@@ -249,7 +249,7 @@ void Shader::estimate_emission()
     }
   }
 
-  const ShaderInput *surf = graph->output()->input("Surface");
+  ShaderInput *surf = graph->output()->input("Surface");
   emission_estimate = output_estimate_emission(surf->link, emission_is_constant);
 
   if (is_zero(emission_estimate)) {
@@ -622,7 +622,7 @@ void ShaderManager::device_update_post(Device *device,
 
 void ShaderManager::device_update_common(const Device * /*device*/,
                                          DeviceScene &dscene,
-                                         const Scene &scene,
+                                         Scene &scene,
                                          Progress & /*progress*/)
 {
   dscene.shaders.free();
@@ -762,7 +762,7 @@ void ShaderManager::device_update_common(const Device * /*device*/,
 
 void ShaderManager::device_free_common(const Device * /*device*/,
                                        DeviceScene &dscene,
-                                       const Scene &scene)
+                                       Scene &scene)
 {
   for (auto &entry : bsdf_tables) {
     scene.lookup_tables->remove_table(entry.second);
@@ -898,11 +898,11 @@ uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph) const
   return kernel_features;
 }
 
-uint64_t ShaderManager::get_kernel_features(const Scene &scene)
+uint64_t ShaderManager::get_kernel_features(Scene &scene)
 {
   uint64_t kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
   for (int i = 0; i < scene.shaders.size(); i++) {
-    const Shader *shader = scene.shaders[i];
+    Shader *shader = scene.shaders[i];
     if (!shader->reference_count()) {
       continue;
     }
@@ -1062,7 +1062,7 @@ void ShaderManager::init_xyz_transforms()
 }
 
 size_t ShaderManager::ensure_bsdf_table_impl(DeviceScene &dscene,
-                                             const Scene &scene,
+                                             Scene &scene,
                                              const float *table,
                                              const size_t n)
 {

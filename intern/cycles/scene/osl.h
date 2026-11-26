@@ -130,7 +130,7 @@ class OSLShaderManager : public ShaderManager {
                               DeviceScene &dscene,
                               Scene *scene,
                               Progress &progress) override;
-  void device_free(Device *device, DeviceScene &dscene, const Scene &scene) override;
+  void device_free(Device *device, DeviceScene &dscene, Scene &scene) override;
 
   /* create OSL node using OSLQuery */
   static OSLNode *osl_node(ShaderGraph *graph,
@@ -218,7 +218,7 @@ class OSLCompiler {
   string compatible_name(const ShaderNode &node, const ShaderInput &input) const;
   string compatible_name(const ShaderNode &node, const ShaderOutput &output) const;
 
-  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const;
+  void find_dependencies(ShaderNodeSet &dependencies, ShaderInput &input) const;
   void generate_nodes(const ShaderNodeSet &nodes);
 
   OSLRenderServices *services;

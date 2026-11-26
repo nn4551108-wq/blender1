@@ -279,7 +279,7 @@ static void save_pre_displacement_normals(const Mesh &mesh,
 }
 
 /* Update corner normals after displacement, including motion blur steps. */
-static void recompute_displaced_corner_normals(const Mesh &mesh,
+static void recompute_displaced_corner_normals(Mesh &mesh,
                                                const vector<float3> &vN_float,
                                                const array<float3> &pre_displace_vN,
                                                const vector<array<float3>> &pre_displace_motion_vN,
@@ -321,7 +321,7 @@ static void recompute_displaced_corner_normals(const Mesh &mesh,
 }
 
 /* Update vertex normals after displacement, including motion blur steps. */
-static void recompute_displaced_vertex_normals(const Mesh &mesh,
+static void recompute_displaced_vertex_normals(Mesh &mesh,
                                                const vector<float3> &vN_float,
                                                const vector<bool> &tri_recompute,
                                                const bool flip)

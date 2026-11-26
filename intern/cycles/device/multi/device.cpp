@@ -146,7 +146,7 @@ class MultiDevice : public Device {
   {
     error_msg.clear();
 
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       error_msg += sub.device->error_message();
     }
 
@@ -207,7 +207,7 @@ class MultiDevice : public Device {
 
   bool load_kernels(const uint64_t kernel_features) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       if (!sub.device->load_kernels(kernel_features)) {
         return false;
       }
@@ -257,7 +257,7 @@ class MultiDevice : public Device {
 
     /* Broadcast acceleration structure build to all render devices */
     size_t i = 0;
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       /* Change geometry BVH pointers to the sub BVH */
       for (size_t k = 0; k < bvh->geometry.size(); ++k) {
         bvh->geometry[k]->bvh.release();  // NOLINT: was not actually the owner
@@ -355,7 +355,7 @@ class MultiDevice : public Device {
   void set_image_cache_func(KernelImageLoadRequestedCPU image_load_requested_cpu,
                             KernelImageLoadRequestedGPU image_load_requested_gpu) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       sub.device->set_image_cache_func(image_load_requested_cpu, image_load_requested_gpu);
     }
   }
@@ -427,7 +427,7 @@ class MultiDevice : public Device {
 
   void *host_alloc(const MemoryType type, const size_t size) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       if (sub.device->info.type != DEVICE_CPU) {
         return sub.device->host_alloc(type, size);
       }
@@ -438,7 +438,7 @@ class MultiDevice : public Device {
 
   void host_free(const MemoryType type, void *host_pointer, const size_t size) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       if (sub.device->info.type != DEVICE_CPU) {
         sub.device->host_free(type, host_pointer, size);
         return;
@@ -486,7 +486,7 @@ class MultiDevice : public Device {
 
       if (mem.type == MEM_GLOBAL || mem.type == MEM_IMAGE_TEXTURE) {
         /* Need to create texture objects and update pointer in kernel globals on all devices */
-        for (const SubDevice *island_sub : island) {
+        for (SubDevice *island_sub : island) {
           if (island_sub != owner_sub) {
             island_sub->device->mem_copy_to(mem);
           }
@@ -520,7 +520,7 @@ class MultiDevice : public Device {
         ptr_map_set(*owner_sub, key, mem.device_pointer);
 
         /* Need to create texture objects and update pointer in kernel globals on all devices */
-        for (const SubDevice *island_sub : island) {
+        for (SubDevice *island_sub : island) {
           if (island_sub != owner_sub) {
             island_sub->device->mem_move_to_host(mem);
           }
@@ -542,7 +542,7 @@ class MultiDevice : public Device {
     for (SubDevice &sub : devices) {
       if (sub.device.get() == sub_device) {
         /* Memory may be owned by a peer device when distributing memory across devices. */
-        const SubDevice *owner_sub = find_matching_mem_device(key, sub);
+        SubDevice *owner_sub = find_matching_mem_device(key, sub);
         const device_ptr ptr = ptr_map_find(*owner_sub, key);
         if (ptr == 0) {
           return false;
@@ -560,7 +560,7 @@ class MultiDevice : public Device {
     device_ptr key = mem.device_pointer;
 
     for (const Island island : mem_islands(mem)) {
-      const SubDevice *owner_sub = find_matching_mem_device(key, *island.front());
+      SubDevice *owner_sub = find_matching_mem_device(key, *island.front());
       mem.device = owner_sub->device.get();
       mem.device_pointer = ptr_map_find(*owner_sub, key);
       owner_sub->device->mem_or_from_device(mem);
@@ -581,7 +581,7 @@ class MultiDevice : public Device {
       size_t sy = y + i * sub_h;
       size_t sh = (i == (size_t)devices.size() - 1) ? h - sub_h * i : sub_h;
 
-      const SubDevice *owner_sub = find_matching_mem_device(key, sub);
+      SubDevice *owner_sub = find_matching_mem_device(key, sub);
       mem.device = owner_sub->device.get();
       mem.device_pointer = ptr_map_find(*owner_sub, key);
 
@@ -631,7 +631,7 @@ class MultiDevice : public Device {
 
       if (mem.type == MEM_IMAGE_TEXTURE) {
         /* Free texture objects on all devices */
-        for (const SubDevice *island_sub : island) {
+        for (SubDevice *island_sub : island) {
           if (island_sub != owner_sub) {
             island_sub->device->mem_free(mem);
           }
@@ -647,7 +647,7 @@ class MultiDevice : public Device {
 
   void const_copy_to(const char *name, void *host, const size_t size) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       sub.device->const_copy_to(name, host, size);
     }
   }
@@ -668,7 +668,7 @@ class MultiDevice : public Device {
 
   void foreach_device(const std::function<void(Device *)> &callback) override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       sub.device->foreach_device(callback);
     }
   }

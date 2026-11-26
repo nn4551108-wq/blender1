@@ -402,7 +402,7 @@ class ShaderGraph : public NodeOwner {
 
   void add_node(unique_ptr<ShaderNode> &&node);
 
-  void find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const;
+  void find_dependencies(ShaderNodeSet &dependencies, ShaderInput &input) const;
   void clear_nodes();
   void copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap);
 

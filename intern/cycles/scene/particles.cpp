@@ -86,7 +86,7 @@ void ParticleSystemManager::device_update_particles(const Device * /*unused*/,
 
 void ParticleSystemManager::device_update(const Device *device,
                                           DeviceScene &dscene,
-                                          const Scene *scene,
+                                          Scene *scene,
                                           Progress &progress)
 {
   if (!need_update()) {

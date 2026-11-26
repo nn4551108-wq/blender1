@@ -81,7 +81,7 @@ __forceinline float3 Octree::voxel_size() const
   return index_to_position_scale_;
 }
 
-bool Octree::should_split(const std::shared_ptr<OctreeNode> &node) const
+bool Octree::should_split(std::shared_ptr<OctreeNode> &node) const
 {
   const int3 index_min = position_to_floor_index(node->bbox.min);
   const int3 index_max = position_to_ceil_index(node->bbox.max);

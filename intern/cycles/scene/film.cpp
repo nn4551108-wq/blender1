@@ -141,7 +141,7 @@ void Film::add_default(Scene &scene)
   pass->set_type(PASS_COMBINED);
 }
 
-void Film::device_update(const Device *device, DeviceScene &dscene, const Scene *scene)
+void Film::device_update(const Device *device, DeviceScene &dscene, Scene *scene)
 {
   if (!is_modified()) {
     return;
@@ -484,9 +484,7 @@ void Film::device_update(const Device *device, DeviceScene &dscene, const Scene 
   clear_modified();
 }
 
-void Film::device_free(const Device * /*device*/,
-                       const DeviceScene * /*dscene*/,
-                       const Scene &scene)
+void Film::device_free(const Device * /*device*/, const DeviceScene * /*dscene*/, Scene &scene)
 {
   scene.lookup_tables->remove_table(filter_table_offset_);
 }

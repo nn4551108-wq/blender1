@@ -167,7 +167,7 @@ class ObjectManager {
   ObjectManager();
   ~ObjectManager();
 
-  void update_interactive_motion(const Scene &scene);
+  void update_interactive_motion(Scene &scene);
 
   void device_update(const Device *device,
                      DeviceScene &dscene,
@@ -181,13 +181,11 @@ class ObjectManager {
                            Scene *scene,
                            const Progress &progress,
                            bool bounds_valid = true);
-  void device_update_geom_offsets(const Device *device,
-                                  DeviceScene &dscene,
-                                  const Scene &scene) const;
+  void device_update_geom_offsets(const Device *device, DeviceScene &dscene, Scene &scene) const;
 
   void device_free(const Device *device, DeviceScene &dscene, bool force_free) const;
 
-  void tag_update(const Scene &scene, const uint32_t flag);
+  void tag_update(Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 

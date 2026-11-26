@@ -521,10 +521,10 @@ static bool save_output(const string &filepath,
   return ok;
 }
 
-static void read_layer_samples(const vector<MergeImage> &images,
+static void read_layer_samples(vector<MergeImage> &images,
                                unordered_map<string, SampleCount> &layer_samples)
 {
-  for (const auto &image : images) {
+  for (auto &image : images) {
     const ImageSpec &in_spec = image.in->spec();
 
     for (const auto &layer : image.layers) {

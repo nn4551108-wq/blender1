@@ -533,7 +533,7 @@ bool OSLRenderServices::trace(TraceOpt &options,
                               const OSL::Vec3 &dRdy)
 {
   /* todo: options.shader support, maybe options.traceset */
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
+  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
   const ShaderData *sd = globals->sd;
   const ThreadKernelGlobalsCPU *kg = globals->kg;
 

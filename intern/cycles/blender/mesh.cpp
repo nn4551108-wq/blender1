@@ -115,9 +115,9 @@ static void attr_create_motion_from_velocity(Mesh &mesh,
   /* Override motion steps to fixed number. */
   mesh.set_motion_steps(3);
 
-  const AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
-                                       mesh.attributes :
-                                       mesh.subd_attributes;
+  AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
+                                 mesh.attributes :
+                                 mesh.subd_attributes;
 
   /* Find or add attribute */
   Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
@@ -1133,9 +1133,9 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int
       return;
     }
 
-    const AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
-                                         mesh.attributes :
-                                         mesh.subd_attributes;
+    AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
+                                   mesh.attributes :
+                                   mesh.subd_attributes;
 
     /* Export deformed coordinates. */
     /* Find attributes. */

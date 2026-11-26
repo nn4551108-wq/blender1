@@ -344,7 +344,7 @@ void ImageTextureNode::cull_tiles(Scene *scene, const ShaderGraph *graph)
     return;
   }
 
-  const ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = input("Vector");
   ustring attribute;
   if (vector_in->link) {
     ShaderNode *node = vector_in->link->parent;
@@ -2061,12 +2061,12 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
     }
   }
   else {
-    const ShaderInput *in = inputs[0];
-    const ShaderNode *prev = in->link->parent;
+    ShaderInput *in = inputs[0];
+    ShaderNode *prev = in->link->parent;
 
     /* no-op conversion of A to B to A */
     if (prev->type == get_node_types()[to][from]) {
-      const ShaderInput *prev_in = prev->inputs[0];
+      ShaderInput *prev_in = prev->inputs[0];
 
       if (SocketType::is_float3(from) && (to == SocketType::FLOAT || SocketType::is_float3(to)) &&
           prev_in->link)
@@ -3131,7 +3131,7 @@ void OpenPBRBsdfNode::expand(ShaderGraph *graph)
   }
 
   /* Copy mix weight. */
-  const ShaderInput *surface_in = graph->output()->input("Surface");
+  ShaderInput *surface_in = graph->output()->input("Surface");
   ShaderOutput *openpbr_out = output("BSDF");
   ShaderInput *volume_in = graph->output()->input("Volume");
   ShaderOutput *volume_out = nullptr;
@@ -5859,8 +5859,8 @@ void AddClosureNode::compile(OSLCompiler &compiler)
 
 void AddClosureNode::constant_fold(const ConstantFolder &folder)
 {
-  const ShaderInput *closure1_in = input("Closure1");
-  const ShaderInput *closure2_in = input("Closure2");
+  ShaderInput *closure1_in = input("Closure1");
+  ShaderInput *closure2_in = input("Closure2");
 
   /* remove useless add closures nodes */
   if (!closure1_in->link) {
@@ -5903,8 +5903,8 @@ void MixClosureNode::compile(OSLCompiler &compiler)
 
 void MixClosureNode::constant_fold(const ConstantFolder &folder)
 {
-  const ShaderInput *closure1_in = input("Closure1");
-  const ShaderInput *closure2_in = input("Closure2");
+  ShaderInput *closure1_in = input("Closure1");
+  ShaderInput *closure2_in = input("Closure2");
 
   /* remove useless mix closures nodes */
   if (closure1_in->link == closure2_in->link) {
@@ -5976,7 +5976,7 @@ InvertNode::InvertNode() : ShaderNode(get_node_type()) {}
 
 void InvertNode::constant_fold(const ConstantFolder &folder)
 {
-  const ShaderInput *color_in = input("Color");
+  ShaderInput *color_in = input("Color");
 
   if (!input("Fac")->link) {
     /* evaluate fully constant node */
@@ -6482,7 +6482,7 @@ void GammaNode::constant_fold(const ConstantFolder &folder)
     folder.make_constant(svm_math_gamma_color(color, gamma));
   }
   else {
-    const ShaderInput *color_in = input("Color");
+    ShaderInput *color_in = input("Color");
     const ShaderInput *gamma_in = input("Gamma");
 
     /* 1 ^ X == X ^ 0 == 1 */
@@ -7945,7 +7945,7 @@ void BumpNode::compile(OSLCompiler &compiler)
 
 void BumpNode::constant_fold(const ConstantFolder &folder)
 {
-  const ShaderInput *normal_in = input("Normal");
+  ShaderInput *normal_in = input("Normal");
 
   if (input("Height")->link == nullptr) {
     if (normal_in->link == nullptr) {
@@ -7964,7 +7964,7 @@ void BumpNode::constant_fold(const ConstantFolder &folder)
 
 CurvesNode::CurvesNode(const NodeType *node_type) : ShaderNode(node_type) {}
 
-void CurvesNode::constant_fold(const ConstantFolder &folder, const ShaderInput *value_in)
+void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput *value_in)
 {
 
   /* evaluate fully constant node */

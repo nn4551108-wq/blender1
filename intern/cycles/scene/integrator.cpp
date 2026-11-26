@@ -426,7 +426,7 @@ void Integrator::clear_modified()
   shadow_catcher_needs_recalc_ = false;
 }
 
-void Integrator::tag_update(const Scene *scene, const uint32_t flag)
+void Integrator::tag_update(Scene *scene, const uint32_t flag)
 {
   if (flag == UPDATE_ALL) {
     tag_modified();

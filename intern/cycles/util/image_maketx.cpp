@@ -650,7 +650,7 @@ static void convert_srgb_tx(OIIO::ImageBuf &buf,
   }
 }
 
-static bool write_buf_tx(const std::unique_ptr<ImageOutput> &out,
+static bool write_buf_tx(std::unique_ptr<ImageOutput> &out,
                          const string &out_filepath,
                          const TypeDesc out_format,
                          const ImageFormatType format_type,
@@ -687,7 +687,7 @@ static bool write_buf_tx(const std::unique_ptr<ImageOutput> &out,
   return true;
 }
 
-static bool write_mipmap_tx(const std::unique_ptr<ImageOutput> &out,
+static bool write_mipmap_tx(std::unique_ptr<ImageOutput> &out,
                             const string &out_filepath,
                             const TypeDesc out_format,
                             const ImageFormatType format_type,

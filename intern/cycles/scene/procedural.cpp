@@ -27,7 +27,7 @@ ProceduralManager::ProceduralManager()
 
 ProceduralManager::~ProceduralManager() = default;
 
-void ProceduralManager::update(const Scene *scene, Progress &progress)
+void ProceduralManager::update(Scene *scene, Progress &progress)
 {
   if (!need_update()) {
     return;

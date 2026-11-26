@@ -69,7 +69,7 @@ class BlenderSync {
                  const int width,
                  const int height,
                  const DeviceInfo &denoise_device_info);
-  void sync_view_layer(const blender::ViewLayer &b_view_layer);
+  void sync_view_layer(blender::ViewLayer &b_view_layer);
   void sync_render_passes(const blender::RenderLayer &b_rlay,
                           const blender::ViewLayer &b_view_layer);
   void sync_integrator(blender::ViewLayer &b_view_layer,
@@ -95,7 +95,7 @@ class BlenderSync {
   }
 
   /* Early data free. */
-  void free_data_after_sync(blender::Depsgraph &b_depsgraph) const;
+  void free_data_after_sync(blender::Depsgraph &b_depsgraph);
 
   /* get parameters */
   static SceneParams get_scene_params(const blender::UserDef &b_preferences,
@@ -161,7 +161,7 @@ class BlenderSync {
   /* Object */
   Object *sync_object(blender::ViewLayer &b_view_layer,
                       blender::Object &b_ob,
-                      const blender::DEGObjectIterData &b_deg_iter_data,
+                      blender::DEGObjectIterData &b_deg_iter_data,
                       const float motion_time,
                       bool use_particle_hair,
                       bool show_lights,
@@ -187,7 +187,7 @@ class BlenderSync {
   /* Hair */
   void sync_hair(BObjectInfo &b_ob_info, Hair &hair);
   void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step);
-  void sync_hair(Hair &hair, const BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
+  void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
   void sync_particle_hair(Hair &hair,
                           const blender::Mesh &b_mesh,
                           const BObjectInfo &b_ob_info,
@@ -242,9 +242,8 @@ class BlenderSync {
   bool object_is_light(const blender::Object &b_ob) const;
   bool object_is_camera(const blender::Object &b_ob) const;
 
-  blender::Object *get_camera_object(const blender::View3D *b_v3d,
-                                     const blender::RegionView3D *b_rv3d);
-  blender::Object *get_dicing_camera_object(const blender::View3D *b_v3d,
+  blender::Object *get_camera_object(blender::View3D *b_v3d, const blender::RegionView3D *b_rv3d);
+  blender::Object *get_dicing_camera_object(blender::View3D *b_v3d,
                                             const blender::RegionView3D *b_rv3d);
 
   /* variables */

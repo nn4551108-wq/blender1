@@ -211,7 +211,7 @@ class LightManager {
   int add_ies_from_file(const string &filename);
   void remove_ies(const int slot);
 
-  void device_update(Device *device, DeviceScene &dscene, const Scene *scene, Progress &progress);
+  void device_update(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
   void device_free(const Device *device,
                    DeviceScene &dscene,
                    const bool free_background = true) const;
@@ -228,7 +228,7 @@ class LightManager {
    * which doesn't contribute to the scene or which is only used for MIS
    * and scene doesn't need MIS.
    */
-  void test_enabled_lights(const Scene &scene);
+  void test_enabled_lights(Scene &scene);
   /* Count lights in the scene. */
   void count_lights(KernelIntegrator &kintegrator, const Scene &scene) const;
 
@@ -243,7 +243,7 @@ class LightManager {
                           Progress &progress) const;
   void device_update_background(Device *device,
                                 DeviceScene &dscene,
-                                const Scene &scene,
+                                Scene &scene,
                                 Progress &progress) const;
   void device_update_ies(DeviceScene &dscene);
 

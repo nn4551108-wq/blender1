@@ -458,10 +458,10 @@ class LightTree {
                     int &split_dim) const;
 
   /* Check whether the light tree can use this triangle as light-emissive. */
-  bool triangle_usable_as_light(const Mesh &mesh, const int prim_id) const;
+  bool triangle_usable_as_light(Mesh &mesh, const int prim_id) const;
 
   /* Add all the emissive triangles of a mesh to the light tree. */
-  void add_mesh(const Scene *scene, const Mesh &mesh, const int object_id);
+  void add_mesh(const Scene *scene, Mesh &mesh, const int object_id);
 };
 
 CCL_NAMESPACE_END

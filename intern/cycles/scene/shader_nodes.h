@@ -1758,7 +1758,7 @@ class CurvesNode : public ShaderNode {
 
  protected:
   using ShaderNode::constant_fold;
-  void constant_fold(const ConstantFolder &folder, const ShaderInput *value_in);
+  void constant_fold(const ConstantFolder &folder, ShaderInput *value_in);
   void compile(SVMCompiler &compiler, const ShaderInput *value_in, const ShaderOutput *value_out);
   void compile(OSLCompiler &compiler, const char *name);
   ShaderNodeType shader_node_type() const override

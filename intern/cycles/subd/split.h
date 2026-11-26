@@ -64,7 +64,7 @@ class DiagSplit {
 
   /* Split edge, subpatch, quad and n-gon. */
   float2 split_edge(const Patch *patch,
-                    const SubPatch::Edge &subedge,
+                    SubPatch::Edge &subedge,
                     SubPatch::Edge &subedge_a,
                     SubPatch::Edge &subedge_b,
                     float2 uv_start,

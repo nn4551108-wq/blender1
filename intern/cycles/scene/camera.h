@@ -225,7 +225,7 @@ class Camera : public Node {
 
   void device_update(const Device *device, DeviceScene &dscene, Scene *scene);
   void device_update_volume(const Device *device, DeviceScene &dscene, const Scene &scene);
-  void device_free(const Device *device, DeviceScene &dscene, const Scene &scene);
+  void device_free(const Device *device, DeviceScene &dscene, Scene &scene);
 
   /* Public utility functions. */
   BoundBox viewplane_bounds_get() const;

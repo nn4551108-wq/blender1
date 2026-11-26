@@ -97,12 +97,12 @@ void BlenderOutputDriver::write_render_tile(const Tile &tile)
     return;
   }
 
-  const blender::RenderLayer *b_rlay = b_rr->layers.first();
+  blender::RenderLayer *b_rlay = b_rr->layers.first();
 
   vector<float> pixels(static_cast<size_t>(tile.size.x) * tile.size.y * 4);
 
   /* Copy each pass. */
-  for (const blender::RenderPass &b_pass : b_rlay->passes) {
+  for (blender::RenderPass &b_pass : b_rlay->passes) {
     if (!tile.get_pass_pixels(b_pass.name, b_pass.channels, pixels.data())) {
       memset(pixels.data(), 0, pixels.size() * sizeof(float));
     }

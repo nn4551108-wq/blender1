@@ -673,7 +673,7 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
 
 /* Render Layer */
 
-void BlenderSync::sync_view_layer(const blender::ViewLayer &b_view_layer)
+void BlenderSync::sync_view_layer(blender::ViewLayer &b_view_layer)
 {
   view_layer.name = b_view_layer.name;
 
@@ -705,7 +705,7 @@ void BlenderSync::sync_view_layer(const blender::ViewLayer &b_view_layer)
   }
 }
 
-static blender::RenderData *engine_render_get(const blender::RenderEngine &engine)
+static blender::RenderData *engine_render_get(blender::RenderEngine &engine)
 {
   if (engine.re) {
     return RE_engine_get_render_data(engine.re);
@@ -907,7 +907,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
   scene->film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
 }
 
-void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph) const
+void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
 {
   /* When viewport display is not needed during render we can force some
    * caches to be releases from blender side in order to reduce peak memory

@@ -647,7 +647,7 @@ static unique_ptr<DeviceQueue> create_device_queue(const RenderBuffers &render_b
   return nullptr;
 }
 
-static void copy_render_buffers_from_device(const unique_ptr<DeviceQueue> &queue,
+static void copy_render_buffers_from_device(unique_ptr<DeviceQueue> &queue,
                                             RenderBuffers *render_buffers)
 {
   if (queue) {
@@ -659,7 +659,7 @@ static void copy_render_buffers_from_device(const unique_ptr<DeviceQueue> &queue
   }
 }
 
-static void copy_render_buffers_to_device(const unique_ptr<DeviceQueue> &queue,
+static void copy_render_buffers_to_device(unique_ptr<DeviceQueue> &queue,
                                           RenderBuffers *render_buffers)
 {
   if (queue) {

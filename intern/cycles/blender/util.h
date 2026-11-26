@@ -277,7 +277,7 @@ static inline void curvemapping_color_to_array(const blender::CurveMapping &cuma
   }
 }
 
-static inline bool BKE_object_is_deform_modified(const BObjectInfo &self,
+static inline bool BKE_object_is_deform_modified(BObjectInfo &self,
                                                  blender::Scene &scene,
                                                  bool preview)
 {
@@ -607,7 +607,7 @@ static inline blender::FluidDomainSettings *object_fluid_gas_domain_find(blender
 {
   for (blender::ModifierData &b_mod : b_ob.modifiers) {
     if (b_mod.type == blender::eModifierType_Fluid) {
-      const auto *b_mmd = reinterpret_cast<blender::FluidModifierData *>(&b_mod);
+      auto *b_mmd = reinterpret_cast<blender::FluidModifierData *>(&b_mod);
 
       if (b_mmd->type == blender::MOD_FLUID_TYPE_DOMAIN &&
           b_mmd->domain->type == blender::FLUID_DOMAIN_TYPE_GAS)
@@ -751,7 +751,7 @@ static inline PathRayVisibility object_ray_visibility(const blender::Object &b_o
  *
  * NOTE: This code is run prior to object motion blur initialization. so can not access properties
  * set by `sync_object_motion_init()`. */
-static inline bool object_need_motion_attribute(const BObjectInfo &b_ob_info, const Scene &scene)
+static inline bool object_need_motion_attribute(BObjectInfo &b_ob_info, const Scene &scene)
 {
   const Scene::MotionType need_motion = scene.need_motion();
   if (need_motion == Scene::MOTION_NONE) {

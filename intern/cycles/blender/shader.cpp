@@ -221,7 +221,7 @@ static SocketType::Type convert_socket_type(const blender::bNodeSocket &b_socket
   }
 }
 
-static void set_default_value(const ShaderInput &input,
+static void set_default_value(ShaderInput &input,
                               blender::bNodeSocket &b_sock,
                               const blender::Main &b_data,
                               const blender::ID &b_id)
@@ -1378,8 +1378,7 @@ static void add_nodes_inlined(Scene *scene,
           continue;
         }
 
-        const ConvertNode *proxy = graph->create_node<ConvertNode>(
-            to_socket_type, to_socket_type, true);
+        ConvertNode *proxy = graph->create_node<ConvertNode>(to_socket_type, to_socket_type, true);
 
         /* Muted nodes can result in multiple Cycles input sockets mapping to the same Blender
          * input socket, so this needs to be a multimap. */
@@ -1443,7 +1442,7 @@ static void add_nodes_inlined(Scene *scene,
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const ProxyMap::const_iterator proxy_it = proxy_input_map.find(b_output->identifier);
         if (proxy_it != proxy_input_map.end()) {
-          const ConvertNode *proxy = proxy_it->second;
+          ConvertNode *proxy = proxy_it->second;
 
           output_map[b_output] = proxy->outputs[0];
         }
@@ -1456,7 +1455,7 @@ static void add_nodes_inlined(Scene *scene,
         for (blender::bNodeSocket *b_input : b_node->input_sockets()) {
           const ProxyMap::const_iterator proxy_it = proxy_output_map.find(b_input->identifier);
           if (proxy_it != proxy_output_map.end()) {
-            const ConvertNode *proxy = proxy_it->second;
+            ConvertNode *proxy = proxy_it->second;
 
             input_map.emplace(b_input, proxy->inputs[0]);
 
@@ -1509,7 +1508,7 @@ static void add_nodes_inlined(Scene *scene,
   }
 
   /* connect nodes */
-  for (const blender::bNodeLink *b_link : b_ntree.all_links()) {
+  for (blender::bNodeLink *b_link : b_ntree.all_links()) {
     /* Ignore invalid links to avoid unwanted cycles created in graph.
      * Also ignore links with unavailable sockets. */
     if (!((b_link->flag & blender::NODE_LINK_VALID) != 0 && b_link->fromsock->is_available() &&
@@ -1682,7 +1681,7 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
 bool BlenderSync::scene_attr_needs_recalc(Shader *shader, const blender::Depsgraph &b_depsgraph)
 {
   if (shader && shader_map.test_flag(shader, SHADER_WITH_LAYER_ATTRS)) {
-    const blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
+    blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
 
     return shader_map.check_recalc(&scene->id) ||
            shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->world)) ||

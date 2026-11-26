@@ -93,7 +93,7 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
 
   if (is_triangle()) {
     float3 vertices[3];
-    const Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
     const Mesh::Triangle triangle = mesh->get_triangle(prim_id);
     const Shader *shader = static_cast<Shader *>(
         mesh->get_used_shaders()[mesh->get_shader()[prim_id]]);
@@ -256,7 +256,7 @@ static void sort_leaf(const int start, const int end, LightTreeEmitter *emitters
   }
 }
 
-bool LightTree::triangle_usable_as_light(const Mesh &mesh, const int prim_id) const
+bool LightTree::triangle_usable_as_light(Mesh &mesh, const int prim_id) const
 {
   const int shader_index = mesh.get_shader()[prim_id];
   if (shader_index < mesh.get_used_shaders().size()) {
@@ -268,7 +268,7 @@ bool LightTree::triangle_usable_as_light(const Mesh &mesh, const int prim_id) co
   return false;
 }
 
-void LightTree::add_mesh(const Scene *scene, const Mesh &mesh, const int object_id)
+void LightTree::add_mesh(const Scene *scene, Mesh &mesh, const int object_id)
 {
   const size_t mesh_num_triangles = mesh.num_triangles();
   for (size_t i = 0; i < mesh_num_triangles; i++) {
@@ -403,7 +403,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
     }
   });
 
-  for (const LightTreeEmitter &emitter : mesh_lights_) {
+  for (LightTreeEmitter &emitter : mesh_lights_) {
     emitter.root->measure = emitter.measure;
   }
 

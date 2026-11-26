@@ -506,7 +506,7 @@ ObjectManager::ObjectManager()
 
 ObjectManager::~ObjectManager() = default;
 
-void ObjectManager::update_interactive_motion(const Scene &scene)
+void ObjectManager::update_interactive_motion(Scene &scene)
 {
   bool update = false;
 
@@ -795,7 +795,7 @@ void ObjectManager::device_update_prim_offsets(const Device * /*device*/,
   /* On MetalRT, primitive / curve segment offsets can't be baked at BVH build time. Intersection
    * handlers need to apply the offset manually. */
   uint *object_prim_offset = dscene->object_prim_offset.alloc(scene->objects.size());
-  for (const Object *ob : scene->objects) {
+  for (Object *ob : scene->objects) {
     uint32_t prim_offset = 0;
     if (Geometry *const geom = ob->geometry) {
       if (geom->is_hair()) {
@@ -1136,7 +1136,7 @@ static bool update_gsplat_std_point_attribute_offset(const DeviceScene &dscene,
 
 void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
                                                DeviceScene &dscene,
-                                               const Scene &scene) const
+                                               Scene &scene) const
 {
   if (dscene.objects.size() == 0) {
     return;
@@ -1146,7 +1146,7 @@ void ObjectManager::device_update_geom_offsets(const Device * /*unused*/,
 
   bool update = false;
 
-  for (const Object *object : scene.objects) {
+  for (Object *object : scene.objects) {
     Geometry *geom = object->geometry;
 
     KernelObject &kobject = kobjects[object->index];
@@ -1344,7 +1344,7 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
   }
 }
 
-void ObjectManager::tag_update(const Scene &scene, const uint32_t flag)
+void ObjectManager::tag_update(Scene &scene, const uint32_t flag)
 {
   update_flags |= flag;
 

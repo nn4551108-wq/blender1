@@ -197,8 +197,7 @@ static PyObject *create_func(PyObject * /*self*/, PyObject *args)
   blender::UserDef *preferences = static_cast<blender::UserDef *>(PyLong_AsVoidPtr(pypreferences));
   blender::Main *data = static_cast<blender::Main *>(PyLong_AsVoidPtr(pydata));
   blender::View3D *v3d = static_cast<blender::View3D *>(pylong_as_voidptr_typesafe(pyv3d));
-  const blender::ARegion *region = static_cast<blender::ARegion *>(
-      pylong_as_voidptr_typesafe(pyregion));
+  blender::ARegion *region = static_cast<blender::ARegion *>(pylong_as_voidptr_typesafe(pyregion));
 
   /* create session */
   BlenderSession *session;

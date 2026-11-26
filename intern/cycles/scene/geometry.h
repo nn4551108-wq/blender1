@@ -269,7 +269,7 @@ class GeometryManager {
   GeometryManager();
   ~GeometryManager();
 
-  void update_interactive_motion(const Scene &scene);
+  void update_interactive_motion(Scene &scene);
 
   /* Device Updates */
   void device_update_preprocess(Device *device, Scene *scene, Progress &progress);
@@ -277,7 +277,7 @@ class GeometryManager {
   void device_free(Device *device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
-  void tag_update(const Scene *scene, const uint32_t flag);
+  void tag_update(Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
@@ -293,7 +293,7 @@ class GeometryManager {
   void update_osl_globals(Device *device, Scene *scene);
   void update_svm_attributes(const Device *device,
                              DeviceScene &dscene,
-                             const Scene &scene,
+                             Scene &scene,
                              const vector<AttributeRequestSet> &geom_attributes,
                              const vector<AttributeRequestSet> &object_attributes) const;
 

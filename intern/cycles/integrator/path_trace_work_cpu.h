@@ -65,7 +65,7 @@ class PathTraceWorkCPU : public PathTraceWork {
 
   /* Pushes the collected training data/samples of a path to the global sample storage.
    * This function is called at the end of a random walk/path generation. */
-  void guiding_push_sample_data_to_global_storage(const ThreadKernelGlobalsCPU *kg,
+  void guiding_push_sample_data_to_global_storage(ThreadKernelGlobalsCPU *kg,
                                                   IntegratorStateCPU *state,
                                                   ccl_global float *ccl_restrict render_buffer);
 #endif

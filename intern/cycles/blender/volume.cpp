@@ -186,8 +186,8 @@ class BlenderSmokeLoader : public VDBImageLoader {
 };
 
 static void sync_smoke_volume(const blender::Scene &b_scene,
-                              const Scene *scene,
-                              const BObjectInfo &b_ob_info,
+                              Scene *scene,
+                              BObjectInfo &b_ob_info,
                               Volume &volume,
                               const float frame)
 {

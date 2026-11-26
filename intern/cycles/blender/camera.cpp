@@ -825,7 +825,7 @@ void BlenderSync::sync_camera(const blender::RenderData &b_render,
 }
 
 /* See #rna_RenderEngine_camera_override_get. */
-static blender::Object *camera_override_get(const blender::RenderEngine &engine)
+static blender::Object *camera_override_get(blender::RenderEngine &engine)
 {
   /* TODO(sergey): Shouldn't engine point to an evaluated datablocks already? */
   if (engine.re) {
@@ -836,7 +836,7 @@ static blender::Object *camera_override_get(const blender::RenderEngine &engine)
   return engine.camera_override;
 }
 
-blender::Object *BlenderSync::get_camera_object(const blender::View3D *b_v3d,
+blender::Object *BlenderSync::get_camera_object(blender::View3D *b_v3d,
                                                 const blender::RegionView3D *b_rv3d)
 {
   /* TODO(sergey): Shouldn't engine point to an evaluated datablocks already? */
@@ -852,7 +852,7 @@ blender::Object *BlenderSync::get_camera_object(const blender::View3D *b_v3d,
   return b_scene->camera;
 }
 
-blender::Object *BlenderSync::get_dicing_camera_object(const blender::View3D *b_v3d,
+blender::Object *BlenderSync::get_dicing_camera_object(blender::View3D *b_v3d,
                                                        const blender::RegionView3D *b_rv3d)
 {
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene->id);
@@ -931,7 +931,7 @@ void BlenderSync::sync_camera_motion(const blender::RenderData &b_render,
 
 static void blender_camera_view_subset(blender::RenderEngine &b_engine,
                                        const blender::RenderData &b_render,
-                                       const blender::Scene &b_scene,
+                                       blender::Scene &b_scene,
                                        const blender::Main &b_data,
                                        blender::Object &b_ob,
                                        blender::View3D *&b_v3d,
@@ -945,7 +945,7 @@ static void blender_camera_view_subset(blender::RenderEngine &b_engine,
 static void blender_camera_from_view(BlenderCamera &bcam,
                                      blender::RenderEngine &b_engine,
                                      const blender::RenderData &b_render,
-                                     const blender::Scene &b_scene,
+                                     blender::Scene &b_scene,
                                      const blender::Main &b_data,
                                      blender::View3D *&b_v3d,
                                      const blender::RegionView3D &b_rv3d,
@@ -1046,7 +1046,7 @@ static void blender_camera_from_view(BlenderCamera &bcam,
 
 static void blender_camera_view_subset(blender::RenderEngine &b_engine,
                                        const blender::RenderData &b_render,
-                                       const blender::Scene &b_scene,
+                                       blender::Scene &b_scene,
                                        const blender::Main &b_data,
                                        blender::Object &b_ob,
                                        blender::View3D *&b_v3d,

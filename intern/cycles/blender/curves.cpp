@@ -459,7 +459,7 @@ static float4 LerpCurveSegmentMotionCV(const ParticleCurveData &CData,
   return mix(mP, mP2, remainder);
 }
 
-static void export_hair_motion_validate_attribute(const Hair &hair,
+static void export_hair_motion_validate_attribute(Hair &hair,
                                                   const int motion_step,
                                                   const int num_motion_keys,
                                                   bool have_motion)
@@ -489,7 +489,7 @@ static void export_hair_motion_validate_attribute(const Hair &hair,
   }
 }
 
-static void ExportCurveSegmentsMotion(const Hair &hair,
+static void ExportCurveSegmentsMotion(Hair &hair,
                                       const ParticleCurveData &CData,
                                       const int motion_step)
 {
@@ -1125,10 +1125,7 @@ static void export_hair_curves_motion(Hair &hair,
 }
 
 /* Hair object. */
-void BlenderSync::sync_hair(Hair &hair,
-                            const BObjectInfo &b_ob_info,
-                            bool motion,
-                            const int motion_step)
+void BlenderSync::sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step)
 {
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
   const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);

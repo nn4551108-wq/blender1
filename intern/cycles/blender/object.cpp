@@ -151,7 +151,7 @@ void BlenderSync::sync_object_motion_init(blender::Object &b_parent,
 
 Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
                                  blender::Object &b_ob,
-                                 const blender::DEGObjectIterData &b_deg_iter_data,
+                                 blender::DEGObjectIterData &b_deg_iter_data,
                                  const float motion_time,
                                  bool use_particle_hair,
                                  bool show_lights,

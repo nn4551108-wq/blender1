@@ -153,7 +153,7 @@ static void emit_attribute_mapping(AttributeMap *attr_map,
 void GeometryManager::update_svm_attributes(
     const Device * /*unused*/,
     DeviceScene &dscene,
-    const Scene &scene,
+    Scene &scene,
     const vector<AttributeRequestSet> &geom_attributes,
     const vector<AttributeRequestSet> &object_attributes) const
 {
@@ -640,7 +640,7 @@ void GeometryManager::device_update_attributes(Device *device,
   object_attribute_values.reserve(scene.objects.size());
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    const Object *object = scene.objects[i];
+    Object *object = scene.objects[i];
     Geometry *geom = object->geometry;
     const size_t geom_idx = geom->index;
 
@@ -700,7 +700,7 @@ void GeometryManager::device_update_attributes(Device *device,
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    const Object *object = scene.objects[i];
+    Object *object = scene.objects[i];
 
     for (const Attribute &attr : object_attribute_values[i].attributes) {
       builder.reserve(object->geometry, &attr, ATTR_PRIM_GEOMETRY);
@@ -754,7 +754,7 @@ void GeometryManager::device_update_attributes(Device *device,
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    const Object *object = scene.objects[i];
+    Object *object = scene.objects[i];
     AttributeRequestSet &attributes = object_attributes[i];
     AttributeSet &values = object_attribute_values[i];
 

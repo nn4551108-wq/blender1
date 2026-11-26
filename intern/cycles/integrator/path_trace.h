@@ -61,7 +61,7 @@ class PathTrace {
    * path states can take the updated scene into account. Scene memory can be moved back to
    * the host as part of this allocation, as work memory is not host mapped and allocating
    * it may request more space to be freed on the GPU. */
-  void alloc_work_memory() const;
+  void alloc_work_memory();
 
   /* Check whether now it is a good time to reset rendering.
    * Used to avoid very often resets in the viewport, giving it a chance to draw intermediate
@@ -196,10 +196,10 @@ class PathTrace {
   void render_pipeline(RenderWork render_work);
 
   /* Initialize kernel execution on all integrator queues. */
-  void render_init_kernel_execution() const;
+  void render_init_kernel_execution();
 
   /* Release kernel execution resources on all integrator queues. */
-  void render_deinit_kernel_execution() const;
+  void render_deinit_kernel_execution();
 
   /* Make sure both allocated and effective buffer parameters of path tracer works are up to date
    * with the current big tile parameters, performance-dependent slicing, and resolution divider.

@@ -160,7 +160,7 @@ device_image *ImageHandle::vdb_image_memory() const
     return nullptr;
   }
 
-  const ImageSingle *img = static_cast<ImageSingle *>(image_texture);
+  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
   return img->vdb_memory;
 }
 
@@ -170,7 +170,7 @@ VDBImageLoader *ImageHandle::vdb_loader() const
     return nullptr;
   }
 
-  const ImageSingle *img = static_cast<ImageSingle *>(image_texture);
+  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
   ImageLoader *loader = img->loader.get();
   if (loader == nullptr) {
     return nullptr;
@@ -592,7 +592,7 @@ void ImageManager::device_gpu_load_requested(Device &device, DeviceQueue &queue,
   parallel_for(blocked_range<size_t>(0, images.size(), 1), [&](const blocked_range<size_t> &r) {
     for (size_t i = r.begin(); i != r.end(); i++) {
       if (images[i] && dscene.image_textures[i].tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
-        const ImageSingle *img = images[i];
+        ImageSingle *img = images[i];
         image_cache.load_requested_tiles(device,
                                          dscene,
                                          dscene.image_textures[i],

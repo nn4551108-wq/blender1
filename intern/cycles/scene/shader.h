@@ -204,7 +204,7 @@ class ShaderManager {
                          Scene &scene,
                          const Progress &progress) const;
   void device_update_post(Device *device, DeviceScene &dscene, Scene *scene, Progress &progress);
-  virtual void device_free(Device *device, DeviceScene &dscene, const Scene &scene) = 0;
+  virtual void device_free(Device *device, DeviceScene &dscene, Scene &scene) = 0;
 
   /* get globally unique id for a type of attribute */
   virtual uint64_t get_attribute_id(ustring name);
@@ -218,7 +218,7 @@ class ShaderManager {
   static void add_default(Scene &scene);
 
   /* Selective nodes compilation. */
-  uint64_t get_kernel_features(const Scene &scene);
+  uint64_t get_kernel_features(Scene &scene);
 
   float linear_rgb_to_gray(const float3 c) const;
   float3 rec709_to_scene_linear(const float3 c) const;
@@ -263,12 +263,12 @@ class ShaderManager {
   vector<float> thin_film_table;
 
   template<std::size_t n>
-  size_t ensure_bsdf_table(DeviceScene &dscene, const Scene &scene, const float (&table)[n])
+  size_t ensure_bsdf_table(DeviceScene &dscene, Scene &scene, const float (&table)[n])
   {
     return ensure_bsdf_table_impl(dscene, scene, table, n);
   }
   size_t ensure_bsdf_table_impl(DeviceScene &dscene,
-                                const Scene &scene,
+                                Scene &scene,
                                 const float *table,
                                 const size_t n);
 
@@ -283,9 +283,9 @@ class ShaderManager {
 
   void device_update_common(const Device *device,
                             DeviceScene &dscene,
-                            const Scene &scene,
+                            Scene &scene,
                             Progress &progress);
-  void device_free_common(const Device *device, DeviceScene &dscene, const Scene &scene);
+  void device_free_common(const Device *device, DeviceScene &dscene, Scene &scene);
 };
 
 CCL_NAMESPACE_END

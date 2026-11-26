@@ -647,7 +647,7 @@ void Camera::device_update_volume(const Device * /*device*/,
   need_flags_update = false;
 }
 
-void Camera::device_free(const Device * /*device*/, DeviceScene &dscene, const Scene &scene)
+void Camera::device_free(const Device * /*device*/, DeviceScene &dscene, Scene &scene)
 {
   scene.lookup_tables->remove_table(shutter_table_offset);
   dscene.camera_motion.free();

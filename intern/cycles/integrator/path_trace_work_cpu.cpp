@@ -411,7 +411,7 @@ void PathTraceWorkCPU::guiding_init_kernel_globals(void *guiding_field,
   }
 }
 
-void PathTraceWorkCPU::guiding_push_sample_data_to_global_storage(const ThreadKernelGlobalsCPU *kg,
+void PathTraceWorkCPU::guiding_push_sample_data_to_global_storage(ThreadKernelGlobalsCPU *kg,
                                                                   IntegratorStateCPU *state,
                                                                   ccl_global float *ccl_restrict
                                                                       render_buffer)

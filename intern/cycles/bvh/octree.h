@@ -111,7 +111,7 @@ class Octree {
   int3 position_to_ceil_index(const float3 p) const;
 
   /* Whether a node should be split into child nodes. */
-  bool should_split(const std::shared_ptr<OctreeNode> &node) const;
+  bool should_split(std::shared_ptr<OctreeNode> &node) const;
   /* Scale the node size so that the octree has the similar subdivision levels in viewport and
    * final render. */
   float volume_scale(const Object &object) const;

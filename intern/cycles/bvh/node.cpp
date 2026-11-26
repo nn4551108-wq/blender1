@@ -108,7 +108,7 @@ float BVHNode::computeSubtreeSAHCost(const BVHParams &p, const float probability
 uint BVHNode::update_visibility()
 {
   if (!is_leaf() && visibility == 0) {
-    const InnerNode *inner = (InnerNode *)this;
+    InnerNode *inner = (InnerNode *)this;
     BVHNode *child0 = inner->children[0].get();
     BVHNode *child1 = inner->children[1].get();
 
@@ -121,7 +121,7 @@ uint BVHNode::update_visibility()
 void BVHNode::update_time()
 {
   if (!is_leaf()) {
-    const InnerNode *inner = (InnerNode *)this;
+    InnerNode *inner = (InnerNode *)this;
     BVHNode *child0 = inner->children[0].get();
     BVHNode *child1 = inner->children[1].get();
     child0->update_time();

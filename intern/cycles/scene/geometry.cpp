@@ -231,7 +231,7 @@ GeometryManager::GeometryManager()
 
 GeometryManager::~GeometryManager() = default;
 
-void GeometryManager::update_interactive_motion(const Scene &scene)
+void GeometryManager::update_interactive_motion(Scene &scene)
 {
   bool update = false;
 
@@ -768,7 +768,7 @@ void GeometryManager::device_update_displacement_images(Device &device,
       }
 
       for (Node *node : geom->get_used_shaders()) {
-        const Shader *shader = static_cast<Shader *>(node);
+        Shader *shader = static_cast<Shader *>(node);
         const bool is_true_displacement = (shader->has_displacement &&
                                            shader->get_displacement_method() != DISPLACE_BUMP);
         if (!is_true_displacement && !need_shadow_transparency) {
@@ -1314,7 +1314,7 @@ void GeometryManager::device_free(Device *device, DeviceScene &dscene, bool forc
 #endif
 }
 
-void GeometryManager::tag_update(const Scene *scene, const uint32_t flag)
+void GeometryManager::tag_update(Scene *scene, const uint32_t flag)
 {
   update_flags |= flag;
 

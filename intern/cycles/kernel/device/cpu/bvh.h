@@ -310,7 +310,7 @@ ccl_device_forceinline void kernel_embree_custom_occluded_func_impl(
     return;
   }
 
-  const CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
+  CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
   RTCRay *ray = (RTCRay *)args->ray;
   BVHShadowAllPayload &payload = *ctx->payload;
 
@@ -395,7 +395,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_shadow_all_func_impl(
   const RTCRay *ray = (RTCRay *)args->ray;
   const RTCHit *hit = (RTCHit *)args->hit;
 
-  const CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
+  CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
   BVHShadowAllPayload &payload = *ctx->payload;
 
   KernelGlobals kg = ctx->kg;
@@ -420,7 +420,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
 
   const RTCRay *ray = (RTCRay *)args->ray;
   const RTCHit *hit = (RTCHit *)args->hit;
-  const CCLLocalContext *ctx = (CCLLocalContext *)(args->context);
+  CCLLocalContext *ctx = (CCLLocalContext *)(args->context);
   KernelGlobals kg = ctx->kg;
   const Ray *cray = ctx->ray;
 

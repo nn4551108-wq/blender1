@@ -17,7 +17,7 @@ bool BakeManager::get_baking() const
   return use_baking_;
 }
 
-void BakeManager::set_baking(const Scene *scene, const bool use)
+void BakeManager::set_baking(Scene *scene, const bool use)
 {
   if (use_baking_ == use) {
     return;
@@ -52,7 +52,7 @@ bool BakeManager::get_use_seed() const
 
 void BakeManager::device_update(const Device * /*device*/,
                                 DeviceScene &dscene,
-                                const Scene *scene,
+                                Scene *scene,
                                 Progress & /* progress */)
 {
   if (!need_update()) {

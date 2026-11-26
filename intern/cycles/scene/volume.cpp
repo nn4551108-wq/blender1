@@ -657,7 +657,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
       continue;
     }
 
-    const ImageHandle &handle = attr.data_voxel_for_write();
+    ImageHandle &handle = attr.data_voxel_for_write();
 
     if (handle.empty()) {
       continue;

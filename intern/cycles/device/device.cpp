@@ -716,7 +716,7 @@ void GPUDevice::move_textures_to_host(size_t size, const size_t headroom, const 
     bool max_is_image = false;
 
     thread_scoped_lock lock(device_mem_map_mutex);
-    for (const MemMap::value_type &pair : device_mem_map) {
+    for (MemMap::value_type &pair : device_mem_map) {
       device_memory &mem = *pair.first;
       const Mem *cmem = &pair.second;
 

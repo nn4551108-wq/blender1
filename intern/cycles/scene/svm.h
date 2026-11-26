@@ -35,7 +35,7 @@ class SVMShaderManager : public ShaderManager {
                               DeviceScene &dscene,
                               Scene *scene,
                               Progress &progress) override;
-  void device_free(Device *device, DeviceScene &dscene, const Scene &scene) override;
+  void device_free(Device *device, DeviceScene &dscene, Scene &scene) override;
 
  protected:
   void device_update_shader(Scene &scene,
@@ -248,7 +248,7 @@ class SVMCompiler {
   void stack_clear_temporary(ShaderNode &node);
   int stack_size(SocketType::Type type) const;
   int stack_size(const ShaderIO &io) const;
-  void stack_clear_users(const ShaderNode &node, const ShaderNodeSet &done);
+  void stack_clear_users(ShaderNode &node, const ShaderNodeSet &done);
   bool is_sole_user(const ShaderNode *node,
                     const ShaderOutput &output,
                     const ShaderNodeSet &done) const;
@@ -260,7 +260,7 @@ class SVMCompiler {
   /* single closure */
   void find_dependencies(ShaderNodeSet &dependencies,
                          const ShaderNodeSet &done,
-                         const ShaderInput &input,
+                         ShaderInput &input,
                          const ShaderNode *skip_node = nullptr) const;
   void find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
                                        ShaderGraph &graph,
@@ -268,14 +268,14 @@ class SVMCompiler {
   void generate_node(ShaderNode &node, const ShaderNodeSet &done);
   void generate_aov_node(ShaderNode *node, CompilerState *state);
   void generate_closure_node(ShaderNode &node, CompilerState &state);
-  void generated_shared_closure_nodes(const ShaderNode *root_node,
+  void generated_shared_closure_nodes(ShaderNode *root_node,
                                       ShaderNode *node,
                                       CompilerState &state,
                                       const ShaderNodeSet &shared);
   void generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &state);
 
   /* multi closure */
-  void generate_multi_closure(const ShaderNode *root_node, ShaderNode *node, CompilerState &state);
+  void generate_multi_closure(ShaderNode *root_node, ShaderNode *node, CompilerState &state);
 
   /* compile */
   void compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);

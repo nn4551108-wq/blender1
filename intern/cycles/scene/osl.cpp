@@ -778,7 +778,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   device_update_common(device, dscene, *scene, progress);
 }
 
-void OSLShaderManager::device_free(Device *device, DeviceScene &dscene, const Scene &scene)
+void OSLShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
 {
   device_free_common(device, dscene, scene);
 
@@ -1499,12 +1499,12 @@ void OSLCompiler::parameter_attribute(const char *name, ustring s)
   parameter(name, Attribute::osl_name(s));
 }
 
-void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, const ShaderInput &input) const
+void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, ShaderInput &input) const
 {
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
 
   if (node != nullptr && !dependencies.contains(node)) {
-    for (const ShaderInput *in : node->inputs) {
+    for (ShaderInput *in : node->inputs) {
       if (!node_skip_input(node, *in)) {
         find_dependencies(dependencies, *in);
       }

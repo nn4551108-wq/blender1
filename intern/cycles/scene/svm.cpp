@@ -145,7 +145,7 @@ void SVMShaderManager::device_update_specific(Device *device,
            << " seconds.";
 }
 
-void SVMShaderManager::device_free(Device *device, DeviceScene &dscene, const Scene &scene)
+void SVMShaderManager::device_free(Device *device, DeviceScene &dscene, Scene &scene)
 {
   device_free_common(device, dscene, scene);
 
@@ -398,7 +398,7 @@ bool SVMCompiler::is_sole_user(const ShaderNode *node,
   return true;
 }
 
-void SVMCompiler::stack_clear_users(const ShaderNode &node, const ShaderNodeSet &done)
+void SVMCompiler::stack_clear_users(ShaderNode &node, const ShaderNodeSet &done)
 {
   /* Possible minor optimization: If all nodes read all inputs before writing outputs,
    * the input stack space could be reused for the output and cache locality would be
@@ -406,7 +406,7 @@ void SVMCompiler::stack_clear_users(const ShaderNode &node, const ShaderNodeSet 
    * of stack assignment code and every SVM node implementation. It's not obvious if it's
    * worth it. */
 
-  for (const ShaderInput *input : node.inputs) {
+  for (ShaderInput *input : node.inputs) {
     ShaderOutput *output = input->link;
 
     if (output && output->stack_offset != SVM_STACK_INVALID && is_sole_user(&node, *output, done))
@@ -551,13 +551,13 @@ uint SVMCompiler::attribute_standard(ustring name)
 
 void SVMCompiler::find_dependencies(ShaderNodeSet &dependencies,
                                     const ShaderNodeSet &done,
-                                    const ShaderInput &input,
+                                    ShaderInput &input,
                                     const ShaderNode *skip_node) const
 {
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
   if (node != nullptr && !done.contains(node) && node != skip_node && !dependencies.contains(node))
   {
-    for (const ShaderInput *in : node->inputs) {
+    for (ShaderInput *in : node->inputs) {
       find_dependencies(dependencies, done, *in, skip_node);
     }
     dependencies.insert(node);
@@ -766,7 +766,7 @@ void SVMCompiler::generate_closure_node(ShaderNode &node, CompilerState &state)
   }
 
   /* execute dependencies for closure */
-  for (const ShaderInput *in : node.inputs) {
+  for (ShaderInput *in : node.inputs) {
     if (in->link != nullptr) {
       ShaderNodeSet dependencies;
       find_dependencies(dependencies, state.nodes_done, *in);
@@ -810,7 +810,7 @@ void SVMCompiler::generate_closure_node(ShaderNode &node, CompilerState &state)
   }
 }
 
-void SVMCompiler::generated_shared_closure_nodes(const ShaderNode *root_node,
+void SVMCompiler::generated_shared_closure_nodes(ShaderNode *root_node,
                                                  ShaderNode *node,
                                                  CompilerState &state,
                                                  const ShaderNodeSet &shared)
@@ -819,7 +819,7 @@ void SVMCompiler::generated_shared_closure_nodes(const ShaderNode *root_node,
     generate_multi_closure(root_node, node, state);
   }
   else {
-    for (const ShaderInput *in : node->inputs) {
+    for (ShaderInput *in : node->inputs) {
       if (in->type() == SocketType::CLOSURE && in->link) {
         generated_shared_closure_nodes(root_node, in->link->parent, state, shared);
       }
@@ -836,7 +836,7 @@ void SVMCompiler::find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
       OutputAOVNode *aov_node = static_cast<OutputAOVNode *>(node);
       if (aov_node->offset >= 0) {
         aov_nodes.insert(aov_node);
-        for (const ShaderInput *in : node->inputs) {
+        for (ShaderInput *in : node->inputs) {
           if (in->link != nullptr) {
             find_dependencies(aov_nodes, state.nodes_done, *in);
           }
@@ -846,7 +846,7 @@ void SVMCompiler::find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
   }
 }
 
-void SVMCompiler::generate_multi_closure(const ShaderNode *root_node,
+void SVMCompiler::generate_multi_closure(ShaderNode *root_node,
                                          ShaderNode *node,
                                          CompilerState &state)
 {
@@ -859,8 +859,8 @@ void SVMCompiler::generate_multi_closure(const ShaderNode *root_node,
 
   if (node->special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
     /* weighting is already taken care of in ShaderGraph::transform_multi_closure */
-    const ShaderInput *cl1in = node->input("Closure1");
-    const ShaderInput *cl2in = node->input("Closure2");
+    ShaderInput *cl1in = node->input("Closure1");
+    ShaderInput *cl2in = node->input("Closure2");
     ShaderInput *facin = node->input("Fac");
 
     /* skip empty mix/add closure nodes */
@@ -897,7 +897,7 @@ void SVMCompiler::generate_multi_closure(const ShaderNode *root_node,
        * happens when a node of current subbranch is used by a parent
        * node or so */
       if (root_node != node) {
-        for (const ShaderInput *in : root_node->inputs) {
+        for (ShaderInput *in : root_node->inputs) {
           ShaderNodeSet rootdeps;
           find_dependencies(rootdeps, state.nodes_done, *in, node);
           set_intersection(rootdeps.begin(),
@@ -1060,7 +1060,7 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
 
   /* get input in output node */
   ShaderNode *output = graph.output();
-  const ShaderInput *clin = nullptr;
+  ShaderInput *clin = nullptr;
 
   switch (type) {
     case SHADER_TYPE_SURFACE:
