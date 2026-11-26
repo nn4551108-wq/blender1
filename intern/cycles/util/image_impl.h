@@ -76,7 +76,7 @@ void util_image_downscale_pixels(const vector<T> &input_pixels,
                                  const float inv_scale_factor,
                                  const int64_t output_width,
                                  const int64_t output_height,
-                                 vector<T> *output_pixels)
+                                 vector<T> &output_pixels)
 {
   const int64_t kernel_size = (int64_t)(inv_scale_factor + 0.5f);
   for (int64_t y = 0; y < output_height; ++y) {
@@ -91,7 +91,7 @@ void util_image_downscale_pixels(const vector<T> &input_pixels,
                                   kernel_size,
                                   input_x,
                                   input_y,
-                                  &output_pixels->at(output_index));
+                                  &output_pixels.at(output_index));
     }
   }
 }
@@ -133,7 +133,7 @@ void util_image_resize_pixels(const vector<T> &input_pixels,
                                 inv_scale_factor,
                                 *output_width,
                                 *output_height,
-                                output_pixels);
+                                *output_pixels);
   }
   else {
     /* TODO(sergey): Needs implementation. */

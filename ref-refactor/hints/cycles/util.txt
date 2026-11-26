@@ -1,0 +1,1 @@
+nonnull ccl::util_image_resize_pixels:output_pixels  # sole caller scene/image_cache.cpp:254 passes &scaled_pixels (local vector, line 250); dereferenced unconditionally at image_impl.h:122,125
