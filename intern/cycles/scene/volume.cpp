@@ -565,7 +565,7 @@ class MergeScalarGrids {
   }
 };
 
-static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
+static void merge_scalar_grids_for_velocity(const Scene &scene, Volume &volume)
 {
   if (volume.attributes.find(ATTR_STD_VOLUME_VELOCITY)) {
     /* A vector grid for velocity is already available. */
@@ -603,7 +603,7 @@ static void merge_scalar_grids_for_velocity(const Scene *scene, Volume &volume)
   Attribute *attr = volume.attributes.add(ATTR_STD_VOLUME_VELOCITY);
   unique_ptr<ImageLoader> loader = make_unique<VDBImageLoader>(vecgrid, "merged_velocity");
   const ImageParams params;
-  attr->data_voxel_for_write() = scene->image_manager->add_image(std::move(loader), params);
+  attr->data_voxel_for_write() = scene.image_manager->add_image(std::move(loader), params);
 }
 #endif /* defined(WITH_OPENVDB) && defined(WITH_NANOVDB) */
 
@@ -720,7 +720,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
 void Volume::merge_grids(const Scene *scene)
 {
 #ifdef WITH_OPENVDB
-  merge_scalar_grids_for_velocity(scene, *this);
+  merge_scalar_grids_for_velocity(*scene, *this);
 #else
   (void)scene;
 #endif
