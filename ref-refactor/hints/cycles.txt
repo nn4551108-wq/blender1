@@ -1,0 +1,51 @@
+# Cycles non-null hints. Each claims the pointer is non-null at every read.
+
+# Fields set once at construction from values that outlive the owner.
+nonnull ccl::BlenderSync::scene  # only set in constructor (sync.cpp:70) from session->scene.get() (blender/session.cpp:137-142, 232-233); sync reset before session (session.cpp:261-262, 488)
+nonnull ccl::CUDADeviceQueue::cuda_device_  # only set in constructor (cuda/queue.cpp:21); created with `this` (cuda/device_impl.cpp:1053, optix/device_impl.cpp:175)
+nonnull ccl::HIPDeviceQueue::hip_device_  # only set in constructor (hip/queue.cpp:18); created with `this` (hip/device_impl.cpp:925, hiprt/device_impl.cpp:179)
+nonnull ccl::ConstantFolder::node  # const member; only constructed at shader_graph.cpp:575 with node already dereferenced (shader_graph.cpp:554)
+nonnull ccl::ConstantFolder::output  # const member; only constructed at shader_graph.cpp:575 with output already dereferenced (shader_graph.cpp:555)
+nonnull ccl::PathTrace::film_  # only set in constructor (path_trace.cpp:39); only created in session.cpp:63 with scene->film, PathTrace freed before scene (session.cpp:103-106)
+nonnull ccl::PathTrace::device_scene_  # only set in constructor (path_trace.cpp:40) from &scene->dscene (session.cpp:66)
+nonnull ccl::PathTraceWork::film_  # only set in constructor (path_trace_work.cpp:42); created from PathTrace film/film_ (path_trace.cpp:57, 680)
+nonnull ccl::PathTraceWork::device_scene_  # only set in constructor (path_trace_work.cpp:43); created from PathTrace device_scene/device_scene_ (path_trace.cpp:57, 680)
+
+# Return values.
+nonnull ccl::PathTraceWork::get_render_buffers:return  # buffers_ created in constructor (path_trace_work.cpp:44), never reset
+nonnull ccl::DiagSplit::alloc_edge:return  # address of set element (subd/split.cpp:36)
+nonnull ccl::ShaderGraph::output:return  # nodes[0] is the OutputNode created in constructor (shader_graph.cpp:226); clean()/remove_proxy_nodes() keep it (visited root, not a proxy)
+nonnull ccl::ShaderGraph::create_node:return  # node just created by make_unique / NodeType::create (shader_graph.h:375, 393)
+nonnull ccl::Scene::create_node:return  # all specializations return node just created by make_unique (scene.cpp:885-1030)
+nonnull ccl::Scene::create_light_node:return  # node just created by make_unique (scene.cpp:877)
+
+# Parameters whose callers always pass valid pointers.
+nonnull ccl::light_sample:ls  # lamp overload only called from light.h:219 with ls from the outer overload, whose callers pass &ls (sample.h:390, 421, shade_volume.h:2491)
+nonnull ccl::SVMShaderManager::device_update_shader:shader  # only caller passes scene->shaders[i] (svm.cpp:86); scene shaders are never null
+nonnull ccl::ImageManager::evict_unused:device  # only caller passes Session device (session.cpp:379), created in constructor (session.cpp:43), Device::create never returns null
+nonnull ccl::ImageManager::evict_unused:scene  # only caller passes session scene (session.cpp:379), created in constructor (session.cpp:49)
+nonnull ccl::ImageManager::device_load_builtin:device  # only caller passes session->device.get() (blender/image.cpp:258-259)
+nonnull ccl::ImageManager::device_load_builtin:scene  # only caller passes session->scene.get(), dereferenced just before (blender/image.cpp:257-259)
+nonnull ccl::PathTraceWork::copy_to_display:display  # only callers pass display_.get() inside if (display_) (path_trace.cpp:806, 841, 845)
+nonnull ccl::DenoiseImage::read_pixels:in  # only caller passes in.get() after null check (denoising.cpp:519-529)
+nonnull ccl::object_normal_transform:N  # all callers pass address of a local or member (e.g. tex_coord.h:423, shader_data.h:106)
+nonnull ccl::object_inverse_normal_transform:N  # all callers pass address of a local or member (e.g. tex_coord.h:119, triangle.h:233)
+nonnull ccl::svm_vector_math:value  # callers pass &local (svm/math.h:37, shader_nodes.cpp:7737)
+nonnull ccl::svm_vector_math:vector  # callers pass &local (svm/math.h:37, shader_nodes.cpp:7737)
+nonnull ccl::Scene::device  # constructor dereferences it (scene.cpp:60, 66); constructed only with Session device (session.cpp:49) or test device (render_graph_finalize_test.cpp:225); the null checks at scene.cpp:111, 140, 178 are dead
+nonnull ccl::ShaderGraph::finalize:scene  # callers pass ShaderManager scene (shader.cpp:550) or test fixture scene.get() created in SetUp (render_graph_finalize_test.cpp:225)
+nonnull ccl::ShaderGraph::simplify:scene  # callers pass finalize scene (shader_graph.cpp:383) or BlenderSync::scene (blender/shader.cpp:1789)
+nonnull ccl::Scene::default_surface  # set in ShaderManager::add_default (shader.cpp:788) at end of constructor (scene.cpp:82) and in reset (scene.cpp:505), never set to null
+nonnull ccl::Scene::default_volume  # set in ShaderManager::add_default (shader.cpp:803) at end of constructor (scene.cpp:82), never set to null
+nonnull ccl::Scene::default_light  # set in ShaderManager::add_default (shader.cpp:823) at end of constructor (scene.cpp:82), never set to null
+nonnull ccl::Scene::default_gsplat  # set in ShaderManager::add_default (shader.cpp:866) at end of constructor (scene.cpp:82), never set to null
+nonnull ccl::primitive_surface_attribute:sd  # all callers dereference sd before the call (svm/attribute.h, svm/displace.h, osl/services.cpp:206, osl/closures.cpp:131)
+nonnull ccl::BVHBuild::thread_build_node:inner  # only callers pass inner.get() right after make_unique (bvh/build.cpp:764-770)
+nonnull ccl::BVHBuild::thread_build_spatial_split_node:inner  # only callers pass inner.get() of the created node (bvh/build.cpp:884-892)
+nonnull ccl::Denoiser::denoise_buffer:render_buffers  # callers pass get_render_buffers() result (path_trace.cpp:690, 700, 703) or &full_frame_buffers (path_trace.cpp:1194)
+nonnull ccl::BlenderSync::get_buffer_params:cam  # all callers pass scene->camera of the live session scene (blender/session.cpp:151, 242, 355, 829, 963)
+nonnull ccl::AttributeSet::geometry  # only set in constructor (attribute.cpp:670); constructed with owning Geometry `this` (geometry.cpp:50, mesh.cpp:335) or dereferenced geom (geometry_attributes.cpp:643-648)
+nonnull ccl::Attribute::Attribute:geom  # only constructed via emplace_back with AttributeSet::geometry (attribute.cpp:690)
+nonnull ccl::AttributeTableBuilder::reserve:geom  # callers pass scene->geometry[i] or object->geometry, already dereferenced (geometry_attributes.cpp:643, 697, 705)
+nonnull ccl::AttributeTableBuilder::add:geom  # callers pass scene->geometry[i] or object->geometry, already dereferenced (geometry_attributes.cpp:643, 747, 778)
+nonnull ccl::BlenderSync::sync_dupli_particle:object  # only caller passes object already dereferenced (blender/object.cpp:258, 363)
