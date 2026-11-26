@@ -53,7 +53,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     BackgroundNode *bgNode = graph->create_node<BackgroundNode>();
     bgNode->set_color(one_float3());
 
-    graph->connect(bgNode->output("Background"), graph->output()->input("Surface"));
+    graph->connect(bgNode->output("Background"), graph->output().input("Surface"));
 
     scene->default_background->set_graph(std::move(graph));
     scene->default_background->tag_update(scene);
@@ -68,7 +68,7 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
     DiffuseBsdfNode *diffuseNode = graph->create_node<DiffuseBsdfNode>();
 
     graph->connect(objectNode->output("Color"), diffuseNode->input("Color"));
-    graph->connect(diffuseNode->output("BSDF"), graph->output()->input("Surface"));
+    graph->connect(diffuseNode->output("BSDF"), graph->output().input("Surface"));
 
     // Create the instanceId AOV output
     const ustring instanceId(HdAovTokens->instanceId.GetString());

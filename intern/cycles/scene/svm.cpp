@@ -1059,7 +1059,7 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
   current_graph = &graph;
 
   /* get input in output node */
-  ShaderNode *output = graph.output();
+  ShaderNode *output = &graph.output();
   ShaderInput *clin = nullptr;
 
   switch (type) {

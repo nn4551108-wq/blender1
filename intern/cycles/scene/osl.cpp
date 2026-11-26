@@ -1588,7 +1588,7 @@ OSL::ShaderGroupRef OSLCompiler::compile_type(const Shader &shader,
 
   current_group = ss->ShaderGroupBegin(name.str());
 
-  ShaderNode *output = graph.output();
+  ShaderNode *output = &graph.output();
   ShaderNodeSet dependencies;
 
   if (type == SHADER_TYPE_SURFACE) {

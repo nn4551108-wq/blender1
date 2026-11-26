@@ -249,7 +249,7 @@ void Shader::estimate_emission()
     }
   }
 
-  ShaderInput *surf = graph->output()->input("Surface");
+  ShaderInput *surf = graph->output().input("Surface");
   emission_estimate = output_estimate_emission(surf->link, emission_is_constant);
 
   if (is_zero(emission_estimate)) {
@@ -355,7 +355,7 @@ void Shader::tag_update(Scene *scene)
   /* quick detection of which kind of shaders we have to avoid loading
    * e.g. surface attributes when there is only a volume shader. this could
    * be more fine grained but it's better than nothing */
-  OutputNode *output = graph->output();
+  OutputNode *output = &graph->output();
   has_surface = has_surface || output->input("Surface")->link;
   has_displacement = has_displacement || output->input("Displacement")->link;
 
@@ -541,7 +541,7 @@ void ShaderManager::device_update_pre(const Device * /*device*/,
 
   for (Shader *shader : scene.shaders) {
     if (shader->is_modified()) {
-      ShaderNode *output = shader->graph->output();
+      ShaderNode *output = &shader->graph->output();
       shader->has_bump_from_displacement = (shader->get_displacement_method() != DISPLACE_TRUE) &&
                                            output->input("Surface")->link &&
                                            output->input("Displacement")->link;
@@ -781,7 +781,7 @@ void ShaderManager::add_default(Scene &scene)
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
     PrincipledBsdfNode *bsdf = graph->create_node<PrincipledBsdfNode>();
-    graph->connect(bsdf->output("BSDF"), graph->output()->input("Surface"));
+    graph->connect(bsdf->output("BSDF"), graph->output().input("Surface"));
 
     Shader *shader = scene.create_node<Shader>();
     shader->name = "default_surface";
@@ -797,7 +797,7 @@ void ShaderManager::add_default(Scene &scene)
 
     PrincipledVolumeNode *principled = graph->create_node<PrincipledVolumeNode>();
 
-    graph->connect(principled->output("Volume"), graph->output()->input("Volume"));
+    graph->connect(principled->output("Volume"), graph->output().input("Volume"));
 
     Shader *shader = scene.create_node<Shader>();
     shader->name = "default_volume";
@@ -816,7 +816,7 @@ void ShaderManager::add_default(Scene &scene)
     emission->set_color(make_float3(0.8f, 0.8f, 0.8f));
     emission->set_strength(0.0f);
 
-    graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+    graph->connect(emission->output("Emission"), graph->output().input("Surface"));
 
     Shader *shader = scene.create_node<Shader>();
     shader->name = "default_light";
@@ -859,7 +859,7 @@ void ShaderManager::add_default(Scene &scene)
     EmissionNode *emission = graph->create_node<EmissionNode>();
     emission->set_strength(1.0f);
     graph->connect(attribute->output("Color"), emission->input("Color"));
-    graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+    graph->connect(emission->output("Emission"), graph->output().input("Surface"));
 
     Shader *shader = scene.create_node<Shader>();
     shader->name = "default_gsplat";
@@ -909,7 +909,7 @@ uint64_t ShaderManager::get_kernel_features(Scene &scene) const
 
     /* Gather requested features from all the nodes from the graph nodes. */
     kernel_features |= get_graph_kernel_features(*shader->graph.get());
-    ShaderNode *output_node = shader->graph->output();
+    ShaderNode *output_node = &shader->graph->output();
     if (output_node->input("Displacement")->link != nullptr) {
       kernel_features |= KERNEL_FEATURE_NODE_BUMP;
       if (shader->get_displacement_method() == DISPLACE_BOTH) {

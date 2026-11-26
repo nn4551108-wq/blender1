@@ -1469,7 +1469,7 @@ static void add_nodes_inlined(Scene &scene,
       ShaderNode *node = nullptr;
 
       if (b_node == output_node) {
-        node = graph->output();
+        node = &graph->output();
       }
       else {
         node = add_node(&scene, b_engine, b_data, b_scene, graph, b_ntree, *b_node);
@@ -1757,7 +1757,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
         diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
 
-        ShaderNode *out = graph->output();
+        ShaderNode *out = &graph->output();
         graph->connect(diffuse->output("BSDF"), out->input("Surface"));
       }
 
@@ -1853,7 +1853,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       BackgroundNode *background = graph->create_node<BackgroundNode>();
       background->set_color(make_float3(b_world->horr, b_world->horg, b_world->horb));
 
-      ShaderNode *out = graph->output();
+      ShaderNode *out = &graph->output();
       graph->connect(background->output("Background"), out->input("Surface"));
     }
     else if (!new_viewport_parameters.use_scene_world) {
@@ -1893,7 +1893,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
           new_viewport_parameters.studiolight_background_alpha);
       mix_background_with_environment->set_color1(world_color);
 
-      ShaderNode *out = graph->output();
+      ShaderNode *out = &graph->output();
 
       graph->connect(texture_coordinate->output("Generated"),
                      texture_environment->input("Vector"));
@@ -2022,7 +2022,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         emission->set_color(one_float3());
         emission->set_strength(1.0f);
 
-        ShaderNode *out = graph->output();
+        ShaderNode *out = &graph->output();
         graph->connect(emission->output("Emission"), out->input("Surface"));
       }
 

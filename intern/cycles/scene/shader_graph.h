@@ -350,7 +350,7 @@ class ShaderGraph : public NodeOwner {
   ShaderGraph();
   ~ShaderGraph() override;
 
-  OutputNode *output();
+  OutputNode &output();
 
   void connect(ShaderOutput *from, ShaderInput *to);
   void disconnect(ShaderOutput *from);

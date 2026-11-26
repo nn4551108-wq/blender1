@@ -1,3 +1,4 @@
 nonnull ccl::BlenderSync::scene  # only set in constructor (sync.cpp:70) from session->scene.get() (blender/session.cpp:137-142, 232-233); sync reset before session (session.cpp:261-262, 488)
 nonnull ccl::PathTraceWork::get_render_buffers:return  # buffers_ created in constructor (path_trace_work.cpp:44), never reset
 nonnull ccl::DiagSplit::alloc_edge:return  # address of set element (subd/split.cpp:36)
+nonnull ccl::ShaderGraph::output:return  # nodes[0] is the OutputNode created in constructor (shader_graph.cpp:226); clean()/remove_proxy_nodes() keep it (visited root, not a proxy)

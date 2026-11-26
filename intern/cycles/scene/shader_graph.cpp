@@ -243,9 +243,9 @@ void ShaderGraph::add_node(unique_ptr<ShaderNode> &&node)
   nodes.push_back(std::move(node));
 }
 
-OutputNode *ShaderGraph::output()
+OutputNode &ShaderGraph::output()
 {
-  return static_cast<OutputNode *>(nodes[0]);
+  return *static_cast<OutputNode *>(nodes[0]);
 }
 
 void ShaderGraph::connect(ShaderOutput *from, ShaderInput *to)
@@ -388,8 +388,8 @@ void ShaderGraph::finalize(Scene *scene, bool do_bump, bool bump_in_object_space
       bump_from_displacement(bump_in_object_space);
     }
 
-    ShaderInput *surface_in = output()->input("Surface");
-    ShaderInput *volume_in = output()->input("Volume");
+    ShaderInput *surface_in = output().input("Surface");
+    ShaderInput *volume_in = output().input("Volume");
 
     /* todo: make this work when surface and volume closures are tangled up */
 
@@ -539,7 +539,7 @@ void ShaderGraph::constant_fold(Scene *scene)
   ShaderNodeSet scheduled;
   queue<ShaderNode *> traverse_queue;
 
-  const bool has_displacement = (output()->input("Displacement")->link != nullptr);
+  const bool has_displacement = (output().input("Displacement")->link != nullptr);
 
   /* Schedule nodes which doesn't have any dependencies. */
   for (ShaderNode *node : nodes) {
@@ -583,11 +583,11 @@ void ShaderGraph::constant_fold(Scene *scene)
    * even tho there is displacement to be applied, so add in a value node if
    * that happens to ensure there is still a valid graph for displacement.
    */
-  if (has_displacement && !output()->input("Displacement")->link) {
+  if (has_displacement && !output().input("Displacement")->link) {
     ColorNode *value = create_node<ColorNode>();
-    value->set_value(output()->get_displacement());
+    value->set_value(output().get_displacement());
 
-    connect(value->output("Color"), output()->input("Displacement"));
+    connect(value->output("Color"), output().input("Displacement"));
   }
 }
 
@@ -681,7 +681,7 @@ void ShaderGraph::deduplicate_nodes()
  * - Tag volume attribute nodes as supporting stochastic sampling. */
 void ShaderGraph::optimize_volume_output()
 {
-  ShaderInput *volume_in = output()->input("Volume");
+  ShaderInput *volume_in = output().input("Volume");
   if (volume_in->link == nullptr) {
     return;
   }
@@ -771,7 +771,7 @@ void ShaderGraph::compute_displacement_hash()
 {
   /* Compute hash of all nodes linked to displacement, to detect if we need
    * to recompute displacement when shader nodes change. */
-  ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output().input("Displacement");
 
   if (!displacement_in->link) {
     displacement_hash = "";
@@ -819,7 +819,7 @@ void ShaderGraph::clean(Scene *scene)
   vector<bool> on_stack(num_node_ids, false);
 
   /* break cycles */
-  break_cycles(*output(), visited, on_stack);
+  break_cycles(output(), visited, on_stack);
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
       break_cycles(*node, visited, on_stack);
@@ -1020,7 +1020,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
    * these 3 displacement values are then fed into the bump node, which will
    * output the perturbed normal. */
 
-  ShaderInput *displacement_in = output()->input("Displacement");
+  ShaderInput *displacement_in = output().input("Displacement");
 
   if (!displacement_in->link) {
     return;
@@ -1098,7 +1098,7 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
   connect(bump->output("Normal"), set_normal->input("Direction"));
 
   /* connect to output node */
-  connect(set_normal->output("Normal"), output()->input("Normal"));
+  connect(set_normal->output("Normal"), output().input("Normal"));
 }
 
 void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight_out, bool volume)
@@ -1193,7 +1193,7 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
 
 bool ShaderGraph::has_volume_connected()
 {
-  return output()->input("Volume")->link;
+  return output().input("Volume")->link;
 }
 
 int ShaderGraph::get_num_closures()

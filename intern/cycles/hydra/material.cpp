@@ -282,7 +282,7 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
         /* Default shader if translation failed, so something is visible. */
         graph = make_unique<ShaderGraph>();
         PrincipledBsdfNode *bsdf = graph->create_node<PrincipledBsdfNode>();
-        graph->connect(bsdf->output("BSDF"), graph->output()->input("Surface"));
+        graph->connect(bsdf->output("BSDF"), graph->output().input("Surface"));
       }
 
       AddInstanceIdAOV(*graph.get());
@@ -586,7 +586,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       outputName = upstreamOutputName.GetText();
     }
 
-    ShaderInput *const input = inputName ? graph->output()->input(inputName) : nullptr;
+    ShaderInput *const input = inputName ? graph->output().input(inputName) : nullptr;
     if (!input) {
       TF_RUNTIME_ERROR("Could not find terminal input '%s.%s'",
                        upstreamNodePath.GetText(),
@@ -608,7 +608,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
   /* Return no graph if nothing got successfully linked due unsupported nodes,
    * avoids the surface becoming transparent then. */
   bool any_output_linked = false;
-  for (const ShaderInput *input : graph->output()->inputs) {
+  for (const ShaderInput *input : graph->output().inputs) {
     any_output_linked |= input->link != nullptr;
   }
   if (!any_output_linked) {

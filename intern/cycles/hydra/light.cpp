@@ -198,7 +198,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
     // Bake strength into shader graph, since only the shader is used for background lights
     bgNode->set_color(_light->get_strength());
 
-    graph->connect(bgNode->output("Background"), graph->output()->input("Surface"));
+    graph->connect(bgNode->output("Background"), graph->output().input("Surface"));
 
     outputNode = bgNode;
   }
@@ -208,7 +208,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
       if (strVal == "Constant" || strVal == "Linear" || strVal == "Quadratic") {
         LightFalloffNode *lfoNode = graph->create_node<LightFalloffNode>();
         lfoNode->set_strength(1.f);
-        graph->connect(lfoNode->output(strVal.c_str()), graph->output()->input("Surface"));
+        graph->connect(lfoNode->output(strVal.c_str()), graph->output().input("Surface"));
         outputNode = lfoNode;
       }
     }
@@ -219,7 +219,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
     emissionNode->set_color(one_float3());
     emissionNode->set_strength(1.0f);
 
-    graph->connect(emissionNode->output("Emission"), graph->output()->input("Surface"));
+    graph->connect(emissionNode->output("Emission"), graph->output().input("Surface"));
 
     outputNode = emissionNode;
   }
