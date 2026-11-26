@@ -310,6 +310,10 @@ bool in_instantiation(const Decl *d);
 bool has_template_subst(QualType type);
 bool derives_from(const Expr *e, const ValueDecl *decl);
 const VarDecl *origin_var(const Expr *e);
+bool dereferenced_in_call(const Expr *arg,
+                          const Expr *callee_expr,
+                          const Expr *const *args,
+                          unsigned num_args);
 
 enum class Level { Ptr, Obj };
 
@@ -413,11 +417,16 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void call_return_use(const CallExpr *ce, const std::string &ret_key);
   void null_check(const DeclRefExpr *dre, const VarInfo &vi, const Expr *check);
   bool is_delegated_to_sink(const Expr *e);
-  void sink(const Expr *arg, const std::string &slot);
+  void sink(const Expr *arg,
+            const std::string &slot,
+            const Expr *callee_expr = nullptr,
+            const Expr *const *args = nullptr,
+            unsigned num_args = 0);
   void call_args(const FunctionDecl *callee,
                  unsigned arg_offset,
                  unsigned num_args,
-                 const Expr *const *args);
+                 const Expr *const *args,
+                 const Expr *callee_expr);
 
   struct Source {
     std::string kind; /* nonnull, null, unknown, slot */
@@ -1453,7 +1462,7 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
   if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
     offset = 1;
   }
-  call_args(callee, offset, ce->getNumArgs(), ce->getArgs());
+  call_args(callee, offset, ce->getNumArgs(), ce->getArgs(), ce->getCallee());
 
   const std::string ret = return_slot(callee);
   if (!ret.empty()) {
@@ -1469,7 +1478,7 @@ bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
     return true;
   }
   pattern_calls_[ce->getBeginLoc().getRawEncoding()] = slot_function(ctor);
-  call_args(ctor, 0, ce->getNumArgs(), ce->getArgs());
+  call_args(ctor, 0, ce->getNumArgs(), ce->getArgs(), nullptr);
   return true;
 }
 
@@ -1554,12 +1563,13 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
 void Extractor::call_args(const FunctionDecl *callee,
                           unsigned arg_offset,
                           unsigned num_args,
-                          const Expr *const *args)
+                          const Expr *const *args,
+                          const Expr *callee_expr)
 {
   for (unsigned i = arg_offset; i < num_args; i++) {
     const std::string slot = param_slot(callee, i - arg_offset, true);
     if (!slot.empty()) {
-      sink(args[i], slot);
+      sink(args[i], slot, callee_expr, args, num_args);
     }
   }
 }
@@ -2957,13 +2967,22 @@ void Extractor::flow(const std::string &slot, const Expr *value, SourceLocation 
 }
 
 /** Value passed into a parameter or returned: flows and edits for the expression. */
-void Extractor::sink(const Expr *arg, const std::string &slot)
+void Extractor::sink(const Expr *arg,
+                     const std::string &slot,
+                     const Expr *callee_expr,
+                     const Expr *const *args,
+                     unsigned num_args)
 {
   if (isa<CXXDefaultArgExpr>(arg)) {
     /* Default arguments are blocked at the declaration. */
     return;
   }
-  flow(slot, arg, arg->getExprLoc());
+  if (args && dereferenced_in_call(arg, callee_expr, args, num_args)) {
+    fact({"F", slot, "nonnull", loc_str(arg->getExprLoc())});
+  }
+  else {
+    flow(slot, arg, arg->getExprLoc());
+  }
 
   const Expr *expr = arg->IgnoreImpCasts();
   const Expr *inner = expr->IgnoreParenImpCasts();
@@ -3006,6 +3025,133 @@ void Extractor::sink(const Expr *arg, const std::string &slot)
     return;
   }
   insert_before(expr, "*", {s});
+}
+
+/** Variable, or field of "this", read by an expression. */
+const ValueDecl *read_entity(const Expr *e)
+{
+  e = e->IgnoreParenImpCasts();
+  if (const auto *dre = dyn_cast<DeclRefExpr>(e)) {
+    return dyn_cast<VarDecl>(dre->getDecl());
+  }
+  if (const auto *me = dyn_cast<MemberExpr>(e)) {
+    if (isa<CXXThisExpr>(me->getBase()->IgnoreParenImpCasts()) &&
+        isa<FieldDecl>(me->getMemberDecl()))
+    {
+      return me->getMemberDecl();
+    }
+  }
+  return nullptr;
+}
+
+/**
+ * Argument dereferenced elsewhere in the same call, like
+ * "scene->integrator->tag_update(scene)": the value can't be null. The callee
+ * expression is evaluated before the arguments, and arguments before the
+ * call. Requires no calls or modifications in the callee expression and other
+ * arguments, which could change a field between the dereference and the read.
+ */
+bool dereferenced_in_call(const Expr *arg,
+                          const Expr *callee_expr,
+                          const Expr *const *args,
+                          unsigned num_args)
+{
+  const ValueDecl *entity = read_entity(arg);
+  if (entity == nullptr) {
+    return false;
+  }
+  struct Scan : public RecursiveASTVisitor<Scan> {
+    const ValueDecl *entity;
+    int conditional = 0;
+    bool deref = false;
+    bool side_effects = false;
+
+    void check(const Expr *base)
+    {
+      if (conditional == 0 && read_entity(base) == entity) {
+        deref = true;
+      }
+    }
+    bool TraverseLambdaExpr(LambdaExpr * /*le*/)
+    {
+      return true;
+    }
+    bool TraverseConditionalOperator(ConditionalOperator *co)
+    {
+      TraverseStmt(co->getCond());
+      conditional++;
+      TraverseStmt(co->getTrueExpr());
+      TraverseStmt(co->getFalseExpr());
+      conditional--;
+      return true;
+    }
+    bool TraverseBinaryOperator(BinaryOperator *bo)
+    {
+      if (!bo->isLogicalOp()) {
+        return RecursiveASTVisitor<Scan>::TraverseBinaryOperator(bo);
+      }
+      TraverseStmt(bo->getLHS());
+      conditional++;
+      TraverseStmt(bo->getRHS());
+      conditional--;
+      return true;
+    }
+    bool VisitMemberExpr(MemberExpr *me)
+    {
+      if (me->isArrow()) {
+        check(me->getBase());
+      }
+      return true;
+    }
+    bool VisitUnaryOperator(UnaryOperator *uo)
+    {
+      if (uo->getOpcode() == UO_Deref) {
+        check(uo->getSubExpr());
+      }
+      side_effects |= uo->isIncrementDecrementOp();
+      return true;
+    }
+    bool VisitArraySubscriptExpr(ArraySubscriptExpr *ase)
+    {
+      check(ase->getBase());
+      return true;
+    }
+    bool VisitBinaryOperator(BinaryOperator *bo)
+    {
+      side_effects |= bo->isAssignmentOp();
+      return true;
+    }
+    bool VisitCallExpr(CallExpr * /*ce*/)
+    {
+      side_effects = true;
+      return true;
+    }
+    bool VisitCXXConstructExpr(CXXConstructExpr *ce)
+    {
+      side_effects |= !ce->getConstructor()->isTrivial();
+      return true;
+    }
+    bool VisitCXXNewExpr(CXXNewExpr * /*e*/)
+    {
+      side_effects = true;
+      return true;
+    }
+    bool VisitCXXDeleteExpr(CXXDeleteExpr * /*e*/)
+    {
+      side_effects = true;
+      return true;
+    }
+  } scan;
+  scan.entity = entity;
+  if (callee_expr) {
+    scan.TraverseStmt(const_cast<Expr *>(callee_expr));
+  }
+  for (unsigned i = 0; i < num_args; i++) {
+    if (args[i] != arg) {
+      scan.TraverseStmt(const_cast<Expr *>(args[i]));
+    }
+  }
+  return scan.deref && !scan.side_effects;
 }
 
 /** Whether a pointer expression is passed to a parameter or returned, handled by sink(). */
