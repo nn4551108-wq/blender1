@@ -715,7 +715,7 @@ void OSLShaderManager::device_update_specific(Device *device,
   });
 
   /* create shaders */
-  const Shader *background_shader = scene.background->get_shader(&scene);
+  const Shader *background_shader = scene.background->get_shader(scene);
 
   /* compile each shader to OSL shader groups */
   TaskPool task_pool;

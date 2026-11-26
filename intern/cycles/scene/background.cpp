@@ -59,7 +59,7 @@ void Background::device_update(const Device *device, DeviceScene &dscene, Scene 
 
   device_free(device, &dscene);
 
-  const Shader *bg_shader = get_shader(&scene);
+  const Shader *bg_shader = get_shader(scene);
 
   /* set shader index and transparent option */
   KernelBackground *kbackground = &dscene.data.background;
@@ -123,7 +123,7 @@ void Background::device_free(const Device * /*device*/, const DeviceScene * /*ds
 
 void Background::tag_update(const Scene *scene)
 {
-  const Shader *bg_shader = get_shader(scene);
+  const Shader *bg_shader = get_shader(*scene);
   if (bg_shader && bg_shader->is_modified()) {
     /* Tag as modified to update the KernelBackground visibility information.
      * We only tag the use_shader socket as modified as it is related to the shader
@@ -132,9 +132,9 @@ void Background::tag_update(const Scene *scene)
   }
 }
 
-Shader *Background::get_shader(const Scene *scene)
+Shader *Background::get_shader(const Scene &scene)
 {
-  return (use_shader) ? ((shader) ? shader : scene->default_background) : scene->default_empty;
+  return (use_shader) ? ((shader) ? shader : scene.default_background) : scene.default_empty;
 }
 
 CCL_NAMESPACE_END

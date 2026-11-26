@@ -1,0 +1,1 @@
+nonnull ccl::BlenderSync::scene  # only set in constructor (sync.cpp:70) from session->scene.get() (blender/session.cpp:137-142, 232-233); sync reset before session (session.cpp:261-262, 488)

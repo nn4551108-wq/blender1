@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-BlenderObjectCulling::BlenderObjectCulling(const Scene *scene, blender::Scene &b_scene)
+BlenderObjectCulling::BlenderObjectCulling(const Scene &scene, blender::Scene &b_scene)
     : use_scene_camera_cull_(false),
       use_camera_cull_(false),
       camera_cull_margin_(0.0f),
@@ -25,8 +25,8 @@ BlenderObjectCulling::BlenderObjectCulling(const Scene *scene, blender::Scene &b
     blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene.id);
     blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
 
-    const bool cam_supported = (scene->camera->get_camera_type() == CAMERA_PERSPECTIVE) ||
-                               (scene->camera->get_camera_type() == CAMERA_ORTHOGRAPHIC);
+    const bool cam_supported = (scene.camera->get_camera_type() == CAMERA_PERSPECTIVE) ||
+                               (scene.camera->get_camera_type() == CAMERA_ORTHOGRAPHIC);
 
     use_scene_camera_cull_ = cam_supported && ((b_scene.r.scemode & blender::R_MULTIVIEW) == 0) &&
                              get_boolean(cscene, "use_camera_cull");
@@ -43,7 +43,7 @@ BlenderObjectCulling::BlenderObjectCulling(const Scene *scene, blender::Scene &b
   }
 }
 
-void BlenderObjectCulling::init_object(Scene *scene, blender::Object &b_ob)
+void BlenderObjectCulling::init_object(Scene &scene, blender::Object &b_ob)
 {
   if (!use_scene_camera_cull_ && !use_scene_distance_cull_) {
     return;
@@ -57,11 +57,11 @@ void BlenderObjectCulling::init_object(Scene *scene, blender::Object &b_ob)
 
   if (use_camera_cull_ || use_distance_cull_) {
     /* Need to have proper projection matrix. */
-    scene->camera->update(scene);
+    scene.camera->update(&scene);
   }
 }
 
-bool BlenderObjectCulling::test(const Scene *scene,
+bool BlenderObjectCulling::test(const Scene &scene,
                                 const blender::Object &b_ob,
                                 const Transform &tfm) const
 {
@@ -85,8 +85,8 @@ bool BlenderObjectCulling::test(const Scene *scene,
     bb[i] = transform_point(&tfm, p);
   }
 
-  const bool camera_culled = use_camera_cull_ && test_camera(*scene, bb);
-  const bool distance_culled = use_distance_cull_ && test_distance(*scene, bb);
+  const bool camera_culled = use_camera_cull_ && test_camera(scene, bb);
+  const bool distance_culled = use_distance_cull_ && test_distance(scene, bb);
 
   return ((camera_culled && distance_culled) || (camera_culled && !use_distance_cull_) ||
           (distance_culled && !use_camera_cull_));

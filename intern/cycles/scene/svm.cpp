@@ -46,7 +46,7 @@ void SVMShaderManager::device_update_shader(Scene &scene,
 
   SVMCompiler::Summary summary;
   SVMCompiler compiler(scene, progress);
-  compiler.background = (shader == scene.background->get_shader(&scene));
+  compiler.background = (shader == scene.background->get_shader(scene));
   compiler.compile(*shader, svm_nodes, 0, &summary);
 
   LOG_DEBUG << "Compilation summary:\n"

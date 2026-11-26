@@ -189,7 +189,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
       return nullptr;
     }
   }
-  else if (culling.test(scene, b_ob, tfm)) {
+  else if (culling.test(*scene, b_ob, tfm)) {
     return nullptr;
   }
 
@@ -479,7 +479,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
   }
 
   /* initialize culling */
-  BlenderObjectCulling culling(scene, *b_scene);
+  BlenderObjectCulling culling(*scene, *b_scene);
 
   /* object loop */
   bool cancel = false;
@@ -512,7 +512,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
     }
 
     /* Load per-object culling data. */
-    culling.init_object(scene, *b_ob);
+    culling.init_object(*scene, *b_ob);
 
     const int ob_visibility = BKE_object_visibility(b_ob, deg_iter_data.eval_mode);
 

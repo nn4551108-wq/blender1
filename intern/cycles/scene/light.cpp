@@ -543,7 +543,7 @@ void LightManager::test_enabled_lights(Scene &scene)
      * - If unsupported on a device
      * - If we don't need it (no HDRs etc.)
      */
-    const Shader *shader = scene.background->get_shader(&scene);
+    const Shader *shader = scene.background->get_shader(scene);
     for (BackgroundLight *light : background_lights) {
       light->is_enabled = has_portal || (light->use_mis && shader->has_surface_spatial_varying);
       if (light->is_enabled) {
@@ -1237,7 +1237,7 @@ void LightManager::device_update_background(Device *device,
   progress.set_status("Updating Lights", "Importance map");
 
   int2 environment_res = make_int2(0, 0);
-  Shader *shader = scene.background->get_shader(&scene);
+  Shader *shader = scene.background->get_shader(scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
   for (ShaderNode *node : shader->graph->nodes) {

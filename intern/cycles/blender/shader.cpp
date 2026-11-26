@@ -1339,7 +1339,7 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
   return output;
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1349,7 +1349,7 @@ static void add_nodes(Scene *scene,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map);
 
-static void add_nodes_inlined(Scene *scene,
+static void add_nodes_inlined(Scene &scene,
                               blender::RenderEngine &b_engine,
                               blender::Main &b_data,
                               blender::Scene &b_scene,
@@ -1472,7 +1472,7 @@ static void add_nodes_inlined(Scene *scene,
         node = graph->output();
       }
       else {
-        node = add_node(scene, b_engine, b_data, b_scene, graph, b_ntree, *b_node);
+        node = add_node(&scene, b_engine, b_data, b_scene, graph, b_ntree, *b_node);
       }
 
       if (node) {
@@ -1559,7 +1559,7 @@ static void store_shader_node_errors(
   }
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1591,7 +1591,7 @@ static void add_nodes(Scene *scene,
   BKE_id_free(nullptr, &localtree->id);
 }
 
-static void add_nodes(Scene *scene,
+static void add_nodes(Scene &scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
@@ -1751,7 +1751,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 
       /* create nodes */
       if (b_mat.nodetree) {
-        add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
+        add_nodes(*scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
       }
       else {
         DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
@@ -1839,7 +1839,8 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
     /* create nodes */
     if (new_viewport_parameters.use_scene_world && b_world && b_world->nodetree) {
-      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
+      add_nodes(
+          *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
 
       /* volume */
       blender::PointerRNA world_rna_ptr = RNA_id_pointer_create(&b_world->id);
@@ -2014,7 +2015,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         shader->name = BKE_id_name(b_light.id);
 
         add_nodes(
-            scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
+            *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
       }
       else {
         EmissionNode *emission = graph->create_node<EmissionNode>();

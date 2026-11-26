@@ -38,7 +38,7 @@ class Background : public Node {
 
   void tag_update(const Scene *scene);
 
-  Shader *get_shader(const Scene *scene);
+  Shader *get_shader(const Scene &scene);
 };
 
 CCL_NAMESPACE_END
