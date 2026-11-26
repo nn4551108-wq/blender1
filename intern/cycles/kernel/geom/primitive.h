@@ -77,7 +77,7 @@ ccl_device void primitive_normal_set_undisplaced(KernelGlobals kg,
     N = triangle_face_normal_undisplaced(kg, *sd, position_undisplaced_offset);
   }
 
-  object_normal_transform(kg, sd, &N);
+  object_normal_transform(kg, sd, N);
   sd->N = (sd->runtime_flag & SR_BACKFACING) ? -N : N;
 }
 
@@ -166,13 +166,13 @@ ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const Shad
     if constexpr (is_dual_v<Float3Type>) {
       dual3 data = primitive_surface_attribute<dual3>(kg, &sd, desc);
       data = make_float3(-(data.y() - 0.5f), (data.x() - 0.5f), dual1());
-      object_normal_transform(kg, &sd, &data);
+      object_normal_transform(kg, &sd, data);
       return cross(sd.N, normalize(cross(data, sd.N)));
     }
     else {
       float3 data = primitive_surface_attribute<float3>(kg, &sd, desc);
       data = make_float3(-(data.y - 0.5f), (data.x - 0.5f), 0.0f);
-      object_normal_transform(kg, &sd, &data);
+      object_normal_transform(kg, &sd, data);
       return cross(sd.N, normalize(cross(data, sd.N)));
     }
   }

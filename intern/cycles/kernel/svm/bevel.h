@@ -254,8 +254,8 @@ ccl_device float3 svm_bevel(
 
       /* Transform normals to world space. */
       if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-        object_normal_transform(kg, sd, &N);
-        object_normal_transform(kg, sd, &hit_Ng);
+        object_normal_transform(kg, sd, N);
+        object_normal_transform(kg, sd, hit_Ng);
       }
 
       /* Probability densities for local frame axes. */
