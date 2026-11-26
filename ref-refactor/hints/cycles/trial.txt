@@ -7,3 +7,4 @@ nonnull ccl::Scene::create_node:return  # all specializations return node just c
 nonnull ccl::light_sample:ls  # lamp overload only called from light.h:219 with ls from the outer overload, whose callers pass &ls (sample.h:390, 421, shade_volume.h:2491)
 nonnull ccl::SVMShaderManager::device_update_shader:shader  # only caller passes scene->shaders[i] (svm.cpp:86); scene shaders are never null
 nonnull ccl::ImageManager::evict_unused:device  # only caller passes Session device (session.cpp:379), created in constructor (session.cpp:43), Device::create never returns null
+nonnull ccl::ImageManager::evict_unused:scene  # only caller passes session scene (session.cpp:379), created in constructor (session.cpp:49)

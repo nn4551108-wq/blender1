@@ -376,7 +376,7 @@ RenderWork Session::run_update_for_next_iteration()
 
   /* Evict unused image tiles periodically. */
   if (eviction_manager_.need_eviction(!render_work, switched_to_new_tile)) {
-    scene->image_manager->evict_unused(*device.get(), scene.get());
+    scene->image_manager->evict_unused(*device.get(), *scene.get());
   }
 
   if (render_work) {
