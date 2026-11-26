@@ -110,7 +110,7 @@ class BlenderSync {
                                           float pixelsize);
   static BufferParams get_buffer_params(const blender::View3D *b_v3d,
                                         const blender::RegionView3D *b_rv3d,
-                                        const Camera *cam,
+                                        const Camera &cam,
                                         const int width,
                                         const int height);
 
