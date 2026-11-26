@@ -362,7 +362,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
       emitter.root->object_id = emitter.object_id;
     }
     else {
-      emitter.root->make_instance(std::get<0>(map_it->second), emitter.object_id);
+      emitter.root->make_instance(*std::get<0>(map_it->second), emitter.object_id);
     }
     object_offsets[emitter.object_id] = offset_map_[mesh];
   }

@@ -336,12 +336,12 @@ struct LightTreeNode {
     type = LIGHT_TREE_DISTANT;
   }
 
-  void make_instance(LightTreeNode *reference, const int object_id)
+  void make_instance(LightTreeNode &reference, const int object_id)
   {
     variant_type = Instance();
     Instance &instance = get_instance();
 
-    instance.reference = reference;
+    instance.reference = &reference;
     this->object_id = object_id;
     type = LIGHT_TREE_INSTANCE;
   }
