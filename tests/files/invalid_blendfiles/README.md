@@ -266,3 +266,8 @@ A scene with an unresolvable tool settings pointer (crash).
 ---------------------------------
 
 An image's empty packed files list with an arbitrary last pointer (crash).
+
+`invalid_pointer_map_key.blend`
+-------------------------------
+
+An image's preview pointer set to all ones, the hash map's empty key (crash).
