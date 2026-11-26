@@ -275,23 +275,23 @@ static void set_default_value(ShaderInput &input,
   }
 }
 
-static void get_tex_mapping(TextureNode *mapping, const blender::TexMapping *b_mapping)
+static void get_tex_mapping(TextureNode &mapping, const blender::TexMapping *b_mapping)
 {
   if (!b_mapping) {
     return;
   }
 
-  mapping->set_tex_mapping_translation(
+  mapping.set_tex_mapping_translation(
       make_float3(b_mapping->loc[0], b_mapping->loc[1], b_mapping->loc[2]));
-  mapping->set_tex_mapping_rotation(
+  mapping.set_tex_mapping_rotation(
       make_float3(b_mapping->rot[0], b_mapping->rot[1], b_mapping->rot[2]));
-  mapping->set_tex_mapping_scale(
+  mapping.set_tex_mapping_scale(
       make_float3(b_mapping->size[0], b_mapping->size[1], b_mapping->size[2]));
-  mapping->set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
+  mapping.set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
 
-  mapping->set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
-  mapping->set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
-  mapping->set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
+  mapping.set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
+  mapping.set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
+  mapping.set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
 }
 
 static bool is_image_animated(blender::eImageSource b_image_source,
@@ -318,7 +318,7 @@ static std::optional<RaycastNode::AttributeOutputType> raycast_get_attribute_out
   return std::nullopt;
 }
 
-static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
+static void raycast_add_output_attribute_sockets(RaycastNode &raycast,
                                                  const blender::bNode &b_node)
 {
   const auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
@@ -340,15 +340,14 @@ static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
 
     const ustring attribute_name = get_node_input_string(b_node, input_identifier);
 
-    raycast->add_output_attribute_socket(
-        attribute_name, *attribute_output_type, output_identifier);
+    raycast.add_output_attribute_socket(attribute_name, *attribute_output_type, output_identifier);
 
     /* For color attributes additionally add the corresponding Alpha socket.
      * This is because colors are RGB, access to Alpha needs special handling. */
     if (item.data_type == blender::CD_PROP_COLOR) {
       const ustring alpha_output_identifier(
           RaycastSampleAttributeItemsAccessor::output_socket_identifier_for_item_alpha(item));
-      raycast->add_output_attribute_socket(
+      raycast.add_output_attribute_socket(
           attribute_name, RaycastNode::ATTR_OUTPUT_FLOAT_ALPHA, alpha_output_identifier);
     }
   }
@@ -922,7 +921,7 @@ static ShaderNode *add_node(Scene *scene,
     image->set_projection((NodeImageProjection)storage.projection);
     image->set_projection_blend(storage.projection_blend);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(image, &b_texture_mapping);
+    get_tex_mapping(*image, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
@@ -995,7 +994,7 @@ static ShaderNode *add_node(Scene *scene,
     env->set_interpolation(get_image_interpolation(storage));
     env->set_projection((NodeEnvironmentProjection)storage.projection);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(env, &b_texture_mapping);
+    get_tex_mapping(*env, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
@@ -1029,7 +1028,7 @@ static ShaderNode *add_node(Scene *scene,
     GradientTextureNode *gradient = graph->create_node<GradientTextureNode>();
     gradient->set_gradient_type((NodeGradientType)storage.gradient_type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(gradient, &b_texture_mapping);
+    get_tex_mapping(*gradient, &b_texture_mapping);
     node = gradient;
   }
   else if (b_node.is_type("ShaderNodeTexVoronoi"_ustr)) {
@@ -1040,7 +1039,7 @@ static ShaderNode *add_node(Scene *scene,
     voronoi->set_metric((NodeVoronoiDistanceMetric)storage.distance);
     voronoi->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(voronoi, &b_texture_mapping);
+    get_tex_mapping(*voronoi, &b_texture_mapping);
     node = voronoi;
   }
   else if (b_node.is_type("ShaderNodeTexMagic"_ustr)) {
@@ -1048,7 +1047,7 @@ static ShaderNode *add_node(Scene *scene,
     MagicTextureNode *magic = graph->create_node<MagicTextureNode>();
     magic->set_depth(storage.depth);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(magic, &b_texture_mapping);
+    get_tex_mapping(*magic, &b_texture_mapping);
     node = magic;
   }
   else if (b_node.is_type("ShaderNodeTexWave"_ustr)) {
@@ -1059,14 +1058,14 @@ static ShaderNode *add_node(Scene *scene,
     wave->set_rings_direction((NodeWaveRingsDirection)storage.rings_direction);
     wave->set_profile((NodeWaveProfile)storage.wave_profile);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(wave, &b_texture_mapping);
+    get_tex_mapping(*wave, &b_texture_mapping);
     node = wave;
   }
   else if (b_node.is_type("ShaderNodeTexChecker"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexChecker *>(b_node.storage);
     CheckerTextureNode *checker = graph->create_node<CheckerTextureNode>();
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(checker, &b_texture_mapping);
+    get_tex_mapping(*checker, &b_texture_mapping);
     node = checker;
   }
   else if (b_node.is_type("ShaderNodeTexBrick"_ustr)) {
@@ -1077,7 +1076,7 @@ static ShaderNode *add_node(Scene *scene,
     brick->set_squash(storage.squash);
     brick->set_squash_frequency(storage.squash_freq);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(brick, &b_texture_mapping);
+    get_tex_mapping(*brick, &b_texture_mapping);
     node = brick;
   }
   else if (b_node.is_type("ShaderNodeTexNoise"_ustr)) {
@@ -1087,7 +1086,7 @@ static ShaderNode *add_node(Scene *scene,
     noise->set_type((NodeNoiseType)storage.type);
     noise->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(noise, &b_texture_mapping);
+    get_tex_mapping(*noise, &b_texture_mapping);
     node = noise;
   }
   else if (b_node.is_type("ShaderNodeTexGabor"_ustr)) {
@@ -1095,7 +1094,7 @@ static ShaderNode *add_node(Scene *scene,
     GaborTextureNode *gabor = graph->create_node<GaborTextureNode>();
     gabor->set_type((NodeGaborType)storage.type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(gabor, &b_texture_mapping);
+    get_tex_mapping(*gabor, &b_texture_mapping);
     node = gabor;
   }
   else if (b_node.is_type("ShaderNodeTexCoord"_ustr)) {
@@ -1126,7 +1125,7 @@ static ShaderNode *add_node(Scene *scene,
     sky->set_aerosol_density(storage.aerosol_density);
     sky->set_ozone_density(storage.ozone_density);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
-    get_tex_mapping(sky, &b_texture_mapping);
+    get_tex_mapping(*sky, &b_texture_mapping);
     node = sky;
   }
   else if (b_node.is_type("ShaderNodeTexIES"_ustr)) {
@@ -1203,7 +1202,7 @@ static ShaderNode *add_node(Scene *scene,
   else if (b_node.is_type("ShaderNodeRaycast"_ustr)) {
     RaycastNode *raycast = graph->create_node<RaycastNode>();
     raycast->set_only_local(b_node.custom1);
-    raycast_add_output_attribute_sockets(raycast, b_node);
+    raycast_add_output_attribute_sockets(*raycast, b_node);
     node = raycast;
   }
   else if (b_node.is_type("GeometryNodeInputSceneTime"_ustr)) {
