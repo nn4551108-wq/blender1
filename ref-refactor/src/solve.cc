@@ -229,9 +229,15 @@ struct Solver::Impl {
   /** Slot included in reports, see SolveOptions::only. */
   bool reported(const Slot &s) const
   {
-    const std::string &only = options.only;
-    return only.empty() || (s.file.compare(0, only.size(), only) == 0 &&
-                            (s.file.size() == only.size() || s.file[only.size()] == '/'));
+    if (options.only.empty()) {
+      return true;
+    }
+    for (const std::string &only : options.only) {
+      if (s.file.compare(0, only.size(), only) == 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   bool in_targets(const std::string &file) const

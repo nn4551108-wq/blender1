@@ -74,9 +74,10 @@ static cl::opt<bool> stale_cache(
     "stale-cache",
     cl::desc("Use cached facts even if sources changed, e.g. to explain after apply"),
     cl::cat(category));
-static cl::opt<std::string> only_path(
+static cl::list<std::string> only_paths(
     "only",
-    cl::desc("Only list near misses and json for slots declared under this path"),
+    cl::desc("Only list near misses and json for slots in files starting with this path "
+             "(repeatable)"),
     cl::cat(category));
 static cl::opt<bool> allow_errors("allow-errors",
                                   cl::desc("Apply edits even if some translation units failed"),
@@ -447,7 +448,12 @@ int main(int argc, const char **argv)
       options.hints_files.push_back(hints);
     }
   }
-  options.only = only_path.empty() ? "" : rr::normalize_path(only_path);
+  for (const std::string &only : only_paths) {
+    /* Prefix of a file name, normalize the directory part. */
+    const std::string dir = std::string(llvm::sys::path::parent_path(only));
+    const std::string name = std::string(llvm::sys::path::filename(only));
+    options.only.push_back(rr::normalize_path(dir.empty() ? "." : dir) + "/" + name);
+  }
   options.types.assign(types.begin(), types.end());
   std::vector<std::string> external_roots(external_paths.begin(), external_paths.end());
   if (external_roots.empty()) {

@@ -11,8 +11,8 @@ struct SolveOptions {
   /** Path prefixes whose files may be edited. */
   std::vector<std::string> targets;
   std::vector<std::string> hints_files;
-  /** Only report slots declared under this path, all when empty. */
-  std::string only;
+  /** Only report slots in files starting with these prefixes, all when empty. */
+  std::vector<std::string> only;
   bool enable_const = true;
   bool enable_ref = true;
   /** Only convert pointers to these types, all when empty. */
