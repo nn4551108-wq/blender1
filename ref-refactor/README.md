@@ -105,4 +105,18 @@ edits in macro bodies or files outside the targets.
 - Address taken (function pointers), overloads with similar signatures,
   virtual methods overriding code outside the scanned paths.
 - References: null checks, pointer arithmetic, arrays, reassignment, values
-  not proven non-null, nonnull attributes.
+  not proven non-null, nonnull attributes. Asserts like `assert(p)` and
+  `BLI_assert(p != nullptr)` are removed instead.
+- Calls in template instantiations that the template pattern can't express,
+  and dependent calls by name in templates that are never instantiated or in
+  lambdas.
+
+Arguments passed through `std::make_unique`, `emplace_back` and similar
+functions that only `std::forward` them are handled like direct calls to the
+constructor.
+
+## Committing hints
+
+`commit_hints.py` makes one commit per hint, with the reason in the message and
+the conversions it unlocks in the diff, for review with `git log -p`. Hints that
+only work together get a single commit.
