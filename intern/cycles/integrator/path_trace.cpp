@@ -151,7 +151,7 @@ void PathTrace::device_free()
   empty_params.pass_stride = 0;
   empty_params.update_offset_stride();
   for (auto &&path_trace_work : path_trace_works_) {
-    path_trace_work->get_render_buffers()->reset(empty_params);
+    path_trace_work->get_render_buffers().reset(empty_params);
   }
   render_state_.need_reset_params = true;
 }
@@ -353,7 +353,7 @@ void PathTrace::update_allocated_work_buffer_params()
     const BufferParams slice_params = slice_buffer_params(
         big_tile_params_, 1.0f, big_tile_params_.window_height, work_balance_infos_, i, overscan);
 
-    RenderBuffers *buffers = path_trace_works_[i]->get_render_buffers();
+    RenderBuffers *buffers = &path_trace_works_[i]->get_render_buffers();
     buffers->reset(slice_params);
   }
 }
@@ -687,7 +687,7 @@ void PathTrace::denoise(const RenderWork &render_work)
         render_state_.effective_denoised_big_tile_params,
         render_state_.effective_denoised_big_tile_params);
 
-    buffer_to_denoise = big_tile_denoise_work_->get_render_buffers();
+    buffer_to_denoise = &big_tile_denoise_work_->get_render_buffers();
     buffer_to_denoise->reset(render_state_.effective_denoised_big_tile_params);
 
     copy_to_render_buffers(*buffer_to_denoise);
@@ -697,7 +697,7 @@ void PathTrace::denoise(const RenderWork &render_work)
   else {
     DCHECK_EQ(path_trace_works_.size(), 1);
 
-    buffer_to_denoise = path_trace_works_.front()->get_render_buffers();
+    buffer_to_denoise = &path_trace_works_.front()->get_render_buffers();
   }
 
   if (denoiser_->denoise_buffer(render_state_.effective_big_tile_params,
@@ -1053,7 +1053,7 @@ void PathTrace::tile_buffer_write_to_disk()
 
   if (path_trace_works_.size() == 1) {
     path_trace_works_[0]->copy_render_buffers_from_device();
-    buffers = path_trace_works_[0]->get_render_buffers();
+    buffers = &path_trace_works_[0]->get_render_buffers();
   }
   else {
     big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
