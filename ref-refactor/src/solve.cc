@@ -692,7 +692,8 @@ bool Solver::Impl::ref_used(int root) const
       return true;
     }
     for (const int to : s.pass_to) {
-      if (is_ref[find(to)]) {
+      /* Passing to itself in a recursive call is not a use. */
+      if (find(to) != root && is_ref[find(to)]) {
         return true;
       }
     }
