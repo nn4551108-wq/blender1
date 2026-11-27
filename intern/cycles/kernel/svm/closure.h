@@ -494,7 +494,7 @@ ccl_device
         if (thin_wall) {
           const float diffuse_roughness = saturatef(stack_load(stack, data.diffuse_roughness));
           bsdf_thin_subsurface_setup(
-              &sd, N, closure_weight, anisotropy, diffuse_roughness, clamped_base_color);
+              sd, N, closure_weight, anisotropy, diffuse_roughness, clamped_base_color);
         }
         else {
           const ClosureType subsurface_method = data.subsurface_method;
@@ -698,7 +698,7 @@ ccl_device
         const Spectrum closure_weight = subsurface.weight * subsurface.color * weight;
         if (thin_wall) {
           bsdf_thin_subsurface_setup(
-              &sd, N, closure_weight, subsurface.anisotropy, base.roughness, subsurface.color);
+              sd, N, closure_weight, subsurface.anisotropy, base.roughness, subsurface.color);
         }
         else {
           const ClosureType subsurface_method = CLOSURE_BSSRDF_RANDOM_WALK_ID;

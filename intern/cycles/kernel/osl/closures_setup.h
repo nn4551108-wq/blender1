@@ -609,7 +609,7 @@ ccl_device void osl_closure_thin_subsurface_setup(KernelGlobals kg,
 
   const float3 N = safe_normalize_fallback(closure->N, sd->N);
   bsdf_thin_subsurface_setup(
-      sd, N, rgb_to_spectrum(weight), closure->anisotropy, closure->roughness, closure->color);
+      *sd, N, rgb_to_spectrum(weight), closure->anisotropy, closure->roughness, closure->color);
 }
 
 /* Standard microfacet closures */

@@ -166,7 +166,7 @@ ccl_device int bsdf_oren_nayar_sample(const ccl_private ShaderClosure *sc,
  *
  * \{ */
 
-ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData *sd,
+ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData &sd,
                                                   const float3 N,
                                                   const Spectrum weight,
                                                   const float anisotropy,
@@ -179,39 +179,39 @@ ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData *sd,
     return;
   }
 
-  if (sd->num_closure_left == 0) {
+  if (sd.num_closure_left == 0) {
     return;
   }
 
   if (diffuse_roughness_is_almost_zero(roughness)) {
-    bsdf_diffuse_setup(sd, N, reflection_weight);
-    bsdf_translucent_setup(*sd, N, transmission_weight);
+    bsdf_diffuse_setup(&sd, N, reflection_weight);
+    bsdf_translucent_setup(sd, N, transmission_weight);
     return;
   }
 
-  const OrenNayarParam param = bsdf_oren_nayar_param(color, dot(N, sd->wi), roughness);
+  const OrenNayarParam param = bsdf_oren_nayar_param(color, dot(N, sd.wi), roughness);
 
   /* Reflection. */
   {
     ccl_private OrenNayarBsdf *bsdf = (ccl_private OrenNayarBsdf *)bsdf_alloc(
-        *sd, sizeof(OrenNayarBsdf), reflection_weight);
+        sd, sizeof(OrenNayarBsdf), reflection_weight);
     if (bsdf) {
       bsdf->type = CLOSURE_BSDF_OREN_NAYAR_ID;
       bsdf->N = N;
       bsdf->param = param;
-      sd->runtime_flag |= SR_BSDF | SR_BSDF_HAS_EVAL;
+      sd.runtime_flag |= SR_BSDF | SR_BSDF_HAS_EVAL;
     }
   }
 
   /* Transmission. */
   {
     ccl_private OrenNayarBsdf *bsdf = (ccl_private OrenNayarBsdf *)bsdf_alloc(
-        *sd, sizeof(OrenNayarBsdf), transmission_weight);
+        sd, sizeof(OrenNayarBsdf), transmission_weight);
     if (bsdf) {
       bsdf->type = CLOSURE_BSDF_ROUGH_TRANSLUCENT_ID;
       bsdf->N = -N;
       bsdf->param = param;
-      sd->runtime_flag |= SR_BSDF | SR_BSDF_HAS_EVAL | SR_BSDF_HAS_TRANSMISSION;
+      sd.runtime_flag |= SR_BSDF | SR_BSDF_HAS_EVAL | SR_BSDF_HAS_TRANSMISSION;
     }
   }
 }
