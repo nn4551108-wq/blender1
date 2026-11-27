@@ -341,8 +341,8 @@ static void ExportCurveSegments(const Scene &scene, Hair &hair, const ParticleCu
   int *curve_first_key = hair.get_curve_first_key().data();
   int *curve_shader = hair.get_curve_shader().data();
 
-  packed_float3 *curve_keys = hair.get_position_for_write();
-  float *curve_radius = hair.get_radius_for_write();
+  const span<packed_float3> curve_keys = hair.get_position_for_write();
+  const span<float> curve_radius = hair.get_radius_for_write();
 
   num_keys = 0;
   num_curves = 0;
@@ -481,10 +481,10 @@ static void export_hair_motion_validate_attribute(Hair &hair,
      * they had no motion, but we need them anyway now. */
     for (int step = 1; step <= motion_step; step++) {
       packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
-      std::copy_n(hair.get_position(), num_keys, mP);
+      std::copy_n(hair.get_position().data(), num_keys, mP);
 
       float *mR = attr_R->data_for_write<float>(step);
-      std::copy_n(hair.get_radius(), num_keys, mR);
+      std::copy_n(hair.get_radius().data(), num_keys, mR);
     }
   }
 }
@@ -568,8 +568,8 @@ static void ExportCurveSegmentsMotion(Hair &hair,
 
   /* Keys without a matching curve keep the center position. */
   if (i < num_keys) {
-    std::copy_n(hair.get_position() + i, num_keys - i, mP + i);
-    std::copy_n(hair.get_radius() + i, num_keys - i, mR + i);
+    std::copy_n(hair.get_position().data() + i, num_keys - i, mP + i);
+    std::copy_n(hair.get_radius().data() + i, num_keys - i, mR + i);
   }
 
   /* In case of new attribute, we verify if there really was any motion. */
@@ -737,7 +737,7 @@ static void attr_create_motion_from_velocity(Hair &hair,
    * velocity-based motion. */
   Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
   attr_P->add_motion(hair);
-  const packed_float3 *P = hair.get_position();
+  const span<const packed_float3> P = hair.get_position();
 
   /* Only export previous and next frame, we don't have any in between data. */
   const float motion_times[2] = {-1.0f, 1.0f};
@@ -911,8 +911,7 @@ static void export_hair_curves(const Scene &scene,
     hair.tag_radius_modified();
   }
   else {
-    float *curve_radius = hair.get_radius_for_write();
-    std::fill(curve_radius, curve_radius + positions.size(), 0.005f);
+    std::ranges::fill(hair.get_radius_for_write().first(positions.size()), 0.005f);
   }
 
   int *curve_first_key = hair.get_curve_first_key().data();
@@ -1049,9 +1048,9 @@ static void export_hair_curves_motion(Hair &hair,
     /* If a buffer is shared from Blender and unchanged across frames, the
      * pointer matches the center step's, so the memcmp is skipped. */
     const packed_float3 *motion_P = attr_P->data<packed_float3>(attr_step);
-    const packed_float3 *center_P = hair.get_position();
+    const packed_float3 *center_P = hair.get_position().data();
     const float *motion_R = attr_R->data<float>(attr_step);
-    const float *center_R = hair.get_radius();
+    const float *center_R = hair.get_radius().data();
     have_motion = (motion_P != center_P &&
                    std::memcmp(motion_P, center_P, num_keys * sizeof(packed_float3)) != 0) ||
                   (motion_R != center_R &&

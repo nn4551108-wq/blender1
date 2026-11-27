@@ -36,7 +36,7 @@ EdgeDice::EdgeDice(const SubdParams &params_,
   mesh_triangles = mesh->triangles.data();
   mesh_shader = mesh->shader.data();
   mesh_smooth = mesh->smooth.data();
-  mesh_P = mesh->get_position_for_write();
+  mesh_P = mesh->get_position_for_write().data();
   mesh_N = attr_vN->data_for_write<packed_normal>();
 
   if (params.ptex) {

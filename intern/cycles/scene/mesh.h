@@ -50,18 +50,18 @@ class Mesh : public Geometry {
   struct Triangle {
     int v[3];
 
-    void bounds_grow(const packed_float3 *verts, BoundBox &bounds) const;
+    void bounds_grow(span<const packed_float3> verts, BoundBox &bounds) const;
 
     void motion_verts(const Attribute &attr_P,
                       const size_t num_steps,
                       const float time,
-                      float3 r_verts[3]) const;
+                      span<float3, 3> r_verts) const;
 
-    void verts_for_step(const Attribute &attr_P, const size_t step, float3 r_verts[3]) const;
+    void verts_for_step(const Attribute &attr_P, const size_t step, span<float3, 3> r_verts) const;
 
-    float3 compute_normal(const packed_float3 *verts) const;
+    float3 compute_normal(span<const packed_float3> verts) const;
 
-    bool valid(const packed_float3 *verts) const;
+    bool valid(span<const packed_float3> verts) const;
   };
 
   Triangle get_triangle(const size_t i) const

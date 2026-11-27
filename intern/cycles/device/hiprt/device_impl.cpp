@@ -407,7 +407,7 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_triangle_blas(BVHHIPRT *bvh, Mesh *
       Mesh::Triangle t = mesh->get_triangle(j);
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-        t.bounds_grow(attr_P->data<packed_float3>(attr_step), bounds);
+        t.bounds_grow(attr_P->data_span<packed_float3>(attr_step), bounds);
       }
 
       bvh->custom_primitive_bound[num_bounds] = bounds;
@@ -432,7 +432,7 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_triangle_blas(BVHHIPRT *bvh, Mesh *
     int *triangle_data = mesh->get_triangles().data();
 
     size_t vertex_size = mesh->num_verts();
-    const packed_float3 *verts = mesh->get_position();
+    const span<const packed_float3> verts = mesh->get_position();
 
     bvh->triangle_mesh.triangleCount = mesh->num_triangles();
     bvh->triangle_mesh.triangleStride = 3 * sizeof(int);
@@ -445,7 +445,7 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_triangle_blas(BVHHIPRT *bvh, Mesh *
 
     if (triangle_index_data && vertex_data_data) {
       std::copy_n(triangle_data, triangle_size, triangle_index_data);
-      std::copy_n(verts, vertex_size, reinterpret_cast<packed_float3 *>(vertex_data_data));
+      std::copy_n(verts.data(), vertex_size, reinterpret_cast<packed_float3 *>(vertex_data_data));
 
       bvh->triangle_index.copy_to_device();
       bvh->vertex_data.copy_to_device();
@@ -481,7 +481,7 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_curve_blas(BVHHIPRT *bvh, Hair *hai
 
   for (uint j = 0; j < num_curves; j++) {
     const Hair::Curve curve = hair->get_curve(j);
-    const float *curve_radius = hair->get_radius();
+    const span<const float> curve_radius = hair->get_radius();
     for (int k = 0; k < curve.num_keys - 1; k++) {
       if (!has_motion) {
         BoundBox bounds = BoundBox::empty;
@@ -493,8 +493,10 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_curve_blas(BVHHIPRT *bvh, Hair *hai
       else {
         BoundBox bounds = BoundBox::empty;
         for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-          curve.bounds_grow(
-              k, attr_P->data<packed_float3>(attr_step), attr_R->data<float>(attr_step), bounds);
+          curve.bounds_grow(k,
+                            attr_P->data_span<packed_float3>(attr_step),
+                            attr_R->data_span<float>(attr_step),
+                            bounds);
         }
         bvh->custom_primitive_bound[num_bounds] = bounds;
         num_bounds++;
@@ -533,8 +535,8 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_point_blas(BVHHIPRT *bvh, PointClou
     }
   }
 
-  const packed_float3 *points_data = pointcloud->get_position();
-  const float *radius_data = pointcloud->get_radius();
+  const span<const packed_float3> points_data = pointcloud->get_position();
+  const span<const float> radius_data = pointcloud->get_radius();
   const size_t num_points = pointcloud->num_points();
 
   int num_bounds = 0;
@@ -557,8 +559,9 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_point_blas(BVHHIPRT *bvh, PointClou
       const PointCloud::Point point = pointcloud->get_point(j);
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-        point.bounds_grow(
-            attr_P->data<packed_float3>(attr_step), attr_R->data<float>(attr_step), bounds);
+        point.bounds_grow(attr_P->data_span<packed_float3>(attr_step),
+                          attr_R->data_span<float>(attr_step),
+                          bounds);
       }
 
       bvh->custom_primitive_bound[num_bounds] = bounds;

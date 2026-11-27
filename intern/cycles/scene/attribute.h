@@ -14,6 +14,7 @@
 #include "util/list.h"
 #include "util/param.h"
 #include "util/set.h"
+#include "util/span.h"
 #include "util/types.h"
 #include "util/vector.h"
 
@@ -163,6 +164,21 @@ class Attribute {
   const T *data_at_time_step(const int step, const int num_time_steps) const
   {
     return data<T>(time_step_to_attr_step(step, num_time_steps));
+  }
+
+  /* Typed data access to the #size elements of a step. */
+  template<typename T> span<const T> data_span(const int step = 0) const
+  {
+    return {data<T>(step), size_t(size)};
+  }
+  template<typename T> span<T> data_span_for_write(const int step = 0)
+  {
+    return {data_for_write<T>(step), size_t(size)};
+  }
+  template<typename T>
+  span<const T> data_span_at_time_step(const int step, const int num_time_steps) const
+  {
+    return data_span<T>(time_step_to_attr_step(step, num_time_steps));
   }
 
   /* Attributes for voxels are 3D NanoVDB images. */

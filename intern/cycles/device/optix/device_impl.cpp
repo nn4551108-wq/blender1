@@ -1530,9 +1530,10 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
 
       /* Get AABBs for each motion step. */
       for (size_t step = 0; step < num_motion_steps; ++step) {
-        const packed_float3 *keys = attr_P->data_at_time_step<packed_float3>(step,
-                                                                             num_motion_steps);
-        const float *curve_radius_step = attr_R->data_at_time_step<float>(step, num_motion_steps);
+        const span<const packed_float3> keys = attr_P->data_span_at_time_step<packed_float3>(
+            step, num_motion_steps);
+        const span<const float> curve_radius_step = attr_R->data_span_at_time_step<float>(
+            step, num_motion_steps);
 
         if (hair->curve_shape == CURVE_THICK || hair->curve_shape == CURVE_THICK_LINEAR) {
           for (size_t curve_index = 0, segment_index = 0, vertex_index = step * num_vertices;
@@ -1741,9 +1742,10 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
 
       /* Get AABBs for each motion step. */
       for (size_t step = 0; step < num_motion_steps; ++step) {
-        const packed_float3 *points = attr_P->data_at_time_step<packed_float3>(step,
+        const span<const packed_float3> points = attr_P->data_span_at_time_step<packed_float3>(
+            step, num_motion_steps);
+        const span<const float> radius = attr_R->data_span_at_time_step<float>(step,
                                                                                num_motion_steps);
-        const float *radius = attr_R->data_at_time_step<float>(step, num_motion_steps);
 
         for (size_t i = 0; i < num_points; ++i) {
           const PointCloud::Point point = pointcloud->get_point(i);

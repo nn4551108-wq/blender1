@@ -181,7 +181,7 @@ bool BVHMetal::build_BLAS_mesh(Progress &progress,
 
   const bool use_fast_trace_bvh = (params.bvh_type == BVH_TYPE_STATIC) || !support_refit_blas();
 
-  const packed_float3 *verts = mesh->get_position();
+  const span<const packed_float3> verts = mesh->get_position();
   const array<int> &tris = mesh->get_triangles();
   const size_t num_verts = mesh->num_verts();
   const size_t num_indices = tris.size();
@@ -199,7 +199,7 @@ bool BVHMetal::build_BLAS_mesh(Progress &progress,
                                                   options:MTLResourceStorageModeShared];
 
   if (num_motion_steps == 1) {
-    posBuf = [mtl_device newBufferWithBytes:verts
+    posBuf = [mtl_device newBufferWithBytes:verts.data()
                                      length:num_verts * sizeof(verts[0])
                                     options:MTLResourceStorageModeShared];
   }
@@ -519,7 +519,7 @@ bool BVHMetal::build_BLAS_hair(Progress &progress,
 
       uint64_t numKeys = hair->num_keys();
       uint64_t numCurves = hair->num_curves();
-      const float *radiuses = hair->get_radius();
+      const span<const float> radiuses = hair->get_radius();
 
       /* Gather the curve geometry. */
       std::vector<packed_float3> cpData;
@@ -527,7 +527,7 @@ bool BVHMetal::build_BLAS_hair(Progress &progress,
       std::vector<float> radiusData;
       cpData.reserve(numKeys);
       radiusData.reserve(numKeys);
-      const packed_float3 *keys = hair->get_position();
+      const span<const packed_float3> keys = hair->get_position();
       for (int c = 0; c < numCurves; ++c) {
         const Hair::Curve curve = hair->get_curve(c);
         int segCount = curve.num_segments();
@@ -753,9 +753,10 @@ bool BVHMetal::build_BLAS_pointcloud(Progress &progress,
 
   /* Get AABBs for each motion step */
   for (size_t step = 0; step < num_motion_steps; ++step) {
-    const packed_float3 *step_points = attr_P->data_at_time_step<packed_float3>(step,
+    const span<const packed_float3> step_points = attr_P->data_span_at_time_step<packed_float3>(
+        step, num_motion_steps);
+    const span<const float> step_radius = attr_R->data_span_at_time_step<float>(step,
                                                                                 num_motion_steps);
-    const float *step_radius = attr_R->data_at_time_step<float>(step, num_motion_steps);
 
     for (size_t j = 0; j < num_points; ++j) {
       const PointCloud::Point point = pointcloud->get_point(j);

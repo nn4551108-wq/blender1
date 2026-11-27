@@ -341,7 +341,7 @@ void BVHSpatialSplit::split_triangle_primitive(const Mesh &mesh,
                                                BoundBox &right_bounds) const
 {
   const Mesh::Triangle t = mesh.get_triangle(prim_index);
-  const packed_float3 *verts = mesh.get_position();
+  const span<const packed_float3> verts = mesh.get_position();
   float3 v1 = tfm ? transform_point(tfm, verts[t.v[2]]) : float3(verts[t.v[2]]);
   v1 = get_unaligned_point(v1);
 
@@ -384,7 +384,7 @@ void BVHSpatialSplit::split_curve_primitive(const Hair &hair,
   const Hair::Curve curve = hair.get_curve(prim_index);
   const int k0 = curve.first_key + segment_index;
   const int k1 = k0 + 1;
-  const packed_float3 *curve_keys = hair.get_position();
+  const span<const packed_float3> curve_keys = hair.get_position();
   float3 v0 = curve_keys[k0];
   float3 v1 = curve_keys[k1];
 

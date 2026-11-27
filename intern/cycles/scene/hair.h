@@ -25,14 +25,14 @@ class Hair : public Geometry {
     }
 
     void bounds_grow(const int k,
-                     const packed_float3 *curve_keys,
-                     const float *curve_radius,
+                     span<const packed_float3> curve_keys,
+                     span<const float> curve_radius,
                      BoundBox &bounds) const;
-    void bounds_grow(const int k, const float4 *keys, BoundBox &bounds) const;
-    void bounds_grow(const float4 keys[4], BoundBox &bounds) const;
+    void bounds_grow(const int k, span<const float4> keys, BoundBox &bounds) const;
+    void bounds_grow(span<const float4, 4> keys, BoundBox &bounds) const;
     void bounds_grow(const int k,
-                     const packed_float3 *curve_keys,
-                     const float *curve_radius,
+                     span<const packed_float3> curve_keys,
+                     span<const float> curve_radius,
                      const Transform &aligned_space,
                      BoundBox &bounds) const;
 
@@ -42,7 +42,7 @@ class Hair : public Geometry {
                      const float time,
                      size_t k0,
                      size_t k1,
-                     float4 r_keys[2]) const;
+                     span<float4, 2> r_keys) const;
     void cardinal_motion_keys(const Attribute &attr_P,
                               const Attribute &attr_R,
                               const size_t num_steps,
@@ -51,14 +51,14 @@ class Hair : public Geometry {
                               size_t k1,
                               size_t k2,
                               size_t k3,
-                              float4 r_keys[4]) const;
+                              span<float4, 4> r_keys) const;
 
     void keys_for_step(const Attribute &attr_P,
                        const Attribute &attr_R,
                        const size_t step,
                        size_t k0,
                        size_t k1,
-                       float4 r_keys[2]) const;
+                       span<float4, 2> r_keys) const;
     void cardinal_keys_for_step(const Attribute &attr_P,
                                 const Attribute &attr_R,
                                 const size_t step,
@@ -66,7 +66,7 @@ class Hair : public Geometry {
                                 size_t k1,
                                 size_t k2,
                                 size_t k3,
-                                float4 r_keys[4]) const;
+                                span<float4, 4> r_keys) const;
   };
 
   NODE_SOCKET_API_ARRAY(array<int>, curve_first_key)

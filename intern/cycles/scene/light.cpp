@@ -648,7 +648,7 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
     const int visibility_flag = light_object_visibility_flags(*object);
 
     const size_t mesh_num_triangles = mesh->num_triangles();
-    const packed_float3 *mesh_positions = mesh->get_position();
+    const span<const packed_float3> mesh_positions = mesh->get_position();
     for (size_t i = 0; i < mesh_num_triangles; i++) {
       const int shader_index = mesh->get_shader()[i];
       const Shader *shader = (shader_index < mesh->get_used_shaders().size()) ?

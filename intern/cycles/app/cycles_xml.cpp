@@ -433,7 +433,7 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
       num_triangles += nverts[i] - 2;
     }
     mesh->resize_mesh(P.size(), num_triangles);
-    std::copy_n(P.data(), P.size(), mesh->get_position_for_write());
+    std::ranges::copy(P, mesh->get_position_for_write().begin());
 
     int *triangles = mesh->get_triangles().data();
 
@@ -632,7 +632,8 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
    * coordinates as generated coordinates if requested */
   if (mesh->need_attribute(*state.scene, ATTR_STD_GENERATED)) {
     Attribute *attr = mesh->attributes.add(ATTR_STD_GENERATED);
-    std::copy_n(mesh->get_position(), mesh->num_verts(), attr->data_for_write<packed_float3>());
+    std::copy_n(
+        mesh->get_position().data(), mesh->num_verts(), attr->data_for_write<packed_float3>());
   }
 }
 

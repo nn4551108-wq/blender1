@@ -81,18 +81,18 @@ void Geometry::clear(bool preserve_shaders)
   tag_modified();
 }
 
-const packed_float3 *Geometry::get_position() const
+span<const packed_float3> Geometry::get_position() const
 {
   const Attribute *attr = attributes.find(ATTR_STD_POSITION);
-  return attr ? attr->data<packed_float3>() : nullptr;
+  return attr ? attr->data_span<packed_float3>() : span<const packed_float3>();
 }
 
-packed_float3 *Geometry::get_position_for_write()
+span<packed_float3> Geometry::get_position_for_write()
 {
   Attribute *attr = attributes.add(ATTR_STD_POSITION);
   attr->modified = true;
   tag_modified();
-  return attr->data_for_write<packed_float3>();
+  return attr->data_span_for_write<packed_float3>();
 }
 
 void Geometry::tag_position_modified()
@@ -108,18 +108,18 @@ bool Geometry::position_is_modified() const
   return (attr) ? attr->modified : false;
 }
 
-const float *Geometry::get_radius() const
+span<const float> Geometry::get_radius() const
 {
   const Attribute *attr = attributes.find(ATTR_STD_RADIUS);
-  return attr ? attr->data<float>() : nullptr;
+  return attr ? attr->data_span<float>() : span<const float>();
 }
 
-float *Geometry::get_radius_for_write()
+span<float> Geometry::get_radius_for_write()
 {
   Attribute *attr = attributes.add(ATTR_STD_RADIUS);
   attr->modified = true;
   tag_modified();
-  return attr->data_for_write<float>();
+  return attr->data_span_for_write<float>();
 }
 
 void Geometry::tag_radius_modified()

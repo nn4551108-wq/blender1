@@ -115,7 +115,7 @@ struct MikkMeshWrapper {
   }
 
   const Mesh *mesh;
-  const packed_float3 *position;
+  span<const packed_float3> position;
 
   const packed_normal *vertex_normal;
   const packed_normal *corner_normal;
@@ -179,7 +179,7 @@ static void mikk_compute_tangents(const Attribute *attr_uv,
 
 /* Triangle */
 
-void Mesh::Triangle::bounds_grow(const packed_float3 *verts, BoundBox &bounds) const
+void Mesh::Triangle::bounds_grow(span<const packed_float3> verts, BoundBox &bounds) const
 {
   bounds.grow(verts[v[0]]);
   bounds.grow(verts[v[1]]);
@@ -189,7 +189,7 @@ void Mesh::Triangle::bounds_grow(const packed_float3 *verts, BoundBox &bounds) c
 void Mesh::Triangle::motion_verts(const Attribute &attr_P,
                                   const size_t num_steps,
                                   const float time,
-                                  float3 r_verts[3]) const
+                                  span<float3, 3> r_verts) const
 {
   /* Figure out which steps we need to fetch and their interpolation factor. */
   const size_t max_step = num_steps - 1;
@@ -208,7 +208,7 @@ void Mesh::Triangle::motion_verts(const Attribute &attr_P,
 
 void Mesh::Triangle::verts_for_step(const Attribute &attr_P,
                                     const size_t step,
-                                    float3 r_verts[3]) const
+                                    span<float3, 3> r_verts) const
 {
   const packed_float3 *vert_step = attr_P.data_at_time_step<packed_float3>(
       step, attr_P.num_motion_steps());
@@ -217,7 +217,7 @@ void Mesh::Triangle::verts_for_step(const Attribute &attr_P,
   r_verts[2] = vert_step[v[2]];
 }
 
-float3 Mesh::Triangle::compute_normal(const packed_float3 *verts) const
+float3 Mesh::Triangle::compute_normal(span<const packed_float3> verts) const
 {
   const float3 v0 = verts[v[0]];
   const float3 v1 = verts[v[1]];
@@ -230,7 +230,7 @@ float3 Mesh::Triangle::compute_normal(const packed_float3 *verts) const
   return norm / normlen;
 }
 
-bool Mesh::Triangle::valid(const packed_float3 *verts) const
+bool Mesh::Triangle::valid(span<const packed_float3> verts) const
 {
   return isfinite_safe(float3(verts[v[0]])) && isfinite_safe(float3(verts[v[1]])) &&
          isfinite_safe(float3(verts[v[2]]));
@@ -240,7 +240,8 @@ bool Mesh::Triangle::valid(const packed_float3 *verts) const
 
 float3 Mesh::SubdFace::normal(const Mesh &mesh) const
 {
-  const packed_float3 *verts = mesh.subd_attributes.find(ATTR_STD_POSITION)->data<packed_float3>();
+  const span<const packed_float3> verts =
+      mesh.subd_attributes.find(ATTR_STD_POSITION)->data_span<packed_float3>();
   const float3 v0 = verts[mesh.subd_face_corners[start_corner + 0]];
   const float3 v1 = verts[mesh.subd_face_corners[start_corner + 1]];
   const float3 v2 = verts[mesh.subd_face_corners[start_corner + 2]];
@@ -504,7 +505,7 @@ void Mesh::compute_bounds()
 {
   BoundBox bnds = BoundBox::empty;
   const size_t verts_size = num_verts();
-  const packed_float3 *verts = get_position();
+  const span<const packed_float3> verts = get_position();
 
   if (verts_size > 0) {
     for (size_t i = 0; i < verts_size; i++) {
@@ -553,7 +554,7 @@ void Mesh::apply_transform(const Transform &tfm, const bool apply_to_motion)
   transform_normal = transform_transposed_inverse(tfm);
 
   /* apply to mesh vertices */
-  packed_float3 *verts = get_position_for_write();
+  const span<packed_float3> verts = get_position_for_write();
   const size_t num_verts = this->num_verts();
   for (size_t i = 0; i < num_verts; i++) {
     verts[i] = transform_point(&tfm, verts[i]);
@@ -661,7 +662,7 @@ void Mesh::add_vertex_normals()
     /* get attributes */
     Attribute *attr_vN = attributes.add(ATTR_STD_VERTEX_NORMAL);
 
-    const packed_float3 *verts_ptr = get_position();
+    const span<const packed_float3> verts_ptr = get_position();
     packed_normal *vN = attr_vN->data_for_write<packed_normal>();
 
     /* compute vertex normals */
@@ -699,7 +700,7 @@ void Mesh::add_vertex_normals()
     attr_N->add_motion(*this);
 
     for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
-      const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
+      const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
       packed_normal *mN = attr_N->data_for_write<packed_normal>(attr_step);
 
       /* compute */
@@ -767,7 +768,7 @@ void Mesh::add_undisplaced(const Scene &scene)
     Attribute *attr = attributes.add(ATTR_STD_POSITION_UNDISPLACED);
 
     size_t size = attr->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_float3);
-    std::copy_n(get_position(), size, attr->data_for_write<packed_float3>());
+    std::copy_n(get_position().data(), size, attr->data_for_write<packed_float3>());
   }
 
   if (need_attribute(scene, ATTR_STD_NORMAL_UNDISPLACED) &&
@@ -805,7 +806,7 @@ void Mesh::update_generated(const Scene &scene)
     const Attribute *attr_P = attrs.find(ATTR_STD_POSITION);
     if (attr_P) {
       const size_t verts_size = attr_P->size;
-      const packed_float3 *verts = attr_P->data<packed_float3>();
+      const span<const packed_float3> verts = attr_P->data_span<packed_float3>();
       Attribute *attr_generated = attrs.add(ATTR_STD_GENERATED);
       packed_float3 *generated = attr_generated->data_for_write<packed_float3>();
       for (size_t i = 0; i < verts_size; ++i) {

@@ -702,7 +702,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
   volume.used_shaders.clear();
   volume.used_shaders.push_back_slow(volume_shader);
 
-  std::ranges::copy(vertices, volume.get_position_for_write());
+  std::ranges::copy(vertices, volume.get_position_for_write().begin());
   std::ranges::copy(indices, volume.triangles.data());
   std::ranges::fill(volume.get_shader(), 0);
   std::ranges::fill(volume.get_smooth(), false);

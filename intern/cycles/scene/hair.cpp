@@ -19,7 +19,7 @@
 CCL_NAMESPACE_BEGIN
 
 /* Hair Curve */
-void Hair::Curve::bounds_grow(const int k, const float4 *keys, BoundBox &bounds) const
+void Hair::Curve::bounds_grow(const int k, span<const float4> keys, BoundBox &bounds) const
 {
   float3 P[4];
 
@@ -42,8 +42,8 @@ void Hair::Curve::bounds_grow(const int k, const float4 *keys, BoundBox &bounds)
 }
 
 void Hair::Curve::bounds_grow(const int k,
-                              const packed_float3 *curve_keys,
-                              const float *curve_radius,
+                              span<const packed_float3> curve_keys,
+                              span<const float> curve_radius,
                               BoundBox &bounds) const
 {
   float3 P[4];
@@ -67,8 +67,8 @@ void Hair::Curve::bounds_grow(const int k,
 }
 
 void Hair::Curve::bounds_grow(const int k,
-                              const packed_float3 *curve_keys,
-                              const float *curve_radius,
+                              span<const packed_float3> curve_keys,
+                              span<const float> curve_radius,
                               const Transform &aligned_space,
                               BoundBox &bounds) const
 {
@@ -97,7 +97,7 @@ void Hair::Curve::bounds_grow(const int k,
   bounds.grow(upper, mr);
 }
 
-void Hair::Curve::bounds_grow(const float4 keys[4], BoundBox &bounds) const
+void Hair::Curve::bounds_grow(span<const float4, 4> keys, BoundBox &bounds) const
 {
   float3 P[4] = {
       make_float3(keys[0]),
@@ -139,7 +139,7 @@ void Hair::Curve::motion_keys(const Attribute *attr_P,
                               const float time,
                               size_t k0,
                               size_t k1,
-                              float4 r_keys[2]) const
+                              span<float4, 2> r_keys) const
 {
   /* Figure out which steps we need to fetch and their interpolation factor. */
   const size_t max_step = num_steps - 1;
@@ -163,7 +163,7 @@ void Hair::Curve::cardinal_motion_keys(const Attribute &attr_P,
                                        size_t k1,
                                        size_t k2,
                                        size_t k3,
-                                       float4 r_keys[4]) const
+                                       span<float4, 4> r_keys) const
 {
   /* Figure out which steps we need to fetch and their interpolation factor. */
   const size_t max_step = num_steps - 1;
@@ -186,7 +186,7 @@ void Hair::Curve::keys_for_step(const Attribute &attr_P,
                                 const size_t step,
                                 size_t k0,
                                 size_t k1,
-                                float4 r_keys[2]) const
+                                span<float4, 2> r_keys) const
 {
   k0 = max(k0, (size_t)0);
   k1 = min(k1, (size_t)(num_keys - 1));
@@ -204,7 +204,7 @@ void Hair::Curve::cardinal_keys_for_step(const Attribute &attr_P,
                                          size_t k1,
                                          size_t k2,
                                          size_t k3,
-                                         float4 r_keys[4]) const
+                                         span<float4, 4> r_keys) const
 {
   k0 = max(k0, (size_t)0);
   k3 = min(k3, (size_t)(num_keys - 1));
@@ -275,12 +275,12 @@ void Hair::copy_center_to_motion_step(const int motion_step)
 
   Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
   if (attr_P->has_motion()) {
-    std::copy_n(get_position(), numkeys, attr_P->data_for_write<packed_float3>(attr_step));
+    std::copy_n(get_position().data(), numkeys, attr_P->data_for_write<packed_float3>(attr_step));
   }
 
   Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
   if (attr_R->has_motion()) {
-    std::copy_n(get_radius(), numkeys, attr_R->data_for_write<float>(attr_step));
+    std::copy_n(get_radius().data(), numkeys, attr_R->data_for_write<float>(attr_step));
   }
 
   Attribute *attr_vN = attributes.find(ATTR_STD_VERTEX_NORMAL);
@@ -311,8 +311,8 @@ void Hair::compute_bounds()
 {
   BoundBox bnds = BoundBox::empty;
   const size_t curve_keys_size = num_keys();
-  const packed_float3 *curve_keys_data = get_position();
-  const float *curve_radius_data = get_radius();
+  const span<const packed_float3> curve_keys_data = get_position();
+  const span<const float> curve_radius_data = get_radius();
   const size_t curve_num = num_curves();
 
   if (curve_keys_size > 0) {
@@ -382,8 +382,8 @@ void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
   const float scalar = powf(fabsf(dot(cross(c0, c1), c2)), 1.0f / 3.0f);
 
   /* apply transform to curve keys */
-  packed_float3 *keys = get_position_for_write();
-  float *radius = get_radius_for_write();
+  const span<packed_float3> keys = get_position_for_write();
+  const span<float> radius = get_radius_for_write();
   const size_t numkeys = num_keys();
   for (size_t i = 0; i < numkeys; i++) {
     const float3 co = transform_point(&tfm, keys[i]);

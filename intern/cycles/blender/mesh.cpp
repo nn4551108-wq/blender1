@@ -42,7 +42,7 @@ CCL_NAMESPACE_BEGIN
 /* Compute corner normals for motion blur with the velocity attribute, */
 static void attr_create_motion_corner_normals(const blender::Mesh &b_mesh,
                                               const blender::Span<blender::float3> positions,
-                                              packed_normal *N)
+                                              span<packed_normal> N)
 {
   const blender::Span<int> corner_verts = b_mesh.corner_verts();
   blender::Array<blender::float3> motion_corner_normals(corner_verts.size());
@@ -97,7 +97,7 @@ static bool attr_need_motion_vertex_normals(const blender::Mesh &b_mesh)
          custom_normal.domain == blender::bke::AttrDomain::Point;
 }
 
-static void attr_create_motion_vertex_normals(const blender::Mesh &b_mesh, packed_normal *N)
+static void attr_create_motion_vertex_normals(const blender::Mesh &b_mesh, span<packed_normal> N)
 {
   const blender::Span<blender::float3> vert_normals = b_mesh.vert_normals();
   for (const int i : vert_normals.index_range()) {
@@ -122,7 +122,7 @@ static void attr_create_motion_from_velocity(Mesh &mesh,
   /* Find or add attribute */
   Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
   attr_P->add_motion(mesh);
-  const packed_float3 *P = mesh.get_position();
+  const span<const packed_float3> P = mesh.get_position();
 
   Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
   if (attr_cN) {
@@ -150,10 +150,10 @@ static void attr_create_motion_from_velocity(Mesh &mesh,
       const blender::Span<blender::float3> motion_positions(
           reinterpret_cast<const blender::float3 *>(mP), numverts);
       attr_create_motion_corner_normals(
-          b_mesh, motion_positions, attr_cN->data_for_write<packed_normal>(step));
+          b_mesh, motion_positions, attr_cN->data_span_for_write<packed_normal>(step));
     }
     if (attr_N) {
-      attr_create_motion_vertex_normals(b_mesh, attr_N->data_for_write<packed_normal>(step));
+      attr_create_motion_vertex_normals(b_mesh, attr_N->data_span_for_write<packed_normal>(step));
     }
   }
 }
@@ -480,7 +480,7 @@ static void attr_create_subd_uv_map(const Scene &scene,
 /* Compare vertices by sum of their coordinates. */
 class VertexAverageComparator {
  public:
-  VertexAverageComparator(const packed_float3 *verts, size_t /*num_verts*/) : verts_(verts) {}
+  VertexAverageComparator(span<const packed_float3> verts) : verts_(verts) {}
 
   bool operator()(const int &vert_idx_a, const int &vert_idx_b) const
   {
@@ -496,7 +496,7 @@ class VertexAverageComparator {
   }
 
  protected:
-  const packed_float3 *verts_;
+  span<const packed_float3> verts_;
 };
 
 static void attr_create_pointiness(Mesh &mesh,
@@ -517,7 +517,7 @@ static void attr_create_pointiness(Mesh &mesh,
   for (int vert_index = 0; vert_index < num_verts; ++vert_index) {
     sorted_vert_indices[vert_index] = vert_index;
   }
-  const VertexAverageComparator compare(mesh.get_position(), mesh.num_verts());
+  const VertexAverageComparator compare(mesh.get_position());
   sort(sorted_vert_indices.begin(), sorted_vert_indices.end(), compare);
   /* This array stores index of the original vertex for the given vertex
    * index.

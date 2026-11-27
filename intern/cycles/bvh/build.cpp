@@ -65,7 +65,7 @@ void BVHBuild::add_reference_triangles(BoundBox &root,
   const size_t num_triangles = mesh.num_triangles();
   for (uint j = 0; j < num_triangles; j++) {
     const Mesh::Triangle t = mesh.get_triangle(j);
-    const packed_float3 *verts = mesh.get_position();
+    const span<const packed_float3> verts = mesh.get_position();
     if (!has_motion) {
       BoundBox bounds = BoundBox::empty;
       t.bounds_grow(verts, bounds);
@@ -83,7 +83,7 @@ void BVHBuild::add_reference_triangles(BoundBox &root,
       /* TODO(sergey): Support motion steps for spatially split BVH. */
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-        t.bounds_grow(attr_P->data<packed_float3>(attr_step), bounds);
+        t.bounds_grow(attr_P->data_span<packed_float3>(attr_step), bounds);
       }
       if (bounds.valid()) {
         references.push_back(BVHReference(bounds, j, object_index, primitive_type));
@@ -150,7 +150,7 @@ void BVHBuild::add_reference_curves(BoundBox &root,
   const size_t num_curves = hair.num_curves();
   for (uint j = 0; j < num_curves; j++) {
     const Hair::Curve curve = hair.get_curve(j);
-    const float *curve_radius = hair.get_radius();
+    const span<const float> curve_radius = hair.get_radius();
     for (int k = 0; k < curve.num_keys - 1; k++) {
       if (!has_motion) {
         /* Really simple logic for static hair. */
@@ -171,8 +171,10 @@ void BVHBuild::add_reference_curves(BoundBox &root,
         /* TODO(sergey): Support motion steps for spatially split BVH. */
         BoundBox bounds = BoundBox::empty;
         for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-          curve.bounds_grow(
-              k, attr_P->data<packed_float3>(attr_step), attr_R->data<float>(attr_step), bounds);
+          curve.bounds_grow(k,
+                            attr_P->data_span<packed_float3>(attr_step),
+                            attr_R->data_span<float>(attr_step),
+                            bounds);
         }
         if (bounds.valid()) {
           const int packed_type = PRIMITIVE_PACK_SEGMENT(primitive_type, k);
@@ -235,8 +237,8 @@ void BVHBuild::add_reference_points(BoundBox &root,
   const Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
   const bool has_motion = pointcloud.has_motion_blur() && attr_P->has_motion();
 
-  const packed_float3 *points_data = pointcloud.get_position();
-  const float *radius_data = pointcloud.get_radius();
+  const span<const packed_float3> points_data = pointcloud.get_position();
+  const span<const float> radius_data = pointcloud.get_radius();
   const size_t num_points = pointcloud.num_points();
   const size_t num_steps = pointcloud.get_motion_steps();
 

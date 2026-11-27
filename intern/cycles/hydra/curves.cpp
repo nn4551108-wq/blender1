@@ -77,7 +77,7 @@ void HdCyclesCurves::PopulatePoints(HdSceneDelegate *sceneDelegate)
 
   std::copy_n(reinterpret_cast<const packed_float3 *>(points.data()),
               std::min(points.size(), _geom->num_keys()),
-              _geom->get_position_for_write());
+              _geom->get_position_for_write().begin());
 }
 
 void HdCyclesCurves::PopulateWidths(HdSceneDelegate *sceneDelegate)
@@ -93,7 +93,7 @@ void HdCyclesCurves::PopulateWidths(HdSceneDelegate *sceneDelegate)
   }
 
   const auto &widths = value.UncheckedGet<VtFloatArray>();
-  float *radius = _geom->get_radius_for_write();
+  const span<float> radius = _geom->get_radius_for_write();
 
   if (interpolation == HdInterpolationConstant) {
     TF_VERIFY(widths.size() == 1);

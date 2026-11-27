@@ -385,8 +385,10 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
 
           if (attr_P->has_motion()) {
             for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
-              curve.bounds_grow(
-                  k, attr_P->data<packed_float3>(attr_step), attr_R->data<float>(attr_step), bbox);
+              curve.bounds_grow(k,
+                                attr_P->data_span<packed_float3>(attr_step),
+                                attr_R->data_span<float>(attr_step),
+                                bbox);
             }
           }
         }
@@ -395,8 +397,8 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
         /* Points. */
         const PointCloud *pointcloud = static_cast<const PointCloud *>(ob->get_geometry());
         const int prim_offset = (params.top_level) ? pointcloud->prim_offset : 0;
-        const packed_float3 *points = pointcloud->get_position();
-        const float *radius = pointcloud->get_radius();
+        const span<const packed_float3> points = pointcloud->get_position();
+        const span<const float> radius = pointcloud->get_radius();
         const PointCloud::Point point = pointcloud->get_point(pidx - prim_offset);
 
         point.bounds_grow(points, radius, bbox);
@@ -422,7 +424,7 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
         const Mesh *mesh = static_cast<const Mesh *>(ob->get_geometry());
         const int prim_offset = (params.top_level) ? mesh->prim_offset : 0;
         const Mesh::Triangle triangle = mesh->get_triangle(pidx - prim_offset);
-        const packed_float3 *vpos = mesh->get_position();
+        const span<const packed_float3> vpos = mesh->get_position();
 
         triangle.bounds_grow(vpos, bbox);
 
@@ -432,7 +434,7 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
 
           if (attr_P->has_motion()) {
             for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
-              triangle.bounds_grow(attr_P->data<packed_float3>(attr_step), bbox);
+              triangle.bounds_grow(attr_P->data_span<packed_float3>(attr_step), bbox);
             }
           }
         }

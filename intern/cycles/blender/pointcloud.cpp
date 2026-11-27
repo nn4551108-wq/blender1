@@ -34,8 +34,8 @@ static void attr_create_motion_from_velocity(PointCloud &pointcloud,
   Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
   attr_P->add_motion(pointcloud);
   attr_R->add_motion(pointcloud);
-  const packed_float3 *P = pointcloud.get_position();
-  const float *radius = pointcloud.get_radius();
+  const span<const packed_float3> P = pointcloud.get_position();
+  const span<const float> radius = pointcloud.get_radius();
 
   /* Only export previous and next frame, we don't have any in between data. */
   const float motion_times[2] = {-1.0f, 1.0f};
@@ -282,8 +282,7 @@ static void export_pointcloud(const Scene &scene,
     pointcloud.tag_radius_modified();
   }
   else {
-    float *radius = pointcloud.get_radius_for_write();
-    std::fill(radius, radius + b_positions.size(), 0.01f);
+    std::ranges::fill(pointcloud.get_radius_for_write().first(b_positions.size()), 0.01f);
   }
 
   int *shader = pointcloud.get_shader().data();
@@ -361,7 +360,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
     /* If the buffer is shared from Blender and unchanged across frames, the
      * pointer matches the center step's, so the memcmp is skipped. */
     const packed_float3 *motion_P = attr_P->data<packed_float3>(attr_step);
-    const packed_float3 *center_P = pointcloud.get_position();
+    const packed_float3 *center_P = pointcloud.get_position().data();
     have_motion = motion_P != center_P &&
                   std::memcmp(motion_P, center_P, num_points * sizeof(packed_float3)) != 0;
   }

@@ -61,7 +61,7 @@ bool BVHUnaligned::compute_aligned_space(const BVHReference &ref, Transform &ali
     const Hair *hair = static_cast<const Hair *>(object->get_geometry());
     const Hair::Curve &curve = hair->get_curve(curve_index);
     const int key = curve.first_key + segment;
-    const packed_float3 *curve_keys = hair->get_position();
+    const span<const packed_float3> curve_keys = hair->get_position();
     const float3 v1 = curve_keys[key];
     const float3 v2 = curve_keys[key + 1];
     float length;

@@ -90,7 +90,7 @@ static void read_shader_output(const Scene &scene,
 {
   const array<int> &mesh_shaders = mesh.get_shader();
   const array<Node *> &mesh_used_shaders = mesh.get_used_shaders();
-  packed_float3 *mesh_verts = mesh.get_position_for_write();
+  const span<packed_float3> mesh_verts = mesh.get_position_for_write();
   const int num_verts = mesh.num_verts();
   const int num_motion_steps = mesh.get_motion_steps();
   vector<bool> done(num_verts, false);
@@ -140,7 +140,7 @@ static void read_shader_output(const Scene &scene,
  * specified triangles. Vertices not touched by any included triangle are left
  * at zero. */
 static void compute_vertex_normals(const Mesh &mesh,
-                                   const packed_float3 *verts_data,
+                                   span<const packed_float3> verts_data,
                                    const vector<bool> &tri_recompute,
                                    vector<float3> &vN)
 {
@@ -173,7 +173,7 @@ static void store_vertex_normals(const Mesh &mesh,
                                  const vector<float3> &vN_float,
                                  const vector<bool> &tri_recompute,
                                  const bool flip,
-                                 packed_normal *vN)
+                                 span<packed_normal> vN)
 {
   const size_t num_verts = mesh.num_verts();
   vector<bool> done(num_verts, false);
@@ -201,12 +201,12 @@ static void store_vertex_normals(const Mesh &mesh,
 /* Apply vertex normal delta from displacement to a set of corner normals.
  * For flat shaded triangles, use the new face normal directly. */
 static void apply_corner_normal_delta(const Mesh &mesh,
-                                      const packed_float3 *verts_data,
+                                      span<const packed_float3> verts_data,
                                       const vector<float3> &post_vN,
-                                      const float3 *pre_vN,
+                                      span<const float3> pre_vN,
                                       const vector<bool> &tri_recompute,
                                       const bool flip,
-                                      packed_normal *cN)
+                                      span<packed_normal> cN)
 {
   const bool *smooth = mesh.get_smooth().data();
 
@@ -249,7 +249,7 @@ static void save_pre_displacement_normals(const Mesh &mesh,
   const bool flip = mesh.transform_negative_scaled;
   const vector<bool> all_tris(num_triangles, true);
 
-  auto compute_normals = [&](const packed_float3 *verts_data) {
+  auto compute_normals = [&](span<const packed_float3> verts_data) {
     array<float3> result;
     result.resize(num_verts, zero_float3());
     vector<float3> vN(num_verts, zero_float3());
@@ -272,7 +272,7 @@ static void save_pre_displacement_normals(const Mesh &mesh,
     const int num_steps = mesh.get_motion_steps() - 1;
     pre_displace_motion_vN.resize(num_steps);
     for (int attr_step = 1; attr_step <= num_steps; attr_step++) {
-      const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
+      const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
       pre_displace_motion_vN[attr_step - 1] = compute_normals(mP);
     }
   }
@@ -291,10 +291,10 @@ static void recompute_displaced_corner_normals(Mesh &mesh,
   apply_corner_normal_delta(mesh,
                             mesh.get_position(),
                             vN_float,
-                            pre_displace_vN.data(),
+                            pre_displace_vN,
                             tri_recompute,
                             flip,
-                            attr_cN->data_for_write<packed_normal>());
+                            attr_cN->data_span_for_write<packed_normal>());
 
   /* Motion corner normals. */
   const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
@@ -303,19 +303,14 @@ static void recompute_displaced_corner_normals(Mesh &mesh,
     const size_t num_verts = mesh.num_verts();
 
     for (int attr_step = 1; attr_step < mesh.get_motion_steps(); attr_step++) {
-      const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
-      packed_normal *mcN = attr_cN->data_for_write<packed_normal>(attr_step);
+      const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
+      const span<packed_normal> mcN = attr_cN->data_span_for_write<packed_normal>(attr_step);
 
       vector<float3> mN_float(num_verts, zero_float3());
       compute_vertex_normals(mesh, mP, tri_recompute, mN_float);
 
-      apply_corner_normal_delta(mesh,
-                                mP,
-                                mN_float,
-                                pre_displace_motion_vN[attr_step - 1].data(),
-                                tri_recompute,
-                                flip,
-                                mcN);
+      apply_corner_normal_delta(
+          mesh, mP, mN_float, pre_displace_motion_vN[attr_step - 1], tri_recompute, flip, mcN);
     }
   }
 }
@@ -331,15 +326,15 @@ static void recompute_displaced_vertex_normals(Mesh &mesh,
   /* Static vertex normals. */
   Attribute *attr_vN = mesh.attributes.find(ATTR_STD_VERTEX_NORMAL);
   store_vertex_normals(
-      mesh, vN_float, tri_recompute, flip, attr_vN->data_for_write<packed_normal>());
+      mesh, vN_float, tri_recompute, flip, attr_vN->data_span_for_write<packed_normal>());
 
   /* Motion vertex normals. */
   const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
 
   if (mesh.has_motion_blur() && attr_P->has_motion() && attr_vN && attr_vN->has_motion()) {
     for (int attr_step = 1; attr_step < mesh.get_motion_steps(); attr_step++) {
-      const packed_float3 *mP = attr_P->data<packed_float3>(attr_step);
-      packed_normal *mN = attr_vN->data_for_write<packed_normal>(attr_step);
+      const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
+      const span<packed_normal> mN = attr_vN->data_span_for_write<packed_normal>(attr_step);
 
       vector<float3> mN_float(num_verts, zero_float3());
       compute_vertex_normals(mesh, mP, tri_recompute, mN_float);

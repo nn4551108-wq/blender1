@@ -122,14 +122,14 @@ class Geometry : public Node {
   bool has_surface_bssrdf; /* Set in the device_update_flags(). */
 
   /* Position attribute. */
-  const packed_float3 *get_position() const;
-  packed_float3 *get_position_for_write();
+  span<const packed_float3> get_position() const;
+  span<packed_float3> get_position_for_write();
   void tag_position_modified();
   bool position_is_modified() const;
 
   /* Radius attribute. */
-  const float *get_radius() const;
-  float *get_radius_for_write();
+  span<const float> get_radius() const;
+  span<float> get_radius_for_write();
   void tag_radius_modified();
   bool radius_is_modified() const;
 

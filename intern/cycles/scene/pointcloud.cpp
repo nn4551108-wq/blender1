@@ -13,15 +13,15 @@ CCL_NAMESPACE_BEGIN
 
 /* PointCloud Point */
 
-void PointCloud::Point::bounds_grow(const packed_float3 *points,
-                                    const float *radius,
+void PointCloud::Point::bounds_grow(span<const packed_float3> points,
+                                    span<const float> radius,
                                     BoundBox &bounds) const
 {
   bounds.grow(points[index], radius[index]);
 }
 
-void PointCloud::Point::bounds_grow(const packed_float3 *points,
-                                    const float *radius,
+void PointCloud::Point::bounds_grow(span<const packed_float3> points,
+                                    span<const float> radius,
                                     const Transform &aligned_space,
                                     BoundBox &bounds) const
 {
@@ -34,7 +34,7 @@ void PointCloud::Point::bounds_grow(const float4 &point, BoundBox &bounds) const
   bounds.grow(make_float3(point), point.w);
 }
 
-float4 PointCloud::Point::motion_key(const float *radius,
+float4 PointCloud::Point::motion_key(span<const float> radius,
                                      const Attribute &attr_P,
                                      const Attribute *attr_R,
                                      const size_t num_steps,
@@ -53,7 +53,7 @@ float4 PointCloud::Point::motion_key(const float *radius,
   return (1.0f - t) * curr_key + t * next_key;
 }
 
-float4 PointCloud::Point::point_for_step(const float *radius,
+float4 PointCloud::Point::point_for_step(span<const float> radius,
                                          const Attribute &attr_P,
                                          const Attribute *attr_R,
                                          const size_t step,
@@ -134,12 +134,13 @@ void PointCloud::copy_center_to_motion_step(const int motion_step)
 
   Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
   if (attr_P->has_motion()) {
-    std::copy_n(get_position(), numpoints, attr_P->data_for_write<packed_float3>(attr_step));
+    std::copy_n(
+        get_position().data(), numpoints, attr_P->data_for_write<packed_float3>(attr_step));
   }
 
   Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
   if (attr_R->has_motion()) {
-    std::copy_n(get_radius(), numpoints, attr_R->data_for_write<float>(attr_step));
+    std::copy_n(get_radius().data(), numpoints, attr_R->data_for_write<float>(attr_step));
   }
 
   /* Gaussian splat attributes. */
@@ -186,8 +187,8 @@ void PointCloud::compute_bounds()
 {
   BoundBox bnds = BoundBox::empty;
   const size_t numpoints = num_points();
-  const packed_float3 *points_data = get_position();
-  const float *radius_data = get_radius();
+  const span<const packed_float3> points_data = get_position();
+  const span<const float> radius_data = get_radius();
 
   if (numpoints > 0) {
     for (size_t i = 0; i < numpoints; i++) {
@@ -243,8 +244,8 @@ void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motio
   const float scalar = powf(fabsf(dot(cross(c0, c1), c2)), 1.0f / 3.0f);
 
   /* apply transform to points */
-  packed_float3 *points_data = get_position_for_write();
-  float *radius_data = get_radius_for_write();
+  const span<packed_float3> points_data = get_position_for_write();
+  const span<float> radius_data = get_radius_for_write();
   const size_t numpoints = num_points();
   for (size_t i = 0; i < numpoints; i++) {
     const float3 co = transform_point(&tfm, points_data[i]);
@@ -326,7 +327,7 @@ void PointCloud::update_gsplat_radii()
   const float4 *radiance_base_data = attr_radiance_base->data<float4>();
   const packed_float3 *scale_data = attr_scale->data<packed_float3>();
 
-  float *radius_data = get_radius_for_write();
+  const span<float> radius_data = get_radius_for_write();
 
   auto estimate_gsplat_radius = [](const float opacity, const float3 scale) -> float {
     /* Minimum response of the Gaussian splat which must be captured.

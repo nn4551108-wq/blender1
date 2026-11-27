@@ -26,20 +26,22 @@ class PointCloud : public Geometry {
   struct Point {
     int index;
 
-    void bounds_grow(const packed_float3 *points, const float *radius, BoundBox &bounds) const;
-    void bounds_grow(const packed_float3 *points,
-                     const float *radius,
+    void bounds_grow(span<const packed_float3> points,
+                     span<const float> radius,
+                     BoundBox &bounds) const;
+    void bounds_grow(span<const packed_float3> points,
+                     span<const float> radius,
                      const Transform &aligned_space,
                      BoundBox &bounds) const;
     void bounds_grow(const float4 &point, BoundBox &bounds) const;
 
-    float4 motion_key(const float *radius,
+    float4 motion_key(span<const float> radius,
                       const Attribute &attr_P,
                       const Attribute *attr_R,
                       const size_t num_steps,
                       const float time,
                       size_t p) const;
-    float4 point_for_step(const float *radius,
+    float4 point_for_step(span<const float> radius,
                           const Attribute &attr_P,
                           const Attribute *attr_R,
                           const size_t step,
