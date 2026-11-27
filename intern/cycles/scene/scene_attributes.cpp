@@ -13,7 +13,7 @@ NODE_DEFINE(SceneAttributes)
   SOCKET_FLOAT(time, "Time", 0);
   SOCKET_FLOAT(frame, "Frame", 1);
 
-  return type;
+  return *type;
 }
 
 SceneAttributes::SceneAttributes() : Node(get_node_type()) {}

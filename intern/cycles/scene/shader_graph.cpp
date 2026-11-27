@@ -64,13 +64,13 @@ void ShaderOutput::disconnect()
 
 /* Node */
 
-ShaderNode::ShaderNode(const NodeType *type) : Node(type)
+ShaderNode::ShaderNode(const NodeType &type) : Node(type)
 {
-  create_inputs_outputs(*type);
+  create_inputs_outputs(type);
 }
 
 ShaderNode::ShaderNode(const ShaderNode &other)
-    : Node(other.type), bump(other.bump), special_type(other.special_type)
+    : Node(*other.type), bump(other.bump), special_type(other.special_type)
 {
   /* Inputs and outputs are recreated, no links to other nodes will remain. */
   name = other.name;
@@ -726,7 +726,7 @@ void ShaderGraph::optimize_volume_output()
 
     /* Disable stochastic sampling on node if its contribution is nonlinear.
      * This defaults to true in the class, so we only need to disable it. */
-    if (nonlinear && node->type == AttributeNode::get_node_type()) {
+    if (nonlinear && node->is_node_type(AttributeNode::get_node_type())) {
       static_cast<AttributeNode *>(node)->stochastic_sample = false;
     }
     nonlinear = nonlinear || !node->is_linear_operation();
@@ -751,7 +751,7 @@ void ShaderGraph::optimize_volume_output()
 
   if (LOG_IS_ON(LOG_LEVEL_TRACE)) {
     for (ShaderNode *node : nodes) {
-      if (node->type == AttributeNode::get_node_type() &&
+      if (node->is_node_type(AttributeNode::get_node_type()) &&
           static_cast<AttributeNode *>(node)->stochastic_sample)
       {
         LOG_TRACE << "Volume attribute node " << node->name << " uses stochastic sampling";

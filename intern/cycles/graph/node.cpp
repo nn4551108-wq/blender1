@@ -15,9 +15,8 @@ CCL_NAMESPACE_BEGIN
 
 NodeOwner::~NodeOwner() = default;
 
-Node::Node(const NodeType *type_, ustring name_) : name(name_), type(type_)
+Node::Node(const NodeType &type_, ustring name_) : name(name_), type(&type_)
 {
-  assert(type);
 
   owner = nullptr;
   tag_modified();
@@ -774,10 +773,10 @@ size_t Node::get_total_size_in_bytes() const
   return total_size;
 }
 
-bool Node::is_a(const NodeType *type_) const
+bool Node::is_a(const NodeType &type_) const
 {
   for (const NodeType *base = type; base; base = base->base) {
-    if (base == type_) {
+    if (base == &type_) {
       return true;
     }
   }

@@ -140,7 +140,7 @@ class Geometry : public Node {
   size_t index;
 
   /* Constructor/Destructor */
-  explicit Geometry(const NodeType *node_type, const Type type);
+  explicit Geometry(const NodeType &node_type, const Type type);
   ~Geometry() override;
 
   /* Geometry */

@@ -258,7 +258,7 @@ size_t Mesh::num_verts() const
 
 NODE_DEFINE(Mesh)
 {
-  NodeType *type = NodeType::add("mesh", create, NodeType::NONE, Geometry::get_node_base_type());
+  NodeType *type = NodeType::add("mesh", create, NodeType::NONE, &Geometry::get_node_base_type());
 
   SOCKET_INT_ARRAY(triangles, "Triangles", array<int>());
   SOCKET_INT_ARRAY(shader, "Shader", array<int>());
@@ -319,7 +319,7 @@ NODE_DEFINE(Mesh)
   SOCKET_INT(subd_max_level, "Max Subdivision Level", 1);
   SOCKET_TRANSFORM(subd_objecttoworld, "Subdivision Object Transform", transform_identity());
 
-  return type;
+  return *type;
 }
 
 bool Mesh::need_tessellation() const
@@ -330,7 +330,7 @@ bool Mesh::need_tessellation() const
           subd_max_level_is_modified());
 }
 
-Mesh::Mesh(const NodeType *node_type, Type geom_type_)
+Mesh::Mesh(const NodeType &node_type, Type geom_type_)
     : Geometry(node_type, geom_type_), subd_attributes(*this, ATTR_PRIM_SUBD)
 {
   face_offset = 0;

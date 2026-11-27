@@ -41,12 +41,12 @@ NODE_ABSTRACT_DEFINE(Geometry)
 
   SOCKET_UINT(motion_steps, "Motion Steps", 0);
   SOCKET_BOOLEAN(use_motion_blur, "Use Motion Blur", false);
-  SOCKET_NODE_ARRAY(used_shaders, "Shaders", Shader::get_node_type());
+  SOCKET_NODE_ARRAY(used_shaders, "Shaders", &Shader::get_node_type());
 
-  return type;
+  return *type;
 }
 
-Geometry::Geometry(const NodeType *node_type, const Type type)
+Geometry::Geometry(const NodeType &node_type, const Type type)
     : Node(node_type), geometry_type(type), attributes(*this, ATTR_PRIM_GEOMETRY)
 {
   need_update_rebuild = false;

@@ -144,7 +144,7 @@ class ShaderOutput final : public ShaderIO {
 
 class ShaderNode : public Node {
  public:
-  explicit ShaderNode(const NodeType *type);
+  explicit ShaderNode(const NodeType &type);
   ShaderNode(const ShaderNode &other);
 
   void create_inputs_outputs(const NodeType &type);
@@ -396,7 +396,7 @@ class ShaderGraph : public NodeOwner {
   /* Create node from node type and add it to the shader graph. */
   ShaderNode &create_node(const NodeType &node_type)
   {
-    unique_ptr<Node> node = node_type.create(&node_type);
+    unique_ptr<Node> node = node_type.create(node_type);
     unique_ptr<ShaderNode> shader_node(static_cast<ShaderNode *>(node.release()));
     ShaderNode *shader_node_ptr = shader_node.get();
     this->add_node(std::move(shader_node));

@@ -62,7 +62,7 @@ class TextureMapping {
 
 class TextureNode : public ShaderNode {
  public:
-  explicit TextureNode(const NodeType *node_type) : ShaderNode(node_type) {}
+  explicit TextureNode(const NodeType &node_type) : ShaderNode(node_type) {}
   TextureMapping tex_mapping;
   NODE_SOCKET_API_STRUCT_MEMBER(float3, tex_mapping, translation)
   NODE_SOCKET_API_STRUCT_MEMBER(float3, tex_mapping, rotation)
@@ -80,7 +80,7 @@ class TextureNode : public ShaderNode {
 /* Any node which uses image manager's slot should be a subclass of this one. */
 class ImageSlotTextureNode : public TextureNode {
  public:
-  explicit ImageSlotTextureNode(const NodeType *node_type) : TextureNode(node_type)
+  explicit ImageSlotTextureNode(const NodeType &node_type) : TextureNode(node_type)
   {
     special_type = SHADER_SPECIAL_TYPE_IMAGE_SLOT;
   }
@@ -477,14 +477,14 @@ class ConvertNode : public ShaderNode {
   ustring value_string;
 
   static const int MAX_TYPE = 13;
-  static unique_ptr<Node> create(const NodeType *type);
+  static unique_ptr<Node> create(const NodeType &type);
   static const NodeType *(&get_node_types())[MAX_TYPE][MAX_TYPE];
   static bool register_on_init;
 };
 
 class BsdfBaseNode : public ShaderNode {
  public:
-  BsdfBaseNode(const NodeType *node_type);
+  BsdfBaseNode(const NodeType &node_type);
 
   bool is_linear_operation() override
   {
@@ -522,7 +522,7 @@ class BsdfBaseNode : public ShaderNode {
 
 class BsdfNode : public BsdfBaseNode {
  public:
-  explicit BsdfNode(const NodeType *node_type);
+  explicit BsdfNode(const NodeType &node_type);
   SHADER_NODE_BASE_CLASS(BsdfNode)
 
   template<typename T> void compile(SVMCompiler &compiler, const T &data);
@@ -951,7 +951,7 @@ class AmbientOcclusionNode : public ShaderNode {
 
 class VolumeNode : public ShaderNode {
  public:
-  VolumeNode(const NodeType *node_type);
+  VolumeNode(const NodeType &node_type);
   SHADER_NODE_BASE_CLASS(VolumeNode)
   bool is_linear_operation() override
   {
@@ -997,7 +997,7 @@ class AbsorptionVolumeNode : public VolumeNode {
 
 class ScatterVolumeNode : public VolumeNode {
  public:
-  ScatterVolumeNode(const NodeType *node_type);
+  ScatterVolumeNode(const NodeType &node_type);
   SHADER_NODE_CLASS(ScatterVolumeNode)
 
   NODE_SOCKET_API(float, anisotropy)
@@ -1746,7 +1746,7 @@ class BumpNode : public ShaderNode {
 
 class CurvesNode : public ShaderNode {
  public:
-  explicit CurvesNode(const NodeType *node_type);
+  explicit CurvesNode(const NodeType &node_type);
   SHADER_NODE_BASE_CLASS(CurvesNode)
 
   NODE_SOCKET_API_ARRAY(array<packed_float3>, curves)

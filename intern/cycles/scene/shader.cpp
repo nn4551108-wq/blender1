@@ -78,7 +78,7 @@ NODE_DEFINE(Shader)
 
   SOCKET_INT(pass_id, "Pass ID", 0);
 
-  return type;
+  return *type;
 }
 
 Shader::Shader() : Node(get_node_type())
@@ -130,11 +130,11 @@ static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
   if (node == nullptr) {
     return zero_float3();
   }
-  if (node->type == EmissionNode::get_node_type() ||
-      node->type == BackgroundNode::get_node_type() ||
-      node->type == PrincipledBsdfNode::get_node_type())
+  if (node->is_node_type(EmissionNode::get_node_type()) ||
+      node->is_node_type(BackgroundNode::get_node_type()) ||
+      node->is_node_type(PrincipledBsdfNode::get_node_type()))
   {
-    const bool is_principled = (node->type == PrincipledBsdfNode::get_node_type());
+    const bool is_principled = (node->is_node_type(PrincipledBsdfNode::get_node_type()));
     /* Emission and Background node. */
     const ShaderInput *color_in = &node->input(is_principled ? "Emission Color" : "Color");
     ShaderInput *strength_in = &node->input(is_principled ? "Emission Strength" : "Strength");
@@ -163,8 +163,8 @@ static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
 
     return estimate;
   }
-  if (node->type == LightFalloffNode::get_node_type() ||
-      node->type == IESLightNode::get_node_type())
+  if (node->is_node_type(LightFalloffNode::get_node_type()) ||
+      node->is_node_type(IESLightNode::get_node_type()))
   {
     /* Get strength from Light Falloff and IES texture node. */
     ShaderInput *strength_in = &node->input("Strength");
@@ -173,7 +173,7 @@ static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
     return (strength_in->link) ? output_estimate_emission(strength_in->link, is_constant) :
                                  make_float3(node->get_float(strength_in->socket_type));
   }
-  if (node->type == AddClosureNode::get_node_type()) {
+  if (node->is_node_type(AddClosureNode::get_node_type())) {
     /* Add Closure. */
     ShaderInput *closure1_in = &node->input("Closure1");
     ShaderInput *closure2_in = &node->input("Closure2");
@@ -187,7 +187,7 @@ static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
 
     return estimate1 + estimate2;
   }
-  if (node->type == MixClosureNode::get_node_type()) {
+  if (node->is_node_type(MixClosureNode::get_node_type())) {
     /* Mix Closure. */
     const ShaderInput *fac_in = &node->input("Fac");
     ShaderInput *closure1_in = &node->input("Closure1");
@@ -265,7 +265,7 @@ void Shader::estimate_emission()
      * are likely used for previewing and can be slow to build a light tree for on dense meshes. */
     float scale = 1.0f;
     const ShaderOutput *output = surf->link;
-    if (output && output->parent->type == EmissionNode::get_node_type()) {
+    if (output && output->parent->is_node_type(EmissionNode::get_node_type())) {
       const EmissionNode *emission_node = static_cast<const EmissionNode *>(output->parent);
       if (emission_node->from_auto_conversion) {
         scale = 0.1f;

@@ -51,7 +51,7 @@ NODE_DEFINE(BufferPass)
 
   SOCKET_INT(offset, "Offset", -1);
 
-  return type;
+  return *type;
 }
 
 BufferPass::BufferPass() : Node(get_node_type()) {}
@@ -106,7 +106,7 @@ NODE_DEFINE(BufferParams)
    *  - Skip offset, stride, and pass stride since those can be delivered from the passes and
    *    rest of the sockets. */
 
-  return type;
+  return *type;
 }
 
 BufferParams::BufferParams() : Node(get_node_type())

@@ -76,7 +76,7 @@ NODE_DEFINE(Object)
 {
   NodeType *type = NodeType::add("object", create);
 
-  SOCKET_NODE(geometry, "Geometry", Geometry::get_node_base_type());
+  SOCKET_NODE(geometry, "Geometry", &Geometry::get_node_base_type());
   SOCKET_TRANSFORM(tfm, "Transform", transform_identity());
   SOCKET_UINT(visibility, "Visibility", PATH_RAY_VISIBILITY_OBJECT_ALL);
   SOCKET_COLOR(color, "Color", zero_float3());
@@ -99,7 +99,7 @@ NODE_DEFINE(Object)
 
   SOCKET_BOOLEAN(is_bake_target, "Bake Target", false);
 
-  SOCKET_NODE(particle_system, "Particle System", ParticleSystem::get_node_type());
+  SOCKET_NODE(particle_system, "Particle System", &ParticleSystem::get_node_type());
   SOCKET_INT(particle_index, "Particle Index", 0);
 
   SOCKET_FLOAT(ao_distance, "AO Distance", 0.0f);
@@ -110,7 +110,7 @@ NODE_DEFINE(Object)
   SOCKET_UINT(blocker_shadow_set, "Shadow Set Index", 0);
   SOCKET_UINT64(shadow_set_membership, "Shadow Set Membership", LIGHT_LINK_MASK_ALL);
 
-  return type;
+  return *type;
 }
 
 Object::Object() : Node(get_node_type())

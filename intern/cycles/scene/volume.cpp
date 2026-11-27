@@ -33,13 +33,13 @@ CCL_NAMESPACE_BEGIN
 
 NODE_DEFINE(Volume)
 {
-  NodeType *type = NodeType::add("volume", create, NodeType::NONE, Mesh::get_node_type());
+  NodeType *type = NodeType::add("volume", create, NodeType::NONE, &Mesh::get_node_type());
 
   SOCKET_FLOAT(step_size, "Step Size", 0.0f);
   SOCKET_BOOLEAN(object_space, "Object Space", false);
   SOCKET_FLOAT(velocity_scale, "Velocity Scale", 1.0f);
 
-  return type;
+  return *type;
 }
 
 Volume::Volume() : Mesh(get_node_type(), Geometry::VOLUME)

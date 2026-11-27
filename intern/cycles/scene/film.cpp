@@ -128,7 +128,7 @@ NODE_DEFINE(Film)
                  "Denoising Pass Albedo Roughness Weighting",
                  true);
 
-  return type;
+  return *type;
 }
 
 Film::Film() : Node(get_node_type()), filter_table_offset_(TABLE_OFFSET_INVALID) {}

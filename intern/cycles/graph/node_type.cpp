@@ -236,9 +236,9 @@ static thread_mutex &types_on_init_mutex()
   return types_on_init_mutex_;
 }
 
-static std::vector<const NodeType *(*)()> &types_on_init()
+static std::vector<void (*)()> &types_on_init()
 {
-  static std::vector<const NodeType *(*)()> _types_on_init;
+  static std::vector<void (*)()> _types_on_init;
   return _types_on_init;
 }
 
@@ -251,7 +251,7 @@ static void ensure_types_initialized()
   types_on_init().clear();
 }
 
-bool NodeType::register_on_init(const NodeType *(*init_func)())
+bool NodeType::register_on_init(void (*init_func)())
 {
   thread_scoped_lock lock(types_on_init_mutex());
   types_on_init().push_back(init_func);

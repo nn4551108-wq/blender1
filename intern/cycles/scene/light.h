@@ -29,7 +29,7 @@ class Light : public Geometry {
  public:
   NODE_ABSTRACT_DECLARE;
 
-  Light(const NodeType *node_type, const Geometry::Type type);
+  Light(const NodeType &node_type, const Geometry::Type type);
 
   NODE_SOCKET_API(LightType, light_type)
   NODE_SOCKET_API(float3, strength)
@@ -91,7 +91,7 @@ class PointLight : public Light {
   NODE_DECLARE;
 
   PointLight();
-  PointLight(const NodeType *node_type, const Geometry::Type type) : Light(node_type, type) {};
+  PointLight(const NodeType &node_type, const Geometry::Type type) : Light(node_type, type) {};
 
   float area(const Transform &tfm) const override;
   void copy_to_kernel(KernelLight *klight,

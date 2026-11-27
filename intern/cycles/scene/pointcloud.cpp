@@ -69,7 +69,7 @@ float4 PointCloud::Point::point_for_step(const float *radius,
 NODE_DEFINE(PointCloud)
 {
   NodeType *type = NodeType::add(
-      "pointcloud", create, NodeType::NONE, Geometry::get_node_base_type());
+      "pointcloud", create, NodeType::NONE, &Geometry::get_node_base_type());
 
   SOCKET_INT_ARRAY(shader, "Shader", array<int>());
 
@@ -79,7 +79,7 @@ NODE_DEFINE(PointCloud)
 
   SOCKET_ENUM(render_as, "Render As", render_as_enum, RENDER_AS_POINTS);
 
-  return type;
+  return *type;
 }
 
 PointCloud::PointCloud() : Geometry(get_node_type(), Geometry::POINTCLOUD)

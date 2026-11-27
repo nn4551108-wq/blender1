@@ -38,7 +38,7 @@ class DiagSplit;
 
 class Mesh : public Geometry {
  protected:
-  Mesh(const NodeType *node_type_, Type geom_type_);
+  Mesh(const NodeType &node_type_, Type geom_type_);
 
  public:
   NODE_DECLARE

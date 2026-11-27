@@ -85,7 +85,7 @@ NODE_DEFINE(DenoiseParams)
   SOCKET_ENUM(quality, "Quality", *quality_enum, DENOISER_QUALITY_HIGH);
   SOCKET_FLOAT(upscale_factor, "Upscale Factor", 1.0f);
 
-  return type;
+  return *type;
 }
 
 DenoiseParams::DenoiseParams() : Node(get_node_type()) {}

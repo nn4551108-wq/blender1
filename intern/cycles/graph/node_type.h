@@ -123,7 +123,7 @@ struct NodeType {
   const SocketType *find_input(ustring name) const;
   const SocketType *find_output(ustring name) const;
 
-  using CreateFunc = unique_ptr<Node> (*)(const NodeType *);
+  using CreateFunc = unique_ptr<Node> (*)(const NodeType &);
 
   ustring name;
   Type type;
@@ -139,7 +139,7 @@ struct NodeType {
   static const NodeType *find(ustring name);
   static vector<ustring> type_names();
 
-  static bool register_on_init(const NodeType *(*init_func)());
+  static bool register_on_init(void (*init_func)());
 };
 
 /* Node Definition Macros
@@ -148,9 +148,9 @@ struct NodeType {
  * initialization order. */
 
 #define NODE_DECLARE \
-  static const NodeType *get_node_type(); \
-  template<typename T> static const NodeType *register_type(); \
-  static unique_ptr<Node> create(const NodeType *type); \
+  static const NodeType &get_node_type(); \
+  template<typename T> static const NodeType &register_type(); \
+  static unique_ptr<Node> create(const NodeType &type); \
   static const NodeType *node_type_; \
   static thread_mutex node_type_mutex_;
 
@@ -158,36 +158,36 @@ struct NodeType {
   const NodeType *structname::node_type_ = nullptr; \
   thread_mutex structname::node_type_mutex_; \
   static bool structname##_register_on_init = NodeType::register_on_init( \
-      structname::get_node_type); \
-  unique_ptr<Node> structname::create(const NodeType *) \
+      [] { structname::get_node_type(); }); \
+  unique_ptr<Node> structname::create(const NodeType &) \
   { \
     return make_unique<structname>(); \
   } \
-  const NodeType *structname::get_node_type() \
+  const NodeType &structname::get_node_type() \
   { \
     if (node_type_ == nullptr) { \
       thread_scoped_lock lock(node_type_mutex_); \
       if (node_type_ == nullptr) { \
-        node_type_ = structname::register_type<structname>(); \
+        node_type_ = &structname::register_type<structname>(); \
       } \
     } \
-    return node_type_; \
+    return *node_type_; \
   } \
-  template<typename T> const NodeType *structname::register_type()
+  template<typename T> const NodeType &structname::register_type()
 
 #define NODE_ABSTRACT_DECLARE \
-  template<typename T> static const NodeType *register_base_type(); \
-  static const NodeType *get_node_base_type();
+  template<typename T> static const NodeType &register_base_type(); \
+  static const NodeType &get_node_base_type();
 
 #define NODE_ABSTRACT_DEFINE(structname) \
-  const NodeType *structname::get_node_base_type() \
+  const NodeType &structname::get_node_base_type() \
   { \
     /* Base types constructed in this getter to ensure correct initialization \
      * order. Regular types are not so they are auto-registered for XML parsing. */ \
-    static const NodeType *node_base_type = register_base_type<structname>(); \
+    static const NodeType &node_base_type = register_base_type<structname>(); \
     return node_base_type; \
   } \
-  template<typename T> const NodeType *structname::register_base_type()
+  template<typename T> const NodeType &structname::register_base_type()
 
 /* Sock Definition Macros */
 

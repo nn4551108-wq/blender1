@@ -13,10 +13,10 @@ CCL_NAMESPACE_BEGIN
 NODE_ABSTRACT_DEFINE(Procedural)
 {
   const NodeType *type = NodeType::add("procedural_base", nullptr);
-  return type;
+  return *type;
 }
 
-Procedural::Procedural(const NodeType *type) : Node(type) {}
+Procedural::Procedural(const NodeType *type) : Node(*type) {}
 
 Procedural::~Procedural() = default;
 

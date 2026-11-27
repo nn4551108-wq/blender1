@@ -17,7 +17,7 @@ CCL_NAMESPACE_BEGIN
 NODE_DEFINE(ParticleSystem)
 {
   const NodeType *type = NodeType::add("particle_system", create);
-  return type;
+  return *type;
 }
 
 ParticleSystem::ParticleSystem() : Node(get_node_type()) {}

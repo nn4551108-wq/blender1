@@ -171,7 +171,7 @@ NODE_DEFINE(Camera)
 
   SOCKET_BOOLEAN(use_perspective_motion, "Use Perspective Motion", false);
 
-  return type;
+  return *type;
 }
 
 Camera::Camera() : Node(get_node_type())

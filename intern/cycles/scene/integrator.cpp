@@ -191,7 +191,7 @@ NODE_DEFINE(Integrator)
   SOCKET_ENUM(denoiser_quality, "Denoiser Quality", denoiser_quality_enum, DENOISER_QUALITY_HIGH);
   SOCKET_FLOAT(denoiser_upscale_factor, "Denoiser Upscale Factor", 1.0f);
 
-  return type;
+  return *type;
 }
 
 Integrator::Integrator() : Node(get_node_type()) {}

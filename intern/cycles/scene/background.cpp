@@ -28,11 +28,11 @@ NODE_DEFINE(Background)
   SOCKET_BOOLEAN(transparent_glass, "Transparent Glass", false);
   SOCKET_FLOAT(transparent_roughness_threshold, "Transparent Roughness Threshold", 0.0f);
 
-  SOCKET_NODE(shader, "Shader", Shader::get_node_type());
+  SOCKET_NODE(shader, "Shader", &Shader::get_node_type());
 
   SOCKET_STRING(lightgroup, "Light Group", ustring());
 
-  return type;
+  return *type;
 }
 
 Background::Background() : Node(get_node_type())

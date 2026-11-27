@@ -142,7 +142,7 @@ NODE_DEFINE(Pass)
   SOCKET_BOOLEAN(include_albedo, "Include Albedo", false);
   SOCKET_STRING(lightgroup, "Light Group", ustring());
 
-  return type;
+  return *type;
 }
 
 Pass::Pass() : Node(get_node_type()), is_auto_(false) {}

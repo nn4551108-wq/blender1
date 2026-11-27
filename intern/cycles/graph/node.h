@@ -90,7 +90,7 @@ struct NodeOwner {
 };
 
 struct Node {
-  explicit Node(const NodeType *type, ustring name = ustring());
+  explicit Node(const NodeType &type, ustring name = ustring());
   virtual ~Node() = 0;
 
   /* set values */
@@ -165,7 +165,13 @@ struct Node {
   size_t get_total_size_in_bytes() const;
 
   /* Type testing, taking into account base classes. */
-  bool is_a(const NodeType *type) const;
+  /** Node is of this type, or a type derived from it. */
+  bool is_a(const NodeType &type) const;
+  /** Node is of exactly this type. */
+  bool is_node_type(const NodeType &type) const
+  {
+    return this->type == &type;
+  }
 
   bool socket_is_modified(const SocketType &input) const;
 

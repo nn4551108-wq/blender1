@@ -293,7 +293,7 @@ NODE_DEFINE(ImageTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(alpha, "Alpha");
 
-  return type;
+  return *type;
 }
 
 ImageTextureNode::ImageTextureNode() : ImageSlotTextureNode(get_node_type())
@@ -348,11 +348,11 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
   ustring attribute;
   if (vector_in->link) {
     ShaderNode *node = vector_in->link->parent;
-    if (node->type == UVMapNode::get_node_type()) {
+    if (node->is_node_type(UVMapNode::get_node_type())) {
       const UVMapNode *uvmap = (UVMapNode *)node;
       attribute = uvmap->get_attribute();
     }
-    else if (node->type == TextureCoordinateNode::get_node_type()) {
+    else if (node->is_node_type(TextureCoordinateNode::get_node_type())) {
       if (vector_in->link != &node->output("UV")) {
         return;
       }
@@ -578,7 +578,7 @@ NODE_DEFINE(EnvironmentTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(alpha, "Alpha");
 
-  return type;
+  return *type;
 }
 
 EnvironmentTextureNode::EnvironmentTextureNode() : ImageSlotTextureNode(get_node_type())
@@ -946,7 +946,7 @@ NODE_DEFINE(SkyTextureNode)
   SOCKET_FLOAT(turbidity, "Turbidity", 2.2f);
   SOCKET_FLOAT(ground_albedo, "Ground Albedo", 0.3f);
 
-  return type;
+  return *type;
 }
 
 SkyTextureNode::SkyTextureNode() : TextureNode(get_node_type()) {}
@@ -1148,7 +1148,7 @@ NODE_DEFINE(GradientTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 GradientTextureNode::GradientTextureNode() : TextureNode(get_node_type()) {}
@@ -1216,7 +1216,7 @@ NODE_DEFINE(NoiseTextureNode)
   SOCKET_OUT_FLOAT(fac, "Fac");
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 NoiseTextureNode::NoiseTextureNode() : TextureNode(get_node_type()) {}
@@ -1282,7 +1282,7 @@ NODE_DEFINE(GaborTextureNode)
   SOCKET_OUT_FLOAT(phase, "Phase");
   SOCKET_OUT_FLOAT(intensity, "Intensity");
 
-  return type;
+  return *type;
 }
 
 GaborTextureNode::GaborTextureNode() : TextureNode(get_node_type()) {}
@@ -1366,7 +1366,7 @@ NODE_DEFINE(VoronoiTextureNode)
   SOCKET_OUT_FLOAT(w, "W");
   SOCKET_OUT_FLOAT(radius, "Radius");
 
-  return type;
+  return *type;
 }
 
 VoronoiTextureNode::VoronoiTextureNode() : TextureNode(get_node_type()) {}
@@ -1429,7 +1429,7 @@ NODE_DEFINE(IESLightNode)
 
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 IESLightNode::IESLightNode() : TextureNode(get_node_type())
@@ -1518,7 +1518,7 @@ NODE_DEFINE(WhiteNoiseTextureNode)
   SOCKET_OUT_FLOAT(value, "Value");
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 WhiteNoiseTextureNode::WhiteNoiseTextureNode() : ShaderNode(get_node_type()) {}
@@ -1587,7 +1587,7 @@ NODE_DEFINE(WaveTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 WaveTextureNode::WaveTextureNode() : TextureNode(get_node_type()) {}
@@ -1647,7 +1647,7 @@ NODE_DEFINE(MagicTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 MagicTextureNode::MagicTextureNode() : TextureNode(get_node_type()) {}
@@ -1695,7 +1695,7 @@ NODE_DEFINE(CheckerTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 CheckerTextureNode::CheckerTextureNode() : TextureNode(get_node_type()) {}
@@ -1754,7 +1754,7 @@ NODE_DEFINE(BrickTextureNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 BrickTextureNode::BrickTextureNode() : TextureNode(get_node_type()) {}
@@ -1812,7 +1812,7 @@ NODE_DEFINE(NormalNode)
   SOCKET_OUT_NORMAL(normal, "Normal");
   SOCKET_OUT_FLOAT(dot, "Dot");
 
-  return type;
+  return *type;
 }
 
 NormalNode::NormalNode() : ShaderNode(get_node_type()) {}
@@ -1857,7 +1857,7 @@ NODE_DEFINE(MappingNode)
 
   SOCKET_OUT_POINT(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 MappingNode::MappingNode() : ShaderNode(get_node_type()) {}
@@ -1902,7 +1902,7 @@ NODE_DEFINE(RGBToBWNode)
   SOCKET_IN_COLOR(color, "Color", zero_float3());
   SOCKET_OUT_FLOAT(val, "Val");
 
-  return type;
+  return *type;
 }
 
 RGBToBWNode::RGBToBWNode() : ShaderNode(get_node_type()) {}
@@ -1984,16 +1984,15 @@ const NodeType *(&ConvertNode::get_node_types()) [ConvertNode::MAX_TYPE][Convert
 
 bool ConvertNode::register_on_init = NodeType::register_on_init([] {
   ConvertNode::get_node_types();
-  return static_cast<const NodeType *>(nullptr);
 });
 
-unique_ptr<Node> ConvertNode::create(const NodeType *type)
+unique_ptr<Node> ConvertNode::create(const NodeType &type)
 {
-  return make_unique<ConvertNode>(type->inputs[0].type, type->outputs[0].type);
+  return make_unique<ConvertNode>(type.inputs[0].type, type.outputs[0].type);
 }
 
 ConvertNode::ConvertNode(SocketType::Type from_, SocketType::Type to_, bool autoconvert)
-    : ShaderNode(get_node_types()[from_][to_])
+    : ShaderNode(*get_node_types()[from_][to_])
 {
   from = from_;
   to = to_;
@@ -2175,7 +2174,7 @@ void ConvertNode::compile(OSLCompiler &compiler)
 
 /* Base type for all closure-type nodes */
 
-BsdfBaseNode::BsdfBaseNode(const NodeType *node_type) : ShaderNode(node_type)
+BsdfBaseNode::BsdfBaseNode(const NodeType &node_type) : ShaderNode(node_type)
 {
   special_type = SHADER_SPECIAL_TYPE_CLOSURE;
 }
@@ -2190,7 +2189,7 @@ bool BsdfBaseNode::has_bump()
 
 /* BSDF Closure */
 
-BsdfNode::BsdfNode(const NodeType *node_type) : BsdfBaseNode(node_type) {}
+BsdfNode::BsdfNode(const NodeType &node_type) : BsdfBaseNode(node_type) {}
 
 void BsdfNode::compile(SVMCompiler & /*compiler*/)
 {
@@ -2267,7 +2266,7 @@ NODE_DEFINE(MetallicBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 MetallicBsdfNode::MetallicBsdfNode() : BsdfNode(get_node_type())
@@ -2358,7 +2357,7 @@ NODE_DEFINE(GlossyBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 GlossyBsdfNode::GlossyBsdfNode() : BsdfNode(get_node_type())
@@ -2445,7 +2444,7 @@ NODE_DEFINE(GlassBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 GlassBsdfNode::GlassBsdfNode() : BsdfNode(get_node_type())
@@ -2522,7 +2521,7 @@ NODE_DEFINE(RefractionBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 RefractionBsdfNode::RefractionBsdfNode() : BsdfNode(get_node_type())
@@ -2566,7 +2565,7 @@ NODE_DEFINE(ToonBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 ToonBsdfNode::ToonBsdfNode() : BsdfNode(get_node_type())
@@ -2609,7 +2608,7 @@ NODE_DEFINE(SheenBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 SheenBsdfNode::SheenBsdfNode() : BsdfNode(get_node_type())
@@ -2646,7 +2645,7 @@ NODE_DEFINE(DiffuseBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 DiffuseBsdfNode::DiffuseBsdfNode() : BsdfNode(get_node_type())
@@ -2730,7 +2729,7 @@ NODE_DEFINE(OpenPBRBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 OpenPBRBsdfNode::OpenPBRBsdfNode() : BsdfBaseNode(get_node_type())
@@ -3241,7 +3240,7 @@ NODE_DEFINE(PrincipledBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 PrincipledBsdfNode::PrincipledBsdfNode() : BsdfBaseNode(get_node_type())
@@ -3467,7 +3466,7 @@ NODE_DEFINE(TranslucentBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 TranslucentBsdfNode::TranslucentBsdfNode() : BsdfNode(get_node_type())
@@ -3499,7 +3498,7 @@ NODE_DEFINE(TransparentBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 TransparentBsdfNode::TransparentBsdfNode() : BsdfNode(get_node_type())
@@ -3531,7 +3530,7 @@ NODE_DEFINE(RayPortalBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 RayPortalBsdfNode::RayPortalBsdfNode() : BsdfNode(get_node_type())
@@ -3579,7 +3578,7 @@ NODE_DEFINE(SubsurfaceScatteringNode)
 
   SOCKET_OUT_CLOSURE(BSSRDF, "BSSRDF");
 
-  return type;
+  return *type;
 }
 
 SubsurfaceScatteringNode::SubsurfaceScatteringNode() : BsdfNode(get_node_type())
@@ -3629,7 +3628,7 @@ NODE_DEFINE(EmissionNode)
 
   SOCKET_OUT_CLOSURE(emission, "Emission");
 
-  return type;
+  return *type;
 }
 
 EmissionNode::EmissionNode() : ShaderNode(get_node_type()) {}
@@ -3690,7 +3689,7 @@ NODE_DEFINE(BackgroundNode)
 
   SOCKET_OUT_CLOSURE(background, "Background");
 
-  return type;
+  return *type;
 }
 
 BackgroundNode::BackgroundNode() : ShaderNode(get_node_type()) {}
@@ -3750,7 +3749,7 @@ NODE_DEFINE(HoldoutNode)
 
   SOCKET_OUT_CLOSURE(holdout, "Holdout");
 
-  return type;
+  return *type;
 }
 
 HoldoutNode::HoldoutNode() : ShaderNode(get_node_type()) {}
@@ -3793,7 +3792,7 @@ NODE_DEFINE(AmbientOcclusionNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(ao, "AO");
 
-  return type;
+  return *type;
 }
 
 AmbientOcclusionNode::AmbientOcclusionNode() : ShaderNode(get_node_type()) {}
@@ -3831,7 +3830,7 @@ void AmbientOcclusionNode::compile(OSLCompiler &compiler)
 
 /* Volume Closure */
 
-VolumeNode::VolumeNode(const NodeType *node_type) : ShaderNode(node_type)
+VolumeNode::VolumeNode(const NodeType &node_type) : ShaderNode(node_type)
 {
   closure = CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID;
 }
@@ -3897,7 +3896,7 @@ NODE_DEFINE(AbsorptionVolumeNode)
 
   SOCKET_OUT_CLOSURE(volume, "Volume");
 
-  return type;
+  return *type;
 }
 
 AbsorptionVolumeNode::AbsorptionVolumeNode() : VolumeNode(get_node_type())
@@ -3941,10 +3940,10 @@ NODE_DEFINE(ScatterVolumeNode)
 
   SOCKET_OUT_CLOSURE(volume, "Volume");
 
-  return type;
+  return *type;
 }
 
-ScatterVolumeNode::ScatterVolumeNode(const NodeType *node_type) : VolumeNode(node_type)
+ScatterVolumeNode::ScatterVolumeNode(const NodeType &node_type) : VolumeNode(node_type)
 {
   closure = CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID;
 }
@@ -4013,7 +4012,7 @@ NODE_DEFINE(VolumeCoefficientsNode)
 
   SOCKET_OUT_CLOSURE(volume, "Volume");
 
-  return type;
+  return *type;
 }
 
 VolumeCoefficientsNode::VolumeCoefficientsNode() : ScatterVolumeNode(get_node_type())
@@ -4107,7 +4106,7 @@ NODE_DEFINE(PrincipledVolumeNode)
 
   SOCKET_OUT_CLOSURE(volume, "Volume");
 
-  return type;
+  return *type;
 }
 
 PrincipledVolumeNode::PrincipledVolumeNode() : VolumeNode(get_node_type())
@@ -4231,7 +4230,7 @@ NODE_DEFINE(PrincipledHairBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 PrincipledHairBsdfNode::PrincipledHairBsdfNode() : BsdfBaseNode(get_node_type())
@@ -4337,7 +4336,7 @@ NODE_DEFINE(HairBsdfNode)
 
   SOCKET_OUT_CLOSURE(BSDF, "BSDF");
 
-  return type;
+  return *type;
 }
 
 HairBsdfNode::HairBsdfNode() : BsdfNode(get_node_type())
@@ -4380,7 +4379,7 @@ NODE_DEFINE(GeometryNode)
   SOCKET_OUT_FLOAT(pointiness, "Pointiness");
   SOCKET_OUT_FLOAT(random_per_island, "Random Per Island");
 
-  return type;
+  return *type;
 }
 
 GeometryNode::GeometryNode() : ShaderNode(get_node_type())
@@ -4602,7 +4601,7 @@ NODE_DEFINE(TextureCoordinateNode)
   SOCKET_OUT_POINT(window, "Window");
   SOCKET_OUT_NORMAL(reflection, "Reflection");
 
-  return type;
+  return *type;
 }
 
 TextureCoordinateNode::TextureCoordinateNode() : ShaderNode(get_node_type()) {}
@@ -4863,7 +4862,7 @@ NODE_DEFINE(UVMapNode)
 
   SOCKET_OUT_POINT(UV, "UV");
 
-  return type;
+  return *type;
 }
 
 UVMapNode::UVMapNode() : ShaderNode(get_node_type()) {}
@@ -4978,7 +4977,7 @@ NODE_DEFINE(LightPathNode)
   SOCKET_OUT_FLOAT(transmission_depth, "Transmission Depth");
   SOCKET_OUT_FLOAT(portal_depth, "Portal Depth");
 
-  return type;
+  return *type;
 }
 
 LightPathNode::LightPathNode() : ShaderNode(get_node_type())
@@ -5159,7 +5158,7 @@ NODE_DEFINE(LightFalloffNode)
   SOCKET_OUT_FLOAT(linear, "Linear");
   SOCKET_OUT_FLOAT(constant, "Constant");
 
-  return type;
+  return *type;
 }
 
 LightFalloffNode::LightFalloffNode() : ShaderNode(get_node_type()) {}
@@ -5221,7 +5220,7 @@ NODE_DEFINE(ObjectInfoNode)
   SOCKET_OUT_FLOAT(material_index, "Material Index");
   SOCKET_OUT_FLOAT(random, "Random");
 
-  return type;
+  return *type;
 }
 
 ObjectInfoNode::ObjectInfoNode() : ShaderNode(get_node_type()) {}
@@ -5312,7 +5311,7 @@ NODE_DEFINE(ParticleInfoNode)
   SOCKET_OUT_VECTOR(velocity, "Velocity");
   SOCKET_OUT_VECTOR(angular_velocity, "Angular Velocity");
 
-  return type;
+  return *type;
 }
 
 ParticleInfoNode::ParticleInfoNode() : ShaderNode(get_node_type()) {}
@@ -5467,7 +5466,7 @@ NODE_DEFINE(HairInfoNode)
   SOCKET_OUT_NORMAL(tangent_normal, "Tangent Normal");
   SOCKET_OUT_FLOAT(index, "Random");
 
-  return type;
+  return *type;
 }
 
 HairInfoNode::HairInfoNode() : ShaderNode(get_node_type()) {}
@@ -5581,7 +5580,7 @@ NODE_DEFINE(PointInfoNode)
   SOCKET_OUT_FLOAT(radius, "Radius");
   SOCKET_OUT_FLOAT(random, "Random");
 
-  return type;
+  return *type;
 }
 
 PointInfoNode::PointInfoNode() : ShaderNode(get_node_type()) {}
@@ -5651,7 +5650,7 @@ NODE_DEFINE(VolumeInfoNode)
   SOCKET_OUT_FLOAT(flame, "Flame");
   SOCKET_OUT_FLOAT(temperature, "Temperature");
 
-  return type;
+  return *type;
 }
 
 VolumeInfoNode::VolumeInfoNode() : ShaderNode(get_node_type()) {}
@@ -5722,7 +5721,7 @@ NODE_DEFINE(VertexColorNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(alpha, "Alpha");
 
-  return type;
+  return *type;
 }
 
 VertexColorNode::VertexColorNode() : ShaderNode(get_node_type()) {}
@@ -5772,7 +5771,7 @@ NODE_DEFINE(ValueNode)
   SOCKET_FLOAT(value, "Value", 0.0f);
   SOCKET_OUT_FLOAT(value, "Value");
 
-  return type;
+  return *type;
 }
 
 ValueNode::ValueNode() : ShaderNode(get_node_type()) {}
@@ -5802,7 +5801,7 @@ NODE_DEFINE(ColorNode)
   SOCKET_COLOR(value, "Value", zero_float3());
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 ColorNode::ColorNode() : ShaderNode(get_node_type()) {}
@@ -5838,7 +5837,7 @@ NODE_DEFINE(AddClosureNode)
   SOCKET_IN_CLOSURE(closure2, "Closure2");
   SOCKET_OUT_CLOSURE(closure, "Closure");
 
-  return type;
+  return *type;
 }
 
 AddClosureNode::AddClosureNode() : ShaderNode(get_node_type())
@@ -5882,7 +5881,7 @@ NODE_DEFINE(MixClosureNode)
 
   SOCKET_OUT_CLOSURE(closure, "Closure");
 
-  return type;
+  return *type;
 }
 
 MixClosureNode::MixClosureNode() : ShaderNode(get_node_type())
@@ -5935,7 +5934,7 @@ NODE_DEFINE(MixClosureWeightNode)
   SOCKET_OUT_FLOAT(weight1, "Weight1");
   SOCKET_OUT_FLOAT(weight2, "Weight2");
 
-  return type;
+  return *type;
 }
 
 MixClosureWeightNode::MixClosureWeightNode() : ShaderNode(get_node_type()) {}
@@ -5968,7 +5967,7 @@ NODE_DEFINE(InvertNode)
 
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 InvertNode::InvertNode() : ShaderNode(get_node_type()) {}
@@ -6041,7 +6040,7 @@ NODE_DEFINE(MixNode)
 
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 MixNode::MixNode() : ShaderNode(get_node_type()) {}
@@ -6140,7 +6139,7 @@ NODE_DEFINE(MixColorNode)
 
   SOCKET_OUT_COLOR(result, "Result");
 
-  return type;
+  return *type;
 }
 
 MixColorNode::MixColorNode() : ShaderNode(get_node_type()) {}
@@ -6207,7 +6206,7 @@ NODE_DEFINE(MixFloatNode)
   SOCKET_BOOLEAN(use_clamp, "Use Clamp", true);
   SOCKET_OUT_FLOAT(result, "Result");
 
-  return type;
+  return *type;
 }
 
 MixFloatNode::MixFloatNode() : ShaderNode(get_node_type()) {}
@@ -6262,7 +6261,7 @@ NODE_DEFINE(MixVectorNode)
 
   SOCKET_OUT_VECTOR(result, "Result");
 
-  return type;
+  return *type;
 }
 
 MixVectorNode::MixVectorNode() : ShaderNode(get_node_type()) {}
@@ -6317,7 +6316,7 @@ NODE_DEFINE(MixVectorNonUniformNode)
 
   SOCKET_OUT_VECTOR(result, "Result");
 
-  return type;
+  return *type;
 }
 
 MixVectorNonUniformNode::MixVectorNonUniformNode() : ShaderNode(get_node_type()) {}
@@ -6374,7 +6373,7 @@ NODE_DEFINE(CombineColorNode)
 
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 CombineColorNode::CombineColorNode() : ShaderNode(get_node_type()) {}
@@ -6417,7 +6416,7 @@ NODE_DEFINE(CombineXYZNode)
 
   SOCKET_OUT_VECTOR(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 CombineXYZNode::CombineXYZNode() : ShaderNode(get_node_type()) {}
@@ -6470,7 +6469,7 @@ NODE_DEFINE(GammaNode)
   SOCKET_IN_FLOAT(gamma, "Gamma", 1.0f);
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 GammaNode::GammaNode() : ShaderNode(get_node_type()) {}
@@ -6523,7 +6522,7 @@ NODE_DEFINE(BrightContrastNode)
 
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 BrightContrastNode::BrightContrastNode() : ShaderNode(get_node_type()) {}
@@ -6570,7 +6569,7 @@ NODE_DEFINE(SeparateColorNode)
   SOCKET_OUT_FLOAT(g, "Green");
   SOCKET_OUT_FLOAT(b, "Blue");
 
-  return type;
+  return *type;
 }
 
 SeparateColorNode::SeparateColorNode() : ShaderNode(get_node_type()) {}
@@ -6620,7 +6619,7 @@ NODE_DEFINE(SeparateXYZNode)
   SOCKET_OUT_FLOAT(y, "Y");
   SOCKET_OUT_FLOAT(z, "Z");
 
-  return type;
+  return *type;
 }
 
 SeparateXYZNode::SeparateXYZNode() : ShaderNode(get_node_type()) {}
@@ -6679,7 +6678,7 @@ NODE_DEFINE(GetVectorComponentNode)
 
   SOCKET_OUT_FLOAT(value, "Value");
 
-  return type;
+  return *type;
 }
 
 GetVectorComponentNode::GetVectorComponentNode() : ShaderNode(get_node_type()) {}
@@ -6721,7 +6720,7 @@ NODE_DEFINE(HSVNode)
 
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 HSVNode::HSVNode() : ShaderNode(get_node_type()) {}
@@ -6760,7 +6759,7 @@ NODE_DEFINE(AttributeNode)
   SOCKET_OUT_FLOAT(fac, "Fac");
   SOCKET_OUT_FLOAT(alpha, "Alpha");
 
-  return type;
+  return *type;
 }
 
 AttributeNode::AttributeNode() : ShaderNode(get_node_type()) {}
@@ -6894,7 +6893,7 @@ NODE_DEFINE(CameraNode)
   SOCKET_OUT_FLOAT(view_z_depth, "View Z Depth");
   SOCKET_OUT_FLOAT(view_distance, "View Distance");
 
-  return type;
+  return *type;
 }
 
 CameraNode::CameraNode() : ShaderNode(get_node_type()) {}
@@ -6927,7 +6926,7 @@ NODE_DEFINE(FresnelNode)
 
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 FresnelNode::FresnelNode() : ShaderNode(get_node_type()) {}
@@ -6961,7 +6960,7 @@ NODE_DEFINE(LayerWeightNode)
   SOCKET_OUT_FLOAT(fresnel, "Fresnel");
   SOCKET_OUT_FLOAT(facing, "Facing");
 
-  return type;
+  return *type;
 }
 
 LayerWeightNode::LayerWeightNode() : ShaderNode(get_node_type()) {}
@@ -7009,7 +7008,7 @@ NODE_DEFINE(WireframeNode)
   SOCKET_IN_FLOAT(size, "Size", 0.01f);
   SOCKET_OUT_FLOAT(fac, "Fac");
 
-  return type;
+  return *type;
 }
 
 WireframeNode::WireframeNode() : ShaderNode(get_node_type()) {}
@@ -7060,7 +7059,7 @@ NODE_DEFINE(WavelengthNode)
   SOCKET_IN_FLOAT(wavelength, "Wavelength", 500.0f);
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 WavelengthNode::WavelengthNode() : ShaderNode(get_node_type()) {}
@@ -7089,7 +7088,7 @@ NODE_DEFINE(BlackbodyNode)
   SOCKET_IN_FLOAT(temperature, "Temperature", 1200.0f);
   SOCKET_OUT_COLOR(color, "Color");
 
-  return type;
+  return *type;
 }
 
 BlackbodyNode::BlackbodyNode() : ShaderNode(get_node_type()) {}
@@ -7129,7 +7128,7 @@ NODE_DEFINE(OutputNode)
   SOCKET_IN_VECTOR(displacement, "Displacement", zero_float3());
   SOCKET_IN_NORMAL(normal, "Normal", zero_float3());
 
-  return type;
+  return *type;
 }
 
 OutputNode::OutputNode() : ShaderNode(get_node_type())
@@ -7186,7 +7185,7 @@ NODE_DEFINE(MapRangeNode)
 
   SOCKET_OUT_FLOAT(result, "Result");
 
-  return type;
+  return *type;
 }
 
 MapRangeNode::MapRangeNode() : ShaderNode(get_node_type()) {}
@@ -7270,7 +7269,7 @@ NODE_DEFINE(VectorMapRangeNode)
 
   SOCKET_OUT_VECTOR(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 VectorMapRangeNode::VectorMapRangeNode() : ShaderNode(get_node_type()) {}
@@ -7327,7 +7326,7 @@ NODE_DEFINE(ClampNode)
 
   SOCKET_OUT_FLOAT(result, "Result");
 
-  return type;
+  return *type;
 }
 
 ClampNode::ClampNode() : ShaderNode(get_node_type()) {}
@@ -7374,7 +7373,7 @@ NODE_DEFINE(OutputAOVNode)
 
   SOCKET_STRING(name, "AOV Name", ustring(""));
 
-  return type;
+  return *type;
 }
 
 OutputAOVNode::OutputAOVNode() : ShaderNode(get_node_type())
@@ -7480,7 +7479,7 @@ NODE_DEFINE(MathNode)
 
   SOCKET_OUT_FLOAT(value, "Value");
 
-  return type;
+  return *type;
 }
 
 MathNode::MathNode() : ShaderNode(get_node_type()) {}
@@ -7573,7 +7572,7 @@ NODE_DEFINE(BooleanMathNode)
 
   SOCKET_OUT_INT(boolean, "Boolean");
 
-  return type;
+  return *type;
 }
 
 BooleanMathNode::BooleanMathNode() : ShaderNode(get_node_type()) {}
@@ -7638,7 +7637,7 @@ NODE_DEFINE(IntegerMathNode)
 
   SOCKET_OUT_INT(value, "Value");
 
-  return type;
+  return *type;
 }
 
 IntegerMathNode::IntegerMathNode() : ShaderNode(get_node_type()) {}
@@ -7722,7 +7721,7 @@ NODE_DEFINE(VectorMathNode)
   SOCKET_OUT_FLOAT(value, "Value");
   SOCKET_OUT_VECTOR(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 VectorMathNode::VectorMathNode() : ShaderNode(get_node_type()) {}
@@ -7811,7 +7810,7 @@ NODE_DEFINE(VectorRotateNode)
   SOCKET_IN_FLOAT(angle, "Angle", 0.0f);
   SOCKET_OUT_VECTOR(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 VectorRotateNode::VectorRotateNode() : ShaderNode(get_node_type()) {}
@@ -7861,7 +7860,7 @@ NODE_DEFINE(VectorTransformNode)
   SOCKET_IN_VECTOR(vector, "Vector", zero_float3());
   SOCKET_OUT_VECTOR(vector, "Vector");
 
-  return type;
+  return *type;
 }
 
 VectorTransformNode::VectorTransformNode() : ShaderNode(get_node_type()) {}
@@ -7910,7 +7909,7 @@ NODE_DEFINE(BumpNode)
 
   SOCKET_OUT_NORMAL(normal, "Normal");
 
-  return type;
+  return *type;
 }
 
 BumpNode::BumpNode() : ShaderNode(get_node_type())
@@ -7961,7 +7960,7 @@ void BumpNode::constant_fold(const ConstantFolder &folder)
 
 /* Curves node */
 
-CurvesNode::CurvesNode(const NodeType *node_type) : ShaderNode(node_type) {}
+CurvesNode::CurvesNode(const NodeType &node_type) : ShaderNode(node_type) {}
 
 void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput &value_in)
 {
@@ -8049,7 +8048,7 @@ NODE_DEFINE(RGBCurvesNode)
 
   SOCKET_OUT_COLOR(value, "Color");
 
-  return type;
+  return *type;
 }
 
 RGBCurvesNode::RGBCurvesNode() : CurvesNode(get_node_type()) {}
@@ -8085,7 +8084,7 @@ NODE_DEFINE(VectorCurvesNode)
 
   SOCKET_OUT_VECTOR(value, "Vector");
 
-  return type;
+  return *type;
 }
 
 VectorCurvesNode::VectorCurvesNode() : CurvesNode(get_node_type()) {}
@@ -8121,7 +8120,7 @@ NODE_DEFINE(FloatCurveNode)
 
   SOCKET_OUT_FLOAT(value, "Value");
 
-  return type;
+  return *type;
 }
 
 FloatCurveNode::FloatCurveNode() : ShaderNode(get_node_type()) {}
@@ -8197,7 +8196,7 @@ NODE_DEFINE(RGBRampNode)
   SOCKET_OUT_COLOR(color, "Color");
   SOCKET_OUT_FLOAT(alpha, "Alpha");
 
-  return type;
+  return *type;
 }
 
 RGBRampNode::RGBRampNode() : ShaderNode(get_node_type()) {}
@@ -8269,7 +8268,7 @@ NODE_DEFINE(SetNormalNode)
   SOCKET_IN_VECTOR(direction, "Direction", zero_float3());
   SOCKET_OUT_NORMAL(normal, "Normal");
 
-  return type;
+  return *type;
 }
 
 SetNormalNode::SetNormalNode() : ShaderNode(get_node_type()) {}
@@ -8291,7 +8290,7 @@ void SetNormalNode::compile(OSLCompiler &compiler)
 
 /* OSLNode */
 
-OSLNode::OSLNode() : ShaderNode(new NodeType(NodeType::SHADER))
+OSLNode::OSLNode() : ShaderNode(*new NodeType(NodeType::SHADER))
 {
   special_type = SHADER_SPECIAL_TYPE_OSL;
   has_emission = false;
@@ -8415,7 +8414,7 @@ NODE_DEFINE(NormalMapNode)
 
   SOCKET_OUT_NORMAL(normal, "Normal");
 
-  return type;
+  return *type;
 }
 
 NormalMapNode::NormalMapNode() : ShaderNode(get_node_type()) {}
@@ -8551,7 +8550,7 @@ NODE_DEFINE(RadialTilingNode)
   SOCKET_OUT_FLOAT(max_unit_parameter, "Segment Width");
   SOCKET_OUT_FLOAT(x_axis_A_angle_bisector, "Segment Rotation");
 
-  return type;
+  return *type;
 }
 
 RadialTilingNode::RadialTilingNode() : ShaderNode(get_node_type()) {}
@@ -8599,7 +8598,7 @@ NODE_DEFINE(TangentNode)
 
   SOCKET_OUT_NORMAL(tangent, "Tangent");
 
-  return type;
+  return *type;
 }
 
 TangentNode::TangentNode() : ShaderNode(get_node_type()) {}
@@ -8681,7 +8680,7 @@ NODE_DEFINE(BevelNode)
 
   SOCKET_OUT_NORMAL(bevel, "Normal");
 
-  return type;
+  return *type;
 }
 
 BevelNode::BevelNode() : ShaderNode(get_node_type()) {}
@@ -8723,7 +8722,7 @@ NODE_DEFINE(DisplacementNode)
 
   SOCKET_OUT_VECTOR(displacement, "Displacement");
 
-  return type;
+  return *type;
 }
 
 DisplacementNode::DisplacementNode() : ShaderNode(get_node_type()) {}
@@ -8775,7 +8774,7 @@ NODE_DEFINE(VectorDisplacementNode)
 
   SOCKET_OUT_VECTOR(displacement, "Displacement");
 
-  return type;
+  return *type;
 }
 
 VectorDisplacementNode::VectorDisplacementNode() : ShaderNode(get_node_type()) {}
@@ -8905,7 +8904,7 @@ NODE_DEFINE(RaycastNode)
 
   SOCKET_BOOLEAN(only_local, "Only Local", false);
 
-  return type;
+  return *type;
 }
 
 RaycastNode::RaycastNode() : ShaderNode(get_node_type()) {}
@@ -9088,7 +9087,7 @@ NODE_DEFINE(SceneTimeNode)
   SOCKET_OUT_FLOAT(seconds, "Seconds");
   SOCKET_OUT_FLOAT(frame, "Frame");
 
-  return type;
+  return *type;
 }
 
 SceneTimeNode::SceneTimeNode() : ShaderNode(get_node_type())

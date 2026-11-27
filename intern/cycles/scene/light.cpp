@@ -85,7 +85,8 @@ static void shade_background_pixels(Device &device,
 
 NODE_ABSTRACT_DEFINE(Light)
 {
-  NodeType *type = NodeType::add("light", nullptr, NodeType::NONE, Geometry::get_node_base_type());
+  NodeType *type = NodeType::add(
+      "light", nullptr, NodeType::NONE, &Geometry::get_node_base_type());
 
   static NodeEnum type_enum;
   type_enum.insert("point", LIGHT_POINT);
@@ -107,20 +108,20 @@ NODE_ABSTRACT_DEFINE(Light)
 
   SOCKET_BOOLEAN(normalize, "Normalize", true);
 
-  return type;
+  return *type;
 }
 
-Light::Light(const NodeType *node_type, const Geometry::Type type) : Geometry(node_type, type) {}
+Light::Light(const NodeType &node_type, const Geometry::Type type) : Geometry(node_type, type) {}
 
 NODE_DEFINE(PointLight)
 {
   NodeType *type = NodeType::add(
-      "pointlight", create, NodeType::NONE, Light::get_node_base_type());
+      "pointlight", create, NodeType::NONE, &Light::get_node_base_type());
 
   SOCKET_FLOAT(radius, "Radius", 0.0f);
   SOCKET_BOOLEAN(is_sphere, "Is Sphere", true);
 
-  return type;
+  return *type;
 }
 
 PointLight::PointLight() : Light(get_node_type(), Geometry::POINT_LIGHT)
@@ -159,12 +160,13 @@ void PointLight::copy_to_kernel(KernelLight *klight,
 
 NODE_DEFINE(SpotLight)
 {
-  NodeType *type = NodeType::add("spotlight", create, NodeType::NONE, PointLight::get_node_type());
+  NodeType *type = NodeType::add(
+      "spotlight", create, NodeType::NONE, &PointLight::get_node_type());
 
   SOCKET_FLOAT(angle, "Angle", M_PI_4_F);
   SOCKET_FLOAT(smooth, "Smooth", 0.0f);
 
-  return type;
+  return *type;
 }
 
 SpotLight::SpotLight() : PointLight(get_node_type(), Geometry::SPOT_LIGHT)
@@ -199,7 +201,8 @@ void SpotLight::copy_to_kernel(KernelLight *klight, const Scene &scene, const Ob
 
 NODE_DEFINE(AreaLight)
 {
-  NodeType *type = NodeType::add("arealight", create, NodeType::NONE, Light::get_node_base_type());
+  NodeType *type = NodeType::add(
+      "arealight", create, NodeType::NONE, &Light::get_node_base_type());
 
   SOCKET_FLOAT(sizeu, "Size U", 1.0f);
   SOCKET_FLOAT(sizev, "Size V", 1.0f);
@@ -207,7 +210,7 @@ NODE_DEFINE(AreaLight)
   SOCKET_FLOAT(spread, "Spread", M_PI_F);
   SOCKET_BOOLEAN(is_portal, "Is Portal", false);
 
-  return type;
+  return *type;
 }
 
 AreaLight::AreaLight() : Light(get_node_type(), Geometry::AREA_LIGHT)
@@ -280,11 +283,11 @@ void AreaLight::copy_to_kernel(KernelLight *klight, const Scene &scene, const Ob
 
 NODE_DEFINE(SunLight)
 {
-  NodeType *type = NodeType::add("sunlight", create, NodeType::NONE, Light::get_node_base_type());
+  NodeType *type = NodeType::add("sunlight", create, NodeType::NONE, &Light::get_node_base_type());
 
   SOCKET_FLOAT(angle, "Angle", 0.0f);
 
-  return type;
+  return *type;
 }
 
 SunLight::SunLight() : Light(get_node_type(), Geometry::SUN_LIGHT)
@@ -323,12 +326,12 @@ void SunLight::copy_to_kernel(KernelLight *klight, const Scene &scene, const Obj
 NODE_DEFINE(BackgroundLight)
 {
   NodeType *type = NodeType::add(
-      "backgroundlight", create, NodeType::NONE, Light::get_node_base_type());
+      "backgroundlight", create, NodeType::NONE, &Light::get_node_base_type());
 
   SOCKET_INT(map_resolution, "Map Resolution", 0);
   SOCKET_FLOAT(average_radiance, "Average Radiance", 0.0f);
 
-  return type;
+  return *type;
 }
 
 BackgroundLight::BackgroundLight() : Light(get_node_type(), Geometry::BACKGROUND_LIGHT)
@@ -1241,7 +1244,7 @@ void LightManager::device_update_background(Device &device,
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
   for (ShaderNode *node : shader->graph->nodes) {
-    if (node->type == EnvironmentTextureNode::get_node_type()) {
+    if (node->is_node_type(EnvironmentTextureNode::get_node_type())) {
       EnvironmentTextureNode *env = (EnvironmentTextureNode *)node;
       if (!env->handle.empty()) {
         const ImageMetaData metadata = env->handle.metadata(progress);
@@ -1249,7 +1252,7 @@ void LightManager::device_update_background(Device &device,
         environment_res.y = max(environment_res.y, (int)metadata.height);
       }
     }
-    if (node->type == SkyTextureNode::get_node_type()) {
+    if (node->is_node_type(SkyTextureNode::get_node_type())) {
       SkyTextureNode *sky = (SkyTextureNode *)node;
       if (sky->get_sun_disc()) {
         /* Ensure that the input coordinates aren't transformed before they reach the node.
@@ -1258,7 +1261,7 @@ void LightManager::device_update_background(Device &device,
         const ShaderInput *vec_in = sky->find_input("Vector");
         if (vec_in && vec_in->link && vec_in->link->parent) {
           ShaderNode *vec_src = vec_in->link->parent;
-          if ((vec_src->type != TextureCoordinateNode::get_node_type()) ||
+          if ((!vec_src->is_node_type(TextureCoordinateNode::get_node_type())) ||
               (vec_in->link != &vec_src->output("Generated")))
           {
             environment_res.x = max(environment_res.x, 4096);

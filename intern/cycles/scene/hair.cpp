@@ -221,12 +221,12 @@ void Hair::Curve::cardinal_keys_for_step(const Attribute &attr_P,
 
 NODE_DEFINE(Hair)
 {
-  NodeType *type = NodeType::add("hair", create, NodeType::NONE, Geometry::get_node_base_type());
+  NodeType *type = NodeType::add("hair", create, NodeType::NONE, &Geometry::get_node_base_type());
 
   SOCKET_INT_ARRAY(curve_first_key, "Curve First Key", array<int>());
   SOCKET_INT_ARRAY(curve_shader, "Curve Shader", array<int>());
 
-  return type;
+  return *type;
 }
 
 Hair::Hair() : Geometry(get_node_type(), Geometry::HAIR)
