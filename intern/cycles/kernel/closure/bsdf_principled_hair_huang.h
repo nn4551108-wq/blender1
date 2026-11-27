@@ -922,7 +922,7 @@ ccl_device void bsdf_hair_huang_blur(ccl_private ShaderClosure *sc, const float 
 
 /* Hair Albedo. Computed by summing up geometric series, assuming circular cross-section and
  * specular reflection. */
-ccl_device Spectrum bsdf_hair_huang_albedo(const ccl_private ShaderData * /*sd*/,
+ccl_device Spectrum bsdf_hair_huang_albedo(const ccl_private ShaderData & /*sd*/,
                                            const ccl_private ShaderClosure *sc)
 {
   ccl_private const HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;

@@ -361,7 +361,7 @@ ccl_device void osl_closure_dielectric_bsdf_setup(KernelGlobals kg,
 
   if (layer_albedo != nullptr) {
     if (!(sd->runtime_flag & SR_BSDF_HAS_TRANSMISSION)) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, *sd, *(ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -528,7 +528,7 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
 
   if (layer_albedo != nullptr) {
     if (has_reflection && !has_transmission) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, *sd, *(ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -680,7 +680,7 @@ ccl_device void osl_closure_microfacet_setup(KernelGlobals kg,
 
   if (layer_albedo != nullptr) {
     if (closure->refract == 0) {
-      *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+      *layer_albedo = closure_layer_albedo(kg, *sd, *(ccl_private ShaderClosure *)bsdf);
     }
     else {
       *layer_albedo = one_float3();
@@ -812,7 +812,7 @@ ccl_device void osl_closure_microfacet_multi_ggx_aniso_setup(
   bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd->wi, rgb_to_spectrum(closure->color));
 
   if (layer_albedo != nullptr) {
-    *layer_albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
+    *layer_albedo = closure_layer_albedo(kg, *sd, *(ccl_private ShaderClosure *)bsdf);
   }
 }
 

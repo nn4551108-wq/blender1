@@ -695,7 +695,7 @@ ccl_device void bsdf_blur(ccl_private ShaderClosure &sc, const float roughness)
 }
 
 ccl_device_inline Spectrum bsdf_albedo(KernelGlobals kg,
-                                       const ccl_private ShaderData *sd,
+                                       const ccl_private ShaderData &sd,
                                        const ccl_private ShaderClosure &sc,
                                        const bool reflection,
                                        const bool transmission)
@@ -713,13 +713,13 @@ ccl_device_inline Spectrum bsdf_albedo(KernelGlobals kg,
 #if defined(__SVM__) || defined(__OSL__)
   if (CLOSURE_IS_BSDF_MICROFACET(sc.type)) {
     albedo = bsdf_microfacet_estimate_albedo(
-        kg, sd->wi, (const ccl_private MicrofacetBsdf *)&sc, reflection, transmission);
+        kg, sd.wi, (const ccl_private MicrofacetBsdf *)&sc, reflection, transmission);
   }
 #  ifdef __PRINCIPLED_HAIR__
   else if (sc.type == CLOSURE_BSDF_HAIR_CHIANG_ID) {
     /* TODO(lukas): Principled Hair could also be split into a glossy and a transmission component,
      * similar to Glass BSDFs. */
-    albedo = bsdf_hair_chiang_albedo(*sd, &sc);
+    albedo = bsdf_hair_chiang_albedo(sd, &sc);
   }
   else if (sc.type == CLOSURE_BSDF_HAIR_HUANG_ID) {
     albedo = bsdf_hair_huang_albedo(sd, &sc);
@@ -730,7 +730,7 @@ ccl_device_inline Spectrum bsdf_albedo(KernelGlobals kg,
 }
 
 ccl_device_inline Spectrum closure_albedo(KernelGlobals kg,
-                                          const ccl_private ShaderData *sd,
+                                          const ccl_private ShaderData &sd,
                                           const ccl_private ShaderClosure &sc,
                                           const bool reflection,
                                           const bool transmission)
@@ -741,7 +741,7 @@ ccl_device_inline Spectrum closure_albedo(KernelGlobals kg,
 /* Compute albedo used for layering this BSDF on top of another. The albedo is usually the
  * reflection albedo. */
 ccl_device_inline Spectrum closure_layer_albedo(KernelGlobals kg,
-                                                const ccl_private ShaderData *sd,
+                                                const ccl_private ShaderData &sd,
                                                 const ccl_private ShaderClosure &sc)
 {
   /* Use `reduce_max()` to keep compatibility, need to check OSL and OpenPBR spec if we should

@@ -97,7 +97,7 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
       continue;
     }
 
-    const Spectrum albedo = closure_albedo(kg, &sd, *sc, true, true);
+    const Spectrum albedo = closure_albedo(kg, sd, *sc, true, true);
     const float closure_weight = average(albedo);
 
     /* All closures contribute to the normal feature, but only diffuse-like ones to the albedo. */

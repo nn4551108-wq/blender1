@@ -479,8 +479,7 @@ ccl_device
               kg, *bsdf, sd.wi, *fresnel, is_multiggx);
 
           /* Attenuate lower layers */
-          const Spectrum albedo = closure_layer_albedo(
-              kg, &sd, *(ccl_private ShaderClosure *)bsdf);
+          const Spectrum albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
           weight = closure_layering_weight(albedo, weight);
         }
       }
@@ -686,8 +685,7 @@ ccl_device
               kg, *bsdf, sd, *fresnel, reflective_caustics, refractive_caustics);
 
           /* Attenuate lower layers */
-          const Spectrum albedo = closure_layer_albedo(
-              kg, &sd, *(ccl_private ShaderClosure *)bsdf);
+          const Spectrum albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
           weight = closure_layering_weight(albedo, weight);
         }
       }
