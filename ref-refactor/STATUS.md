@@ -72,13 +72,11 @@ parameters and return values. Most are not hint material:
 
 Done by hand on `ref-refactor-base`: node socket getters, `ShaderNode::clone()`,
 node types (with `Node::is_node_type()`), `ShaderNode::find_input()`, and spans
-for host side arrays (`util/span.h`). Spans were not used for:
+for host side arrays (`util/span.h`), including `Attribute::data_span()` and
+geometry positions and radii. OptiX, HIP-RT and Metal code was edited without
+compiling it on the development machine, check those builds. Spans were not
+used for:
 
-- `Mesh::Triangle`, `Hair::Curve` and `PointCloud::Point` methods taking vertex
-  arrays, since OptiX and HIP-RT device code calls them, which is not compiled
-  on the development machine.
-- Data from `Attribute::data<T>()`, which returns a pointer without size. Span
-  accessors on `Attribute` would be needed first.
 - Kernel shared code (`util/math_*.h`, `util/transform.h`), as GPU kernels
   can't use `std::span`.
 - Functions doing pointer arithmetic internally, like `IESFile::pack()`.
@@ -98,8 +96,6 @@ From the directory review agents and manual review:
 - Members stored as pointers that could be references: `PathTrace` and
   `PathTraceWork` `film_` and `device_scene_`, `ShaderEval` `device_` and
   `progress_`, `PathTraceTile::path_trace_`, `RenderScheduler::tile_manager_`.
-- `Attribute` span accessors, then spans for attribute based normals and
-  motion data (`mesh_displace.cpp`, `blender/mesh.cpp`).
 - `Attribute::resize` is blocked by the name based inactive code check
   (OptiX/HIPRT) and a dependent `resize` call.
 - `VolumeNode::compile`: callers pass `nullptr` for optional sockets; a variant
