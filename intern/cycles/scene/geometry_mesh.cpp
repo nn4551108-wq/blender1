@@ -58,8 +58,8 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
   if (tri_size != 0) {
     progress.set_status("Updating Mesh", "Computing normals");
 
-    uint *tri_shader = dscene.tri_shader.alloc(tri_size);
-    packed_uint3 *tri_vindex = dscene.tri_vindex.alloc(tri_size);
+    const span<uint> tri_shader(dscene.tri_shader.alloc(tri_size), tri_size);
+    const span<packed_uint3> tri_vindex(dscene.tri_vindex.alloc(tri_size), tri_size);
 
     const bool copy_all_data = dscene.tri_shader.need_realloc() ||
                                dscene.tri_vindex.need_realloc();
@@ -71,11 +71,11 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
         if (mesh->shader_is_modified() || mesh->smooth_is_modified() ||
             mesh->triangles_is_modified() || copy_all_data)
         {
-          mesh->pack_shaders(scene, &tri_shader[mesh->prim_offset]);
+          mesh->pack_shaders(scene, tri_shader.subspan(mesh->prim_offset, mesh->num_triangles()));
         }
 
         if (mesh->triangles_is_modified() || copy_all_data) {
-          mesh->pack_triangles(&tri_vindex[mesh->prim_offset]);
+          mesh->pack_triangles(tri_vindex.subspan(mesh->prim_offset, mesh->num_triangles()));
         }
 
         if (progress.get_cancel()) {
@@ -94,8 +94,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
   if (curve_segment_size != 0) {
     progress.set_status("Updating Mesh", "Copying Curves to device");
 
-    KernelCurve *curves = dscene.curves.alloc(curve_size);
-    KernelCurveSegment *curve_segments = dscene.curve_segments.alloc(curve_segment_size);
+    const span<KernelCurve> curves(dscene.curves.alloc(curve_size), curve_size);
+    const span<KernelCurveSegment> curve_segments(dscene.curve_segments.alloc(curve_segment_size),
+                                                  curve_segment_size);
 
     const bool copy_all_data = dscene.curves.need_realloc() ||
                                dscene.curve_segments.need_realloc();
@@ -112,7 +113,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
         }
 
         hair->pack_curves(
-            scene, &curves[hair->prim_offset], &curve_segments[hair->curve_segment_offset]);
+            scene,
+            curves.subspan(hair->prim_offset, hair->num_curves()),
+            curve_segments.subspan(hair->curve_segment_offset, hair->num_segments()));
         if (progress.get_cancel()) {
           return;
         }
@@ -126,12 +129,13 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
   if (point_size != 0) {
     progress.set_status("Updating Mesh", "Copying Point clouds to device");
 
-    uint *points_shader = dscene.points_shader.alloc(point_size);
+    const span<uint> points_shader(dscene.points_shader.alloc(point_size), point_size);
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_pointcloud()) {
         PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-        pointcloud->pack(scene, &points_shader[pointcloud->prim_offset]);
+        pointcloud->pack(scene,
+                         points_shader.subspan(pointcloud->prim_offset, pointcloud->num_points()));
         if (progress.get_cancel()) {
           return;
         }

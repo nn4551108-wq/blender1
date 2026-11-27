@@ -276,7 +276,7 @@ void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motio
   }
 }
 
-void PointCloud::pack(const Scene &scene, uint *packed_shader)
+void PointCloud::pack(const Scene &scene, span<uint> packed_shader)
 {
   const size_t numpoints = num_points();
   const int *shader_data = shader.data();

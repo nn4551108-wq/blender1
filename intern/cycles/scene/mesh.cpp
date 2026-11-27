@@ -869,7 +869,7 @@ void Mesh::update_tangents(const Scene &scene, bool undisplaced)
   }
 }
 
-void Mesh::pack_shaders(const Scene &scene, uint *tri_shader)
+void Mesh::pack_shaders(const Scene &scene, span<uint> tri_shader)
 {
   uint shader_id = 0;
   uint last_shader = -1;
@@ -901,7 +901,7 @@ void Mesh::pack_shaders(const Scene &scene, uint *tri_shader)
   }
 }
 
-void Mesh::pack_triangles(packed_uint3 *tri_vindex) const
+void Mesh::pack_triangles(span<packed_uint3> tri_vindex) const
 {
   const size_t triangles_size = num_triangles();
   const int *p_tris = triangles.data();

@@ -418,7 +418,9 @@ void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
   }
 }
 
-void Hair::pack_curves(const Scene &scene, KernelCurve *curves, KernelCurveSegment *curve_segments)
+void Hair::pack_curves(const Scene &scene,
+                       span<KernelCurve> curves,
+                       span<KernelCurveSegment> curve_segments)
 {
   /* pack curve segments */
   const PrimitiveType type = primitive_type();

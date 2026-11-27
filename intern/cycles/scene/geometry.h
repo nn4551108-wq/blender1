@@ -12,6 +12,7 @@
 
 #include "util/boundbox.h"
 #include "util/set.h"
+#include "util/span.h"
 #include "util/task.h"
 #include "util/transform.h"
 #include "util/types.h"

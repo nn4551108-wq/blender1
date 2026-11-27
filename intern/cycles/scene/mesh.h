@@ -209,8 +209,8 @@ class Mesh : public Geometry {
 
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
 
-  void pack_shaders(const Scene &scene, uint *shader);
-  void pack_triangles(packed_uint3 *tri_vindex) const;
+  void pack_shaders(const Scene &scene, span<uint> tri_shader);
+  void pack_triangles(span<packed_uint3> tri_vindex) const;
 
   bool has_motion_blur() const override;
   PrimitiveType primitive_type() const override;
