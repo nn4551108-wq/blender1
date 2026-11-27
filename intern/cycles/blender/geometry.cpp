@@ -111,7 +111,7 @@ array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
   return used_shaders;
 }
 
-Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
+Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
                                      bool object_updated,
                                      bool use_particle_hair,
                                      TaskPool *task_pool)
@@ -131,7 +131,7 @@ Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
   Geometry *geom = geometry_map.find(key);
   if (geom) {
     if (geometry_synced.contains(geom)) {
-      return geom;
+      return *geom;
     }
   }
 
@@ -194,7 +194,7 @@ Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
       }
 
       if (!attribute_recalc) {
-        return geom;
+        return *geom;
       }
     }
   }
@@ -243,7 +243,7 @@ Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
     sync_func();
   }
 
-  return geom;
+  return *geom;
 }
 
 void BlenderSync::sync_geometry_motion(BObjectInfo &b_ob_info,

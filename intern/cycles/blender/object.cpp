@@ -259,7 +259,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
                         !object->tfm_equals(tfm);
 
   /* mesh sync */
-  Geometry *geometry = sync_geometry(
+  Geometry *geometry = &sync_geometry(
       b_ob_info, object_updated, use_particle_hair, object_geom_task_pool);
   object->set_geometry(geometry);
 

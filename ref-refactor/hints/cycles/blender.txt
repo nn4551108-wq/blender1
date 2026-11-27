@@ -1,0 +1,1 @@
+nonnull ccl::BlenderSync::sync_geometry:geom  # from find() or created via create_node/create_light_node (geometry.cpp:134-165), dereferenced at geometry.cpp:185 unconditionally

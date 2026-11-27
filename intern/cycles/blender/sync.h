@@ -209,7 +209,7 @@ class BlenderSync {
                           const float motion_time);
 
   /* Geometry */
-  Geometry *sync_geometry(BObjectInfo &b_ob_info,
+  Geometry &sync_geometry(BObjectInfo &b_ob_info,
                           bool object_updated,
                           bool use_particle_hair,
                           TaskPool *task_pool);
