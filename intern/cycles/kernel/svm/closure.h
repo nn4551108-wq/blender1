@@ -113,7 +113,7 @@ principled_bsdf_emission(KernelGlobals kg,
   /* Before any actual shader components, apply transparency. */
   const float alpha = saturatef(stack_load(stack, data.alpha));
   if (alpha < 1.0f) {
-    bsdf_transparent_setup(&sd, weight * (1.0f - alpha), path_flag);
+    bsdf_transparent_setup(sd, weight * (1.0f - alpha), path_flag);
     weight *= alpha;
   }
 
@@ -179,7 +179,7 @@ ccl_device_inline Spectrum openpbr_bsdf_emission(KernelGlobals kg,
   /* Before any actual shader components, apply transparency. */
   const float geometry_opacity = saturatef(stack_load(stack, data.geometry_opacity));
   if (geometry_opacity < 1.0f) {
-    bsdf_transparent_setup(&sd, weight * (1.0f - geometry_opacity), path_flag);
+    bsdf_transparent_setup(sd, weight * (1.0f - geometry_opacity), path_flag);
     weight *= geometry_opacity;
   }
 
@@ -766,7 +766,7 @@ ccl_device
     case CLOSURE_BSDF_TRANSPARENT_ID: {
       svm_node_get<SVMNodeSimpleBsdfData>(kg, offset);
       const Spectrum weight = closure_weight * mix_weight;
-      bsdf_transparent_setup(&sd, weight, path_flag);
+      bsdf_transparent_setup(sd, weight, path_flag);
       break;
     }
     case CLOSURE_BSDF_PHYSICAL_CONDUCTOR:

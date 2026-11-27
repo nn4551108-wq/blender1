@@ -1561,7 +1561,7 @@ ccl_device_inline void bsdf_thin_glass_transmission_setup(KernelGlobals kg,
   {
     /* Smooth thin glass does not bend the ray and is effectively transparent, allocate transparent
      * closures for non-camera rays to improve sampling and keep render passes intact. */
-    bsdf_transparent_setup(&sd, weight, path_flag);
+    bsdf_transparent_setup(sd, weight, path_flag);
     return;
   }
 

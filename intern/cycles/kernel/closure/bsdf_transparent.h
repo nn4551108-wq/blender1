@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
+ccl_device void bsdf_transparent_setup(ccl_private ShaderData &sd,
                                        const Spectrum weight,
                                        const uint32_t path_flag)
 {
@@ -23,12 +23,12 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
     return;
   }
 
-  sd->closure_transparent_extinction += weight;
+  sd.closure_transparent_extinction += weight;
 
-  if (sd->runtime_flag & SR_TRANSPARENT) {
+  if (sd.runtime_flag & SR_TRANSPARENT) {
     /* Add weight to existing transparent BSDF. */
-    for (int i = 0; i < sd->num_closure; i++) {
-      ccl_private ShaderClosure *sc = &sd->closure[i];
+    for (int i = 0; i < sd.num_closure; i++) {
+      ccl_private ShaderClosure *sc = &sd.closure[i];
 
       if (sc->type == CLOSURE_BSDF_TRANSPARENT_ID) {
         sc->weight += weight;
@@ -38,25 +38,25 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
     }
   }
   else {
-    sd->runtime_flag |= SR_BSDF | SR_TRANSPARENT;
+    sd.runtime_flag |= SR_BSDF | SR_TRANSPARENT;
 
     if (path_flag & PATH_RAY_TERMINATE) {
       /* In this case the number of closures is set to zero to disable
        * all others, but we still want to get transparency so increase
        * the number just for this. */
-      sd->num_closure_left = 1;
+      sd.num_closure_left = 1;
     }
 
     /* Create new transparent BSDF. */
     ccl_private ShaderClosure *bsdf = closure_alloc(
-        *sd, sizeof(ShaderClosure), CLOSURE_BSDF_TRANSPARENT_ID, weight);
+        sd, sizeof(ShaderClosure), CLOSURE_BSDF_TRANSPARENT_ID, weight);
 
     if (bsdf) {
       bsdf->sample_weight = sample_weight;
-      bsdf->N = sd->N;
+      bsdf->N = sd.N;
     }
     else if (path_flag & PATH_RAY_TERMINATE) {
-      sd->num_closure_left = 0;
+      sd.num_closure_left = 0;
     }
   }
 }

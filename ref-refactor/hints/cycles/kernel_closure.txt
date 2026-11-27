@@ -1,2 +1,3 @@
 nonnull ccl::closure_alloc:sd  # callers: bsdf_alloc passes &sd (kernel/closure/alloc.h:81), bssrdf_alloc (bssrdf.h:258) and bsdf_transparent_setup/ray_portal_setup/osl closures_setup.h:1002/svm closure.h:1707 pass the non-null sd; sd is dereferenced unconditionally at alloc.h:17
 nonnull ccl::bsdf_alloc_maybe_emission:sd  # sd->runtime_flag dereferenced unconditionally at alloc.h:100; only callers bsdf_sheen.h:38 and bsdf_microfacet.h:1716 pass their non-null sd
+nonnull ccl::bsdf_transparent_setup:sd  # callers pass &sd (svm/closure.h:116,182,769) or the OSL sd (osl/closures_setup.h:250,262), which osl_eval_nodes dereferences (sd->shader, closures.cpp:259); never null

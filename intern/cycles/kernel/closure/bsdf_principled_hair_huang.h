@@ -302,7 +302,7 @@ ccl_device int bsdf_hair_huang_setup(ccl_private ShaderData &sd,
     sd.num_closure--;
     sd.num_closure_left += 2;
     /* Allocate transparent closure. */
-    bsdf_transparent_setup(&sd, bsdf.weight, path_flag);
+    bsdf_transparent_setup(sd, bsdf.weight, path_flag);
     return 0;
   }
 

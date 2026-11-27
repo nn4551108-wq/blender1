@@ -247,7 +247,7 @@ ccl_device void osl_closure_transparent_setup(KernelGlobals /*kg*/,
                                               const ccl_private TransparentClosure * /*closure*/,
                                               const float3 * /*layer_albedo*/)
 {
-  bsdf_transparent_setup(sd, rgb_to_spectrum(weight), path_flag);
+  bsdf_transparent_setup(*sd, rgb_to_spectrum(weight), path_flag);
 }
 
 ccl_device void osl_closure_transparent_bsdf_setup(
@@ -259,7 +259,7 @@ ccl_device void osl_closure_transparent_bsdf_setup(
     const ccl_private TransparentBSDFClosure * /*closure*/,
     const float3 * /*layer_albedo*/)
 {
-  bsdf_transparent_setup(sd, rgb_to_spectrum(weight), path_flag);
+  bsdf_transparent_setup(*sd, rgb_to_spectrum(weight), path_flag);
 }
 
 ccl_device void osl_closure_ray_portal_bsdf_setup(KernelGlobals /*kg*/,
