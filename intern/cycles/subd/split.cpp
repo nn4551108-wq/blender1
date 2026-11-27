@@ -668,7 +668,7 @@ void DiagSplit::split_triangle(SubPatch &&sub)
   split_triangle(std::move(sub_b));
 }
 
-void DiagSplit::split_quad(const Mesh::SubdFace &face, const int face_index, const Patch *patch)
+void DiagSplit::split_quad(const Mesh::SubdFace &face, const int face_index, const Patch &patch)
 {
   const int *subd_face_corners = params.mesh->get_subd_face_corners().data();
   const int v0 = subd_face_corners[face.start_corner + 0];
@@ -737,7 +737,7 @@ void DiagSplit::split_ngon(const Mesh::SubdFace &face,
     const int v1 = edge0.mid_vert_index();
     const int v3 = edge3.mid_vert_index();
 
-    SubPatch subpatch(patch, face_index, corner);
+    SubPatch subpatch(*patch, face_index, corner);
     alloc_edge(subpatch.edges[0], v0, v1, depth, false, false);
     alloc_edge(subpatch.edges[1], v1, v2, depth, true, false);
     alloc_edge(subpatch.edges[2], v2, v3, depth, true, corner == 0);
@@ -771,7 +771,7 @@ void DiagSplit::split_patches(const Patch *patches, const size_t patches_byte_st
     const Patch *patch = (const Patch *)(((char *)patches) +
                                          (face.ptex_offset * patches_byte_stride));
     if (face.is_quad()) {
-      split_quad(face, f, patch);
+      split_quad(face, f, *patch);
     }
     else {
       split_ngon(face, f, patch, patches_byte_stride);

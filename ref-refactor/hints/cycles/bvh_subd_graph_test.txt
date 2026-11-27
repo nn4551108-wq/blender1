@@ -1,0 +1,1 @@
+nonnull ccl::DiagSplit::split_patches:patch  # subd/split.cpp:771: patches base + ptex_offset*stride inside loop over faces; callers pass non-empty osd_patches/linear_patches .data() (scene/mesh_subdivision.cpp:88,159)
