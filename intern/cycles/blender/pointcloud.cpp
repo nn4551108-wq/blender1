@@ -466,7 +466,7 @@ void BlenderSync::sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info
 
   /* Tag update. */
   const bool rebuild = (pointcloud && old_numpoints != pointcloud->num_points());
-  pointcloud->tag_update(scene, rebuild);
+  pointcloud->tag_update(*scene, rebuild);
 }
 
 void BlenderSync::sync_pointcloud_motion(PointCloud &pointcloud,

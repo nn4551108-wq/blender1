@@ -1102,7 +1102,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
                        (mesh.subd_start_corner_is_modified()) ||
                        (mesh.subd_face_corners_is_modified());
 
-  mesh.tag_update(scene, rebuild);
+  mesh.tag_update(*scene, rebuild);
 }
 
 void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int motion_step)

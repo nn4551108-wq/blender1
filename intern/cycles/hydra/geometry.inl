@@ -173,7 +173,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   Populate(sceneDelegate, *dirtyBits, rebuild);
 
   if (_geom->is_modified() || rebuild) {
-    _geom->tag_update(lock.scene, rebuild);
+    _geom->tag_update(*lock.scene, rebuild);
   }
 
   for (Object *instance : _instances) {

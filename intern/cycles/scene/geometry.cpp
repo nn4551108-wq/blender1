@@ -202,23 +202,23 @@ bool Geometry::has_motion_blur() const
   return attr_P && attr_P->has_motion();
 }
 
-void Geometry::tag_update(Scene *scene, bool rebuild)
+void Geometry::tag_update(Scene &scene, bool rebuild)
 {
   if (rebuild) {
     need_update_rebuild = true;
-    scene->light_manager->tag_update(scene, LightManager::MESH_NEED_REBUILD);
+    scene.light_manager->tag_update(&scene, LightManager::MESH_NEED_REBUILD);
   }
   else {
     for (Node *node : used_shaders) {
       const Shader *shader = static_cast<Shader *>(node);
       if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
-        scene->light_manager->tag_update(scene, LightManager::EMISSIVE_MESH_MODIFIED);
+        scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
         break;
       }
     }
   }
 
-  scene->geometry_manager->tag_update(*scene, GeometryManager::GEOMETRY_MODIFIED);
+  scene.geometry_manager->tag_update(scene, GeometryManager::GEOMETRY_MODIFIED);
 }
 
 /* Geometry Manager */

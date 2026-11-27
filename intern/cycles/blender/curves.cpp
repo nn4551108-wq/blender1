@@ -1217,7 +1217,7 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
    * adjustments in dynamic BVH - other methods could probably do this better. */
   const bool rebuild = (hair.position_is_modified() || hair.radius_is_modified());
 
-  hair.tag_update(scene, rebuild);
+  hair.tag_update(*scene, rebuild);
 }
 
 void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, const int motion_step)

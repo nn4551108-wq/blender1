@@ -87,7 +87,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
                                     const float3 N,
                                     const int runtime_flags,
                                     const uint32_t path_flag,
-                                    ccl_private LightSample *ls)
+                                    ccl_private LightSample &ls)
 {
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
   if (path_flag & PATH_RAY_SHADOW_CATCHER_PASS) {
@@ -97,58 +97,58 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
 
   const LightType type = (LightType)klight->type;
-  ls->type = type;
-  ls->shader = klight->shader_id;
-  ls->object = klight->object_id;
-  ls->prim = lamp;
-  ls->group = object_lightgroup(kg, ls->object);
+  ls.type = type;
+  ls.shader = klight->shader_id;
+  ls.object = klight->object_id;
+  ls.prim = lamp;
+  ls.group = object_lightgroup(kg, ls.object);
 
   if (in_volume_segment && (type == LIGHT_SUN || type == LIGHT_BACKGROUND)) {
     /* Distant lights in a volume get a dummy sample, position will not actually
      * be used in that case. Only when sampling from a specific scatter position
      * do we actually need to evaluate these. */
-    ls->P = zero_float3();
-    ls->Ng = zero_float3();
-    ls->D = zero_float3();
-    ls->pdf = 1.0f;
-    ls->eval_fac = 0.0f;
-    ls->t = FLT_MAX;
+    ls.P = zero_float3();
+    ls.Ng = zero_float3();
+    ls.D = zero_float3();
+    ls.pdf = 1.0f;
+    ls.eval_fac = 0.0f;
+    ls.t = FLT_MAX;
     return true;
   }
 
   if (type == LIGHT_SUN) {
-    if (!sun_light_sample(klight, rand, *ls)) {
+    if (!sun_light_sample(klight, rand, ls)) {
       return false;
     }
   }
   else if (type == LIGHT_BACKGROUND) {
     /* infinite area light (e.g. light dome or env light) */
-    const float3 D = -background_light_sample(kg, P, rand, ls->pdf);
+    const float3 D = -background_light_sample(kg, P, rand, ls.pdf);
 
-    ls->P = D;
-    ls->Ng = D;
-    ls->D = -D;
-    ls->t = FLT_MAX;
-    ls->eval_fac = 1.0f;
+    ls.P = D;
+    ls.Ng = D;
+    ls.D = -D;
+    ls.t = FLT_MAX;
+    ls.eval_fac = 1.0f;
   }
   else if (type == LIGHT_SPOT) {
-    if (!spot_light_sample<in_volume_segment>(kg, klight, rand, P, N, runtime_flags, *ls)) {
+    if (!spot_light_sample<in_volume_segment>(kg, klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
   else if (type == LIGHT_POINT) {
-    if (!point_light_sample(klight, rand, P, N, runtime_flags, *ls)) {
+    if (!point_light_sample(klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
   else {
     /* area light */
-    if (!area_light_sample<in_volume_segment>(klight, rand, P, *ls)) {
+    if (!area_light_sample<in_volume_segment>(klight, rand, P, ls)) {
       return false;
     }
   }
 
-  return in_volume_segment || (ls->pdf > 0.0f);
+  return in_volume_segment || (ls.pdf > 0.0f);
 }
 
 /* Sample a point on the chosen emitter. */
@@ -216,7 +216,7 @@ ccl_device bool light_sample(KernelGlobals kg,
       return false;
     }
 
-    if (!light_sample<in_volume_segment>(kg, light, rand, P, N, runtime_flags, path_flag, &ls)) {
+    if (!light_sample<in_volume_segment>(kg, light, rand, P, N, runtime_flags, path_flag, ls)) {
       return false;
     }
   }

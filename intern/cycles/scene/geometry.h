@@ -219,7 +219,7 @@ class Geometry : public Node {
   }
 
   /* Updates */
-  void tag_update(Scene *scene, bool rebuild);
+  void tag_update(Scene &scene, bool rebuild);
 };
 
 /* Geometry Manager */

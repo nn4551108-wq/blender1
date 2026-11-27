@@ -256,9 +256,9 @@ device_image *ImageCache::load_full(Device &device,
                              height,
                              metadata.is_rgba() ? 4 : 1,
                              scale_factor,
-                             &scaled_pixels,
-                             &scaled_width,
-                             &scaled_height);
+                             *&scaled_pixels,
+                             scaled_width,
+                             scaled_height);
 
     mem = &alloc_full(device,
                       metadata.type,
