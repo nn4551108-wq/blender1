@@ -119,7 +119,7 @@ ccl_device_inline float mat22_inverse(const float4 m, ccl_private float4 &m_inve
 /* Manifold vertex setup from ray and intersection data */
 ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
                                                   ccl_private ManifoldVertex &vtx,
-                                                  ccl_private ShaderClosure *bsdf,
+                                                  ccl_private ShaderClosure &bsdf,
                                                   const float eta,
                                                   const float2 n_offset,
                                                   const ccl_private Ray &ray,
@@ -227,7 +227,7 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   vtx.n_offset = n_offset;
 
   /* Closure information. */
-  vtx.bsdf = bsdf;
+  vtx.bsdf = &bsdf;
   vtx.eta = eta;
 
   /* Geometric information. */
@@ -517,7 +517,7 @@ ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
 
       /* Setup corrected manifold vertex. */
       mnee_setup_manifold_vertex(
-          kg, tv, mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
+          kg, tv, *mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
 
       /* Fail newton solve if we are not making progress, probably stuck trying to move off the
        * edge of the mesh. */
@@ -1069,7 +1069,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
           }
 
           /* Setup differential geometry on vertex. */
-          mnee_setup_manifold_vertex(kg, mv, bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
+          mnee_setup_manifold_vertex(kg, mv, *bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
           break;
         }
       }

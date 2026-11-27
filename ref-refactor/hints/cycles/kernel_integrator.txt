@@ -1,0 +1,1 @@
+nonnull ccl::ManifoldVertex::bsdf  # only assigned in mnee_setup_manifold_vertex (mnee.h:230) from its bsdf arg, which is &sd_mnee->closure[ci] (mnee.h:1049,1072) or an already set mv.bsdf (mnee.h:520); read only after setup (mnee.h:520, 933)
