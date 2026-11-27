@@ -211,9 +211,9 @@ bool ConstantFolder::is_one(const ShaderInput &input) const
 
 void ConstantFolder::fold_mix(NodeMix type, bool clamp) const
 {
-  const ShaderInput *fac_in = node->input("Fac");
-  ShaderInput *color1_in = node->input("Color1");
-  ShaderInput *color2_in = node->input("Color2");
+  const ShaderInput *fac_in = &node->input("Fac");
+  ShaderInput *color1_in = &node->input("Color1");
+  ShaderInput *color2_in = &node->input("Color2");
 
   const float fac = saturatef(node->get_float(fac_in->socket_type));
   const bool fac_is_zero = !fac_in->link && fac == 0.0f;
@@ -305,9 +305,9 @@ void ConstantFolder::fold_mix(NodeMix type, bool clamp) const
 
 void ConstantFolder::fold_mix_color(NodeMix type, bool clamp_factor, bool clamp) const
 {
-  ShaderInput *fac_in = node->input("Factor");
-  ShaderInput *color1_in = node->input("A");
-  ShaderInput *color2_in = node->input("B");
+  ShaderInput *fac_in = &node->input("Factor");
+  ShaderInput *color1_in = &node->input("A");
+  ShaderInput *color2_in = &node->input("B");
 
   const float fac = clamp_factor ? saturatef(node->get_float(fac_in->socket_type)) :
                                    node->get_float(fac_in->socket_type);
@@ -403,9 +403,9 @@ void ConstantFolder::fold_mix_color(NodeMix type, bool clamp_factor, bool clamp)
 
 void ConstantFolder::fold_mix_float(bool clamp_factor, bool clamp) const
 {
-  const ShaderInput *fac_in = node->input("Factor");
-  ShaderInput *float1_in = node->input("A");
-  ShaderInput *float2_in = node->input("B");
+  const ShaderInput *fac_in = &node->input("Factor");
+  ShaderInput *float1_in = &node->input("A");
+  ShaderInput *float2_in = &node->input("B");
 
   const float fac = clamp_factor ? saturatef(node->get_float(fac_in->socket_type)) :
                                    node->get_float(fac_in->socket_type);
@@ -443,8 +443,8 @@ void ConstantFolder::fold_mix_float(bool clamp_factor, bool clamp) const
 
 void ConstantFolder::fold_math(NodeMathType type) const
 {
-  ShaderInput *value1_in = node->input("Value1");
-  ShaderInput *value2_in = node->input("Value2");
+  ShaderInput *value1_in = &node->input("Value1");
+  ShaderInput *value2_in = &node->input("Value2");
 
   switch (type) {
     case NODE_MATH_ADD:
@@ -501,9 +501,9 @@ void ConstantFolder::fold_math(NodeMathType type) const
 
 void ConstantFolder::fold_vector_math(NodeVectorMathType type) const
 {
-  ShaderInput *vector1_in = node->input("Vector1");
-  ShaderInput *vector2_in = node->input("Vector2");
-  const ShaderInput *scale_in = node->input("Scale");
+  ShaderInput *vector1_in = &node->input("Vector1");
+  ShaderInput *vector2_in = &node->input("Vector2");
+  const ShaderInput *scale_in = &node->input("Scale");
 
   switch (type) {
     case NODE_VECTOR_MATH_ADD:
@@ -571,10 +571,10 @@ void ConstantFolder::fold_vector_math(NodeVectorMathType type) const
 
 void ConstantFolder::fold_mapping(NodeMappingType type) const
 {
-  ShaderInput *vector_in = node->input("Vector");
-  const ShaderInput *location_in = node->input("Location");
-  const ShaderInput *rotation_in = node->input("Rotation");
-  const ShaderInput *scale_in = node->input("Scale");
+  ShaderInput *vector_in = &node->input("Vector");
+  const ShaderInput *location_in = &node->input("Location");
+  const ShaderInput *rotation_in = &node->input("Rotation");
+  const ShaderInput *scale_in = &node->input("Scale");
 
   if (is_zero(*scale_in)) {
     make_zero();

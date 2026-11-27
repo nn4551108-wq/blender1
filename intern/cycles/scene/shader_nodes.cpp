@@ -208,28 +208,28 @@ void TextureMapping::compile(SVMCompiler &compiler,
 /* Convenience function for texture nodes, allocating stack space to output
  * a modified vector and returning its offset */
 SVMStackOffset TextureMapping::compile_begin(SVMCompiler &compiler,
-                                             ShaderInput *vector_in,
+                                             ShaderInput &vector_in,
                                              ShaderNode *node)
 {
   if (!skip()) {
-    const SVMStackOffset offset_in = compiler.stack_assign(*vector_in);
-    assert(vector_in->type() == SocketType::VECTOR || vector_in->type() == SocketType::POINT);
-    const SVMStackOffset offset_out = compiler.stack_find_offset(*vector_in);
+    const SVMStackOffset offset_in = compiler.stack_assign(vector_in);
+    assert(vector_in.type() == SocketType::VECTOR || vector_in.type() == SocketType::POINT);
+    const SVMStackOffset offset_out = compiler.stack_find_offset(vector_in);
 
     compile(compiler, offset_in, offset_out, node);
 
     return offset_out;
   }
 
-  return compiler.stack_assign(*vector_in);
+  return compiler.stack_assign(vector_in);
 }
 
 void TextureMapping::compile_end(SVMCompiler &compiler,
-                                 const ShaderInput *vector_in,
+                                 const ShaderInput &vector_in,
                                  const SVMStackOffset vector_offset) const
 {
   if (!skip()) {
-    compiler.stack_clear_offset(*vector_in, vector_offset);
+    compiler.stack_clear_offset(vector_in, vector_offset);
   }
 }
 
@@ -344,7 +344,7 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
     return;
   }
 
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
   ustring attribute;
   if (vector_in->link) {
     ShaderNode *node = vector_in->link->parent;
@@ -353,7 +353,7 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
       attribute = uvmap->get_attribute();
     }
     else if (node->type == TextureCoordinateNode::get_node_type()) {
-      if (vector_in->link != node->output("UV")) {
+      if (vector_in->link != &node->output("UV")) {
         return;
       }
     }
@@ -435,8 +435,8 @@ void ImageTextureNode::update_images(const SVMCompiler &compiler)
 
 void ImageTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
-  const ShaderOutput *alpha_out = output("Alpha");
+  ShaderInput *vector_in = &input("Vector");
+  const ShaderOutput *alpha_out = &output("Alpha");
 
   update_images(compiler);
 
@@ -444,7 +444,7 @@ void ImageTextureNode::compile(SVMCompiler &compiler)
   const ImageMetaData metadata = handle.metadata(compiler.progress);
   const bool compress_as_srgb = metadata.is_compressible_as_srgb;
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, this);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, this);
   uint flags = 0;
 
   if (compress_as_srgb) {
@@ -489,7 +489,7 @@ void ImageTextureNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void ImageTextureNode::compile(OSLCompiler &compiler)
@@ -530,7 +530,7 @@ void ImageTextureNode::compile(OSLCompiler &compiler)
   compiler.parameter(this, "projection_blend");
   compiler.parameter("compress_as_srgb", compress_as_srgb);
   compiler.parameter("ignore_alpha", alpha_type == IMAGE_ALPHA_IGNORE);
-  compiler.parameter("unassociate_alpha", !output("Alpha")->links.empty() && unassociate_alpha);
+  compiler.parameter("unassociate_alpha", !output("Alpha").links.empty() && unassociate_alpha);
   compiler.parameter("is_float", is_float);
   compiler.parameter(this, "interpolation");
   compiler.parameter(this, "extension");
@@ -633,14 +633,14 @@ void EnvironmentTextureNode::update_images(const SVMCompiler &compiler)
 
 void EnvironmentTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
   update_images(compiler);
 
   const ImageMetaData metadata = handle.metadata(compiler.progress);
   const bool compress_as_srgb = metadata.is_compressible_as_srgb;
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, this);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, this);
   uint flags = 0;
 
   if (compress_as_srgb) {
@@ -660,7 +660,7 @@ void EnvironmentTextureNode::compile(SVMCompiler &compiler)
                         .alpha_offset = compiler.output("Alpha"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void EnvironmentTextureNode::compile(OSLCompiler &compiler)
@@ -988,7 +988,7 @@ void SkyTextureNode::simplify_settings(const Scene & /* scene */)
 
 void SkyTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
   SunSky sunsky = {};
 
   if (sky_type == NODE_SKY_PREETHAM) {
@@ -1028,7 +1028,7 @@ void SkyTextureNode::compile(SVMCompiler &compiler)
     }
   }
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
 
   compiler.add_node(this,
                     NODE_TEX_SKY,
@@ -1066,7 +1066,7 @@ void SkyTextureNode::compile(SVMCompiler &compiler)
     });
   }
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void SkyTextureNode::compile(OSLCompiler &compiler)
@@ -1155,9 +1155,9 @@ GradientTextureNode::GradientTextureNode() : TextureNode(get_node_type()) {}
 
 void GradientTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_GRADIENT,
                     SVMNodeTexGradient{
@@ -1167,7 +1167,7 @@ void GradientTextureNode::compile(SVMCompiler &compiler)
                         .color_offset = compiler.output("Color"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void GradientTextureNode::compile(OSLCompiler &compiler)
@@ -1223,10 +1223,10 @@ NoiseTextureNode::NoiseTextureNode() : TextureNode(get_node_type()) {}
 
 void NoiseTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
   const SVMStackOffset vector_stack_offset = tex_mapping.compile_begin(
-      compiler, vector_in, nullptr);
+      compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_NOISE,
                     SVMNodeTexNoise{
@@ -1246,7 +1246,7 @@ void NoiseTextureNode::compile(SVMCompiler &compiler)
                         .color_offset = compiler.output("Color"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_stack_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_stack_offset);
 }
 
 void NoiseTextureNode::compile(OSLCompiler &compiler)
@@ -1289,10 +1289,10 @@ GaborTextureNode::GaborTextureNode() : TextureNode(get_node_type()) {}
 
 void GaborTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
   const SVMStackOffset vector_stack_offset = tex_mapping.compile_begin(
-      compiler, vector_in, nullptr);
+      compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_GABOR,
                     SVMNodeTexGabor{
@@ -1308,7 +1308,7 @@ void GaborTextureNode::compile(SVMCompiler &compiler)
                         .intensity_offset = compiler.output("Intensity"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_stack_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_stack_offset);
 }
 
 void GaborTextureNode::compile(OSLCompiler &compiler)
@@ -1373,10 +1373,10 @@ VoronoiTextureNode::VoronoiTextureNode() : TextureNode(get_node_type()) {}
 
 void VoronoiTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
   const SVMStackOffset vector_stack_offset = tex_mapping.compile_begin(
-      compiler, vector_in, nullptr);
+      compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_VORONOI,
                     SVMNodeTexVoronoi{
@@ -1399,7 +1399,7 @@ void VoronoiTextureNode::compile(SVMCompiler &compiler)
                         .w_out_offset = compiler.output("W"),
                         .radius_offset = compiler.output("Radius"),
                     });
-  tex_mapping.compile_end(compiler, vector_in, vector_stack_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_stack_offset);
 }
 
 void VoronoiTextureNode::compile(OSLCompiler &compiler)
@@ -1473,9 +1473,9 @@ void IESLightNode::compile(SVMCompiler &compiler)
 {
   light_manager = compiler.scene->light_manager.get();
   get_slot();
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_IES,
                     SVMNodeIES{
@@ -1485,7 +1485,7 @@ void IESLightNode::compile(SVMCompiler &compiler)
                         .fac_offset = compiler.output("Fac"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void IESLightNode::compile(OSLCompiler &compiler)
@@ -1594,9 +1594,9 @@ WaveTextureNode::WaveTextureNode() : TextureNode(get_node_type()) {}
 
 void WaveTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_WAVE,
                     SVMNodeTexWave{
@@ -1615,7 +1615,7 @@ void WaveTextureNode::compile(SVMCompiler &compiler)
                         .fac_offset = compiler.output("Fac"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void WaveTextureNode::compile(OSLCompiler &compiler)
@@ -1654,9 +1654,9 @@ MagicTextureNode::MagicTextureNode() : TextureNode(get_node_type()) {}
 
 void MagicTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_MAGIC,
                     SVMNodeTexMagic{
@@ -1668,7 +1668,7 @@ void MagicTextureNode::compile(SVMCompiler &compiler)
                         .fac_offset = compiler.output("Fac"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void MagicTextureNode::compile(OSLCompiler &compiler)
@@ -1702,9 +1702,9 @@ CheckerTextureNode::CheckerTextureNode() : TextureNode(get_node_type()) {}
 
 void CheckerTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_CHECKER,
                     SVMNodeTexChecker{
@@ -1716,7 +1716,7 @@ void CheckerTextureNode::compile(SVMCompiler &compiler)
                         .fac_offset = compiler.output("Fac"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void CheckerTextureNode::compile(OSLCompiler &compiler)
@@ -1761,9 +1761,9 @@ BrickTextureNode::BrickTextureNode() : TextureNode(get_node_type()) {}
 
 void BrickTextureNode::compile(SVMCompiler &compiler)
 {
-  ShaderInput *vector_in = input("Vector");
+  ShaderInput *vector_in = &input("Vector");
 
-  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, vector_in, nullptr);
+  const SVMStackOffset vector_offset = tex_mapping.compile_begin(compiler, *vector_in, nullptr);
   compiler.add_node(this,
                     NODE_TEX_BRICK,
                     SVMNodeTexBrick{
@@ -1785,7 +1785,7 @@ void BrickTextureNode::compile(SVMCompiler &compiler)
                         .fac_offset = compiler.output("Fac"),
                     });
 
-  tex_mapping.compile_end(compiler, vector_in, vector_offset);
+  tex_mapping.compile_end(compiler, *vector_in, vector_offset);
 }
 
 void BrickTextureNode::compile(OSLCompiler &compiler)
@@ -2183,7 +2183,7 @@ BsdfBaseNode::BsdfBaseNode(const NodeType *node_type) : ShaderNode(node_type)
 bool BsdfBaseNode::has_bump()
 {
   /* detect if anything is plugged into the normal input besides the default */
-  const ShaderInput *normal_in = input("Normal");
+  const ShaderInput *normal_in = &input("Normal");
   return (normal_in && normal_in->link &&
           normal_in->link->parent->special_type != SHADER_SPECIAL_TYPE_GEOMETRY);
 }
@@ -2199,7 +2199,7 @@ void BsdfNode::compile(SVMCompiler & /*compiler*/)
 
 template<typename T> void BsdfNode::compile(SVMCompiler &compiler, const T &data)
 {
-  const ShaderInput *color_in = input("Color");
+  const ShaderInput *color_in = &input("Color");
 
   if (color_in->link) {
     compiler.add_node(this,
@@ -2279,13 +2279,13 @@ bool MetallicBsdfNode::is_isotropic()
 {
   /* Keep in sync with the thresholds in OSL's node_conductor_bsdf and SVM's
    * svm_node_metallic_bsdf. */
-  return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
+  return (!input("Anisotropy").link && fabsf(anisotropy) <= 1e-4f);
 }
 
 void MetallicBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
-    if (!input("Tangent")->link && !is_isotropic()) {
+    if (!input("Tangent").link && !is_isotropic()) {
       attributes->add(ATTR_STD_GENERATED);
     }
   }
@@ -2370,13 +2370,13 @@ bool GlossyBsdfNode::is_isotropic()
 {
   /* Keep in sync with the thresholds in OSL's node_glossy_bsdf and SVM's svm_node_closure_bsdf.
    */
-  return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
+  return (!input("Anisotropy").link && fabsf(anisotropy) <= 1e-4f);
 }
 
 void GlossyBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
-    if (!input("Tangent")->link && !is_isotropic()) {
+    if (!input("Tangent").link && !is_isotropic()) {
       attributes->add(ATTR_STD_GENERATED);
     }
   }
@@ -2456,13 +2456,13 @@ GlassBsdfNode::GlassBsdfNode() : BsdfNode(get_node_type())
 bool GlassBsdfNode::is_isotropic()
 {
   /* Keep in sync with the thresholds in OSL's node_glass_bsdf and SVM's svm_node_closure_bsdf. */
-  return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
+  return (!input("Anisotropy").link && fabsf(anisotropy) <= 1e-4f);
 }
 
 void GlassBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
-    if (!input("Tangent")->link && !is_isotropic()) {
+    if (!input("Tangent").link && !is_isotropic()) {
       attributes->add(ATTR_STD_GENERATED);
     }
   }
@@ -2742,7 +2742,7 @@ void OpenPBRBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes
 {
   if (shader->has_surface_link()) {
 
-    if (!input("Geometry Tangent")->link || !input("Geometry Coat Tangent")->link) {
+    if (!input("Geometry Tangent").link || !input("Geometry Coat Tangent").link) {
       attributes->add(ATTR_STD_GENERATED);
     }
   }
@@ -2833,12 +2833,12 @@ bool OpenPBRBsdfNode::has_surface_transparent()
     return true;
   }
 
-  return (input("Geometry Opacity")->link || geometry_opacity < (1.0f - CLOSURE_WEIGHT_CUTOFF));
+  return (input("Geometry Opacity").link || geometry_opacity < (1.0f - CLOSURE_WEIGHT_CUTOFF));
 }
 
 bool OpenPBRBsdfNode::is_thin_wall()
 {
-  return (input("Geometry Thin Walled")->link == nullptr) && geometry_thin_walled;
+  return (input("Geometry Thin Walled").link == nullptr) && geometry_thin_walled;
 }
 
 bool OpenPBRBsdfNode::has_surface_emission()
@@ -2881,7 +2881,7 @@ bool OpenPBRBsdfNode::has_dispersion()
 bool OpenPBRBsdfNode::has_bump()
 {
   /* Detect if anything is plugged into the normal input besides the default */
-  const ShaderInput *normal_in = input("Geometry Normal");
+  const ShaderInput *normal_in = &input("Geometry Normal");
   return (normal_in && normal_in->link &&
           normal_in->link->parent->special_type != SHADER_SPECIAL_TYPE_GEOMETRY);
 }
@@ -2893,7 +2893,7 @@ bool OpenPBRBsdfNode::has_bssrdf_bump()
 
 bool OpenPBRBsdfNode::is_possibly_nonzero(const char *name)
 {
-  const ShaderInput *shader_input = input(name);
+  const ShaderInput *shader_input = &input(name);
   assert(shader_input);
   if (shader_input->link != nullptr) {
     return true;
@@ -2987,17 +2987,17 @@ void OpenPBRBsdfNode::simplify_settings(const Scene & /* scene */)
  * When the sockets are linked, we create math nodes that give the equivalent conversion. */
 void OpenPBRBsdfNode::expand(ShaderGraph &graph)
 {
-  if (!has_volume() || output("BSDF")->links.empty()) {
+  if (!has_volume() || output("BSDF").links.empty()) {
     return;
   }
 
   /* Create a volume node for non-zero transmission depth. */
   VolumeCoefficientsNode *volume = graph.create_node<VolumeCoefficientsNode>();
-  graph.relink(*input("Transmission Scatter Anisotropy"), *volume->input("Anisotropy"));
+  graph.relink(input("Transmission Scatter Anisotropy"), volume->input("Anisotropy"));
 
-  ShaderInput *scatter_in = input("Transmission Scatter");
-  ShaderInput *depth_in = input("Transmission Depth");
-  ShaderInput *color_in = input("Transmission Color");
+  ShaderInput *scatter_in = &input("Transmission Scatter");
+  ShaderInput *depth_in = &input("Transmission Depth");
+  ShaderInput *color_in = &input("Transmission Color");
 
   ShaderOutput *color_out = nullptr;
   ShaderOutput *depth_out = nullptr;
@@ -3010,9 +3010,9 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
     MathNode *max = graph.create_node<MathNode>();
     max->set_math_type(NODE_MATH_MAXIMUM);
     max->set_value2(0.0f);
-    graph.relink(*depth_in, *max->input("Value1"));
+    graph.relink(*depth_in, max->input("Value1"));
 
-    depth_out = max->output("Value");
+    depth_out = &max->output("Value");
   }
 
   if (!scatter_in->link) {
@@ -3026,26 +3026,26 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
     /* Clamp. */
     VectorMathNode *min = graph.create_node<VectorMathNode>();
     min->set_math_type(NODE_VECTOR_MATH_MINIMUM);
-    graph.connect(color_in->link, min->input("Vector1"));
+    graph.connect(color_in->link, &min->input("Vector1"));
     graph.disconnect(color_in);
     min->set_vector2(one_float3());
 
     VectorMathNode *max = graph.create_node<VectorMathNode>();
     max->set_math_type(NODE_VECTOR_MATH_MAXIMUM);
-    graph.connect(min->output("Vector"), max->input("Vector1"));
+    graph.connect(&min->output("Vector"), &max->input("Vector1"));
     max->set_vector2(make_float3(1e-5f));
 
     /* Log. */
     VectorMathNode *log = graph.create_node<VectorMathNode>();
     log->set_math_type(NODE_VECTOR_MATH_LOGARITHM);
-    graph.connect(max->output("Vector"), log->input("Vector1"));
+    graph.connect(&max->output("Vector"), &log->input("Vector1"));
 
     VectorMathNode *neg = graph.create_node<VectorMathNode>();
     neg->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-    graph.connect(log->output("Vector"), neg->input("Vector2"));
+    graph.connect(&log->output("Vector"), &neg->input("Vector2"));
     neg->set_vector1(zero_float3());
 
-    color_out = neg->output("Vector");
+    color_out = &neg->output("Vector");
   }
 
   if (!(scatter_in->link || depth_out || color_out)) {
@@ -3065,27 +3065,27 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
     sigma_s->set_blend_type(NODE_MIX_DIV);
     sigma_s->set_use_clamp(true);
     sigma_s->set_fac(1.0f);
-    graph.relink(*scatter_in, *sigma_s->input("A"));
+    graph.relink(*scatter_in, sigma_s->input("A"));
     if (depth_out) {
-      graph.connect(depth_out, sigma_s->input("B"));
+      graph.connect(depth_out, &sigma_s->input("B"));
     }
     else {
       sigma_s->set_b(make_float3(transmission_depth));
     }
-    graph.connect(sigma_s->output("Result"), volume->input("Scatter Coefficients"));
+    graph.connect(&sigma_s->output("Result"), &volume->input("Scatter Coefficients"));
 
     /* Extinction Coefficients. */
     VectorMathNode *sigma_t = graph.create_node<VectorMathNode>();
     sigma_t->set_math_type(NODE_VECTOR_MATH_DIVIDE);
 
     if (color_out) {
-      graph.connect(color_out, sigma_t->input("Vector1"));
+      graph.connect(color_out, &sigma_t->input("Vector1"));
     }
     else {
       sigma_t->set_vector1(transmission_color);
     }
     if (depth_out) {
-      graph.connect(depth_out, sigma_t->input("Vector2"));
+      graph.connect(depth_out, &sigma_t->input("Vector2"));
     }
     else {
       sigma_t->set_vector2(make_float3(transmission_depth));
@@ -3094,46 +3094,46 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
     /* Absorption Coefficients. */
     VectorMathNode *sigma_a = graph.create_node<VectorMathNode>();
     sigma_a->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-    graph.connect(sigma_t->output("Vector"), sigma_a->input("Vector1"));
-    graph.connect(sigma_s->output("Result"), sigma_a->input("Vector2"));
+    graph.connect(&sigma_t->output("Vector"), &sigma_a->input("Vector1"));
+    graph.connect(&sigma_s->output("Result"), &sigma_a->input("Vector2"));
 
     /* Clamp */
     SeparateXYZNode *xyz = graph.create_node<SeparateXYZNode>();
-    graph.connect(sigma_a->output("Vector"), xyz->input("Vector"));
+    graph.connect(&sigma_a->output("Vector"), &xyz->input("Vector"));
 
     MathNode *min_temp = graph.create_node<MathNode>();
     min_temp->set_math_type(NODE_MATH_MINIMUM);
-    graph.connect(xyz->output("X"), min_temp->input("Value1"));
-    graph.connect(xyz->output("Y"), min_temp->input("Value2"));
+    graph.connect(&xyz->output("X"), &min_temp->input("Value1"));
+    graph.connect(&xyz->output("Y"), &min_temp->input("Value2"));
 
     MathNode *sigma_a_min = graph.create_node<MathNode>();
     sigma_a_min->set_math_type(NODE_MATH_MINIMUM);
-    graph.connect(xyz->output("Z"), sigma_a_min->input("Value1"));
-    graph.connect(min_temp->output("Value"), sigma_a_min->input("Value2"));
+    graph.connect(&xyz->output("Z"), &sigma_a_min->input("Value1"));
+    graph.connect(&min_temp->output("Value"), &sigma_a_min->input("Value2"));
 
     MathNode *neg = graph.create_node<MathNode>();
     neg->set_math_type(NODE_MATH_SUBTRACT);
     neg->set_value1(0.0f);
-    graph.connect(sigma_a_min->output("Value"), neg->input("Value2"));
+    graph.connect(&sigma_a_min->output("Value"), &neg->input("Value2"));
 
     MathNode *less_than = graph.create_node<MathNode>();
     less_than->set_math_type(NODE_MATH_LESS_THAN);
-    graph.connect(sigma_a_min->output("Value"), less_than->input("Value1"));
+    graph.connect(&sigma_a_min->output("Value"), &less_than->input("Value1"));
     less_than->set_value2(0.0f);
 
     VectorMathNode *clamped_sigma_a = graph.create_node<VectorMathNode>();
     clamped_sigma_a->set_math_type(NODE_VECTOR_MATH_MULTIPLY_ADD);
-    graph.connect(less_than->output("Value"), clamped_sigma_a->input("Vector1"));
-    graph.connect(neg->output("Value"), clamped_sigma_a->input("Vector2"));
-    graph.connect(sigma_a->output("Vector"), clamped_sigma_a->input("Vector3"));
+    graph.connect(&less_than->output("Value"), &clamped_sigma_a->input("Vector1"));
+    graph.connect(&neg->output("Value"), &clamped_sigma_a->input("Vector2"));
+    graph.connect(&sigma_a->output("Vector"), &clamped_sigma_a->input("Vector3"));
 
-    graph.connect(clamped_sigma_a->output("Vector"), volume->input("Absorption Coefficients"));
+    graph.connect(&clamped_sigma_a->output("Vector"), &volume->input("Absorption Coefficients"));
   }
 
   /* Copy mix weight. */
-  ShaderInput *surface_in = graph.output().input("Surface");
-  ShaderOutput *openpbr_out = output("BSDF");
-  ShaderInput *volume_in = graph.output().input("Volume");
+  ShaderInput *surface_in = &graph.output().input("Surface");
+  ShaderOutput *openpbr_out = &output("BSDF");
+  ShaderInput *volume_in = &graph.output().input("Volume");
   ShaderOutput *volume_out = nullptr;
   if (surface_in->link && surface_in->link != openpbr_out) {
     const vector<ShaderInput *> inputs = openpbr_out->links;
@@ -3141,15 +3141,15 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
 
     for (ShaderInput *input : inputs) {
       AddClosureNode *add = graph.create_node<AddClosureNode>();
-      graph.connect(openpbr_out, add->input("Closure1"));
-      graph.connect(volume->output("Volume"), add->input("Closure2"));
-      graph.connect(add->output("Closure"), input);
+      graph.connect(openpbr_out, &add->input("Closure1"));
+      graph.connect(&volume->output("Volume"), &add->input("Closure2"));
+      graph.connect(&add->output("Closure"), input);
     }
 
     volume_out = surface_in->link;
   }
   else {
-    volume_out = volume->output("Volume");
+    volume_out = &volume->output("Volume");
   }
 
   /* Connect newly created volume node to the Material Output. */
@@ -3158,9 +3158,9 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
   }
   else if (volume_in->link) {
     AddClosureNode *add = graph.create_node<AddClosureNode>();
-    graph.relink(*volume_in, *add->input("Closure1"));
-    graph.connect(volume_out, add->input("Closure2"));
-    graph.connect(add->output("Closure"), volume_in);
+    graph.relink(*volume_in, add->input("Closure1"));
+    graph.connect(volume_out, &add->input("Closure2"));
+    graph.connect(&add->output("Closure"), volume_in);
   }
   else {
     graph.connect(volume_out, volume_in);
@@ -3303,13 +3303,13 @@ void PrincipledBsdfNode::simplify_settings(const Scene & /* scene */)
 
 bool PrincipledBsdfNode::has_surface_transparent()
 {
-  if (input("Alpha")->link != nullptr || alpha < (1.0f - CLOSURE_WEIGHT_CUTOFF)) {
+  if (input("Alpha").link != nullptr || alpha < (1.0f - CLOSURE_WEIGHT_CUTOFF)) {
     return true;
   }
 
   /* Smooth thin glass are treated as transparent for non-camera rays. */
-  if ((input("Thin Wall")->link || thin_wall) && has_nonzero_weight("Transmission Weight")) {
-    if (input("Roughness")->link || input("IOR")->link) {
+  if ((input("Thin Wall").link || thin_wall) && has_nonzero_weight("Transmission Weight")) {
+    if (input("Roughness").link || input("IOR").link) {
       return true;
     }
 
@@ -3322,22 +3322,21 @@ bool PrincipledBsdfNode::has_surface_transparent()
 
 bool PrincipledBsdfNode::is_thin_wall()
 {
-  return (input("Thin Wall")->link == nullptr) && thin_wall;
+  return (input("Thin Wall").link == nullptr) && thin_wall;
 }
 
 bool PrincipledBsdfNode::has_surface_emission()
 {
-  return (input("Emission Color")->link != nullptr ||
+  return (input("Emission Color").link != nullptr ||
           reduce_max(emission_color) > CLOSURE_WEIGHT_CUTOFF) &&
-         (input("Emission Strength")->link != nullptr ||
-          emission_strength > CLOSURE_WEIGHT_CUTOFF);
+         (input("Emission Strength").link != nullptr || emission_strength > CLOSURE_WEIGHT_CUTOFF);
 }
 
 bool PrincipledBsdfNode::subsurface_has_positive_weight()
 {
-  return (input("Subsurface Weight")->link != nullptr ||
+  return (input("Subsurface Weight").link != nullptr ||
           subsurface_weight > CLOSURE_WEIGHT_CUTOFF) &&
-         (input("Subsurface Scale")->link != nullptr || subsurface_scale != 0.0f);
+         (input("Subsurface Scale").link != nullptr || subsurface_scale != 0.0f);
 }
 
 bool PrincipledBsdfNode::has_surface_bssrdf()
@@ -3359,7 +3358,7 @@ bool PrincipledBsdfNode::has_dispersion()
 
 bool PrincipledBsdfNode::has_nonzero_weight(const char *name)
 {
-  const ShaderInput *weight_in = input(name);
+  const ShaderInput *weight_in = find_input(name);
   if (weight_in == nullptr) {
     return true;
   }
@@ -3373,7 +3372,7 @@ void PrincipledBsdfNode::attributes(Shader *shader, AttributeRequestSet *attribu
 {
   if (shader->has_surface_link()) {
 
-    if (!input("Tangent")->link) {
+    if (!input("Tangent").link) {
       attributes->add(ATTR_STD_GENERATED);
     }
   }
@@ -3612,7 +3611,7 @@ void SubsurfaceScatteringNode::compile(OSLCompiler &compiler)
 bool SubsurfaceScatteringNode::has_bssrdf_bump()
 {
   /* detect if anything is plugged into the normal input besides the default */
-  const ShaderInput *normal_in = input("Normal");
+  const ShaderInput *normal_in = &input("Normal");
   return (normal_in->link &&
           normal_in->link->parent->special_type != SHADER_SPECIAL_TYPE_GEOMETRY);
 }
@@ -3637,8 +3636,8 @@ EmissionNode::EmissionNode() : ShaderNode(get_node_type()) {}
 
 void EmissionNode::compile(SVMCompiler &compiler)
 {
-  const ShaderInput *color_in = input("Color");
-  const ShaderInput *strength_in = input("Strength");
+  const ShaderInput *color_in = &input("Color");
+  const ShaderInput *strength_in = &input("Strength");
 
   if (color_in->link || strength_in->link) {
     compiler.add_node(this,
@@ -3672,8 +3671,8 @@ void EmissionNode::compile(OSLCompiler &compiler)
 void EmissionNode::constant_fold(const ConstantFolder &folder)
 {
 
-  if ((!input("Color")->link && color == zero_float3()) ||
-      (!input("Strength")->link && strength == 0.0f))
+  if ((!input("Color").link && color == zero_float3()) ||
+      (!input("Strength").link && strength == 0.0f))
   {
     folder.discard();
   }
@@ -3698,8 +3697,8 @@ BackgroundNode::BackgroundNode() : ShaderNode(get_node_type()) {}
 
 void BackgroundNode::compile(SVMCompiler &compiler)
 {
-  const ShaderInput *color_in = input("Color");
-  const ShaderInput *strength_in = input("Strength");
+  const ShaderInput *color_in = &input("Color");
+  const ShaderInput *strength_in = &input("Strength");
 
   if (color_in->link || strength_in->link) {
     compiler.add_node(this,
@@ -3733,8 +3732,8 @@ void BackgroundNode::compile(OSLCompiler &compiler)
 void BackgroundNode::constant_fold(const ConstantFolder &folder)
 {
 
-  if ((!input("Color")->link && color == zero_float3()) ||
-      (!input("Strength")->link && strength == 0.0f))
+  if ((!input("Color").link && color == zero_float3()) ||
+      (!input("Strength").link && strength == 0.0f))
   {
     folder.discard();
   }
@@ -3801,7 +3800,7 @@ AmbientOcclusionNode::AmbientOcclusionNode() : ShaderNode(get_node_type()) {}
 
 void AmbientOcclusionNode::compile(SVMCompiler &compiler)
 {
-  const ShaderInput *distance_in = input("Distance");
+  const ShaderInput *distance_in = &input("Distance");
 
   int flags = (inside ? NODE_AO_INSIDE : 0) | (only_local ? NODE_AO_ONLY_LOCAL : 0);
 
@@ -3842,7 +3841,7 @@ void VolumeNode::compile(SVMCompiler &compiler,
                          const ShaderInput *param1,
                          const ShaderInput *param2)
 {
-  const ShaderInput *color_in = input("Color");
+  const ShaderInput *color_in = &input("Color");
 
   if (color_in->link) {
     compiler.add_node(this,
@@ -3908,7 +3907,7 @@ AbsorptionVolumeNode::AbsorptionVolumeNode() : VolumeNode(get_node_type())
 
 void AbsorptionVolumeNode::compile(SVMCompiler &compiler)
 {
-  VolumeNode::compile(compiler, input("Density"));
+  VolumeNode::compile(compiler, &input("Density"));
 }
 
 void AbsorptionVolumeNode::compile(OSLCompiler &compiler)
@@ -3961,19 +3960,19 @@ void ScatterVolumeNode::compile(SVMCompiler &compiler)
 
   switch (phase) {
     case CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID:
-      VolumeNode::compile(compiler, input("Density"), input("Anisotropy"));
+      VolumeNode::compile(compiler, &input("Density"), &input("Anisotropy"));
       break;
     case CLOSURE_VOLUME_FOURNIER_FORAND_ID:
-      VolumeNode::compile(compiler, input("Density"), input("IOR"), input("Backscatter"));
+      VolumeNode::compile(compiler, &input("Density"), &input("IOR"), &input("Backscatter"));
       break;
     case CLOSURE_VOLUME_RAYLEIGH_ID:
-      VolumeNode::compile(compiler, input("Density"));
+      VolumeNode::compile(compiler, &input("Density"));
       break;
     case CLOSURE_VOLUME_DRAINE_ID:
-      VolumeNode::compile(compiler, input("Density"), input("Anisotropy"), input("Alpha"));
+      VolumeNode::compile(compiler, &input("Density"), &input("Anisotropy"), &input("Alpha"));
       break;
     case CLOSURE_VOLUME_MIE_ID:
-      VolumeNode::compile(compiler, input("Density"), input("Diameter"));
+      VolumeNode::compile(compiler, &input("Density"), &input("Diameter"));
       break;
     default:
       assert(false);
@@ -4050,7 +4049,7 @@ void VolumeCoefficientsNode::compile(SVMCompiler &compiler)
       break;
   }
 
-  if (input("Scatter Coefficients")->link) {
+  if (input("Scatter Coefficients").link) {
     compiler.add_node(this,
                       NODE_CLOSURE_WEIGHT,
                       SVMNodeClosureWeight{
@@ -4122,12 +4121,12 @@ void PrincipledVolumeNode::attributes(Shader *shader, AttributeRequestSet *attri
 {
   if (shader->has_volume_connected) {
 
-    if (input("Density")->link || density > 0.0f) {
+    if (input("Density").link || density > 0.0f) {
       attributes->add_name_or_standard(density_attribute);
       attributes->add_name_or_standard(color_attribute);
     }
 
-    if (input("Blackbody Intensity")->link || blackbody_intensity > 0.0f) {
+    if (input("Blackbody Intensity").link || blackbody_intensity > 0.0f) {
       attributes->add_name_or_standard(temperature_attribute);
     }
 
@@ -4139,7 +4138,7 @@ void PrincipledVolumeNode::attributes(Shader *shader, AttributeRequestSet *attri
 
 void PrincipledVolumeNode::compile(SVMCompiler &compiler)
 {
-  const ShaderInput *color_in = input("Color");
+  const ShaderInput *color_in = &input("Color");
 
   if (color_in->link) {
     compiler.add_node(this,
@@ -4244,7 +4243,7 @@ PrincipledHairBsdfNode::PrincipledHairBsdfNode() : BsdfBaseNode(get_node_type())
 bool PrincipledHairBsdfNode::has_surface_transparent()
 {
   if (model == NODE_PRINCIPLED_HAIR_HUANG) {
-    if (aspect_ratio != 1.0f || input("Aspect Ratio")->link) {
+    if (aspect_ratio != 1.0f || input("Aspect Ratio").link) {
       return true;
     }
   }
@@ -4258,7 +4257,7 @@ void PrincipledHairBsdfNode::attributes(Shader *shader, AttributeRequestSet *att
     attributes->add(ATTR_STD_VERTEX_NORMAL);
   }
 
-  if (!input("Random")->link) {
+  if (!input("Random").link) {
     /* Enable retrieving Hair Info -> Random if Random isn't linked. */
     attributes->add(ATTR_STD_CURVE_RANDOM);
   }
@@ -4276,7 +4275,7 @@ void PrincipledHairBsdfNode::compile(SVMCompiler &compiler)
                         .rgb = one_float3(),
                     });
 
-  const ShaderInput *random_in = input("Random");
+  const ShaderInput *random_in = &input("Random");
   const int attr_random = random_in->link ? SVM_STACK_INVALID :
                                             compiler.attribute(ATTR_STD_CURVE_RANDOM);
 
@@ -4392,13 +4391,13 @@ GeometryNode::GeometryNode() : ShaderNode(get_node_type())
 void GeometryNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
-    if (!output("Tangent")->links.empty()) {
+    if (!output("Tangent").links.empty()) {
       attributes->add(ATTR_STD_GENERATED);
     }
-    if (!output("Pointiness")->links.empty()) {
+    if (!output("Pointiness").links.empty()) {
       attributes->add(ATTR_STD_POINTINESS);
     }
-    if (!output("Random Per Island")->links.empty()) {
+    if (!output("Random Per Island").links.empty()) {
       attributes->add(ATTR_STD_RANDOM_PER_ISLAND);
     }
   }
@@ -4430,7 +4429,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
   const uint8_t store_derivatives = need_derivatives();
   const ShaderOutput *out;
 
-  out = output("Position");
+  out = &output("Position");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4445,7 +4444,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
   }
 
   /* Currently no bump offset is supported for Normal, Tangent, True Normal, and Incoming. */
-  out = output("Normal");
+  out = &output("Normal");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4458,7 +4457,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Tangent");
+  out = &output("Tangent");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4472,7 +4471,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("True Normal");
+  out = &output("True Normal");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4486,7 +4485,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("Incoming");
+  out = &output("Incoming");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4500,7 +4499,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("Parametric");
+  out = &output("Parametric");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_GEOMETRY,
@@ -4514,7 +4513,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("Backfacing");
+  out = &output("Backfacing");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -4524,7 +4523,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Pointiness");
+  out = &output("Pointiness");
   if (!out->links.empty()) {
     if (compiler.output_type() != SHADER_TYPE_VOLUME) {
       compiler.add_node(this,
@@ -4546,7 +4545,7 @@ void GeometryNode::compile(SVMCompiler &compiler)
     }
   }
 
-  out = output("Random Per Island");
+  out = &output("Random Per Island");
   if (!out->links.empty()) {
     if (compiler.output_type() != SHADER_TYPE_VOLUME) {
       compiler.add_node(this,
@@ -4612,10 +4611,10 @@ void TextureCoordinateNode::attributes(Shader *shader, AttributeRequestSet *attr
 {
   if (shader->has_surface_link()) {
     if (!from_dupli) {
-      if (!output("Generated")->links.empty()) {
+      if (!output("Generated").links.empty()) {
         attributes->add(ATTR_STD_GENERATED);
       }
-      if (!output("UV")->links.empty()) {
+      if (!output("UV").links.empty()) {
         attributes->add(ATTR_STD_UV);
       }
     }
@@ -4623,7 +4622,7 @@ void TextureCoordinateNode::attributes(Shader *shader, AttributeRequestSet *attr
 
   if (shader->has_volume_connected) {
     if (!from_dupli) {
-      if (!output("Generated")->links.empty()) {
+      if (!output("Generated").links.empty()) {
         attributes->add(ATTR_STD_GENERATED_TRANSFORM);
       }
     }
@@ -4644,7 +4643,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
   const bool store_derivatives = need_derivatives();
   const ShaderOutput *out;
 
-  out = output("Generated");
+  out = &output("Generated");
   if (!out->links.empty()) {
     if (compiler.background) {
       compiler.add_node(this,
@@ -4702,7 +4701,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
     }
   }
 
-  out = output("Normal");
+  out = &output("Normal");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_TEX_COORD,
@@ -4716,7 +4715,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("UV");
+  out = &output("UV");
   if (!out->links.empty()) {
     if (from_dupli) {
       /* Dupli UV coordinates aren't constant, no bump offset. */
@@ -4748,7 +4747,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
     }
   }
 
-  out = output("Object");
+  out = &output("Object");
   if (!out->links.empty()) {
     compiler.add_node(
         this,
@@ -4767,7 +4766,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
     }
   }
 
-  out = output("Camera");
+  out = &output("Camera");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_TEX_COORD,
@@ -4781,7 +4780,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
                       use_derivative);
   }
 
-  out = output("Window");
+  out = &output("Window");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_TEX_COORD,
@@ -4796,7 +4795,7 @@ void TextureCoordinateNode::compile(SVMCompiler &compiler)
   }
 
   /* Reflection currently does not support bump offset. */
-  out = output("Reflection");
+  out = &output("Reflection");
   if (!out->links.empty()) {
     if (compiler.background) {
       compiler.add_node(this,
@@ -4873,7 +4872,7 @@ void UVMapNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface) {
     if (!from_dupli) {
-      if (!output("UV")->links.empty()) {
+      if (!output("UV").links.empty()) {
         if (!attribute.empty()) {
           attributes->add(attribute);
         }
@@ -4897,7 +4896,7 @@ void UVMapNode::compile(SVMCompiler &compiler)
   const NodeBumpOffset bump_offset = shader_bump_to_node_bump_offset(bump);
   const bool use_derivative = need_derivatives() || (bump != SHADER_BUMP_NONE);
   const bool store_derivatives = need_derivatives();
-  const ShaderOutput *out = output("UV");
+  const ShaderOutput *out = &output("UV");
 
   if (!out->links.empty()) {
     if (from_dupli) {
@@ -4991,7 +4990,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
 {
   const ShaderOutput *out;
 
-  out = output("Is Camera Ray");
+  out = &output("Is Camera Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5001,7 +5000,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Shadow Ray");
+  out = &output("Is Shadow Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5011,7 +5010,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Diffuse Ray");
+  out = &output("Is Diffuse Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5021,7 +5020,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Glossy Ray");
+  out = &output("Is Glossy Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5031,7 +5030,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Singular Ray");
+  out = &output("Is Singular Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5041,7 +5040,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Reflection Ray");
+  out = &output("Is Reflection Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5051,7 +5050,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Transmission Ray");
+  out = &output("Is Transmission Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5061,7 +5060,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Is Volume Scatter Ray");
+  out = &output("Is Volume Scatter Ray");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5071,7 +5070,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Ray Length");
+  out = &output("Ray Length");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5081,7 +5080,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Ray Depth");
+  out = &output("Ray Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5091,7 +5090,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Diffuse Depth");
+  out = &output("Diffuse Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5101,7 +5100,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Glossy Depth");
+  out = &output("Glossy Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5111,7 +5110,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Transparent Depth");
+  out = &output("Transparent Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5121,7 +5120,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Transmission Depth");
+  out = &output("Transmission Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5131,7 +5130,7 @@ void LightPathNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Portal Depth");
+  out = &output("Portal Depth");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_PATH,
@@ -5167,7 +5166,7 @@ LightFalloffNode::LightFalloffNode() : ShaderNode(get_node_type()) {}
 
 void LightFalloffNode::compile(SVMCompiler &compiler)
 {
-  const ShaderOutput *out = output("Quadratic");
+  const ShaderOutput *out = &output("Quadratic");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_FALLOFF,
@@ -5179,7 +5178,7 @@ void LightFalloffNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Linear");
+  out = &output("Linear");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_FALLOFF,
@@ -5191,7 +5190,7 @@ void LightFalloffNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Constant");
+  out = &output("Constant");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_LIGHT_FALLOFF,
@@ -5229,7 +5228,7 @@ ObjectInfoNode::ObjectInfoNode() : ShaderNode(get_node_type()) {}
 
 void ObjectInfoNode::compile(SVMCompiler &compiler)
 {
-  const ShaderOutput *out = output("Location");
+  const ShaderOutput *out = &output("Location");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5239,7 +5238,7 @@ void ObjectInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Color");
+  out = &output("Color");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5249,7 +5248,7 @@ void ObjectInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Alpha");
+  out = &output("Alpha");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5259,7 +5258,7 @@ void ObjectInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Object Index");
+  out = &output("Object Index");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5269,7 +5268,7 @@ void ObjectInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Material Index");
+  out = &output("Material Index");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5279,7 +5278,7 @@ void ObjectInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Random");
+  out = &output("Random");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_OBJECT_INFO,
@@ -5320,19 +5319,19 @@ ParticleInfoNode::ParticleInfoNode() : ShaderNode(get_node_type()) {}
 
 void ParticleInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
-  if (!output("Index")->links.empty()) {
+  if (!output("Index").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Random")->links.empty()) {
+  if (!output("Random").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Age")->links.empty()) {
+  if (!output("Age").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Lifetime")->links.empty()) {
+  if (!output("Lifetime").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Location")->links.empty()) {
+  if (!output("Location").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
 #if 0 /* not yet supported */
@@ -5340,13 +5339,13 @@ void ParticleInfoNode::attributes(Shader *shader, AttributeRequestSet *attribute
     attributes->add(ATTR_STD_PARTICLE);
   }
 #endif
-  if (!output("Size")->links.empty()) {
+  if (!output("Size").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Velocity")->links.empty()) {
+  if (!output("Velocity").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
-  if (!output("Angular Velocity")->links.empty()) {
+  if (!output("Angular Velocity").links.empty()) {
     attributes->add(ATTR_STD_PARTICLE);
   }
 
@@ -5357,7 +5356,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
 {
   ShaderOutput *out;
 
-  out = output("Index");
+  out = &output("Index");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5367,7 +5366,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Random");
+  out = &output("Random");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5377,7 +5376,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Age");
+  out = &output("Age");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5387,7 +5386,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Lifetime");
+  out = &output("Lifetime");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5397,7 +5396,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Location");
+  out = &output("Location");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5419,7 +5418,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
   }
 #endif
 
-  out = output("Size");
+  out = &output("Size");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5429,7 +5428,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Velocity");
+  out = &output("Velocity");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5439,7 +5438,7 @@ void ParticleInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Angular Velocity");
+  out = &output("Angular Velocity");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_PARTICLE_INFO,
@@ -5477,15 +5476,15 @@ void HairInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
 
-    if (!output("Intercept")->links.empty()) {
+    if (!output("Intercept").links.empty()) {
       attributes->add(ATTR_STD_CURVE_INTERCEPT);
     }
 
-    if (!output("Length")->links.empty()) {
+    if (!output("Length").links.empty()) {
       attributes->add(ATTR_STD_CURVE_LENGTH);
     }
 
-    if (!output("Random")->links.empty()) {
+    if (!output("Random").links.empty()) {
       attributes->add(ATTR_STD_CURVE_RANDOM);
     }
   }
@@ -5497,7 +5496,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
 {
   const ShaderOutput *out;
 
-  out = output("Is Strand");
+  out = &output("Is Strand");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_HAIR_INFO,
@@ -5507,7 +5506,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Intercept");
+  out = &output("Intercept");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_ATTR,
@@ -5520,7 +5519,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Length");
+  out = &output("Length");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_ATTR,
@@ -5533,7 +5532,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Thickness");
+  out = &output("Thickness");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_HAIR_INFO,
@@ -5543,7 +5542,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Tangent Normal");
+  out = &output("Tangent Normal");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_HAIR_INFO,
@@ -5553,7 +5552,7 @@ void HairInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Random");
+  out = &output("Random");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_ATTR,
@@ -5590,7 +5589,7 @@ PointInfoNode::PointInfoNode() : ShaderNode(get_node_type()) {}
 void PointInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_surface_link()) {
-    if (!output("Random")->links.empty()) {
+    if (!output("Random").links.empty()) {
       attributes->add(ATTR_STD_POINT_RANDOM);
     }
   }
@@ -5602,7 +5601,7 @@ void PointInfoNode::compile(SVMCompiler &compiler)
 {
   const ShaderOutput *out;
 
-  out = output("Position");
+  out = &output("Position");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_POINT_INFO,
@@ -5612,7 +5611,7 @@ void PointInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Radius");
+  out = &output("Radius");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_POINT_INFO,
@@ -5622,7 +5621,7 @@ void PointInfoNode::compile(SVMCompiler &compiler)
                       });
   }
 
-  out = output("Random");
+  out = &output("Random");
   if (!out->links.empty()) {
     compiler.add_node(this,
                       NODE_ATTR,
@@ -5663,16 +5662,16 @@ VolumeInfoNode::VolumeInfoNode() : ShaderNode(get_node_type()) {}
 void VolumeInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   if (shader->has_volume_connected) {
-    if (!output("Color")->links.empty()) {
+    if (!output("Color").links.empty()) {
       attributes->add(ATTR_STD_VOLUME_COLOR);
     }
-    if (!output("Density")->links.empty()) {
+    if (!output("Density").links.empty()) {
       attributes->add(ATTR_STD_VOLUME_DENSITY);
     }
-    if (!output("Flame")->links.empty()) {
+    if (!output("Flame").links.empty()) {
       attributes->add(ATTR_STD_VOLUME_FLAME);
     }
-    if (!output("Temperature")->links.empty()) {
+    if (!output("Temperature").links.empty()) {
       attributes->add(ATTR_STD_VOLUME_TEMPERATURE);
     }
     attributes->add(ATTR_STD_GENERATED_TRANSFORM);
@@ -5682,32 +5681,32 @@ void VolumeInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 
 void VolumeInfoNode::expand(ShaderGraph &graph)
 {
-  const ShaderOutput *color_out = output("Color");
+  const ShaderOutput *color_out = &output("Color");
   if (!color_out->links.empty()) {
     AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("color"));
-    graph.relink(*color_out, attr->output("Color"));
+    graph.relink(*color_out, &attr->output("Color"));
   }
 
-  const ShaderOutput *density_out = output("Density");
+  const ShaderOutput *density_out = &output("Density");
   if (!density_out->links.empty()) {
     AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("density"));
-    graph.relink(*density_out, attr->output("Fac"));
+    graph.relink(*density_out, &attr->output("Fac"));
   }
 
-  const ShaderOutput *flame_out = output("Flame");
+  const ShaderOutput *flame_out = &output("Flame");
   if (!flame_out->links.empty()) {
     AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("flame"));
-    graph.relink(*flame_out, attr->output("Fac"));
+    graph.relink(*flame_out, &attr->output("Fac"));
   }
 
-  const ShaderOutput *temperature_out = output("Temperature");
+  const ShaderOutput *temperature_out = &output("Temperature");
   if (!temperature_out->links.empty()) {
     AttributeNode *attr = graph.create_node<AttributeNode>();
     attr->set_attribute(ustring("temperature"));
-    graph.relink(*temperature_out, attr->output("Fac"));
+    graph.relink(*temperature_out, &attr->output("Fac"));
   }
 }
 
@@ -5730,7 +5729,7 @@ VertexColorNode::VertexColorNode() : ShaderNode(get_node_type()) {}
 
 void VertexColorNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
-  if (!(output("Color")->links.empty() && output("Alpha")->links.empty())) {
+  if (!(output("Color").links.empty() && output("Alpha").links.empty())) {
     if (!layer_name.empty()) {
       attributes->add_name_or_standard(layer_name);
     }
@@ -5744,8 +5743,8 @@ void VertexColorNode::attributes(Shader *shader, AttributeRequestSet *attributes
 void VertexColorNode::expand(ShaderGraph &graph)
 {
   /* Replace with an attribute node, which has the same functionality. */
-  const ShaderOutput *color_out = output("Color");
-  const ShaderOutput *alpha_out = output("Alpha");
+  const ShaderOutput *color_out = &output("Color");
+  const ShaderOutput *alpha_out = &output("Alpha");
   if (color_out->links.empty() && alpha_out->links.empty()) {
     return;
   }
@@ -5756,8 +5755,8 @@ void VertexColorNode::expand(ShaderGraph &graph)
   attr->set_missing(zero_float3());
   attr->set_missing_alpha(0.0f);
 
-  graph.relink(*color_out, attr->output("Color"));
-  graph.relink(*alpha_out, attr->output("Alpha"));
+  graph.relink(*color_out, &attr->output("Color"));
+  graph.relink(*alpha_out, &attr->output("Alpha"));
 }
 
 void VertexColorNode::compile(SVMCompiler & /*compiler*/) {}
@@ -5815,7 +5814,7 @@ void ColorNode::constant_fold(const ConstantFolder &folder)
 
 void ColorNode::compile(SVMCompiler &compiler)
 {
-  const ShaderOutput *color_out = output("Color");
+  const ShaderOutput *color_out = &output("Color");
 
   if (!color_out->links.empty()) {
     compiler.add_value_node(this, value, compiler.output("Color"));
@@ -5859,8 +5858,8 @@ void AddClosureNode::compile(OSLCompiler &compiler)
 
 void AddClosureNode::constant_fold(const ConstantFolder &folder)
 {
-  ShaderInput *closure1_in = input("Closure1");
-  ShaderInput *closure2_in = input("Closure2");
+  ShaderInput *closure1_in = &input("Closure1");
+  ShaderInput *closure2_in = &input("Closure2");
 
   /* remove useless add closures nodes */
   if (!closure1_in->link) {
@@ -5903,8 +5902,8 @@ void MixClosureNode::compile(OSLCompiler &compiler)
 
 void MixClosureNode::constant_fold(const ConstantFolder &folder)
 {
-  ShaderInput *closure1_in = input("Closure1");
-  ShaderInput *closure2_in = input("Closure2");
+  ShaderInput *closure1_in = &input("Closure1");
+  ShaderInput *closure2_in = &input("Closure2");
 
   /* remove useless mix closures nodes */
   if (closure1_in->link == closure2_in->link) {
@@ -5912,7 +5911,7 @@ void MixClosureNode::constant_fold(const ConstantFolder &folder)
   }
   /* remove unused mix closure input when factor is 0.0 or 1.0
    * check for closure links and make sure factor link is disconnected */
-  else if (!input("Fac")->link) {
+  else if (!input("Fac").link) {
     /* factor 0.0 */
     if (fac <= 0.0f) {
       folder.bypass_or_discard(*closure1_in);
@@ -5976,9 +5975,9 @@ InvertNode::InvertNode() : ShaderNode(get_node_type()) {}
 
 void InvertNode::constant_fold(const ConstantFolder &folder)
 {
-  ShaderInput *color_in = input("Color");
+  ShaderInput *color_in = &input("Color");
 
-  if (!input("Fac")->link) {
+  if (!input("Fac").link) {
     /* evaluate fully constant node */
     if (!color_in->link) {
       folder.make_constant(interp(color, one_float3() - color, fac));
@@ -6102,7 +6101,7 @@ bool MixNode::is_linear_operation()
     default:
       return false;
   }
-  return use_clamp == false && input("Factor")->link == nullptr;
+  return use_clamp == false && input("Factor").link == nullptr;
 }
 
 /* Mix Color */
@@ -6193,7 +6192,7 @@ bool MixColorNode::is_linear_operation()
     default:
       return false;
   }
-  return use_clamp == false && use_clamp_result == false && input("Factor")->link == nullptr;
+  return use_clamp == false && use_clamp_result == false && input("Factor").link == nullptr;
 }
 
 /* Mix Float */
@@ -6247,7 +6246,7 @@ void MixFloatNode::constant_fold(const ConstantFolder &folder)
 
 bool MixFloatNode::is_linear_operation()
 {
-  return use_clamp == false && input("Factor")->link == nullptr;
+  return use_clamp == false && input("Factor").link == nullptr;
 }
 
 /* Mix Vector */
@@ -6302,7 +6301,7 @@ void MixVectorNode::constant_fold(const ConstantFolder &folder)
 
 bool MixVectorNode::is_linear_operation()
 {
-  return use_clamp == false && input("Factor")->link == nullptr;
+  return use_clamp == false && input("Factor").link == nullptr;
 }
 
 /* Mix Vector Non Uniform */
@@ -6354,7 +6353,7 @@ void MixVectorNonUniformNode::constant_fold(const ConstantFolder &folder)
 
 bool MixVectorNonUniformNode::is_linear_operation()
 {
-  return use_clamp == false && input("Factor")->link == nullptr;
+  return use_clamp == false && input("Factor").link == nullptr;
 }
 
 /* Combine Color */
@@ -6482,8 +6481,8 @@ void GammaNode::constant_fold(const ConstantFolder &folder)
     folder.make_constant(svm_math_gamma_color(color, gamma));
   }
   else {
-    ShaderInput *color_in = input("Color");
-    const ShaderInput *gamma_in = input("Gamma");
+    ShaderInput *color_in = &input("Color");
+    const ShaderInput *gamma_in = &input("Gamma");
 
     /* 1 ^ X == X ^ 0 == 1 */
     if (folder.is_one(*color_in) || folder.is_zero(*gamma_in)) {
@@ -6769,8 +6768,8 @@ AttributeNode::AttributeNode() : ShaderNode(get_node_type()) {}
 void AttributeNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
 
-  if (!output("Color")->links.empty() || !output("Vector")->links.empty() ||
-      !output("Fac")->links.empty() || !output("Alpha")->links.empty())
+  if (!output("Color").links.empty() || !output("Vector").links.empty() ||
+      !output("Fac").links.empty() || !output("Alpha").links.empty())
   {
     attributes->add_name_or_standard(attribute);
   }
@@ -6792,10 +6791,10 @@ void AttributeNode::compile(SVMCompiler &compiler)
   const NodeBumpOffset bump_offset = shader_bump_to_node_bump_offset(bump);
   const bool use_derivative = need_derivatives() || (bump != SHADER_BUMP_NONE);
   const bool store_derivatives = need_derivatives();
-  const ShaderOutput *color_out = output("Color");
-  const ShaderOutput *vector_out = output("Vector");
-  const ShaderOutput *fac_out = output("Fac");
-  const ShaderOutput *alpha_out = output("Alpha");
+  const ShaderOutput *color_out = &output("Color");
+  const ShaderOutput *vector_out = &output("Vector");
+  const ShaderOutput *fac_out = &output("Fac");
+  const ShaderOutput *alpha_out = &output("Alpha");
   const int attr = compiler.attribute_standard(attribute);
   const float bump_filter_or_stochastic = (compiler.output_type() == SHADER_TYPE_VOLUME) ?
                                               __uint_as_float(uint(stochastic_sample)) :
@@ -6969,8 +6968,8 @@ LayerWeightNode::LayerWeightNode() : ShaderNode(get_node_type()) {}
 
 void LayerWeightNode::compile(SVMCompiler &compiler)
 {
-  const ShaderOutput *fresnel_out = output("Fresnel");
-  const ShaderOutput *facing_out = output("Facing");
+  const ShaderOutput *fresnel_out = &output("Fresnel");
+  const ShaderOutput *facing_out = &output("Facing");
 
   if (!fresnel_out->links.empty()) {
     compiler.add_node(this,
@@ -7141,7 +7140,7 @@ OutputNode::OutputNode() : ShaderNode(get_node_type())
 void OutputNode::compile(SVMCompiler &compiler)
 {
   if (compiler.output_type() == SHADER_TYPE_DISPLACEMENT) {
-    const ShaderInput *displacement_in = input("Displacement");
+    const ShaderInput *displacement_in = &input("Displacement");
 
     if (displacement_in->link) {
       compiler.add_node(this,
@@ -7195,20 +7194,20 @@ MapRangeNode::MapRangeNode() : ShaderNode(get_node_type()) {}
 void MapRangeNode::expand(ShaderGraph &graph)
 {
   if (clamp) {
-    ShaderOutput *result_out = output("Result");
+    ShaderOutput *result_out = &output("Result");
     if (!result_out->links.empty()) {
       ClampNode *clamp_node = graph.create_node<ClampNode>();
       clamp_node->set_clamp_type(NODE_CLAMP_RANGE);
-      graph.relink(*result_out, clamp_node->output("Result"));
-      graph.connect(result_out, clamp_node->input("Value"));
-      if (input("To Min")->link) {
-        graph.connect(input("To Min")->link, clamp_node->input("Min"));
+      graph.relink(*result_out, &clamp_node->output("Result"));
+      graph.connect(result_out, &clamp_node->input("Value"));
+      if (input("To Min").link) {
+        graph.connect(input("To Min").link, &clamp_node->input("Min"));
       }
       else {
         clamp_node->set_min(to_min);
       }
-      if (input("To Max")->link) {
-        graph.connect(input("To Max")->link, clamp_node->input("Max"));
+      if (input("To Max").link) {
+        graph.connect(input("To Max").link, &clamp_node->input("Max"));
       }
       else {
         clamp_node->set_max(to_max);
@@ -7222,8 +7221,8 @@ bool MapRangeNode::is_linear_operation()
   if (range_type != NODE_MAP_RANGE_LINEAR) {
     return false;
   }
-  return input("To Min")->link == nullptr && input("To Max")->link == nullptr &&
-         input("To Min")->link == nullptr && input("To Max")->link == nullptr;
+  return input("To Min").link == nullptr && input("To Max").link == nullptr &&
+         input("To Min").link == nullptr && input("To Max").link == nullptr;
 }
 
 void MapRangeNode::compile(SVMCompiler &compiler)
@@ -7283,8 +7282,8 @@ bool VectorMapRangeNode::is_linear_operation()
   if (range_type != NODE_MAP_RANGE_LINEAR) {
     return false;
   }
-  return input("From_Min_FLOAT3")->link == nullptr && input("From_Max_FLOAT3")->link == nullptr &&
-         input("To_Min_FLOAT3")->link == nullptr && input("To_Max_FLOAT3")->link == nullptr;
+  return input("From_Min_FLOAT3").link == nullptr && input("From_Max_FLOAT3").link == nullptr &&
+         input("To_Min_FLOAT3").link == nullptr && input("To_Max_FLOAT3").link == nullptr;
 }
 
 void VectorMapRangeNode::compile(SVMCompiler &compiler)
@@ -7389,10 +7388,10 @@ void OutputAOVNode::simplify_settings(const Scene &scene)
   offset = scene.film->get_aov_offset(scene, name.string(), is_color);
 
   if (offset == -1 || is_color) {
-    input("Value")->disconnect();
+    input("Value").disconnect();
   }
   if (offset == -1 || !is_color) {
-    input("Color")->disconnect();
+    input("Color").disconnect();
   }
 }
 
@@ -7489,14 +7488,14 @@ MathNode::MathNode() : ShaderNode(get_node_type()) {}
 void MathNode::expand(ShaderGraph &graph)
 {
   if (use_clamp) {
-    ShaderOutput *result_out = output("Value");
+    ShaderOutput *result_out = &output("Value");
     if (!result_out->links.empty()) {
       ClampNode *clamp_node = graph.create_node<ClampNode>();
       clamp_node->set_clamp_type(NODE_CLAMP_MINMAX);
       clamp_node->set_min(0.0f);
       clamp_node->set_max(1.0f);
-      graph.relink(*result_out, clamp_node->output("Result"));
-      graph.connect(result_out, clamp_node->input("Value"));
+      graph.relink(*result_out, &clamp_node->output("Result"));
+      graph.connect(result_out, &clamp_node->input("Value"));
     }
   }
 }
@@ -7520,7 +7519,7 @@ bool MathNode::is_linear_operation()
     case NODE_MATH_MULTIPLY_ADD:
       break;
     case NODE_MATH_DIVIDE:
-      return input("Value2")->link == nullptr;
+      return input("Value2").link == nullptr;
     default:
       return false;
   }
@@ -7735,10 +7734,10 @@ void VectorMathNode::constant_fold(const ConstantFolder &folder)
 
   if (folder.all_inputs_constant()) {
     svm_vector_math(value, vector, math_type, vector1, vector2, vector3, scale);
-    if (folder.output == output("Value")) {
+    if (folder.output == &output("Value")) {
       folder.make_constant(value);
     }
-    else if (folder.output == output("Vector")) {
+    else if (folder.output == &output("Vector")) {
       folder.make_constant(vector);
     }
   }
@@ -7756,7 +7755,7 @@ bool VectorMathNode::is_linear_operation()
     case NODE_VECTOR_MATH_MULTIPLY_ADD:
       break;
     case NODE_VECTOR_MATH_DIVIDE:
-      return input("Vector2")->link == nullptr;
+      return input("Vector2").link == nullptr;
     default:
       return false;
   }
@@ -7945,12 +7944,12 @@ void BumpNode::compile(OSLCompiler &compiler)
 
 void BumpNode::constant_fold(const ConstantFolder &folder)
 {
-  ShaderInput *normal_in = input("Normal");
+  ShaderInput *normal_in = &input("Normal");
 
-  if (input("Height")->link == nullptr) {
+  if (input("Height").link == nullptr) {
     if (normal_in->link == nullptr) {
       GeometryNode *geom = folder.graph->create_node<GeometryNode>();
-      folder.bypass(*geom->output("Normal"));
+      folder.bypass(geom->output("Normal"));
     }
     else {
       folder.bypass(*normal_in->link);
@@ -7983,7 +7982,7 @@ void CurvesNode::constant_fold(const ConstantFolder &folder, ShaderInput &value_
     folder.make_constant(interp(value, result, fac));
   }
   /* remove no-op node */
-  else if (!input("Fac")->link && fac == 0.0f) {
+  else if (!input("Fac").link && fac == 0.0f) {
     /* link is not null because otherwise all inputs are constant */
     folder.bypass(*value_in.link);
   }
@@ -8057,12 +8056,12 @@ RGBCurvesNode::RGBCurvesNode() : CurvesNode(get_node_type()) {}
 
 void RGBCurvesNode::constant_fold(const ConstantFolder &folder)
 {
-  CurvesNode::constant_fold(folder, *input("Color"));
+  CurvesNode::constant_fold(folder, input("Color"));
 }
 
 void RGBCurvesNode::compile(SVMCompiler &compiler)
 {
-  CurvesNode::compile(compiler, *input("Color"), *output("Color"));
+  CurvesNode::compile(compiler, input("Color"), output("Color"));
 }
 
 void RGBCurvesNode::compile(OSLCompiler &compiler)
@@ -8093,12 +8092,12 @@ VectorCurvesNode::VectorCurvesNode() : CurvesNode(get_node_type()) {}
 
 void VectorCurvesNode::constant_fold(const ConstantFolder &folder)
 {
-  CurvesNode::constant_fold(folder, *input("Vector"));
+  CurvesNode::constant_fold(folder, input("Vector"));
 }
 
 void VectorCurvesNode::compile(SVMCompiler &compiler)
 {
-  CurvesNode::compile(compiler, *input("Vector"), *output("Vector"));
+  CurvesNode::compile(compiler, input("Vector"), output("Vector"));
 }
 
 void VectorCurvesNode::compile(OSLCompiler &compiler)
@@ -8142,9 +8141,9 @@ void FloatCurveNode::constant_fold(const ConstantFolder &folder)
     folder.make_constant(value + fac * (result - value));
   }
   /* remove no-op node */
-  else if (!input("Factor")->link && fac == 0.0f) {
+  else if (!input("Factor").link && fac == 0.0f) {
     /* link is not null because otherwise all inputs are constant */
-    folder.bypass(*input("Value")->link);
+    folder.bypass(*input("Value").link);
   }
 }
 
@@ -8218,11 +8217,11 @@ void RGBRampNode::constant_fold(const ConstantFolder &folder)
 
     const bool use_lerp = interpolate && t > 0.0f;
 
-    if (folder.output == output("Color")) {
+    if (folder.output == &output("Color")) {
       const float3 color = rgb_ramp_lookup(ramp.data(), fac, use_lerp, false, ramp.size());
       folder.make_constant(color);
     }
-    else if (folder.output == output("Alpha")) {
+    else if (folder.output == &output("Alpha")) {
       const float alpha = float_ramp_lookup(
           ramp_alpha.data(), fac, use_lerp, false, ramp_alpha.size());
       folder.make_constant(alpha);
@@ -8920,7 +8919,7 @@ RaycastNode::RaycastNode(const RaycastNode &other)
 {
   for (const AttributeOutput &other_attribute_output : other.attribute_outputs_) {
     /* The ShaderNode() is expected to only take care of sockets that are part of the node type. */
-    assert(output(other_attribute_output.socket_id) == nullptr);
+    assert(find_output(other_attribute_output.socket_id) == nullptr);
 
     add_output_attribute_socket(other_attribute_output.attribute_name,
                                 other_attribute_output.attribute_output_type,
@@ -8970,7 +8969,7 @@ void RaycastNode::compile(SVMCompiler &compiler)
   uint num_linked_attributes = 0;
   for (const auto &attribute_output : attribute_outputs_) {
     assert(num_linked_attributes < std::numeric_limits<uint16_t>::max() - 1);
-    if (!output(attribute_output.socket_id)->links.empty()) {
+    if (!output(attribute_output.socket_id).links.empty()) {
       ++num_linked_attributes;
     }
   }
@@ -8993,7 +8992,7 @@ void RaycastNode::compile(SVMCompiler &compiler)
       });
 
   for (const auto &attribute_output : attribute_outputs_) {
-    ShaderOutput *shader_output = output(attribute_output.socket_id);
+    ShaderOutput *shader_output = &output(attribute_output.socket_id);
     if (shader_output->links.empty()) {
       continue;
     }

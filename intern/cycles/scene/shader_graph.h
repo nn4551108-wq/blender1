@@ -149,10 +149,17 @@ class ShaderNode : public Node {
 
   void create_inputs_outputs(const NodeType &type);
 
-  ShaderInput *input(const char *name);
-  ShaderOutput *output(const char *name);
-  ShaderInput *input(ustring name);
-  ShaderOutput *output(ustring name);
+  /** Socket by name, which must exist. */
+  ShaderInput &input(const char *name);
+  ShaderOutput &output(const char *name);
+  ShaderInput &input(ustring name);
+  ShaderOutput &output(ustring name);
+
+  /** Socket by name, null if there is none. */
+  ShaderInput *find_input(const char *name);
+  ShaderOutput *find_output(const char *name);
+  ShaderInput *find_input(ustring name);
+  ShaderOutput *find_output(ustring name);
 
   virtual ShaderNode *clone(ShaderGraph *graph) const = 0;
   virtual void attributes(Shader *shader, AttributeRequestSet *attributes);

@@ -7,3 +7,5 @@ nonnull ccl::ConstantFolder::bypass:new_output  # asserted and dereferenced (con
 nonnull ccl::CurvesNode::constant_fold:value_in  # only callers pass input("Color")/input("Vector"), sockets defined in NODE_DEFINE (shader_nodes.cpp:8060,8097); remove_input is never called
 nonnull ccl::CurvesNode::compile:value_in  # only callers pass input("Color")/input("Vector") defined in NODE_DEFINE (shader_nodes.cpp:8065,8101)
 nonnull ccl::CurvesNode::compile:value_out  # only callers pass output("Color")/output("Vector") defined in NODE_DEFINE (shader_nodes.cpp:8065,8101)
+nonnull ccl::ShaderNode::input:return  # asserts the socket exists, find_input() for lookups that may fail
+nonnull ccl::ShaderNode::output:return  # asserts the socket exists, find_output() for lookups that may fail

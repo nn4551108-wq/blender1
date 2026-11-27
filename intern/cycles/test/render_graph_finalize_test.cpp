@@ -40,7 +40,7 @@ template<typename T> class ShaderNodeBuilder {
 
   template<typename V> ShaderNodeBuilder &set(const string &input_name, V value)
   {
-    ShaderInput *input_socket = node_->input(input_name.c_str());
+    ShaderInput *input_socket = &node_->input(input_name.c_str());
     EXPECT_NE((void *)nullptr, input_socket);
     input_socket->set(value);
     return *this;
@@ -95,8 +95,8 @@ class ShaderGraphBuilder {
     EXPECT_NE((void *)nullptr, node_from);
     EXPECT_NE((void *)nullptr, node_to);
     EXPECT_NE(node_from, node_to);
-    ShaderOutput *socket_from = node_from->output(tokens_from[1].c_str());
-    ShaderInput *socket_to = node_to->input(tokens_to[1].c_str());
+    ShaderOutput *socket_from = &node_from->output(tokens_from[1].c_str());
+    ShaderInput *socket_to = &node_to->input(tokens_to[1].c_str());
     EXPECT_NE((void *)nullptr, socket_from);
     EXPECT_NE((void *)nullptr, socket_to);
     graph_->connect(socket_from, socket_to);

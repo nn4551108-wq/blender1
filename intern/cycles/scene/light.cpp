@@ -1255,11 +1255,11 @@ void LightManager::device_update_background(Device &device,
         /* Ensure that the input coordinates aren't transformed before they reach the node.
          * If that is the case, the logic used for sampling the Sun's location does not work
          * and we have to fall back to map-based sampling. */
-        const ShaderInput *vec_in = sky->input("Vector");
+        const ShaderInput *vec_in = sky->find_input("Vector");
         if (vec_in && vec_in->link && vec_in->link->parent) {
           ShaderNode *vec_src = vec_in->link->parent;
           if ((vec_src->type != TextureCoordinateNode::get_node_type()) ||
-              (vec_in->link != vec_src->output("Generated")))
+              (vec_in->link != &vec_src->output("Generated")))
           {
             environment_res.x = max(environment_res.x, 4096);
             environment_res.y = max(environment_res.y, 2048);

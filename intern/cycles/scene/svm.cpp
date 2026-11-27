@@ -298,7 +298,7 @@ SVMStackOffset SVMCompiler::stack_assign(ShaderOutput &output)
 
 SVMInputInt SVMCompiler::input_int(const char *name)
 {
-  ShaderInput *input = current_node->input(name);
+  ShaderInput *input = &current_node->input(name);
   SVMInputInt result = {input->parent->get_int(input->socket_type), SVM_STACK_INVALID};
   if (input->link) {
     result.offset = stack_assign(*input);
@@ -308,7 +308,7 @@ SVMInputInt SVMCompiler::input_int(const char *name)
 
 SVMInputFloat SVMCompiler::input_float(const char *name)
 {
-  ShaderInput *input = current_node->input(name);
+  ShaderInput *input = &current_node->input(name);
   if (input->link) {
     return SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(*input))};
   }
@@ -322,7 +322,7 @@ SVMInputFloat SVMCompiler::input_float(const char *name)
 
 SVMInputFloat3 SVMCompiler::input_float3(const char *name)
 {
-  ShaderInput *input = current_node->input(name);
+  ShaderInput *input = &current_node->input(name);
   if (input->link) {
     return SVMInputFloat3{
         SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(*input))}, {0}, {0}};
@@ -349,7 +349,7 @@ SVMStackOffset SVMCompiler::input_link(const char *name)
   /* This is for sockets like normal which always expect a link. For the constant_folded_in we have
    * to write the value to the stack with another load and return a linked svm offset, as these
    * never store the default value in the SVMNode. */
-  ShaderInput *input = current_node->input(name);
+  ShaderInput *input = &current_node->input(name);
   /* Ensure input link is pushed to SVM before the node itself. */
   assert(!(current_node->added_to_svm && input->constant_folded_in && input->link == nullptr &&
            input->stack_offset == SVM_STACK_INVALID));
@@ -358,7 +358,7 @@ SVMStackOffset SVMCompiler::input_link(const char *name)
 
 SVMStackOffset SVMCompiler::output(const char *name)
 {
-  ShaderOutput *shader_output = current_node->output(name);
+  ShaderOutput *shader_output = &current_node->output(name);
   return output(*shader_output);
 }
 
@@ -777,7 +777,7 @@ void SVMCompiler::generate_closure_node(ShaderNode &node, CompilerState &state)
   /* closure mix weight */
   const char *weight_name = (current_type == SHADER_TYPE_VOLUME) ? "VolumeMixWeight" :
                                                                    "SurfaceMixWeight";
-  ShaderInput *weight_in = node.input(weight_name);
+  ShaderInput *weight_in = node.find_input(weight_name);
 
   if (weight_in && (weight_in->link || node.get_float(weight_in->socket_type) != 1.0f)) {
     mix_weight_offset = stack_assign(*weight_in);
@@ -859,9 +859,9 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
 
   if (node->special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
     /* weighting is already taken care of in ShaderGraph::transform_multi_closure */
-    ShaderInput *cl1in = node->input("Closure1");
-    ShaderInput *cl2in = node->input("Closure2");
-    ShaderInput *facin = node->input("Fac");
+    ShaderInput *cl1in = &node->input("Closure1");
+    ShaderInput *cl2in = &node->input("Closure2");
+    ShaderInput *facin = node->find_input("Fac");
 
     /* skip empty mix/add closure nodes */
     if (!cl1in->link && !cl2in->link) {
@@ -1064,16 +1064,16 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
 
   switch (type) {
     case SHADER_TYPE_SURFACE:
-      clin = output->input("Surface");
+      clin = &output->input("Surface");
       break;
     case SHADER_TYPE_VOLUME:
-      clin = output->input("Volume");
+      clin = &output->input("Volume");
       break;
     case SHADER_TYPE_DISPLACEMENT:
-      clin = output->input("Displacement");
+      clin = &output->input("Displacement");
       break;
     case SHADER_TYPE_BUMP:
-      clin = output->input("Normal");
+      clin = &output->input("Normal");
       break;
     default:
       assert(0);

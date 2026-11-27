@@ -36,9 +36,9 @@ class TextureMapping {
   int compile(SVMCompiler &compiler, ShaderInput *vector_in);
   void compile(OSLCompiler &compiler) const;
 
-  SVMStackOffset compile_begin(SVMCompiler &compiler, ShaderInput *vector_in, ShaderNode *node);
+  SVMStackOffset compile_begin(SVMCompiler &compiler, ShaderInput &vector_in, ShaderNode *node);
   void compile_end(SVMCompiler &compiler,
-                   const ShaderInput *vector_in,
+                   const ShaderInput &vector_in,
                    const SVMStackOffset vector_offset) const;
 
   float3 translation;

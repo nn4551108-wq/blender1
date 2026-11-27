@@ -1593,25 +1593,25 @@ OSL::ShaderGroupRef OSLCompiler::compile_type(const Shader &shader,
 
   if (type == SHADER_TYPE_SURFACE) {
     /* generate surface shader */
-    find_dependencies(dependencies, *output->input("Surface"));
+    find_dependencies(dependencies, output->input("Surface"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_BUMP) {
     /* generate bump shader */
-    find_dependencies(dependencies, *output->input("Normal"));
+    find_dependencies(dependencies, output->input("Normal"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_VOLUME) {
     /* generate volume shader */
-    find_dependencies(dependencies, *output->input("Volume"));
+    find_dependencies(dependencies, output->input("Volume"));
     generate_nodes(dependencies);
     output->compile(*this);
   }
   else if (type == SHADER_TYPE_DISPLACEMENT) {
     /* generate displacement shader */
-    find_dependencies(dependencies, *output->input("Displacement"));
+    find_dependencies(dependencies, output->input("Displacement"));
     generate_nodes(dependencies);
     output->compile(*this);
   }

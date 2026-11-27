@@ -224,7 +224,7 @@ static void AddInstanceIdAOV(ShaderGraph &graph)
   AttributeNode *instanceIdNode = graph.create_node<AttributeNode>();
   instanceIdNode->set_attribute(instanceId);
 
-  graph.connect(instanceIdNode->output("Fac"), aovNode->input("Value"));
+  graph.connect(&instanceIdNode->output("Fac"), &aovNode->input("Value"));
 }
 
 HdCyclesMaterial::HdCyclesMaterial(const SdfPath &sprimId) : HdMaterial(sprimId) {}
@@ -282,7 +282,7 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
         /* Default shader if translation failed, so something is visible. */
         graph = make_unique<ShaderGraph>();
         PrincipledBsdfNode *bsdf = graph->create_node<PrincipledBsdfNode>();
-        graph->connect(bsdf->output("BSDF"), graph->output().input("Surface"));
+        graph->connect(&bsdf->output("BSDF"), &graph->output().input("Surface"));
       }
 
       AddInstanceIdAOV(*graph.get());
@@ -586,7 +586,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       outputName = upstreamOutputName.GetText();
     }
 
-    ShaderInput *const input = inputName ? graph->output().input(inputName) : nullptr;
+    ShaderInput *const input = inputName ? &graph->output().input(inputName) : nullptr;
     if (!input) {
       TF_RUNTIME_ERROR("Could not find terminal input '%s.%s'",
                        upstreamNodePath.GetText(),
@@ -594,7 +594,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       continue;
     }
 
-    ShaderOutput *const output = outputName ? node->output(outputName) : nullptr;
+    ShaderOutput *const output = outputName ? &node->output(outputName) : nullptr;
     if (!output) {
       TF_RUNTIME_ERROR("Could not find terminal output '%s.%s'",
                        upstreamNodePath.GetText(),

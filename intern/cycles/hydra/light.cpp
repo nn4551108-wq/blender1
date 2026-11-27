@@ -198,7 +198,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
     // Bake strength into shader graph, since only the shader is used for background lights
     bgNode->set_color(_light->get_strength());
 
-    graph->connect(bgNode->output("Background"), graph->output().input("Surface"));
+    graph->connect(&bgNode->output("Background"), &graph->output().input("Surface"));
 
     outputNode = bgNode;
   }
@@ -208,7 +208,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
       if (strVal == "Constant" || strVal == "Linear" || strVal == "Quadratic") {
         LightFalloffNode *lfoNode = graph->create_node<LightFalloffNode>();
         lfoNode->set_strength(1.f);
-        graph->connect(lfoNode->output(strVal.c_str()), graph->output().input("Surface"));
+        graph->connect(&lfoNode->output(strVal.c_str()), &graph->output().input("Surface"));
         outputNode = lfoNode;
       }
     }
@@ -219,7 +219,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
     emissionNode->set_color(one_float3());
     emissionNode->set_strength(1.0f);
 
-    graph->connect(emissionNode->output("Emission"), graph->output().input("Surface"));
+    graph->connect(&emissionNode->output("Emission"), &graph->output().input("Surface"));
 
     outputNode = emissionNode;
   }
@@ -242,11 +242,11 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
           mathNode->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
           mathNode->set_vector2(_light->get_strength());
 
-          graph->connect(blackbodyNode->output("Color"), mathNode->input("Vector1"));
-          graph->connect(mathNode->output("Vector"), outputNode->input("Color"));
+          graph->connect(&blackbodyNode->output("Color"), &mathNode->input("Vector1"));
+          graph->connect(&mathNode->output("Vector"), &outputNode->input("Color"));
         }
         else {
-          graph->connect(blackbodyNode->output("Color"), outputNode->input("Color"));
+          graph->connect(&blackbodyNode->output("Color"), &outputNode->input("Color"));
         }
 
         hasColorTemperature = true;
@@ -269,8 +269,8 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
         IESLightNode *iesNode = graph->create_node<IESLightNode>();
         iesNode->set_filename(ustring(filename));
 
-        graph->connect(coordNode->output("Normal"), iesNode->input("Vector"));
-        graph->connect(iesNode->output("Fac"), outputNode->input("Strength"));
+        graph->connect(&coordNode->output("Normal"), &iesNode->input("Vector"));
+        graph->connect(&iesNode->output("Fac"), &outputNode->input("Strength"));
 
         hasSpatialVarying = true;
       }
@@ -296,7 +296,7 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
           textureNode = graph->create_node<EnvironmentTextureNode>();
           static_cast<EnvironmentTextureNode *>(textureNode)->set_filename(ustring(filename));
 
-          graph->connect(coordNode->output("Object"), textureNode->input("Vector"));
+          graph->connect(&coordNode->output("Object"), &textureNode->input("Vector"));
 
           hasSpatialVarying = true;
         }
@@ -306,29 +306,29 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
           textureNode = graph->create_node<ImageTextureNode>();
           static_cast<ImageTextureNode *>(textureNode)->set_filename(ustring(filename));
 
-          graph->connect(coordNode->output("Parametric"), textureNode->input("Vector"));
+          graph->connect(&coordNode->output("Parametric"), &textureNode->input("Vector"));
         }
 
         if (hasColorTemperature) {
           VectorMathNode *mathNode = graph->create_node<VectorMathNode>();
           mathNode->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
 
-          graph->connect(textureNode->output("Color"), mathNode->input("Vector1"));
-          ShaderInput *const outputNodeInput = outputNode->input("Color");
-          graph->connect(outputNodeInput->link, mathNode->input("Vector2"));
+          graph->connect(&textureNode->output("Color"), &mathNode->input("Vector1"));
+          ShaderInput *const outputNodeInput = &outputNode->input("Color");
+          graph->connect(outputNodeInput->link, &mathNode->input("Vector2"));
           graph->disconnect(outputNodeInput);
-          graph->connect(mathNode->output("Vector"), outputNodeInput);
+          graph->connect(&mathNode->output("Vector"), outputNodeInput);
         }
         else if (_lightType == HdPrimTypeTokens->domeLight) {
           VectorMathNode *mathNode = graph->create_node<VectorMathNode>();
           mathNode->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
           mathNode->set_vector2(_light->get_strength());
 
-          graph->connect(textureNode->output("Color"), mathNode->input("Vector1"));
-          graph->connect(mathNode->output("Vector"), outputNode->input("Color"));
+          graph->connect(&textureNode->output("Color"), &mathNode->input("Vector1"));
+          graph->connect(&mathNode->output("Vector"), &outputNode->input("Color"));
         }
         else {
-          graph->connect(textureNode->output("Color"), outputNode->input("Color"));
+          graph->connect(&textureNode->output("Color"), &outputNode->input("Color"));
         }
       }
     }

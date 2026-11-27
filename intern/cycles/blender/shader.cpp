@@ -1231,7 +1231,7 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderInput *input = node.input(name.c_str());
+  ShaderInput *input = node.find_input(name.c_str());
 
   if (!input && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
@@ -1267,7 +1267,7 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
       }
     }
 
-    input = node.input(name.c_str());
+    input = node.find_input(name.c_str());
 
     if (!input) {
       /* Different internal numbering of two sockets with same name.
@@ -1289,7 +1289,7 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
         name += "1";
       }
 
-      input = node.input(name.c_str());
+      input = node.find_input(name.c_str());
     }
   }
 
@@ -1302,27 +1302,27 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderOutput *output = node.output(name.c_str());
+  ShaderOutput *output = node.find_output(name.c_str());
 
   if (!output && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
     if (name == "Shader") {
       name = "Closure";
-      output = node.output(name.c_str());
+      output = node.find_output(name.c_str());
     }
     /* Map internal name for shader. */
     if (b_node.is_type("ShaderNodeMix"_ustr)) {
       if (string_endswith(name, "Result_Float")) {
         string_replace(name, "Result_Float", "Result");
-        output = node.output(name.c_str());
+        output = node.find_output(name.c_str());
       }
       else if (string_endswith(name, "Result_Color")) {
         string_replace(name, "Result_Color", "Result");
-        output = node.output(name.c_str());
+        output = node.find_output(name.c_str());
       }
       else if (string_endswith(name, "Result_Vector")) {
         string_replace(name, "Result_Vector", "Result");
-        output = node.output(name.c_str());
+        output = node.find_output(name.c_str());
       }
     }
     else if (b_node.is_type("FunctionNodeInputVector"_ustr)) {
@@ -1330,7 +1330,7 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
        * that has an output called "Color". */
       if (name == "Vector") {
         name = "Color";
-        output = node.output(name.c_str());
+        output = node.find_output(name.c_str());
       }
     }
   }
@@ -1757,7 +1757,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
 
         ShaderNode *out = &graph->output();
-        graph->connect(diffuse->output("BSDF"), out->input("Surface"));
+        graph->connect(&diffuse->output("BSDF"), &out->input("Surface"));
       }
 
       resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
@@ -1853,7 +1853,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       background->set_color(make_float3(b_world->horr, b_world->horg, b_world->horb));
 
       ShaderNode *out = &graph->output();
-      graph->connect(background->output("Background"), out->input("Surface"));
+      graph->connect(&background->output("Background"), &out->input("Surface"));
     }
     else if (!new_viewport_parameters.use_scene_world) {
       float3 world_color;
@@ -1894,17 +1894,18 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
       ShaderNode *out = &graph->output();
 
-      graph->connect(texture_coordinate->output("Generated"),
-                     texture_environment->input("Vector"));
-      graph->connect(texture_environment->output("Color"), mix_intensity->input("Color1"));
-      graph->connect(light_path->output("Is Camera Ray"), mix_scene_with_background->input("Fac"));
-      graph->connect(mix_intensity->output("Color"), mix_scene_with_background->input("Color1"));
-      graph->connect(mix_intensity->output("Color"),
-                     mix_background_with_environment->input("Color2"));
-      graph->connect(mix_background_with_environment->output("Color"),
-                     mix_scene_with_background->input("Color2"));
-      graph->connect(mix_scene_with_background->output("Color"), background->input("Color"));
-      graph->connect(background->output("Background"), out->input("Surface"));
+      graph->connect(&texture_coordinate->output("Generated"),
+                     &texture_environment->input("Vector"));
+      graph->connect(&texture_environment->output("Color"), &mix_intensity->input("Color1"));
+      graph->connect(&light_path->output("Is Camera Ray"),
+                     &mix_scene_with_background->input("Fac"));
+      graph->connect(&mix_intensity->output("Color"), &mix_scene_with_background->input("Color1"));
+      graph->connect(&mix_intensity->output("Color"),
+                     &mix_background_with_environment->input("Color2"));
+      graph->connect(&mix_background_with_environment->output("Color"),
+                     &mix_scene_with_background->input("Color2"));
+      graph->connect(&mix_scene_with_background->output("Color"), &background->input("Color"));
+      graph->connect(&background->output("Background"), &out->input("Surface"));
     }
 
     /* Visibility */
@@ -2022,7 +2023,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         emission->set_strength(1.0f);
 
         ShaderNode *out = &graph->output();
-        graph->connect(emission->output("Emission"), out->input("Surface"));
+        graph->connect(&emission->output("Emission"), &out->input("Surface"));
       }
 
       resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
