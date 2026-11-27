@@ -1219,7 +1219,7 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
                                        const PassAccessor::Destination &destination)
 {
   if (full_frame_state_.render_buffers) {
-    return pass_accessor.get_render_tile_pixels(full_frame_state_.render_buffers, destination);
+    return pass_accessor.get_render_tile_pixels(*full_frame_state_.render_buffers, destination);
   }
 
   if (big_tile_denoise_work_ && render_state_.has_denoised_result) {

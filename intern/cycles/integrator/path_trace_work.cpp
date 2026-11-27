@@ -141,7 +141,7 @@ bool PathTraceWork::get_render_tile_pixels(const PassAccessor &pass_accessor,
   PassAccessor::Destination slice_destination = destination;
   slice_destination.offset += offset_y * width;
 
-  return pass_accessor.get_render_tile_pixels(buffers_.get(), slice_destination);
+  return pass_accessor.get_render_tile_pixels(*buffers_.get(), slice_destination);
 }
 
 bool PathTraceWork::set_render_tile_pixels(const PassAccessor &pass_accessor,
@@ -153,7 +153,7 @@ bool PathTraceWork::set_render_tile_pixels(const PassAccessor &pass_accessor,
   PassAccessor::Source slice_source = source;
   slice_source.offset += offset_y * width;
 
-  return pass_accessor.set_render_tile_pixels(buffers_.get(), slice_source);
+  return pass_accessor.set_render_tile_pixels(*buffers_.get(), slice_source);
 }
 
 PassAccessor::PassAccessInfo PathTraceWork::get_display_pass_access_info(PassMode pass_mode) const

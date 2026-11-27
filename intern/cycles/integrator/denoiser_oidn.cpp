@@ -297,7 +297,7 @@ class OIDNDenoiseContext {
     buffer_params.window_width = buffer_params.width;
     buffer_params.window_height = buffer_params.height;
 
-    pass_accessor.get_render_tile_pixels(render_buffers_, buffer_params, destination);
+    pass_accessor.get_render_tile_pixels(*render_buffers_, buffer_params, destination);
   }
 
   /* Read pass pixels using PassAccessor into a temporary buffer which is owned by the pass.. */

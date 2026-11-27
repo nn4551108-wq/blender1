@@ -226,7 +226,7 @@ void PathTraceWorkCPU::copy_to_display(PathTraceDisplay &display,
 
   tbb::task_arena local_arena = local_tbb_arena_create(*device_);
   local_arena.execute([&]() {
-    pass_accessor.get_render_tile_pixels(buffers_.get(), effective_buffer_params, destination);
+    pass_accessor.get_render_tile_pixels(*buffers_.get(), effective_buffer_params, destination);
   });
 
   display.unmap_texture_buffer();

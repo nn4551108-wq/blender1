@@ -415,7 +415,7 @@ void DenoiserGPU::denoise_color_read(const DenoiseContext &context, const Denois
   buffer_params.window_width = buffer_params.width;
   buffer_params.window_height = buffer_params.height;
 
-  pass_accessor.get_render_tile_pixels(context.render_buffers, buffer_params, destination);
+  pass_accessor.get_render_tile_pixels(*context.render_buffers, buffer_params, destination);
 }
 
 bool DenoiserGPU::denoise_pass(DenoiseContext &context, PassType pass_type)
