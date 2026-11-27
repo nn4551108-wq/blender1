@@ -498,7 +498,7 @@ ccl_device
         }
         else {
           const ClosureType subsurface_method = data.subsurface_method;
-          ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, closure_weight);
+          ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, closure_weight);
           if (bssrdf) {
             const float3 subsurface_radius = stack_load(stack, data.subsurface_radius);
             const float subsurface_scale = stack_load(stack, data.subsurface_scale);
@@ -702,7 +702,7 @@ ccl_device
         }
         else {
           const ClosureType subsurface_method = CLOSURE_BSSRDF_RANDOM_WALK_ID;
-          ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, closure_weight);
+          ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, closure_weight);
           if (bssrdf) {
             bssrdf->radius = subsurface.radius;
             bssrdf->albedo = subsurface.color;
@@ -1343,7 +1343,7 @@ ccl_device
       N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
-      ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, weight);
+      ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, weight);
 
       if (bssrdf) {
         const float scale = stack_load(stack, bsdf_data.scale);

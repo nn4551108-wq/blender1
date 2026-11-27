@@ -1087,7 +1087,7 @@ ccl_device void osl_closure_bssrdf_setup(KernelGlobals /*kg*/,
     return;
   }
 
-  ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, rgb_to_spectrum(weight));
+  ccl_private Bssrdf *bssrdf = bssrdf_alloc(*sd, rgb_to_spectrum(weight));
   if (!bssrdf) {
     return;
   }
@@ -1114,7 +1114,7 @@ ccl_device void osl_closure_subsurface_bssrdf_setup(
     const ccl_private SubsurfaceBSSRDFClosure *closure,
     const float3 * /*layer_albedo*/)
 {
-  ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, rgb_to_spectrum(closure->albedo * weight));
+  ccl_private Bssrdf *bssrdf = bssrdf_alloc(*sd, rgb_to_spectrum(closure->albedo * weight));
   if (!bssrdf) {
     return;
   }
