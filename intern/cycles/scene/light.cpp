@@ -755,7 +755,7 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
 /* Arguments for functions to convert the light tree to the kernel representation. */
 struct LightTreeFlatten {
   const Scene *scene;
-  const LightTreeEmitter *emitters;
+  span<const LightTreeEmitter> emitters;
   const uint *object_lookup_offset;
   uint *light_array;
   uint *triangle_array;
@@ -796,14 +796,14 @@ static void light_tree_node_copy_to_device(KernelLightTreeNode &knode,
 
 static int light_tree_flatten(LightTreeFlatten &flatten,
                               const LightTreeNode &node,
-                              KernelLightTreeNode *knodes,
-                              KernelLightTreeEmitter *kemitters,
+                              span<KernelLightTreeNode> knodes,
+                              span<KernelLightTreeEmitter> kemitters,
                               int &next_node_index);
 
 static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
                                                       const LightTreeNode &node,
-                                                      KernelLightTreeNode *knodes,
-                                                      KernelLightTreeEmitter *kemitters,
+                                                      span<KernelLightTreeNode> knodes,
+                                                      span<KernelLightTreeEmitter> kemitters,
                                                       int &next_node_index)
 {
   /* Convert emitters to kernel representation. */
@@ -880,8 +880,8 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
 static int light_tree_flatten(LightTreeFlatten &flatten,
                               const LightTreeNode &node,
-                              KernelLightTreeNode *knodes,
-                              KernelLightTreeEmitter *kemitters,
+                              span<KernelLightTreeNode> knodes,
+                              span<KernelLightTreeEmitter> kemitters,
                               int &next_node_index)
 {
   /* Convert both inner nodes and primitives to device representation. */
@@ -916,8 +916,8 @@ static int light_tree_flatten(LightTreeFlatten &flatten,
 
 static void light_tree_emitters_copy_and_flatten(LightTreeFlatten &flatten,
                                                  const LightTreeNode &node,
-                                                 KernelLightTreeNode *knodes,
-                                                 KernelLightTreeEmitter *kemitters,
+                                                 span<KernelLightTreeNode> knodes,
+                                                 span<KernelLightTreeEmitter> kemitters,
                                                  int &next_node_index)
 {
   /* Convert only emitters to device representation. */
@@ -1088,7 +1088,8 @@ void LightManager::device_update_tree(const Device & /*unused*/,
 
   /* Allocate emitters */
   const size_t num_emitters = light_tree.num_emitters();
-  KernelLightTreeEmitter *kemitters = dscene.light_tree_emitters.alloc(num_emitters);
+  const span<KernelLightTreeEmitter> kemitters(dscene.light_tree_emitters.alloc(num_emitters),
+                                               num_emitters);
 
   /* Update integrator state. */
   kintegrator->use_direct_light = num_emitters > 0;
@@ -1103,7 +1104,8 @@ void LightManager::device_update_tree(const Device & /*unused*/,
 
   if (!use_light_linking) {
     /* Regular light tree without linking. */
-    KernelLightTreeNode *knodes = dscene.light_tree_nodes.alloc(light_tree.num_nodes);
+    const span<KernelLightTreeNode> knodes(dscene.light_tree_nodes.alloc(light_tree.num_nodes),
+                                           light_tree.num_nodes);
 
     if (root) {
       int next_node_index = 0;
@@ -1121,7 +1123,7 @@ void LightManager::device_update_tree(const Device & /*unused*/,
        * actual number of nodes used. */
       light_link_nodes.resize(light_tree.num_nodes);
       light_tree_emitters_copy_and_flatten(
-          flatten, *root, light_link_nodes.data(), kemitters, next_node_index);
+          flatten, *root, light_link_nodes, kemitters, next_node_index);
       light_link_nodes.resize(next_node_index);
     }
 

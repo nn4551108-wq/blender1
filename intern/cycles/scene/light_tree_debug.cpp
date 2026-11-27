@@ -87,7 +87,7 @@ static void recursive_print_node(FILE *file, const LightTreeNode &node)
 static void print_emitters(FILE *file, const Scene &scene, const LightTree &tree)
 {
   const size_t num_emitters = tree.num_emitters();
-  const LightTreeEmitter *emitters = tree.get_emitters();
+  const span<const LightTreeEmitter> emitters = tree.get_emitters();
   for (size_t i = 0; i < num_emitters; ++i) {
     const LightTreeEmitter &emitter = emitters[i];
 
@@ -157,7 +157,7 @@ static void recursive_print_node_relations(FILE *file,
   const string from_node_id = get_node_id(node);
 
   if (node.is_leaf() || node.is_distant()) {
-    const LightTreeEmitter *emitters = tree.get_emitters();
+    const span<const LightTreeEmitter> emitters = tree.get_emitters();
     for (int i = 0; i < node.get_leaf().num_emitters; i++) {
       const LightTreeEmitter &emitter = emitters[node.get_leaf().first_emitter_index + i];
       fprintf(file,

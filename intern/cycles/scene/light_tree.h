@@ -8,6 +8,7 @@
 #include "scene/scene.h"
 
 #include "util/boundbox.h"
+#include "util/span.h"
 #include "util/task.h"
 #include "util/types.h"
 #include "util/vector.h"
@@ -430,9 +431,9 @@ class LightTree {
     return emitters_.size();
   }
 
-  const LightTreeEmitter *get_emitters() const
+  span<const LightTreeEmitter> get_emitters() const
   {
-    return emitters_.data();
+    return emitters_;
   }
 
  private:
@@ -445,11 +446,11 @@ class LightTree {
                        LightTreeNode *inner,
                        const int start,
                        const int end,
-                       LightTreeEmitter *emitters,
+                       span<LightTreeEmitter> emitters,
                        const uint bit_trail,
                        int depth);
 
-  bool should_split(const LightTreeEmitter *emitters,
+  bool should_split(span<LightTreeEmitter> emitters,
                     const int start,
                     int &middle,
                     const int end,

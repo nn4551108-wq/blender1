@@ -244,12 +244,12 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
   }
 }
 
-static void sort_leaf(const int start, const int end, LightTreeEmitter *emitters)
+static void sort_leaf(const int start, const int end, span<LightTreeEmitter> emitters)
 {
   /* Sort primitive by light link mask so that specialized trees can use a subset of these. */
   if (end > start) {
-    std::sort(emitters + start,
-              emitters + end,
+    std::sort(emitters.begin() + start,
+              emitters.begin() + end,
               [](const LightTreeEmitter &a, const LightTreeEmitter &b) {
                 return a.light_set_membership < b.light_set_membership;
               });
@@ -372,7 +372,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
     LightTreeNode *node = std::get<0>(map_it.second);
     int const start = std::get<1>(map_it.second);
     int const end = std::get<2>(map_it.second);
-    recursive_build(self, node, start, end, emitters_.data(), 0, 0);
+    recursive_build(self, node, start, end, emitters_, 0, 0);
     node->type |= LIGHT_TREE_INSTANCE;
   });
   task_pool.wait_work();
@@ -417,8 +417,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
   /* All local lights and mesh lights are grouped to the left child as an inner node. */
   std::move(local_lights_.begin(), local_lights_.end(), std::back_inserter(emitters_));
   std::move(mesh_lights_.begin(), mesh_lights_.end(), std::back_inserter(emitters_));
-  recursive_build(
-      left, root_.get(), num_emissive_triangles, num_local_lights, emitters_.data(), 0, 1);
+  recursive_build(left, root_.get(), num_emissive_triangles, num_local_lights, emitters_, 0, 1);
   task_pool.wait_work();
 
   if (progress_.get_cancel()) {
@@ -432,7 +431,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
     root_->get_inner().children[right]->add(distant_lights_[i]);
   }
 
-  sort_leaf(0, num_distant_lights, distant_lights_.data());
+  sort_leaf(0, num_distant_lights, distant_lights_);
   root_->get_inner().children[right]->make_distant(num_local_lights, num_distant_lights);
 
   root_->measure = root_->get_inner().children[left]->measure +
@@ -454,7 +453,7 @@ void LightTree::recursive_build(const Child child,
                                 LightTreeNode *inner,
                                 const int start,
                                 const int end,
-                                LightTreeEmitter *emitters,
+                                span<LightTreeEmitter> emitters,
                                 const uint bit_trail,
                                 const int depth)
 {
@@ -480,9 +479,9 @@ void LightTree::recursive_build(const Child child,
 
     if (split_dim != -1) {
       /* Partition the emitters between start and end based on the centroids. */
-      std::nth_element(emitters + start,
-                       emitters + middle,
-                       emitters + end,
+      std::nth_element(emitters.begin() + start,
+                       emitters.begin() + middle,
+                       emitters.begin() + end,
                        [split_dim](const LightTreeEmitter &l, const LightTreeEmitter &r) {
                          return l.centroid[split_dim] < r.centroid[split_dim];
                        });
@@ -514,7 +513,7 @@ void LightTree::recursive_build(const Child child,
   }
 }
 
-bool LightTree::should_split(const LightTreeEmitter *emitters,
+bool LightTree::should_split(span<LightTreeEmitter> emitters,
                              const int start,
                              int &middle,
                              const int end,
@@ -536,7 +535,7 @@ bool LightTree::should_split(const LightTreeEmitter *emitters,
 
   BoundBox centroid_bbox = BoundBox::empty;
   for (int i = start; i < end; i++) {
-    centroid_bbox.grow((emitters + i)->centroid);
+    centroid_bbox.grow(emitters[i].centroid);
   }
 
   const float3 extent = centroid_bbox.size();
@@ -566,15 +565,15 @@ bool LightTree::should_split(const LightTreeEmitter *emitters,
       /* Fill in buckets with emitters. */
       inv_extent = 1 / (centroid_bbox.size()[dim]);
       for (int i = start; i < end; i++) {
-        const LightTreeEmitter *emitter = emitters + i;
+        const LightTreeEmitter &emitter = emitters[i];
 
         /* Place emitter into the appropriate bucket, where the centroid box is split into equal
          * partitions. */
         int bucket_idx = LightTreeBucket::num_buckets *
-                         (emitter->centroid[dim] - centroid_bbox.min[dim]) * inv_extent;
+                         (emitter.centroid[dim] - centroid_bbox.min[dim]) * inv_extent;
         bucket_idx = clamp(bucket_idx, 0, LightTreeBucket::num_buckets - 1);
 
-        buckets[bucket_idx].add(*emitter);
+        buckets[bucket_idx].add(emitter);
       }
     }
 
