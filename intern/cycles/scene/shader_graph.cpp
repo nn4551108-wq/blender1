@@ -453,7 +453,7 @@ void ShaderGraph::copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap
 
   /* copy nodes */
   for (ShaderNode *node : nodes) {
-    ShaderNode *nnode = node->clone(this);
+    ShaderNode *nnode = &node->clone(*this);
     nnodemap[node] = nnode;
   }
 
@@ -1308,11 +1308,11 @@ void ShaderGraph::dump_graph(const char *filename, const bool verbose)
     }
     fprintf(fd, "%s", node->name.c_str());
     if (const auto *math = dynamic_cast<VectorMathNode *>(node)) {
-      const NodeEnum *node_enum = math->get_math_type_socket()->enum_values;
+      const NodeEnum *node_enum = math->get_math_type_socket().enum_values;
       fprintf(fd, "\\n(%s)", (*node_enum)[math->get_math_type()].c_str());
     }
     else if (const auto *math = dynamic_cast<MathNode *>(node)) {
-      const NodeEnum *node_enum = math->get_math_type_socket()->enum_values;
+      const NodeEnum *node_enum = math->get_math_type_socket().enum_values;
       fprintf(fd, "\\n(%s)", (*node_enum)[math->get_math_type()].c_str());
     }
     if (node->bump == SHADER_BUMP_CENTER) {

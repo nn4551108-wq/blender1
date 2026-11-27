@@ -161,7 +161,7 @@ class ShaderNode : public Node {
   ShaderInput *find_input(ustring name);
   ShaderOutput *find_output(ustring name);
 
-  virtual ShaderNode *clone(ShaderGraph *graph) const = 0;
+  virtual ShaderNode &clone(ShaderGraph &graph) const = 0;
   virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
   virtual void global_attributes(const Shader &shader, AttributeRequestSet &attributes) const;
   virtual void compile(SVMCompiler &compiler) = 0;
@@ -296,9 +296,9 @@ class ShaderNode : public Node {
 #define SHADER_NODE_CLASS(type) \
   NODE_DECLARE \
   type(); \
-  ShaderNode *clone(ShaderGraph *graph) const override \
+  ShaderNode &clone(ShaderGraph &graph) const override \
   { \
-    return graph->create_node<type>(*this); \
+    return *graph.create_node<type>(*this); \
   } \
   void compile(SVMCompiler &compiler) override; \
   void compile(OSLCompiler &compiler) override;
@@ -310,9 +310,9 @@ class ShaderNode : public Node {
   void compile(OSLCompiler &compiler) override;
 
 #define SHADER_NODE_BASE_CLASS(type) \
-  ShaderNode *clone(ShaderGraph *graph) const override \
+  ShaderNode &clone(ShaderGraph &graph) const override \
   { \
-    return graph->create_node<type>(*this); \
+    return *graph.create_node<type>(*this); \
   } \
   void compile(SVMCompiler &compiler) override; \
   void compile(OSLCompiler &compiler) override;

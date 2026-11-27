@@ -478,8 +478,7 @@ void Object::adjust_volume_tfm(Transform &tfm) const
 void Object::set_tfm(Transform tfm)
 {
   adjust_volume_tfm(tfm);
-  const SocketType *socket = get_tfm_socket();
-  set(*socket, tfm);
+  set(get_tfm_socket(), tfm);
 }
 
 bool Object::tfm_equals(Transform tfm) const

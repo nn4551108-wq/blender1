@@ -23,28 +23,28 @@ struct Transform;
 /* NOTE: in the following macros we use "type const &" instead of "const type &"
  * to avoid issues when pasting a pointer type. */
 #define NODE_SOCKET_API_BASE_METHODS(type_, name, string_name) \
-  const SocketType *get_##name##_socket() const \
+  const SocketType &get_##name##_socket() const \
   { \
     /* Explicitly cast to base class to use `Node::type` even if the derived class defines \
      * `type`. */ \
     const Node *self_node = this; \
     static const SocketType *socket = self_node->type->find_input(ustring(string_name)); \
-    return socket; \
+    return *socket; \
   } \
   bool name##_is_modified() const \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    return socket_is_modified(*socket); \
+    const SocketType &socket = get_##name##_socket(); \
+    return socket_is_modified(socket); \
   } \
   void tag_##name##_modified() \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    socket_modified.set(socket->modified_flag_bit); \
+    const SocketType &socket = get_##name##_socket(); \
+    socket_modified.set(socket.modified_flag_bit); \
   } \
   type_ const &get_##name() const \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    return get_socket_value<type_>(this, *socket); \
+    const SocketType &socket = get_##name##_socket(); \
+    return get_socket_value<type_>(this, socket); \
   }
 
 #define NODE_SOCKET_API_BASE(type_, name, string_name) \
@@ -58,29 +58,29 @@ struct Transform;
   NODE_SOCKET_API_BASE(type_, name, #name) \
   void set_##name(type_ value) \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    this->set(*socket, value); \
+    const SocketType &socket = get_##name##_socket(); \
+    this->set(socket, value); \
   }
 
 #define NODE_SOCKET_API_ARRAY(type_, name) \
   NODE_SOCKET_API_BASE(type_, name, #name) \
   void set_##name(type_ &value) \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    this->set(*socket, value); \
+    const SocketType &socket = get_##name##_socket(); \
+    this->set(socket, value); \
   } \
   type_ &get_##name() \
   { \
-    const SocketType *socket = get_##name##_socket(); \
-    return get_socket_value<type_>(this, *socket); \
+    const SocketType &socket = get_##name##_socket(); \
+    return get_socket_value<type_>(this, socket); \
   }
 
 #define NODE_SOCKET_API_STRUCT_MEMBER(type_, name, member) \
   NODE_SOCKET_API_BASE_METHODS(type_, name##_##member, #name "." #member) \
   void set_##name##_##member(type_ value) \
   { \
-    const SocketType *socket = get_##name##_##member##_socket(); \
-    this->set(*socket, value); \
+    const SocketType &socket = get_##name##_##member##_socket(); \
+    this->set(socket, value); \
   }
 
 /* Node */

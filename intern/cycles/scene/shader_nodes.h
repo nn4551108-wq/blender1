@@ -105,7 +105,7 @@ class ImageSlotTextureNode : public TextureNode {
 class ImageTextureNode : public ImageSlotTextureNode {
  public:
   SHADER_NODE_NO_CLONE_CLASS(ImageTextureNode)
-  ShaderNode *clone(ShaderGraph *graph) const override;
+  ShaderNode &clone(ShaderGraph &graph) const override;
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
   bool has_attribute_dependency() const override
   {
@@ -145,7 +145,7 @@ class ImageTextureNode : public ImageSlotTextureNode {
 class EnvironmentTextureNode : public ImageSlotTextureNode {
  public:
   SHADER_NODE_NO_CLONE_CLASS(EnvironmentTextureNode)
-  ShaderNode *clone(ShaderGraph *graph) const override;
+  ShaderNode &clone(ShaderGraph &graph) const override;
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
   bool has_attribute_dependency() const override
   {
@@ -390,7 +390,7 @@ class IESLightNode : public TextureNode {
   SHADER_NODE_NO_CLONE_CLASS(IESLightNode)
 
   ~IESLightNode() override;
-  ShaderNode *clone(ShaderGraph *graph) const override;
+  ShaderNode &clone(ShaderGraph &graph) const override;
 
   NODE_SOCKET_API(ustring, filename)
   NODE_SOCKET_API(ustring, ies)
@@ -1833,7 +1833,7 @@ class OSLNode final : public ShaderNode {
     /* Deliberately empty placement delete operator, to avoid MSVC warning C4291. */
   }
 
-  ShaderNode *clone(ShaderGraph *graph) const override;
+  ShaderNode &clone(ShaderGraph &graph) const override;
 
   void attributes(Shader *shader, AttributeRequestSet *attributes) override;
 

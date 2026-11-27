@@ -302,11 +302,11 @@ ImageTextureNode::ImageTextureNode() : ImageSlotTextureNode(get_node_type())
   animated = false;
 }
 
-ShaderNode *ImageTextureNode::clone(ShaderGraph *graph) const
+ShaderNode &ImageTextureNode::clone(ShaderGraph &graph) const
 {
-  ImageTextureNode *node = graph->create_node<ImageTextureNode>(*this);
+  ImageTextureNode *node = graph.create_node<ImageTextureNode>(*this);
   node->handle = handle;
-  return node;
+  return *node;
 }
 
 ImageParams ImageTextureNode::image_params() const
@@ -587,11 +587,11 @@ EnvironmentTextureNode::EnvironmentTextureNode() : ImageSlotTextureNode(get_node
   animated = false;
 }
 
-ShaderNode *EnvironmentTextureNode::clone(ShaderGraph *graph) const
+ShaderNode &EnvironmentTextureNode::clone(ShaderGraph &graph) const
 {
-  EnvironmentTextureNode *node = graph->create_node<EnvironmentTextureNode>(*this);
+  EnvironmentTextureNode *node = graph.create_node<EnvironmentTextureNode>(*this);
   node->handle = handle;
-  return node;
+  return *node;
 }
 
 ImageParams EnvironmentTextureNode::image_params() const
@@ -1438,14 +1438,14 @@ IESLightNode::IESLightNode() : TextureNode(get_node_type())
   slot = -1;
 }
 
-ShaderNode *IESLightNode::clone(ShaderGraph *graph) const
+ShaderNode &IESLightNode::clone(ShaderGraph &graph) const
 {
-  IESLightNode *node = graph->create_node<IESLightNode>(*this);
+  IESLightNode *node = graph.create_node<IESLightNode>(*this);
 
   node->light_manager = nullptr;
   node->slot = -1;
 
-  return node;
+  return *node;
 }
 
 IESLightNode::~IESLightNode()
@@ -8302,9 +8302,9 @@ OSLNode::~OSLNode()
   delete type;
 }
 
-ShaderNode *OSLNode::clone(ShaderGraph *graph) const
+ShaderNode &OSLNode::clone(ShaderGraph &graph) const
 {
-  return &OSLNode::create(*graph, this->inputs.size(), this);
+  return OSLNode::create(graph, this->inputs.size(), this);
 }
 
 void OSLNode::attributes(Shader *shader, AttributeRequestSet *attributes)
