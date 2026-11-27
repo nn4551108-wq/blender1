@@ -120,3 +120,8 @@ constructor.
 `commit_hints.py` makes one commit per hint, with the reason in the message and
 the conversions it unlocks in the diff, for review with `git log -p`. Hints that
 only work together get a single commit.
+
+Each commit regenerates the target code from `--original`. Manual code changes,
+like removing a dead null check, are therefore made on a branch with the
+unconverted code, and that branch is passed as `--original`. For Cycles this is
+`ref-refactor-base`.
