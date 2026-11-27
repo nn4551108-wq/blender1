@@ -34,6 +34,9 @@ Commands:
   other conversions depend on them.
 - `json`: all decisions and reasons for target files.
 
+`overview.py` summarizes the remaining pointers by directory and main blocking
+reason, `--examples <category>` lists them.
+
 Options:
 
 - `--target <path>`: files that may be edited. Repeatable.
