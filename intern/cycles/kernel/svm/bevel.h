@@ -150,7 +150,7 @@ ccl_device float3 svm_bevel(
     float pick_pdf_B;
 
     disk_N = sd.Ng;
-    make_orthonormals(disk_N, &disk_T, &disk_B);
+    make_orthonormals(disk_N, disk_T, disk_B);
 
     const float axisu = rand_disk.x;
 

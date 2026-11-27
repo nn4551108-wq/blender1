@@ -266,7 +266,6 @@ class SVMCompiler {
                                        ShaderGraph &graph,
                                        const CompilerState &state) const;
   void generate_node(ShaderNode &node, const ShaderNodeSet &done);
-  void generate_aov_node(ShaderNode *node, CompilerState *state);
   void generate_closure_node(ShaderNode &node, CompilerState &state);
   void generated_shared_closure_nodes(ShaderNode &root_node,
                                       ShaderNode *node,

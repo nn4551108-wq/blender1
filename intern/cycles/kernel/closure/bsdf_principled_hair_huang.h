@@ -283,7 +283,7 @@ ccl_device int bsdf_hair_huang_setup(ccl_private ShaderData &sd,
   if (is_zero(bsdf.N) || !isfinite_safe(bsdf.N)) {
     /* Construct arbitrary local coordinate system. The implementation should ensure smooth
      * transition along the hair shaft. */
-    make_orthonormals(bsdf.extra->Y, &bsdf.extra->Z, &bsdf.N);
+    make_orthonormals(bsdf.extra->Y, bsdf.extra->Z, bsdf.N);
   }
   else {
     bsdf.extra->Z = safe_normalize(cross(bsdf.N, sd.dPdu));
@@ -335,7 +335,7 @@ ccl_device_inline float3 sample_wh(const float roughness,
   /* Coordinate transformation for microfacet sampling. */
   float3 s;
   float3 t;
-  make_orthonormals(wm, &s, &t);
+  make_orthonormals(wm, s, t);
 
   const float3 wi_wm = to_local(wi, s, t, wm);
   const float3 wh_wm = microfacet_ggx_sample_vndf(wi_wm, roughness, roughness, rand);

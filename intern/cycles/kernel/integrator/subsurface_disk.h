@@ -63,7 +63,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
   float pick_pdf_B;
 
   disk_N = Ng;
-  make_orthonormals(disk_N, &disk_T, &disk_B);
+  make_orthonormals(disk_N, disk_T, disk_B);
 
   if (rand_disk.y < 0.5f) {
     pick_pdf_N = 0.5f;

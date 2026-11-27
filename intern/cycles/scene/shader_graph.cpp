@@ -142,12 +142,6 @@ void ShaderNode::disconnect_unused_input(const char *name)
   }
 }
 
-void ShaderNode::remove_input(const ShaderInput &input)
-{
-  assert(input.link == nullptr);
-  inputs.erase(&input);
-}
-
 void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
 {
   for (const ShaderInput *input : inputs) {

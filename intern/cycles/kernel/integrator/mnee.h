@@ -210,7 +210,7 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   dn_dv *= inv_len_dp_dv;
 
   /* Find consistent tangent frame for every point on the surface. */
-  make_orthonormals(vtx.ng, &vtx.dp_du, &vtx.dp_dv);
+  make_orthonormals(vtx.ng, vtx.dp_du, vtx.dp_dv);
   /* Apply the equivalent rotation to the normal derivatives. */
   const float cos_theta = dot(dp_du, vtx.dp_du);
   const float sin_theta = -dot(dp_dv, vtx.dp_du);
@@ -702,7 +702,7 @@ ccl_device_inline bool mnee_compute_transfer_matrix(const ccl_private ShaderData
   /* Local differential geometry. */
   float3 dp_du;
   float3 dp_dv;
-  make_orthonormals(ls.Ng, &dp_du, &dp_dv);
+  make_orthonormals(ls.Ng, dp_du, dp_dv);
 
   /* Direction toward surface sample. */
   float3 wi = vertex_count == 1 ? sd.P - m.p : vertices[mi - 1].p - m.p;

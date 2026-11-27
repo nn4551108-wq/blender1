@@ -52,7 +52,7 @@ ccl_device float svm_ao(
 
   float3 T;
   float3 B;
-  make_orthonormals(N, &T, &B);
+  make_orthonormals(N, T, B);
 
   /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;

@@ -256,7 +256,7 @@ ccl_device_inline Float3Type shading_incoming(const ccl_private ShaderData &sd)
   if constexpr (is_dual_v<Float3Type>) {
     dual3 I(sd.wi);
     float3 dIdx, dIdy;
-    make_orthonormals(sd.wi, &dIdx, &dIdy);
+    make_orthonormals(sd.wi, dIdx, dIdy);
     I.dx = sd.dI * dIdx;
     I.dy = sd.dI * dIdy;
     return I;

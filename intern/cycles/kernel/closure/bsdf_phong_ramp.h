@@ -98,7 +98,7 @@ ccl_device int bsdf_phong_ramp_sample(const ccl_private ShaderClosure *sc,
     const float3 R = (2 * cosNI) * bsdf->N - wi;
     float3 T;
     float3 B;
-    make_orthonormals(R, &T, &B);
+    make_orthonormals(R, T, B);
     const float phi = M_2PI_F * rand.x;
     const float cosTheta = powf(rand.y, 1 / (m_exponent + 1));
     wo = to_global(spherical_cos_to_direction(cosTheta, phi), T, B, R);

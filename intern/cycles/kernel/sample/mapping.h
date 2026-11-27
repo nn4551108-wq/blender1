@@ -60,7 +60,7 @@ ccl_device void make_orthonormals_safe_tangent(const float3 N,
   b = safe_normalize(cross(N, T));
   if (len_squared(b) < 0.99f) {
     /* Normalization failed, so fall back to basic orthonormals. */
-    make_orthonormals(N, &a, &b);
+    make_orthonormals(N, a, b);
   }
   else {
     a = cross(b, N);
@@ -78,7 +78,7 @@ ccl_device_inline void sample_cos_hemisphere(const float3 N,
 
   float3 T;
   float3 B;
-  make_orthonormals(N, &T, &B);
+  make_orthonormals(N, T, B);
   wo = rand.x * T + rand.y * B + costheta * N;
   pdf = costheta * M_1_PI_F;
 }
@@ -102,7 +102,7 @@ ccl_device_inline void sample_uniform_hemisphere(const float3 N,
 
   float3 T;
   float3 B;
-  make_orthonormals(N, &T, &B);
+  make_orthonormals(N, T, B);
 
   wo = xy.x * T + xy.y * B + z * N;
   pdf = M_1_2PI_F;
@@ -164,7 +164,7 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
 
     float3 T;
     float3 B;
-    make_orthonormals(N, &T, &B);
+    make_orthonormals(N, T, B);
     return xy.x * T + xy.y * B + cos_theta * N;
   }
 

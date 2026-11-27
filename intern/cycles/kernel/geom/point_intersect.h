@@ -134,7 +134,7 @@ ccl_device_inline void point_shader_setup(KernelGlobals kg,
 
 #  ifdef __DPDU__
   /* dPdu/dPdv: arbitrary tangent frame so bump mapping works. */
-  make_orthonormals(sd->Ng, &sd->dPdu, &sd->dPdv);
+  make_orthonormals(sd->Ng, sd->dPdu, sd->dPdv);
 #  endif
 }
 

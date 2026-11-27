@@ -1033,7 +1033,7 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
   }
   else {
     if (alpha_x == alpha_y) {
-      make_orthonormals(N, &X, &Y);
+      make_orthonormals(N, X, Y);
     }
     else {
       make_orthonormals_tangent(N, bsdf->T, X, Y);

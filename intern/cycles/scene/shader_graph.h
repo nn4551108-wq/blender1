@@ -148,7 +148,6 @@ class ShaderNode : public Node {
   ShaderNode(const ShaderNode &other);
 
   void create_inputs_outputs(const NodeType &type);
-  void remove_input(const ShaderInput &input);
 
   ShaderInput *input(const char *name);
   ShaderOutput *output(const char *name);

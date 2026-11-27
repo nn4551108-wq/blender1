@@ -17,7 +17,7 @@ ccl_device float3 phase_sample_direction(const float3 D, const float cos_theta, 
 
   float3 T;
   float3 B;
-  make_orthonormals(D, &T, &B);
+  make_orthonormals(D, T, B);
   return to_global(dir, T, B, D);
 }
 

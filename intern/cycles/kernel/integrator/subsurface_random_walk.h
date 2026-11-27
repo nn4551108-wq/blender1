@@ -178,7 +178,7 @@ ccl_device_forceinline float3 direction_from_cosine(const float3 D,
 
   float3 T;
   float3 B;
-  make_orthonormals(D, &T, &B);
+  make_orthonormals(D, T, B);
   return to_global(dir, T, B, D);
 }
 

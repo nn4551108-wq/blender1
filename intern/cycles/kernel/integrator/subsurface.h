@@ -46,7 +46,7 @@ ccl_device_inline bool subsurface_entry_bounce(KernelGlobals kg,
   float3 X;
   float3 Y;
   const float3 Z = bssrdf.N;
-  make_orthonormals(Z, &X, &Y);
+  make_orthonormals(Z, X, Y);
 
   const float alpha = bssrdf.alpha;
   const float neta = 1.0f / bssrdf.ior;

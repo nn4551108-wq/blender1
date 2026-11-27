@@ -65,7 +65,7 @@ OrientationBounds merge(const OrientationBounds &cone_a, const OrientationBounds
   if (cos_a_b < -0.9995f) {
     /* Opposite direction, any orthogonal vector is fine. */
     float3 unused;
-    make_orthonormals(a->axis, &new_axis, &unused);
+    make_orthonormals(a->axis, new_axis, unused);
   }
   else {
     const float theta_r = theta_o - a->theta_o;

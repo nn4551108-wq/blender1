@@ -154,7 +154,7 @@ ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc
   float3 Y;
 
   if (n_x == n_y) {
-    make_orthonormals(N, &X, &Y);
+    make_orthonormals(N, X, Y);
   }
   else {
     make_orthonormals_tangent(N, bsdf->T, X, Y);

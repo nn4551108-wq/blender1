@@ -417,7 +417,7 @@ ccl_device_inline void shader_setup_from_background(KernelGlobals kg,
 #ifdef __DPDU__
   /* dPdu/dPdv */
   /* Construct arbitrary local coordinate system. */
-  make_orthonormals(sd.Ng, &sd.dPdu, &sd.dPdv);
+  make_orthonormals(sd.Ng, sd.dPdu, sd.dPdv);
 #endif
 
 #ifdef __RAY_DIFFERENTIALS__

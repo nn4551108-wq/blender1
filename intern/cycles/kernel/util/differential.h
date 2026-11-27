@@ -147,7 +147,7 @@ ccl_device_forceinline differential3 differential_from_compact(const float3 D, c
 {
   float3 dx;
   float3 dy;
-  make_orthonormals(D, &dx, &dy);
+  make_orthonormals(D, dx, dy);
 
   differential3 d;
   d.dx = dD * dx;

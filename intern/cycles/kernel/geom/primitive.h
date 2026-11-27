@@ -321,7 +321,7 @@ ccl_device_forceinline float3 project_reflection(const float3 reflector_P,
   float3 reflector_to_o = P - reflector_P;
   float3 N = dot(reflector_N, reflector_to_o) < 0.0f ? -reflector_N : reflector_N;
   float3 T, B;
-  make_orthonormals(N, &T, &B);
+  make_orthonormals(N, T, B);
 
   float3 P_o = to_local(reflector_to_o, T, B, N);
 
