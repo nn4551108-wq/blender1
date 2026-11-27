@@ -20,6 +20,7 @@
 
 #include "util/map.h"
 #include "util/param.h"
+#include "util/span.h"
 #include "util/string.h"
 #include "util/thread.h"
 #include "util/types.h"
@@ -265,12 +266,9 @@ class ShaderManager {
   template<std::size_t n>
   size_t ensure_bsdf_table(DeviceScene &dscene, Scene &scene, const float (&table)[n])
   {
-    return ensure_bsdf_table_impl(dscene, scene, table, n);
+    return ensure_bsdf_table_impl(dscene, scene, table);
   }
-  size_t ensure_bsdf_table_impl(DeviceScene &dscene,
-                                Scene &scene,
-                                const float *table,
-                                const size_t n);
+  size_t ensure_bsdf_table_impl(DeviceScene &dscene, Scene &scene, span<const float> table);
 
   void compute_thin_film_table(const Transform &xyz_to_rgb);
 

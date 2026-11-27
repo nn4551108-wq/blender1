@@ -95,7 +95,7 @@ bool BlenderObjectCulling::test(const Scene &scene,
 /* TODO(sergey): Not really optimal, consider approaches based on k-DOP in order
  * to reduce number of objects which are wrongly considered visible.
  */
-bool BlenderObjectCulling::test_camera(const Scene &scene, const float3 bb[8]) const
+bool BlenderObjectCulling::test_camera(const Scene &scene, span<const float3, 8> bb) const
 {
   const Camera *cam = scene.camera;
   const ProjectionTransform &worldtondc = cam->worldtondc;
@@ -125,7 +125,7 @@ bool BlenderObjectCulling::test_camera(const Scene &scene, const float3 bb[8]) c
           bb_max.x <= -camera_cull_margin_ || bb_max.y <= -camera_cull_margin_);
 }
 
-bool BlenderObjectCulling::test_distance(const Scene &scene, const float3 bb[8]) const
+bool BlenderObjectCulling::test_distance(const Scene &scene, span<const float3, 8> bb) const
 {
   const float3 camera_position = transform_get_column(scene.camera->get_matrix(), 3);
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);

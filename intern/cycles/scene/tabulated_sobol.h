@@ -4,10 +4,11 @@
 
 #pragma once
 
+#include "util/span.h"
 #include "util/types.h"
 
 CCL_NAMESPACE_BEGIN
 
-void tabulated_sobol_generate_4D(float4 points[], const int size, const int rng_seed);
+void tabulated_sobol_generate_4D(span<float4> points, const int rng_seed);
 
 CCL_NAMESPACE_END

@@ -378,10 +378,8 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
     float4 *directions = (float4 *)dscene.sample_pattern_lut.alloc(table_size);
     TaskPool pool;
     for (int j = 0; j < NUM_TAB_SOBOL_PATTERNS; ++j) {
-      float4 *sequence = directions + j * sequence_size;
-      pool.push([sequence, sequence_size, j] {
-        tabulated_sobol_generate_4D(sequence, sequence_size, j);
-      });
+      const span<float4> sequence(directions + j * sequence_size, sequence_size);
+      pool.push([sequence, j] { tabulated_sobol_generate_4D(sequence, j); });
     }
     pool.wait_work();
 

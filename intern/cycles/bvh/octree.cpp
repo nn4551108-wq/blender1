@@ -316,7 +316,7 @@ void Octree::recursive_build(std::shared_ptr<OctreeNode> &octree_node)
   octree_node = internal;
 }
 
-void Octree::flatten(KernelOctreeNode *knodes,
+void Octree::flatten(span<KernelOctreeNode> knodes,
                      const int current_index,
                      const std::shared_ptr<OctreeNode> &node,
                      int &child_index) const

@@ -90,7 +90,7 @@ bool Geometry::has_voxel_attributes() const
 }
 
 /* Generate a normal attribute map entry from an attribute descriptor. */
-static void emit_attribute_map_entry(AttributeMap *attr_map,
+static void emit_attribute_map_entry(span<AttributeMap> attr_map,
                                      const size_t index,
                                      const uint64_t id,
                                      const TypeDesc type,
@@ -128,7 +128,7 @@ static void emit_attribute_map_entry(AttributeMap *attr_map,
 
 /* Generate an attribute map end marker, optionally including a link to another map.
  * Links are used to connect object attribute maps to mesh attribute maps. */
-static void emit_attribute_map_terminator(AttributeMap *attr_map,
+static void emit_attribute_map_terminator(span<AttributeMap> attr_map,
                                           const size_t index,
                                           const bool chain,
                                           const uint chain_link)
@@ -142,7 +142,7 @@ static void emit_attribute_map_terminator(AttributeMap *attr_map,
 }
 
 /* Generate all necessary attribute map entries from the attribute request. */
-static void emit_attribute_mapping(AttributeMap *attr_map,
+static void emit_attribute_mapping(span<AttributeMap> attr_map,
                                    const size_t index,
                                    const uint64_t id,
                                    const AttributeRequest &req)
@@ -210,8 +210,8 @@ void GeometryManager::update_svm_attributes(
   }
 
   /* create attribute map */
-  AttributeMap *attr_map = dscene.attributes_map.alloc(attr_map_size);
-  memset(attr_map, 0, dscene.attributes_map.size() * sizeof(*attr_map));
+  const span<AttributeMap> attr_map(dscene.attributes_map.alloc(attr_map_size), attr_map_size);
+  memset(attr_map.data(), 0, attr_map.size_bytes());
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
     const Geometry *geom = scene.geometry[i];

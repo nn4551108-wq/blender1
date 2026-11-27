@@ -122,7 +122,7 @@ static int add_vertex(const int3 v, vector<int3> &vertices, VertHashMap &used_ve
   return vertex_offset;
 }
 
-static void create_quad(const int3 corners[8],
+static void create_quad(span<const int3, 8> corners,
                         vector<int3> &vertices,
                         vector<QuadData> &quads,
                         VertHashMap &used_verts,
@@ -1139,7 +1139,8 @@ void VolumeManager::flatten_octree(DeviceScene &dscene, const Scene &scene) cons
   }
 
   KernelOctreeRoot *kroots = dscene.volume_tree_roots.alloc(num_octree_roots());
-  KernelOctreeNode *knodes = dscene.volume_tree_nodes.alloc(num_octree_nodes());
+  const span<KernelOctreeNode> knodes(dscene.volume_tree_nodes.alloc(num_octree_nodes()),
+                                      num_octree_nodes());
 
   int node_index = 0;
   int root_index = 0;

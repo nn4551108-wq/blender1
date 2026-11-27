@@ -11,8 +11,10 @@
 
 CCL_NAMESPACE_BEGIN
 
-void tabulated_sobol_generate_4D(float4 points[], const int size, const int rng_seed)
+void tabulated_sobol_generate_4D(span<float4> points, const int rng_seed)
 {
+  const int size = points.size();
+
   /* Xor values for generating the (4D) Owen-scrambled Sobol sequence.
    * These permute the order we visit the strata in, which is what
    * makes the code below produce the scrambled Sobol sequence.  Other

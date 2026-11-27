@@ -1063,15 +1063,14 @@ void ShaderManager::init_xyz_transforms()
 
 size_t ShaderManager::ensure_bsdf_table_impl(DeviceScene &dscene,
                                              Scene &scene,
-                                             const float *table,
-                                             const size_t n)
+                                             span<const float> table)
 {
   /* Since the BSDF tables are static arrays, we can use their address to identify them. */
-  if (!(bsdf_tables.count(table))) {
-    vector<float> entries(table, table + n);
-    bsdf_tables[table] = scene.lookup_tables->add_table(dscene, entries);
+  if (!(bsdf_tables.count(table.data()))) {
+    vector<float> entries(table.begin(), table.end());
+    bsdf_tables[table.data()] = scene.lookup_tables->add_table(dscene, entries);
   }
-  return bsdf_tables[table];
+  return bsdf_tables[table.data()];
 }
 
 CCL_NAMESPACE_END

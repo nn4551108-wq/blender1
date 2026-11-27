@@ -10,6 +10,7 @@
 #define __OCTREE_H__
 
 #include "util/boundbox.h"
+#include "util/span.h"
 #include "util/task.h"
 
 #ifdef WITH_OPENVDB
@@ -69,7 +70,10 @@ class Octree {
 #endif
 
   /* Convert the octree into an array of nodes for uploading to the kernel. */
-  void flatten(KernelOctreeNode *, const int, const std::shared_ptr<OctreeNode> &, int &) const;
+  void flatten(span<KernelOctreeNode> knodes,
+               const int current_index,
+               const std::shared_ptr<OctreeNode> &node,
+               int &child_index) const;
   void set_flattened(const bool = true);
   bool is_flattened() const;
 
