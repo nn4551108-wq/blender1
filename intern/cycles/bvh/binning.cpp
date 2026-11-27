@@ -53,7 +53,7 @@ __forceinline int get_best_dimension(const float4 &bestSAH)
 /* BVH Object Binning */
 
 BVHObjectBinning::BVHObjectBinning(const BVHRange &job,
-                                   const BVHReference *prims,
+                                   span<const BVHReference> prims,
                                    const BVHUnaligned *unaligned_heuristic,
                                    const Transform *aligned_space)
     : BVHRange(job),
@@ -93,7 +93,7 @@ BVHObjectBinning::BVHObjectBinning(const BVHRange &job,
     int64_t i;
 
     for (i = 0; i < int64_t(size()) - 1; i += 2) {
-      prefetch_L2(&prims[start() + i + 8]);
+      prefetch_L2(prims.data() + start() + i + 8);
 
       /* map even and odd primitive to bin */
       const BVHReference &prim0 = prims[start() + i + 0];
@@ -209,7 +209,7 @@ BVHObjectBinning::BVHObjectBinning(const BVHRange &job,
   leafSAH = bounds_.half_area() * blocks(size());
 }
 
-void BVHObjectBinning::split(BVHReference *prims,
+void BVHObjectBinning::split(span<BVHReference> prims,
                              BVHObjectBinning &left_o,
                              BVHObjectBinning &right_o) const
 {
@@ -224,8 +224,8 @@ void BVHObjectBinning::split(BVHReference *prims,
   int64_t r = N - 1;
 
   while (l <= r) {
-    prefetch_L2(&prims[start() + l + 8]);
-    prefetch_L2(&prims[start() + r - 8]);
+    prefetch_L2(prims.data() + start() + l + 8);
+    prefetch_L2(prims.data() + start() + r - 8);
 
     const BVHReference prim = prims[start() + l];
     const BoundBox unaligned_bounds = get_prim_bounds(prim);

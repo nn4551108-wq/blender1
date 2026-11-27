@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "util/span.h"
 #include "util/vector.h"
 
 CCL_NAMESPACE_BEGIN
@@ -22,8 +23,9 @@ class BVHUnaligned {
 
   /* Calculate alignment for the oriented node for a given range. */
   Transform compute_aligned_space(const BVHObjectBinning &range,
-                                  const BVHReference *references) const;
-  Transform compute_aligned_space(const BVHRange &range, const BVHReference *references) const;
+                                  span<const BVHReference> references) const;
+  Transform compute_aligned_space(const BVHRange &range,
+                                  span<const BVHReference> references) const;
 
   /* Calculate alignment for the oriented node for a given reference.
    *
@@ -37,11 +39,11 @@ class BVHUnaligned {
 
   /* Calculate bounding box in given space. */
   BoundBox compute_aligned_boundbox(const BVHObjectBinning &range,
-                                    const BVHReference *references,
+                                    span<const BVHReference> references,
                                     const Transform &aligned_space,
                                     BoundBox *cent_bounds = nullptr) const;
   BoundBox compute_aligned_boundbox(const BVHRange &range,
-                                    const BVHReference *references,
+                                    span<const BVHReference> references,
                                     const Transform &aligned_space,
                                     BoundBox *cent_bounds = nullptr) const;
 

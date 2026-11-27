@@ -28,11 +28,11 @@ class BVHObjectBinning : public BVHRange {
   __forceinline BVHObjectBinning() : leafSAH(FLT_MAX) {}
 
   BVHObjectBinning(const BVHRange &job,
-                   const BVHReference *prims,
+                   span<const BVHReference> prims,
                    const BVHUnaligned *unaligned_heuristic = nullptr,
                    const Transform *aligned_space = nullptr);
 
-  void split(BVHReference *prims, BVHObjectBinning &left_o, BVHObjectBinning &right_o) const;
+  void split(span<BVHReference> prims, BVHObjectBinning &left_o, BVHObjectBinning &right_o) const;
 
   __forceinline const BoundBox &unaligned_bounds() const
   {

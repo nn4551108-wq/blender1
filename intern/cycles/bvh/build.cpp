@@ -526,7 +526,7 @@ unique_ptr<BVHNode> BVHBuild::run()
   }
   else {
     /* Perform multithreaded binning build. */
-    const BVHObjectBinning rootbin(root, (!references.empty()) ? references.data() : nullptr);
+    const BVHObjectBinning rootbin(root, references);
     rootnode = build_node(rootbin, 0);
     task_pool.wait_work();
   }
@@ -716,9 +716,8 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHObjectBinning &range, const in
   Transform aligned_space;
   bool do_unalinged_split = false;
   if (params.use_unaligned_nodes && splitSAH > params.unaligned_split_threshold * leafSAH) {
-    aligned_space = unaligned_heuristic.compute_aligned_space(range, references.data());
-    unaligned_range = BVHObjectBinning(
-        range, references.data(), &unaligned_heuristic, &aligned_space);
+    aligned_space = unaligned_heuristic.compute_aligned_space(range, references);
+    unaligned_range = BVHObjectBinning(range, references, &unaligned_heuristic, &aligned_space);
     unalignedSplitSAH = params.sah_node_cost * unaligned_range.unaligned_bounds().half_area() +
                         params.sah_primitive_cost * unaligned_range.splitSAH;
     unalignedLeafSAH = params.sah_primitive_cost * unaligned_range.leafSAH;
@@ -739,15 +738,15 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHObjectBinning &range, const in
   BVHObjectBinning left;
   BVHObjectBinning right;
   if (do_unalinged_split) {
-    unaligned_range.split(references.data(), left, right);
+    unaligned_range.split(references, left, right);
   }
   else {
-    range.split(references.data(), left, right);
+    range.split(references, left, right);
   }
 
   BoundBox bounds;
   if (do_unalinged_split) {
-    bounds = unaligned_heuristic.compute_aligned_boundbox(range, references.data(), aligned_space);
+    bounds = unaligned_heuristic.compute_aligned_boundbox(range, references, aligned_space);
   }
   else {
     bounds = range.bounds();
@@ -824,7 +823,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
   Transform aligned_space;
   bool do_unalinged_split = false;
   if (params.use_unaligned_nodes && splitSAH > params.unaligned_split_threshold * leafSAH) {
-    aligned_space = unaligned_heuristic.compute_aligned_space(range, &references.at(0));
+    aligned_space = unaligned_heuristic.compute_aligned_space(range, references);
     unaligned_split = BVHMixedSplit(
         *this, storage, range, references, level, &unaligned_heuristic, &aligned_space);
     // unalignedLeafSAH = params.sah_primitive_cost * split.leafSAH;
@@ -851,7 +850,7 @@ unique_ptr<BVHNode> BVHBuild::build_node(const BVHRange &range,
 
   BoundBox bounds;
   if (do_unalinged_split) {
-    bounds = unaligned_heuristic.compute_aligned_boundbox(range, &references.at(0), aligned_space);
+    bounds = unaligned_heuristic.compute_aligned_boundbox(range, references, aligned_space);
   }
   else {
     bounds = range.bounds();

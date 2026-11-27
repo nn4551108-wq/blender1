@@ -37,7 +37,7 @@ class BVHObjectSplit {
                  const BVHUnaligned *unaligned_heuristic = nullptr,
                  const Transform *aligned_space = nullptr);
 
-  void split(BVHRange &left, BVHRange &right, const BVHRange &range);
+  void split(BVHRange &left, BVHRange &right, const BVHRange &range) const;
 
  protected:
   BVHSpatialStorage *storage_;
@@ -190,8 +190,7 @@ class BVHMixedSplit {
       bounds = range.bounds();
     }
     else {
-      bounds = unaligned_heuristic->compute_aligned_boundbox(
-          range, &references.at(0), *aligned_space);
+      bounds = unaligned_heuristic->compute_aligned_boundbox(range, references, *aligned_space);
     }
     /* find split candidates. */
     const float area = bounds.safe_area();

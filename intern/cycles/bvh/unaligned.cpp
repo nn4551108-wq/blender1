@@ -18,7 +18,7 @@ CCL_NAMESPACE_BEGIN
 BVHUnaligned::BVHUnaligned(const vector<Object *> &objects) : objects_(objects) {}
 
 Transform BVHUnaligned::compute_aligned_space(const BVHObjectBinning &range,
-                                              const BVHReference *references) const
+                                              span<const BVHReference> references) const
 {
   for (int i = range.start(); i < range.end(); ++i) {
     const BVHReference &ref = references[i];
@@ -34,7 +34,7 @@ Transform BVHUnaligned::compute_aligned_space(const BVHObjectBinning &range,
 }
 
 Transform BVHUnaligned::compute_aligned_space(const BVHRange &range,
-                                              const BVHReference *references) const
+                                              span<const BVHReference> references) const
 {
   for (int i = range.start(); i < range.end(); ++i) {
     const BVHReference &ref = references[i];
@@ -97,7 +97,7 @@ BoundBox BVHUnaligned::compute_aligned_prim_boundbox(const BVHReference &prim,
 }
 
 BoundBox BVHUnaligned::compute_aligned_boundbox(const BVHObjectBinning &range,
-                                                const BVHReference *references,
+                                                span<const BVHReference> references,
                                                 const Transform &aligned_space,
                                                 BoundBox *cent_bounds) const
 {
@@ -117,7 +117,7 @@ BoundBox BVHUnaligned::compute_aligned_boundbox(const BVHObjectBinning &range,
 }
 
 BoundBox BVHUnaligned::compute_aligned_boundbox(const BVHRange &range,
-                                                const BVHReference *references,
+                                                span<const BVHReference> references,
                                                 const Transform &aligned_space,
                                                 BoundBox *cent_bounds) const
 {

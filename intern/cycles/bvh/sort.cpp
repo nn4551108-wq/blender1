@@ -166,7 +166,7 @@ static void bvh_reference_sort_threaded(TaskPool &task_pool,
 
 void bvh_reference_sort(const int start,
                         const int end,
-                        BVHReference *data,
+                        span<BVHReference> data,
                         const int dim,
                         const BVHUnaligned *unaligned_heuristic,
                         const Transform *aligned_space)
@@ -178,11 +178,11 @@ void bvh_reference_sort(const int start,
      * otherwise we end up in situation when we're going to sleep far
      * too often.
      */
-    sort(data + start, data + end, compare);
+    sort(data.begin() + start, data.begin() + end, compare);
   }
   else {
     TaskPool task_pool;
-    bvh_reference_sort_threaded(task_pool, data, start, end - 1, compare);
+    bvh_reference_sort_threaded(task_pool, data.data(), start, end - 1, compare);
     task_pool.wait_work();
   }
 }

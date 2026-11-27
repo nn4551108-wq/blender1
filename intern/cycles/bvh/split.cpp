@@ -43,12 +43,8 @@ BVHObjectSplit::BVHObjectSplit(const BVHBuild &builder,
 
   for (int dim = 0; dim < 3; dim++) {
     /* Sort references. */
-    bvh_reference_sort(range.start(),
-                       range.end(),
-                       &references_->at(0),
-                       dim,
-                       unaligned_heuristic_,
-                       aligned_space_);
+    bvh_reference_sort(
+        range.start(), range.end(), *references_, dim, unaligned_heuristic_, aligned_space_);
 
     // Resize must be called after every bvh_reference_sort, as sorting may use a task pool for
     // large ranges. This may cause another BVHObjectSplit to use and resize the storage on the
@@ -87,16 +83,12 @@ BVHObjectSplit::BVHObjectSplit(const BVHBuild &builder,
   }
 }
 
-void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &range)
+void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &range) const
 {
   assert(!references_->empty());
   /* sort references according to split */
-  bvh_reference_sort(range.start(),
-                     range.end(),
-                     &references_->at(0),
-                     this->dim,
-                     unaligned_heuristic_,
-                     aligned_space_);
+  bvh_reference_sort(
+      range.start(), range.end(), *references_, this->dim, unaligned_heuristic_, aligned_space_);
 
   BoundBox effective_left_bounds;
   BoundBox effective_right_bounds;
@@ -147,7 +139,7 @@ BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
   }
   else {
     range_bounds = unaligned_heuristic->compute_aligned_boundbox(
-        range, &references_->at(0), *aligned_space);
+        range, *references_, *aligned_space);
   }
 
   float3 origin = range_bounds.min;

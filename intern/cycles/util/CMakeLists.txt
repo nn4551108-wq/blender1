@@ -116,6 +116,7 @@ set(SRC_HEADERS
   stack_allocator.h
   static_assert.h
   stats.h
+  span.h
   string.h
   system.h
   task.h

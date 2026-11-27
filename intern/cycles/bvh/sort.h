@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "util/span.h"
+
 CCL_NAMESPACE_BEGIN
 
 class BVHReference;
@@ -15,7 +17,7 @@ struct Transform;
 
 void bvh_reference_sort(const int start,
                         const int end,
-                        BVHReference *data,
+                        span<BVHReference> data,
                         const int dim,
                         const BVHUnaligned *unaligned_heuristic = nullptr,
                         const Transform *aligned_space = nullptr);
