@@ -270,7 +270,7 @@ ccl_device void osl_closure_ray_portal_bsdf_setup(KernelGlobals /*kg*/,
                                                   const ccl_private RayPortalBSDFClosure *closure,
                                                   const float3 * /*layer_albedo*/)
 {
-  bsdf_ray_portal_setup(sd, rgb_to_spectrum(weight), closure->position, closure->direction);
+  bsdf_ray_portal_setup(*sd, rgb_to_spectrum(weight), closure->position, closure->direction);
 }
 
 ccl_device void osl_closure_coat_bsdf_setup(KernelGlobals kg,

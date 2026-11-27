@@ -870,7 +870,7 @@ ccl_device
       const Spectrum weight = closure_weight * mix_weight;
       const float3 position = stack_load_float3_default(stack, bsdf_data.position_offset, sd.P);
       const float3 direction = stack_load(stack, bsdf_data.direction);
-      bsdf_ray_portal_setup(&sd, weight, position, direction);
+      bsdf_ray_portal_setup(sd, weight, position, direction);
       break;
     }
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
