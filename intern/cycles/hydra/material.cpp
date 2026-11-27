@@ -586,7 +586,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       outputName = upstreamOutputName.GetText();
     }
 
-    ShaderInput *const input = inputName ? &graph->output().input(inputName) : nullptr;
+    ShaderInput *const input = inputName ? graph->output().find_input(inputName) : nullptr;
     if (!input) {
       TF_RUNTIME_ERROR("Could not find terminal input '%s.%s'",
                        upstreamNodePath.GetText(),
@@ -594,7 +594,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       continue;
     }
 
-    ShaderOutput *const output = outputName ? &node->output(outputName) : nullptr;
+    ShaderOutput *const output = outputName ? node->find_output(outputName) : nullptr;
     if (!output) {
       TF_RUNTIME_ERROR("Could not find terminal output '%s.%s'",
                        upstreamNodePath.GetText(),

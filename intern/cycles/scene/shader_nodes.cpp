@@ -2183,7 +2183,7 @@ BsdfBaseNode::BsdfBaseNode(const NodeType *node_type) : ShaderNode(node_type)
 bool BsdfBaseNode::has_bump()
 {
   /* detect if anything is plugged into the normal input besides the default */
-  const ShaderInput *normal_in = &input("Normal");
+  const ShaderInput *normal_in = find_input("Normal");
   return (normal_in && normal_in->link &&
           normal_in->link->parent->special_type != SHADER_SPECIAL_TYPE_GEOMETRY);
 }
@@ -2881,7 +2881,7 @@ bool OpenPBRBsdfNode::has_dispersion()
 bool OpenPBRBsdfNode::has_bump()
 {
   /* Detect if anything is plugged into the normal input besides the default */
-  const ShaderInput *normal_in = &input("Geometry Normal");
+  const ShaderInput *normal_in = find_input("Geometry Normal");
   return (normal_in && normal_in->link &&
           normal_in->link->parent->special_type != SHADER_SPECIAL_TYPE_GEOMETRY);
 }
