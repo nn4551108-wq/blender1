@@ -256,7 +256,7 @@ ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData *sd, S
   }
 
   ccl_private Bssrdf *bssrdf = (ccl_private Bssrdf *)closure_alloc(
-      sd, sizeof(Bssrdf), CLOSURE_NONE_ID, weight);
+      *sd, sizeof(Bssrdf), CLOSURE_NONE_ID, weight);
 
   if (bssrdf == nullptr) {
     return nullptr;

@@ -8,7 +8,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device ccl_private ShaderClosure *closure_alloc(ccl_private ShaderData *sd,
+ccl_device ccl_private ShaderClosure *closure_alloc(ccl_private ShaderData &sd,
                                                     const uint size,
                                                     ClosureType type,
                                                     Spectrum weight)
@@ -16,17 +16,17 @@ ccl_device ccl_private ShaderClosure *closure_alloc(ccl_private ShaderData *sd,
   kernel_assert(size <= sizeof(ShaderClosure));
   (void)size;
 
-  if (sd->num_closure_left == 0) {
+  if (sd.num_closure_left == 0) {
     return nullptr;
   }
 
-  ccl_private ShaderClosure *sc = &sd->closure[sd->num_closure];
+  ccl_private ShaderClosure *sc = &sd.closure[sd.num_closure];
 
   sc->type = type;
   sc->weight = weight;
 
-  sd->num_closure++;
-  sd->num_closure_left--;
+  sd.num_closure++;
+  sd.num_closure_left--;
 
   return sc;
 }
@@ -82,7 +82,7 @@ ccl_device_inline ccl_private ShaderClosure *bsdf_alloc(ccl_private ShaderData &
     return nullptr;
   }
 
-  ccl_private ShaderClosure *sc = closure_alloc(&sd, size, CLOSURE_NONE_ID, weight);
+  ccl_private ShaderClosure *sc = closure_alloc(sd, size, CLOSURE_NONE_ID, weight);
   if (!sc) {
     return nullptr;
   }

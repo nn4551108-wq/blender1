@@ -1704,10 +1704,10 @@ ccl_device_noinline void svm_node_closure_holdout(
       return;
     }
 
-    closure_alloc(&sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight * mix_weight);
+    closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight * mix_weight);
   }
   else {
-    closure_alloc(&sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight);
+    closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight);
   }
 
   sd.runtime_flag |= SR_HOLDOUT;

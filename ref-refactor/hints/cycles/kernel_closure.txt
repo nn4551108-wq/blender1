@@ -1,0 +1,1 @@
+nonnull ccl::closure_alloc:sd  # callers: bsdf_alloc passes &sd (kernel/closure/alloc.h:81), bssrdf_alloc (bssrdf.h:258) and bsdf_transparent_setup/ray_portal_setup/osl closures_setup.h:1002/svm closure.h:1707 pass the non-null sd; sd is dereferenced unconditionally at alloc.h:17

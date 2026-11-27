@@ -999,7 +999,7 @@ ccl_device void osl_closure_holdout_setup(KernelGlobals /*kg*/,
                                           const ccl_private HoldoutClosure * /*closure*/,
                                           const float3 * /*layer_albedo*/)
 {
-  closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, rgb_to_spectrum(weight));
+  closure_alloc(*sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, rgb_to_spectrum(weight));
   sd->runtime_flag |= SR_HOLDOUT;
 }
 
