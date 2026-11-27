@@ -519,6 +519,19 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   };
   bool resolve_forward(const FunctionDecl *callee, unsigned index, Forward &r_forward, int depth = 0);
   std::map<std::pair<const FunctionDecl *, unsigned>, std::optional<Forward>> forwards_;
+
+  /** Null checks in a function, for values used where they can't be null. */
+  struct NullGuards {
+    std::unique_ptr<CFG> cfg;
+    CFGDomTree dom;
+    std::unordered_map<const Stmt *, const CFGBlock *> blocks;
+    /** Variable and block entered only when it is non-null. */
+    std::vector<std::pair<const VarDecl *, const CFGBlock *>> guards;
+    std::set<const VarDecl *> modified;
+  };
+  const NullGuards *null_guards(const FunctionDecl *fd);
+  bool guarded_nonnull(const DeclRefExpr *dre);
+  std::map<const FunctionDecl *, std::unique_ptr<NullGuards>> null_guards_;
   /** Forwarding function specializations called from non-instantiated code, by location. */
   std::map<unsigned, const FunctionDecl *> pattern_forward_calls_;
   /** Calls in forwarding functions handled as calls from the original call site. */
@@ -3286,6 +3299,154 @@ Extractor::Source Extractor::classify_lvalue(const Expr *e)
   return {"unknown", ""};
 }
 
+/**
+ * Variable tested for null by a condition, returns the successor index taken
+ * when it is non-null, or -1. For example 1 for "!p" and "p == nullptr".
+ */
+static int null_test(const Expr *e, ASTContext &ctx, const VarDecl *&r_var)
+{
+  e = e->IgnoreParens();
+  if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
+    if (uo->getOpcode() == UO_LNot) {
+      const int index = null_test(uo->getSubExpr(), ctx, r_var);
+      return index == -1 ? -1 : 1 - index;
+    }
+    return -1;
+  }
+  if (const auto *ce = dyn_cast<CastExpr>(e)) {
+    /* Pointer to bool, also explicit as in assert(). */
+    if (ce->getCastKind() == CK_PointerToBoolean) {
+      const auto *dre = dyn_cast<DeclRefExpr>(ce->getSubExpr()->IgnoreParenImpCasts());
+      r_var = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
+      return r_var ? 0 : -1;
+    }
+    if (isa<ExplicitCastExpr>(ce) && ce->getType()->isBooleanType()) {
+      return null_test(ce->getSubExpr(), ctx, r_var);
+    }
+    return -1;
+  }
+  if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
+    if (!bo->isEqualityOp()) {
+      return -1;
+    }
+    const Expr *lhs = bo->getLHS()->IgnoreParenImpCasts();
+    const Expr *rhs = bo->getRHS()->IgnoreParenImpCasts();
+    if (lhs->isNullPointerConstant(ctx, Expr::NPC_ValueDependentIsNotNull) !=
+        Expr::NPCK_NotNull)
+    {
+      std::swap(lhs, rhs);
+    }
+    if (rhs->isNullPointerConstant(ctx, Expr::NPC_ValueDependentIsNotNull) ==
+        Expr::NPCK_NotNull)
+    {
+      return -1;
+    }
+    const auto *dre = dyn_cast<DeclRefExpr>(lhs);
+    r_var = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
+    if (r_var == nullptr) {
+      return -1;
+    }
+    return bo->getOpcode() == BO_EQ ? 1 : 0;
+  }
+  return -1;
+}
+
+const Extractor::NullGuards *Extractor::null_guards(const FunctionDecl *fd)
+{
+  auto it = null_guards_.find(fd);
+  if (it != null_guards_.end()) {
+    return it->second.get();
+  }
+  std::unique_ptr<NullGuards> &guards = null_guards_[fd];
+  if (fd->isDependentContext() || !fd->hasBody()) {
+    return nullptr;
+  }
+  CFG::BuildOptions options;
+  options.setAllAlwaysAdd();
+  std::unique_ptr<CFG> cfg = CFG::buildCFG(fd, fd->getBody(), &ctx_, options);
+  if (!cfg) {
+    return nullptr;
+  }
+  guards = std::make_unique<NullGuards>();
+  guards->cfg = std::move(cfg);
+  guards->dom.buildDominatorTree(guards->cfg.get());
+
+  for (const CFGBlock *block : *guards->cfg) {
+    for (const CFGElement &element : *block) {
+      if (const auto cs = element.getAs<CFGStmt>()) {
+        guards->blocks.emplace(cs->getStmt(), block);
+      }
+    }
+    const Stmt *cond = block->getTerminatorCondition();
+    if (cond == nullptr || block->succ_size() != 2 || !isa<Expr>(cond)) {
+      continue;
+    }
+    const VarDecl *var = nullptr;
+    const int index = null_test(cast<Expr>(cond), ctx_, var);
+    if (index == -1 || var->getDeclContext() != fd || !var->hasLocalStorage()) {
+      continue;
+    }
+    /* Only entered through the non-null edge. */
+    const CFGBlock *next = *(block->succ_begin() + index);
+    if (next && next->pred_size() == 1) {
+      guards->guards.emplace_back(var, next);
+    }
+  }
+
+  /* Variables that may change: any use other than reading the value. */
+  struct Visitor : public RecursiveASTVisitor<Visitor> {
+    ASTContext &ctx;
+    std::set<const VarDecl *> &modified;
+    bool VisitDeclRefExpr(DeclRefExpr *dre)
+    {
+      const auto *vd = dyn_cast<VarDecl>(dre->getDecl());
+      if (vd == nullptr) {
+        return true;
+      }
+      DynTypedNodeList parents = ctx.getParents(*dre);
+      const Stmt *p = parents.size() == 1 ? parents[0].get<Stmt>() : nullptr;
+      while (p && isa<ParenExpr>(p)) {
+        DynTypedNodeList up = ctx.getParents(*p);
+        p = up.size() == 1 ? up[0].get<Stmt>() : nullptr;
+      }
+      const auto *ice = dyn_cast_or_null<ImplicitCastExpr>(p);
+      if (ice == nullptr || ice->getCastKind() != CK_LValueToRValue) {
+        modified.insert(vd);
+      }
+      return true;
+    }
+  } visitor{{}, ctx_, guards->modified};
+  visitor.TraverseStmt(fd->getBody());
+  return guards.get();
+}
+
+/** Variable read where a null check guarantees it is not null. */
+bool Extractor::guarded_nonnull(const DeclRefExpr *dre)
+{
+  const auto *vd = dyn_cast<VarDecl>(dre->getDecl());
+  if (vd == nullptr || !vd->getType()->isPointerType()) {
+    return false;
+  }
+  const FunctionDecl *fd = enclosing_function(dre);
+  if (fd == nullptr) {
+    return false;
+  }
+  const NullGuards *guards = null_guards(fd);
+  if (guards == nullptr || guards->modified.count(vd)) {
+    return false;
+  }
+  auto it = guards->blocks.find(dre);
+  if (it == guards->blocks.end()) {
+    return false;
+  }
+  for (const auto &[var, block] : guards->guards) {
+    if (var == vd && guards->dom.dominates(block, it->second)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Extractor::classify_source(const Expr *e, std::vector<Source> &r_sources)
 {
   if (e->isNullPointerConstant(ctx_, Expr::NPC_ValueDependentIsNotNull) !=
@@ -3330,6 +3491,10 @@ void Extractor::classify_source(const Expr *e, std::vector<Source> &r_sources)
     }
   }
   if (const auto *dre = dyn_cast<DeclRefExpr>(e)) {
+    if (guarded_nonnull(dre)) {
+      r_sources.push_back({"nonnull", ""});
+      return;
+    }
     if (const auto *vd = dyn_cast<VarDecl>(dre->getDecl())) {
       const VarInfo &vi = var_info(vd);
       if (vi.tracked && vi.is_pointer) {
