@@ -1,6 +1,8 @@
-# ref-refactor: Review and Redesign Proposal
+# ref-refactor design
 
-## Review of the current tool
+Current state and remaining work are in `STATUS.md`.
+
+## Background: the previous tool
 
 Evidence: the `ref-clean` branch alternates "Auto" and "Manual" commits. Each
 Manual commit reverts or repairs ~1100 lines in ~100 files.
@@ -43,7 +45,7 @@ Manual commit reverts or repairs ~1100 lines in ~100 files.
 - Three full parses: scan, analyze and refactor. Global mutable state,
   duplicated code, dead branches.
 
-## Proposal: rewrite around a fact database and a global solver
+## Design: a fact database and a global solver
 
 ### Pipeline
 
@@ -96,7 +98,7 @@ local variable.
 - If a needed edit is not editable, the solver drops a slot in its condition
   and iterates. The output then always contains every edit it needs.
 
-### Agent-oriented interface (the main change you asked for)
+### Agent-oriented interface
 
 - `explain <symbol | file:line>`: why a slot was not converted, as a chain of
   reasons with locations. For example: const blocked because `baz(scene)` at
@@ -162,6 +164,30 @@ local variable.
   become const together.
 - Pointers dereferenced inside a macro argument may become references even if
   the macro has other definitions.
+
+### Added during the agent hint passes
+
+- Pointer fields are slots, `nonnull` hints on fields make all reads non-null.
+  Fields assigned from unproven values or outside analyzed code are unknown.
+- An argument dereferenced in the same call, like
+  `scene->integrator->tag_update(scene)`, is non-null.
+- A local pointer read only where a null check guarantees it, like after
+  `if (!p) return;`, is non-null. Uses a dominator tree on the CFG; the
+  variable must not be modified anywhere in the function.
+- `&p->member` is non-null, forming it already requires `p` to be non-null.
+- Unused parameters may become references. Passing a pointer to itself in a
+  recursive call is not a use.
+- `assert(p)`, `BLI_assert(p)` and `DCHECK(p)` style null checks are removed
+  instead of blocking.
+- Arguments of function template instantiations outside the targets that are
+  only passed on with `std::forward`, like `std::make_unique` and
+  `emplace_back`, are handled like calls to the target constructor. Calls to
+  them from instantiations still block.
+- Dependent calls block functions by name only in templates without
+  instantiations, or in lambdas, since generic lambda instantiations are not
+  scanned. Other dependent calls are covered by blocking the callees resolved
+  in instantiations.
+- Parameters expanded from a pack get separate hypothetical slots.
 
 ### Later phases
 

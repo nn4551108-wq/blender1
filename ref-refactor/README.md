@@ -2,7 +2,8 @@
 
 Clang based tool that adds `const` to pointer and reference parameters and
 locals, and converts pointer parameters and return values to references, where
-it can prove this is correct. See `DESIGN.md` for the design.
+it can prove this is correct. See `DESIGN.md` for the design, and `STATUS.md`
+for the state of the Cycles conversion and remaining work.
 
 ## Building
 
@@ -124,4 +125,8 @@ only work together get a single commit.
 Each commit regenerates the target code from `--original`. Manual code changes,
 like removing a dead null check, are therefore made on a branch with the
 unconverted code, and that branch is passed as `--original`. For Cycles this is
-`ref-refactor-base`.
+`ref-refactor-base`. Without a hints file, `commit_hints.py` only regenerates,
+for example after improving the tool.
+
+`agents/review_prompt.md` is the brief for agents that review a directory and
+propose hints.

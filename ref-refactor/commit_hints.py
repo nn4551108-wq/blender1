@@ -9,9 +9,11 @@ its reason, the diff the conversions it unlocks. Hints that change nothing are
 reported and not committed.
 
 Run from the source root, for example:
-  ref-refactor/commit_hints.py --original e30d51a41b2 --target intern/cycles \\
+  ref-refactor/commit_hints.py --original ref-refactor-base --target intern/cycles \\
       -p ../build_linux --cache /tmp/cache --hints-dir ref-refactor/hints/cycles \\
       --group scene --title-prefix "Cleanup: Cycles" new_hints.txt
+
+Without a hints file, only regenerates the target code with the committed hints.
 """
 
 import argparse
@@ -56,18 +58,27 @@ def target_changed(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("hints", help="New hints, one per line with # reason")
+    parser.add_argument("hints", nargs="?",
+                        help="New hints, one per line with # reason. Without, only regenerate")
     parser.add_argument("--original", required=True, help="Revision with the original code")
     parser.add_argument("--target", action="append", required=True)
     parser.add_argument("-p", required=True, help="Build directory")
     parser.add_argument("--cache", required=True)
     parser.add_argument("--hints-dir", required=True, help="Directory with committed hints")
-    parser.add_argument("--group", required=True, help="Hints file name in the directory")
+    parser.add_argument("--group", help="Hints file name in the directory")
     parser.add_argument("--title-prefix", default="Cleanup")
     parser.add_argument("--passes", type=int, default=2, help="Maximum apply passes")
     args = parser.parse_args()
 
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "ref_refactor")
+    if args.hints is None:
+        # Regenerate the target code with the committed hints, for example after
+        # improving the tool or changing the original code. Committing is left
+        # to the caller.
+        regenerate(args, tool)
+        return
+    if args.group is None:
+        parser.error("--group is required with hints")
     group_file = os.path.join(args.hints_dir, args.group + ".txt")
     os.makedirs(args.hints_dir, exist_ok=True)
 
