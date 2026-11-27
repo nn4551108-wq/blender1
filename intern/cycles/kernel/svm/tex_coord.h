@@ -294,7 +294,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     N = safe_normalize(to_global(color, tangent, B, normal));
 
     /* transform to world space */
-    object_normal_transform(kg, &sd, N);
+    object_normal_transform(kg, sd, N);
 
     /* invert normal for backfacing polygons */
     if (is_backfacing) {
@@ -316,7 +316,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     N = color;
 
     if (node.space == NODE_NORMAL_MAP_OBJECT || node.space == NODE_NORMAL_MAP_BLENDER_OBJECT) {
-      object_normal_transform(kg, &sd, N);
+      object_normal_transform(kg, sd, N);
     }
     else {
       N = safe_normalize(N);
@@ -411,7 +411,7 @@ ccl_device_noinline void svm_node_tangent(KernelGlobals kg,
     }
   }
 
-  object_normal_transform(kg, &sd, *&tangent);
+  object_normal_transform(kg, sd, *&tangent);
   tangent = cross(sd.N, normalize(cross(tangent, sd.N)));
   stack_store(stack, node.tangent_offset, tangent);
 }

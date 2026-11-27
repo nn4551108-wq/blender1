@@ -88,7 +88,7 @@ ccl_device_noinline void svm_node_vector_transform(
         is_object)
     {
       if (is_normal) {
-        object_normal_transform(kg, &sd, in);
+        object_normal_transform(kg, sd, in);
       }
       else if (is_direction) {
         object_dir_transform(kg, sd, in);

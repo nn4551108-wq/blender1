@@ -26,7 +26,7 @@ ccl_device float svm_ao(
 #  endif
     KernelGlobals kg,
     ConstIntegratorState state,
-    ccl_private const ShaderData *sd,
+    ccl_private const ShaderData &sd,
     float3 N,
     float max_dist,
     const int num_samples,
@@ -37,7 +37,7 @@ ccl_device float svm_ao(
   }
 
   /* Early out if no sampling needed. */
-  if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
+  if (max_dist <= 0.0f || num_samples < 1 || sd.object == OBJECT_NONE) {
     return 1.0f;
   }
 
@@ -68,20 +68,20 @@ ccl_device float svm_ao(
 
     /* Create ray. */
     Ray ray;
-    ray.P = sd->P;
+    ray.P = sd.P;
     ray.D = to_global(D, T, B, N);
     ray.tmin = 0.0f;
     ray.tmax = max_dist;
-    ray.time = sd->time;
-    ray.self.object = sd->object;
-    ray.self.prim = sd->prim;
+    ray.time = sd.time;
+    ray.self.object = sd.object;
+    ray.self.prim = sd.prim;
     ray.self.light_object = OBJECT_NONE;
     ray.self.light_prim = PRIM_NONE;
     ray.dP = differential_zero_compact();
     ray.dD = differential_zero_compact();
 
     if (flags & NODE_AO_ONLY_LOCAL) {
-      if (!scene_intersect_local(kg, &ray, nullptr, sd->object, nullptr, 0)) {
+      if (!scene_intersect_local(kg, &ray, nullptr, sd.object, nullptr, 0)) {
         unoccluded++;
       }
     }
@@ -117,7 +117,7 @@ ccl_device_noinline
 #  ifdef __KERNEL_OPTIX__
     ao = optixDirectCall<float>(0, kg, state, sd, normal, dist, node.samples, node.flags);
 #  else
-    ao = svm_ao(kg, state, sd, normal, dist, node.samples, node.flags);
+    ao = svm_ao(kg, state, *sd, normal, dist, node.samples, node.flags);
 #  endif
   }
 

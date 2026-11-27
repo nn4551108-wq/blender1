@@ -199,18 +199,18 @@ ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
 /* Transform normal from object to world space */
 template<class T>
 ccl_device_inline void object_normal_transform(KernelGlobals kg,
-                                               const ccl_private ShaderData *sd,
+                                               const ccl_private ShaderData &sd,
                                                ccl_private T &N)
 {
 #ifdef __OBJECT_MOTION__
-  if (sd->object_flag & SD_OBJECT_MOTION) {
-    N = normalize(transform_direction_transposed_auto(sd->ob_itfm_motion, N));
+  if (sd.object_flag & SD_OBJECT_MOTION) {
+    N = normalize(transform_direction_transposed_auto(sd.ob_itfm_motion, N));
     return;
   }
 #endif
 
-  if (sd->object != OBJECT_NONE) {
-    const Transform tfm = object_fetch_transform(kg, sd->object, OBJECT_INVERSE_TRANSFORM);
+  if (sd.object != OBJECT_NONE) {
+    const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_INVERSE_TRANSFORM);
     N = normalize(transform_direction_transposed(tfm, N));
   }
 }

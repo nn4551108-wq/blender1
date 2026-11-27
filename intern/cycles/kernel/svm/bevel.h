@@ -104,23 +104,23 @@ ccl_device float3 svm_bevel(
 #  endif
     KernelGlobals kg,
     ConstIntegratorState state,
-    ccl_private ShaderData *sd,
+    ccl_private ShaderData &sd,
     const float radius,
     const int num_samples)
 {
   /* Early out if no sampling needed. */
-  if (radius <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
-    return sd->N;
+  if (radius <= 0.0f || num_samples < 1 || sd.object == OBJECT_NONE) {
+    return sd.N;
   }
 
   /* Can't ray-trace from shaders like displacement, before BVH exists. */
   if (kernel_data.bvh.bvh_layout == BVH_LAYOUT_NONE) {
-    return sd->N;
+    return sd.N;
   }
 
   /* Don't bevel for blurry indirect rays. */
   if (INTEGRATOR_STATE(state, path, min_ray_pdf) < 8.0f) {
-    return sd->N;
+    return sd.N;
   }
 
   /* Setup for multi intersection. */
@@ -149,7 +149,7 @@ ccl_device float3 svm_bevel(
     float pick_pdf_T;
     float pick_pdf_B;
 
-    disk_N = sd->Ng;
+    disk_N = sd.Ng;
     make_orthonormals(disk_N, &disk_T, &disk_B);
 
     const float axisu = rand_disk.x;
@@ -191,13 +191,13 @@ ccl_device float3 svm_bevel(
 
     /* Create ray. */
     Ray ray ccl_optional_struct_init;
-    ray.P = sd->P + disk_N * disk_height + disk_P;
+    ray.P = sd.P + disk_N * disk_height + disk_P;
     ray.D = -disk_N;
     ray.tmin = 0.0f;
     ray.tmax = 2.0f * disk_height;
     ray.dP = differential_zero_compact();
     ray.dD = differential_zero_compact();
-    ray.time = sd->time;
+    ray.time = sd.time;
     ray.self.object = OBJECT_NONE;
     ray.self.prim = PRIM_NONE;
     ray.self.light_object = OBJECT_NONE;
@@ -205,23 +205,23 @@ ccl_device float3 svm_bevel(
 
     /* Intersect with the same object. if multiple intersections are found it
      * will use at most LOCAL_MAX_HITS hits, a random subset of all hits. */
-    scene_intersect_local(kg, &ray, &isect, sd->object, &lcg_state, LOCAL_MAX_HITS);
+    scene_intersect_local(kg, &ray, &isect, sd.object, &lcg_state, LOCAL_MAX_HITS);
 
     const int num_eval_hits = min(isect.num_hits, LOCAL_MAX_HITS);
 
     for (int hit = 0; hit < num_eval_hits; hit++) {
       /* Quickly retrieve P and Ng without setting up ShaderData. */
       float3 hit_P;
-      if (sd->type == PRIMITIVE_TRIANGLE) {
+      if (sd.type == PRIMITIVE_TRIANGLE) {
         hit_P = triangle_point_from_uv(
-            kg, *sd, isect.hits[hit].prim, isect.hits[hit].u, isect.hits[hit].v);
+            kg, sd, isect.hits[hit].prim, isect.hits[hit].u, isect.hits[hit].v);
       }
 #  ifdef __OBJECT_MOTION__
-      else if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {
+      else if (sd.type == PRIMITIVE_MOTION_TRIANGLE) {
         float3 verts[3];
-        motion_triangle_vertices(kg, sd->object, isect.hits[hit].prim, sd->time, verts);
+        motion_triangle_vertices(kg, sd.object, isect.hits[hit].prim, sd.time, verts);
         hit_P = triangle_point_from_uv_and_verts(
-            kg, *sd, isect.hits[hit].u, isect.hits[hit].v, verts);
+            kg, sd, isect.hits[hit].u, isect.hits[hit].v, verts);
       }
 #  endif /* __OBJECT_MOTION__ */
 
@@ -242,12 +242,12 @@ ccl_device float3 svm_bevel(
         const float u = isect.hits[hit].u;
         const float v = isect.hits[hit].v;
 
-        if (sd->type == PRIMITIVE_TRIANGLE) {
+        if (sd.type == PRIMITIVE_TRIANGLE) {
           N = triangle_smooth_normal(kg, N, object, object_flag, prim, u, v);
         }
 #  ifdef __OBJECT_MOTION__
-        else if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {
-          N = motion_triangle_smooth_normal(kg, N, object, prim, u, v, sd->time);
+        else if (sd.type == PRIMITIVE_MOTION_TRIANGLE) {
+          N = motion_triangle_smooth_normal(kg, N, object, prim, u, v, sd.time);
         }
 #  endif /* __OBJECT_MOTION__ */
       }
@@ -272,7 +272,7 @@ ccl_device float3 svm_bevel(
       }
 
       /* Real distance to sampled point. */
-      const float r = len(hit_P - sd->P);
+      const float r = len(hit_P - sd.P);
 
       /* Compute weight. */
       const float pdf = svm_bevel_cubic_pdf(radius, r);
@@ -287,7 +287,7 @@ ccl_device float3 svm_bevel(
 
   /* Normalize. */
   const float3 N = safe_normalize(sum_N);
-  return is_zero(N) ? sd->N : (sd->runtime_flag & SR_BACKFACING) ? -N : N;
+  return is_zero(N) ? sd.N : (sd.runtime_flag & SR_BACKFACING) ? -N : N;
 }
 
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
@@ -310,7 +310,7 @@ ccl_device_noinline
 #  ifdef __KERNEL_OPTIX__
     bevel_N = optixDirectCall<float3>(1, kg, state, sd, radius, node.num_samples);
 #  else
-    bevel_N = svm_bevel(kg, state, sd, radius, node.num_samples);
+    bevel_N = svm_bevel(kg, state, *sd, radius, node.num_samples);
 #  endif
 
     if (stack_valid(node.normal_offset)) {

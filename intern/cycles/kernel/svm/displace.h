@@ -85,7 +85,7 @@ ccl_device_noinline void svm_node_set_bump(KernelGlobals kg,
     }
 
     if (node.use_object_space) {
-      object_normal_transform(kg, &sd, normal_out);
+      object_normal_transform(kg, sd, normal_out);
     }
 
     stack_store_float3(stack, node.out_offset, normal_out);

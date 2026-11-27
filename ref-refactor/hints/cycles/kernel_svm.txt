@@ -1,0 +1,1 @@
+nonnull ccl::osl_shared_texture:sd  # services_shared.h:787 sd = sg->sd; sg->sd only set from non-null ShaderData* in osl.h:60 (sd dereferenced above) and camera.h:27 (camera.h:321 local storage)
