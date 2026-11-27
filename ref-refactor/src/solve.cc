@@ -89,7 +89,7 @@ struct Dep {
 };
 
 struct Lit {
-  char var; /* 'C' or 'R'. */
+  char var; /* 'C', 'R' or 'D'. */
   bool neg;
   int slot;
 };
@@ -184,6 +184,12 @@ struct Solver::Impl {
   /** Dependent call names with their template pattern and location. */
   std::vector<std::array<std::string, 3>> dependent_calls;
   std::unordered_set<std::string> instantiated_patterns;
+  /** Dependent call arguments, delegated when instantiated and never blocked. */
+  std::unordered_set<std::string> dependent_args_instantiated;
+  std::unordered_set<std::string> dependent_args_blocked;
+  std::vector<std::array<std::string, 3>> dependent_arg_slots;
+  /** Per slot index, for D: literals. */
+  std::vector<char> delegated;
   /** Dependent call names that can't be resolved through instantiations, with location. */
   std::unordered_map<std::string, std::string> dependent_names;
   std::vector<std::unordered_set<std::string>> skipped_regions;
@@ -436,6 +442,15 @@ void Solver::Impl::add_line(const std::string &line)
   else if (type == "DI") {
     instantiated_patterns.insert(str(1));
   }
+  else if (type == "DCI") {
+    dependent_args_instantiated.insert(str(1));
+  }
+  else if (type == "DCB") {
+    dependent_args_blocked.insert(str(1));
+  }
+  else if (type == "DCS") {
+    dependent_arg_slots.push_back({str(1), str(2), str(3)});
+  }
   else if (type == "SKR") {
     /* Identifiers of an inactive region, indexed by name. */
     const int region = int(skipped_regions.size());
@@ -483,6 +498,24 @@ bool Solver::Impl::in_inactive_code(const Slot &s) const
 
 void Solver::Impl::prepare()
 {
+  /* Dependent call arguments delegated to the callees in all translation
+   * units. Otherwise the callees can't become references. */
+  delegated.assign(slots.size(), 0);
+  for (const std::string &key : dependent_args_instantiated) {
+    if (!dependent_args_blocked.count(key)) {
+      auto it = slot_index.find(key);
+      if (it != slot_index.end()) {
+        delegated[it->second] = 1;
+      }
+    }
+  }
+  for (const auto &[key, slot_key, loc] : dependent_arg_slots) {
+    if (dependent_args_blocked.count(key)) {
+      slots[slot(slot_key)].ref_blocks.push_back(
+          {"called from template instantiation", relative_path(loc)});
+    }
+  }
+
   /* Dependent calls in instantiated templates block the resolved callees
    * through the instantiation scan. Others could call any function by name. */
   for (const auto &[name, loc, pattern] : dependent_calls) {
@@ -727,6 +760,10 @@ bool Solver::Impl::group_deref_proof(int root, const std::vector<char> &proof) c
 
 bool Solver::Impl::lit_true(const Lit &lit) const
 {
+  if (lit.var == 'D') {
+    const bool value = lit.slot < int(delegated.size()) && delegated[lit.slot];
+    return lit.neg ? !value : value;
+  }
   const int root = find(lit.slot);
   const bool value = lit.var == 'C' ? is_const[root] : is_ref[root];
   return lit.neg ? !value : value;
@@ -745,7 +782,7 @@ bool Solver::Impl::edit_active(const EditFact &e) const
 void Solver::Impl::falsify(const EditFact &e, const std::string &reason)
 {
   for (const Lit &lit : e.lits) {
-    if (lit.neg) {
+    if (lit.neg || lit.var == 'D') {
       continue;
     }
     const int root = find(lit.slot);

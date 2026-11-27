@@ -28,7 +28,7 @@
  *   DL  key file:offset           declaration location, shared locations are grouped
  *   FB  fkey reason loc           block all slots of function
  *   E   file offset length text loc lit...
- *         edit, active when all literals hold: C:key, R:key, !R:key.
+ *         edit, active when all literals hold, see below.
  *         Empty file means the location is not editable (macro body).
  *   MU  key macro                 slot used as argument of macro
  *   MUC key macro                 dereferenced within a macro argument, affects const only
@@ -36,9 +36,15 @@
  *   DN  name loc pattern          name used in dependent call, in the template
  *                                 pattern (empty when not known)
  *   DI  pattern                   template pattern instantiated with a body
+ *   DCI key                       dependent call argument can be delegated to callees
+ *   DCB key                       dependent call argument can not be delegated
+ *   DCS key slot loc              callee slot of a delegated dependent call argument
  *   SKR id names                  identifiers (space separated) in an inactive
  *                                 preprocessor region or unparsed file
  *   SKD name                      macro defined in inactive preprocessor code
+ *
+ * Edit literals: C:key and R:key for const and reference decisions, D:key for
+ * delegated dependent call arguments, ! negates.
  */
 
 #pragma once

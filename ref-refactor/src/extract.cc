@@ -536,6 +536,23 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::map<unsigned, const FunctionDecl *> pattern_forward_calls_;
   /** Calls in forwarding functions handled as calls from the original call site. */
   std::set<const Expr *> forward_chain_;
+
+  /**
+   * Calls in templates that only resolve in instantiations, by location. Their
+   * arguments are edited when all instantiations call reference candidates,
+   * which are then decided together.
+   */
+  std::map<unsigned, const CallExpr *> dependent_calls_;
+  /** Callee parameter slots of instantiations, by call and argument. Empty when not a candidate. */
+  std::map<std::pair<const CallExpr *, unsigned>, std::set<std::string>> dependent_call_slots_;
+  std::set<const CallExpr *> dependent_calls_blocked_;
+  /** Pointer variables passed to dependent calls, edited after the instantiation scan. */
+  std::vector<std::tuple<const CallExpr *, unsigned, const DeclRefExpr *, std::string>>
+      dependent_call_vars_;
+  std::string dependent_call_key(const CallExpr *ce, unsigned index);
+  void finish_dependent_calls();
+  /** Literals added to all edits, while emitting edits for dependent calls. */
+  std::vector<std::string> extra_edit_lits_;
 };
 
 /* -------------------------------------------------------------------- */
@@ -634,6 +651,7 @@ void Extractor::edit(SourceLocation loc,
   std::vector<std::string> fields = {
       "E", file, std::to_string(offset), std::to_string(length), text, loc_str(loc)};
   fields.insert(fields.end(), lits.begin(), lits.end());
+  fields.insert(fields.end(), extra_edit_lits_.begin(), extra_edit_lits_.end());
   fact(std::move(fields));
 }
 
@@ -1674,9 +1692,24 @@ bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
   return true;
 }
 
+/** Call in a template resolved only in instantiations, like "geom->tag_update(scene)". */
+static bool is_dependent_call(const CallExpr *ce)
+{
+  if (isa<CXXOperatorCallExpr>(ce) || ce->getDirectCallee()) {
+    return false;
+  }
+  const Expr *callee = ce->getCallee()->IgnoreImplicit()->IgnoreParens();
+  return isa<UnresolvedLookupExpr>(callee) || isa<UnresolvedMemberExpr>(callee) ||
+         isa<CXXDependentScopeMemberExpr>(callee);
+}
+
 bool Extractor::VisitCallExpr(CallExpr *ce)
 {
   const FunctionDecl *callee = callee_of(ce);
+  if (callee == nullptr && is_dependent_call(ce)) {
+    dependent_calls_[ce->getBeginLoc().getRawEncoding()] = ce;
+    return true;
+  }
   if (callee && !is_slot_function(callee) && !isa<CXXOperatorCallExpr>(ce)) {
     /* Arguments forwarded to a target function, like std::make_unique. */
     bool any = false;
@@ -1886,6 +1919,26 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
       if (depth == 0 || callee == nullptr || ex.forward_chain_.count(e)) {
         return;
       }
+      auto dc = ex.dependent_calls_.find(e->getBeginLoc().getRawEncoding());
+      if (dc != ex.dependent_calls_.end()) {
+        /* Instantiation of a dependent call in a template: record the callee
+         * parameters per argument, the template arguments are edited for all. */
+        const CallExpr *pattern = dc->second;
+        const auto *ce = dyn_cast<CallExpr>(e);
+        if (ce && !isa<CXXOperatorCallExpr>(ce) && ex.is_slot_function(callee) &&
+            ce->getNumArgs() >= pattern->getNumArgs())
+        {
+          for (unsigned i = 0; i < pattern->getNumArgs(); i++) {
+            ex.dependent_call_slots_[{pattern, i}].insert(ex.param_slot(callee, i, true));
+          }
+          const std::string ret = ex.return_slot(slot_function(callee));
+          if (!ret.empty()) {
+            ex.block_ref(ret, "called from template instantiation", e->getBeginLoc());
+          }
+          return;
+        }
+        ex.dependent_calls_blocked_.insert(pattern);
+      }
       if (!ex.is_slot_function(callee)) {
         /* Forwarding function called from an instantiation, its arguments
          * can't be edited for the targets. */
@@ -1966,6 +2019,53 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
     }
   } visitor(*this);
   visitor.TraverseDecl(tu);
+  finish_dependent_calls();
+}
+
+std::string Extractor::dependent_call_key(const CallExpr *ce, const unsigned index)
+{
+  return "DC@" + loc_str(ce->getBeginLoc()) + "#" + std::to_string(index);
+}
+
+/**
+ * Edit arguments of dependent calls in templates. Other translation units may
+ * not instantiate the template, so the solver decides globally whether the
+ * argument is delegated to the callee slots, with the D: literal.
+ */
+void Extractor::finish_dependent_calls()
+{
+  for (const auto &[call, slots] : dependent_call_slots_) {
+    const auto [ce, index] = call;
+    const std::string key = dependent_call_key(ce, index);
+    if (dependent_calls_blocked_.count(ce) || slots.count("")) {
+      fact({"DCB", key});
+      for (const std::string &slot : slots) {
+        if (!slot.empty()) {
+          block_ref(slot, "called from template instantiation", ce->getBeginLoc());
+        }
+      }
+      continue;
+    }
+    fact({"DCI", key});
+    const std::string &first = *slots.begin();
+    for (const std::string &slot : slots) {
+      fact({"G", first, slot});
+      fact({"DCS", key, slot, loc_str(ce->getBeginLoc())});
+    }
+    extra_edit_lits_ = {"D:" + key};
+    sink(ce->getArg(index), first);
+    extra_edit_lits_.clear();
+  }
+  for (const CallExpr *ce : dependent_calls_blocked_) {
+    for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+      fact({"DCB", dependent_call_key(ce, i)});
+    }
+  }
+
+  /* Variables keep pointers for the callee, unless delegated. */
+  for (const auto &[ce, index, dre, key] : dependent_call_vars_) {
+    insert_before(dre, "&", {"R:" + key, "!D:" + dependent_call_key(ce, index)});
+  }
 }
 
 void Extractor::call_args(const FunctionDecl *callee,
@@ -4046,6 +4146,15 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     if (ce->getCallee() == cur) {
       block_ref(vi.key, "called", loc);
       return;
+    }
+    auto dc = dependent_calls_.find(ce->getBeginLoc().getRawEncoding());
+    if (dc != dependent_calls_.end() && dc->second == ce) {
+      for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+        if (ce->getArg(i) == cur) {
+          dependent_call_vars_.emplace_back(ce, i, dre, vi.key);
+          return;
+        }
+      }
     }
     if (const FunctionDecl *callee = callee_of(ce)) {
       unsigned offset = 0;
