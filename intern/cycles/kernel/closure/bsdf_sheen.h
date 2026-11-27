@@ -28,7 +28,7 @@ static_assert(sizeof(ShaderClosure) >= sizeof(SheenBsdf), "SheenBsdf is too larg
 
 /* Set up sheen BSDF, and return the closure albedo for layering. */
 ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
-                                     ccl_private ShaderData *sd,
+                                     ccl_private ShaderData &sd,
                                      const Spectrum weight,
                                      const Spectrum tint,
                                      const float3 N,
@@ -44,8 +44,8 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
   bsdf->type = CLOSURE_BSDF_SHEEN_ID;
   bsdf->N = N;
   bsdf->roughness = clamp(roughness, 1e-3f, 1.0f);
-  make_orthonormals_safe_tangent(bsdf->N, sd->wi, bsdf->T, bsdf->B);
-  const float cosNI = dot(bsdf->N, sd->wi);
+  make_orthonormals_safe_tangent(bsdf->N, sd.wi, bsdf->T, bsdf->B);
+  const float cosNI = dot(bsdf->N, sd.wi);
 
   const int offset = kernel_data.tables.sheen_ltc;
   bsdf->transformA = lookup_table_read_2D(
@@ -71,10 +71,10 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
   }
 
   bsdf->weight *= tint * albedo;
-  bsdf->sample_weight = closure_sample_weight(sd->runtime_flag, bsdf->weight);
+  bsdf->sample_weight = closure_sample_weight(sd.runtime_flag, bsdf->weight);
   if (bsdf != &sheen) {
     /* Add flag only if the closure is actually allocated in `sd->closure`. */
-    sd->runtime_flag |= (SR_BSDF | SR_BSDF_HAS_EVAL);
+    sd.runtime_flag |= (SR_BSDF | SR_BSDF_HAS_EVAL);
   }
 
   /* OpenPBR Surface specification v1.1, Eq. (81). */

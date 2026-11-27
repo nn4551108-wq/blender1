@@ -1714,7 +1714,7 @@ ccl_device Spectrum bsdf_coat_setup(KernelGlobals kg,
   if (reflective_caustics) {
     MicrofacetBsdf coat_bsdf;
     ccl_private MicrofacetBsdf *bsdf = bsdf_alloc_maybe_emission(
-        &sd, coat_bsdf, coat.weight * weight);
+        sd, coat_bsdf, coat.weight * weight);
     if (bsdf) {
       bsdf->N = coat.N;
       bsdf->T = coat.T;

@@ -94,22 +94,22 @@ ccl_device_inline ccl_private ShaderClosure *bsdf_alloc(ccl_private ShaderData &
 
 /* Allocate BSDF closures that are possibly used for emission. */
 template<class Bsdf>
-ccl_device_inline ccl_private Bsdf *bsdf_alloc_maybe_emission(ccl_private ShaderData *sd,
+ccl_device_inline ccl_private Bsdf *bsdf_alloc_maybe_emission(ccl_private ShaderData &sd,
                                                               ccl_private Bsdf &bsdf,
                                                               Spectrum weight)
 {
-  if (!(closure_sample_weight(sd->runtime_flag, weight) > 0.0f)) {
+  if (!(closure_sample_weight(sd.runtime_flag, weight) > 0.0f)) {
     return nullptr;
   }
 
-  if ((sd->num_closure_left == 0) && (sd->shader_flag & SD_HAS_EMISSION)) {
+  if ((sd.num_closure_left == 0) && (sd.shader_flag & SD_HAS_EMISSION)) {
     /* When evaluating emission we don't allocate closures, but we still need a valid closure to
      * compute the weight. */
     bsdf.weight = weight;
     return &bsdf;
   }
 
-  return (ccl_private Bsdf *)bsdf_alloc(*sd, sizeof(Bsdf), weight);
+  return (ccl_private Bsdf *)bsdf_alloc(sd, sizeof(Bsdf), weight);
 }
 
 CCL_NAMESPACE_END
