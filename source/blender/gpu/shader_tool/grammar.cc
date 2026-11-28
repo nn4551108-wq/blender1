@@ -138,6 +138,10 @@ struct ScopeParser {
         case Word:
           next();
           break;
+        case Operator: /* For C++ operators. */
+          next();      /* Match operator keyword. */
+          next();      /* Match operator type token. */
+          break;
         case EndOfFile:
         case BracketClose:
           return;
@@ -278,6 +282,10 @@ struct ScopeParser {
         case Divide:    /* For C++ operator. */
         case Word:
           next();
+          break;
+        case Operator: /* For C++ operators. */
+          next();      /* Match operator keyword. */
+          next();      /* Match operator type token. */
           break;
         default:
           error("Unexpected token \"" + to_str(peek()) + "\"");

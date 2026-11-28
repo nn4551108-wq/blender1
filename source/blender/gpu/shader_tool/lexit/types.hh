@@ -139,7 +139,7 @@ enum TokenType : uint8_t {
   AssignRShift = '6',
   // Unused = '7',
   // Unused = '8',
-  // Unused = '9',
+  Operator = '9',
 
   /* Aliases. */
   Multiply = Star,

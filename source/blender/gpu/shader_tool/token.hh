@@ -310,6 +310,20 @@ static inline std::string to_str(TokenType type)
       return "EOF";
     case Deref:
       return "->";
+    case AssignAdd:
+      return "+=";
+    case AssignSub:
+      return "-=";
+    case AssignMul:
+      return "*=";
+    case AssignDiv:
+      return "/=";
+    case AssignLShift:
+      return "<<=";
+    case AssignRShift:
+      return ">>=";
+    case Operator:
+      return "operator";
     default:
       return std::string(1, char(type));
   }

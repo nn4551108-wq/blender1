@@ -310,6 +310,8 @@ static always_inline TokenType type_lookup(std::string_view s)
       return (s == "continue") ? Continue : Word;
     case perfect_hash("template"):
       return (s == "template") ? Template : Word;
+    case perfect_hash("operator"):
+      return (s == "operator") ? Operator : Word;
     case perfect_hash("typename"):
       return (s == "typename") ? Typename : Word;
     case perfect_hash("constexpr"):
