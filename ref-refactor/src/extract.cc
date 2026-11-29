@@ -1648,6 +1648,22 @@ void Extractor::declare_function(const FunctionDecl *fd)
   }
   fact({"O", qualname, signature, fkey});
 
+  /* Parameters that depend on the configuration, like "#ifdef __KERNEL_HIP__" in
+   * the parameter list: calls with another number of arguments may call it. */
+  for (const FunctionDecl *redecl : sf->redecls()) {
+    const FunctionTypeLoc ftl = redecl->getFunctionTypeLoc();
+    if (ftl.isNull()) {
+      continue;
+    }
+    const auto [fid, begin] = sm_.getDecomposedLoc(sm_.getExpansionLoc(ftl.getLParenLoc()));
+    const auto [end_fid, end] = sm_.getDecomposedLoc(sm_.getExpansionLoc(ftl.getRParenLoc()));
+    for (const SkippedRange &range : skipped_) {
+      if (range.fid == fid && fid == end_fid && range.begin > begin && range.end < end) {
+        fact({"FS", fkey});
+      }
+    }
+  }
+
   /* The method itself, "this" may become const. */
   const std::string this_key = this_slot(md);
   if (!this_key.empty()) {

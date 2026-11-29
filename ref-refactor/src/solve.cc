@@ -260,6 +260,8 @@ struct Solver::Impl {
   std::map<std::pair<std::string, unsigned>, int> unresolved_calls;
   std::unordered_map<std::string, std::map<int, std::string>> unresolved_call_regions;
   std::unordered_map<std::string, int> function_arity;
+  /** Functions with parameters that depend on the configuration. */
+  std::unordered_set<std::string> config_signatures;
   void resolve_lexical_calls();
   void index_skipped_names();
   std::map<std::string, std::set<std::string>> overloads;
@@ -523,6 +525,9 @@ void Solver::Impl::add_line(const std::string &line)
         str(3), int(std::count(signature.begin(), signature.end(), ';')));
     function_arity[str(3)] = int(std::count(signature.begin(), signature.end(), ';'));
   }
+  else if (type == "FS") {
+    config_signatures.insert(str(1));
+  }
   else if (type == "LC") {
     LexCall call{str(1), str(2), unsigned(std::stoul(str(3))), {}};
     for (size_t i = 5; i < f.size(); i++) {
@@ -603,8 +608,11 @@ std::string Solver::Impl::in_inactive_code(const Slot &s) const
     auto arity = function_arity.find(s.fkey);
     if (calls != unresolved_call_regions.end()) {
       for (const auto &[args, region] : calls->second) {
-        /* Fewer arguments with default arguments. */
-        if (arity == function_arity.end() || args <= arity->second) {
+        /* Fewer arguments with default arguments, or any number when the
+         * parameters depend on the configuration. */
+        if (arity == function_arity.end() || args <= arity->second ||
+            config_signatures.count(s.fkey))
+        {
           return relative_path(region);
         }
       }
