@@ -56,13 +56,13 @@ NODE_DEFINE(BufferPass)
 
 BufferPass::BufferPass() : Node(get_node_type()) {}
 
-BufferPass::BufferPass(const Pass *scene_pass)
+BufferPass::BufferPass(const Pass &scene_pass)
     : Node(get_node_type()),
-      type(scene_pass->get_type()),
-      mode(scene_pass->get_mode()),
-      name(scene_pass->get_name()),
-      include_albedo(scene_pass->get_include_albedo()),
-      lightgroup(scene_pass->get_lightgroup())
+      type(scene_pass.get_type()),
+      mode(scene_pass.get_mode()),
+      name(scene_pass.get_name()),
+      include_albedo(scene_pass.get_include_albedo()),
+      lightgroup(scene_pass.get_lightgroup())
 {
 }
 
@@ -137,12 +137,12 @@ void BufferParams::update_passes(const unique_ptr_vector<Pass> &scene_passes)
   passes.clear();
 
   pass_stride = 0;
-  for (const Pass *scene_pass : scene_passes) {
+  for (const Pass &scene_pass : scene_passes) {
     BufferPass buffer_pass(scene_pass);
 
-    if (scene_pass->is_written()) {
+    if (scene_pass.is_written()) {
       buffer_pass.offset = pass_stride;
-      pass_stride += scene_pass->get_info().num_components;
+      pass_stride += scene_pass.get_info().num_components;
     }
     else {
       buffer_pass.offset = PASS_UNUSED;

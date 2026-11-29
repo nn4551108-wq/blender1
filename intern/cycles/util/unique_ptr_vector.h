@@ -16,7 +16,7 @@
 CCL_NAMESPACE_BEGIN
 
 /* Convenient vector of unique_ptr.
- * - Indexing and iterators return the pointer value directly.
+ * - Indexing and iterators return references, the vector holds no null pointers.
  * - Utility functions for erase by swapping elements, for nodes.
  */
 template<typename T> class unique_ptr_vector {
@@ -24,11 +24,12 @@ template<typename T> class unique_ptr_vector {
   vector<unique_ptr<T>> data;
 
  public:
-  T *operator[](const size_t i) const
+  T &operator[](const size_t i) const
   {
-    return data[i].get();
+    return *data[i];
   }
 
+  /* Leaves a null pointer, for rebuilding the vector. */
   unique_ptr<T> steal(const size_t i)
   {
     unique_ptr<T> local;
@@ -36,24 +37,14 @@ template<typename T> class unique_ptr_vector {
     return local;
   }
 
-  T *back() const
+  T &back() const
   {
-    return data.back().get();
+    return *data.back();
   }
 
   void push_back(unique_ptr<T> &&value)
   {
     data.push_back(std::move(value));
-  }
-
-  void replace(const size_t i, unique_ptr<T> &&value)
-  {
-    data[i] = std::move(value);
-  }
-
-  void resize(const size_t new_size)
-  {
-    data.resize(new_size);
   }
 
   bool empty() const
@@ -126,14 +117,6 @@ template<typename T> class unique_ptr_vector {
     data.resize(new_size);
   }
 
-  /* Remove trailing null entries. */
-  void trim()
-  {
-    while (!data.empty() && !data.back()) {
-      data.pop_back();
-    }
-  }
-
   /* Basic iterators for range based for loop. */
   struct ConstIterator : public random_access_iterator_mixin<ConstIterator> {
    private:
@@ -141,16 +124,15 @@ template<typename T> class unique_ptr_vector {
     It it_;
 
    public:
-    using value_type = const T *;
-    using pointer = const T **;
-    /** For such derived iterators, this does not have to be an actual reference. */
-    using reference = value_type;
+    using value_type = T;
+    using pointer = const T *;
+    using reference = const T &;
 
     ConstIterator(It it) : it_(it) {}
 
-    const T *operator*() const
+    const T &operator*() const
     {
-      return it_->get();
+      return **it_;
     }
 
     const It &iter_prop() const
@@ -174,16 +156,15 @@ template<typename T> class unique_ptr_vector {
     It it_;
 
    public:
-    using value_type = T *;
-    using pointer = T **;
-    /** For such derived iterators, this does not have to be an actual reference. */
-    using reference = value_type;
+    using value_type = T;
+    using pointer = T *;
+    using reference = T &;
 
     Iterator(It it) : it_(it) {}
 
-    T *operator*() const
+    T &operator*() const
     {
-      return it_->get();
+      return **it_;
     }
 
     const It &iter_prop() const
@@ -218,9 +199,9 @@ template<typename T> class unique_ptr_vector {
         index++;
       }
 
-      std::pair<size_t, U *> operator*() const
+      std::pair<size_t, U &> operator*() const
       {
-        return std::make_pair(index, vec[index]);
+        return {index, vec[index]};
       }
     };
 

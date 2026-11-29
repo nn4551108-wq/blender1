@@ -719,16 +719,16 @@ void OSLShaderManager::device_update_specific(Device &device,
 
   /* compile each shader to OSL shader groups */
   TaskPool task_pool;
-  for (Shader *shader : scene.shaders) {
-    assert(shader->graph);
+  for (Shader &shader : scene.shaders) {
+    assert(shader.graph);
 
-    auto compile = [&scene, &progress, shader, background_shader](Device *sub_device,
-                                                                  const OSLGlobals *) {
+    auto compile = [&scene, &progress, &shader, background_shader](Device *sub_device,
+                                                                   const OSLGlobals *) {
       OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
 
       OSLCompiler compiler(ss, &scene, progress, sub_device);
-      compiler.background = (shader == background_shader);
-      compiler.compile(*shader);
+      compiler.background = (&shader == background_shader);
+      compiler.compile(shader);
     };
 
     task_pool.push([&device, compile] { OSLManager::foreach_osl_device(device, compile); });
@@ -740,22 +740,22 @@ void OSLShaderManager::device_update_specific(Device &device,
   }
 
   /* collect shader groups from all shaders */
-  for (Shader *shader : scene.shaders) {
+  for (Shader &shader : scene.shaders) {
     OSLManager::OSLManager::foreach_osl_device(
-        device, [shader, background_shader](Device *sub_device, OSLGlobals *og) {
+        device, [&shader, background_shader](Device *sub_device, OSLGlobals *og) {
           /* push state to array for lookup */
-          const Shader::OSLCache &cache = shader->osl_cache[sub_device];
+          const Shader::OSLCache &cache = shader.osl_cache[sub_device];
           og->surface_state.push_back(cache.surface);
           og->volume_state.push_back(cache.volume);
           og->displacement_state.push_back(cache.displacement);
           og->bump_state.push_back(cache.bump);
 
-          if (shader == background_shader) {
+          if (&shader == background_shader) {
             og->background_state = cache.surface;
           }
         });
 
-    if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+    if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
       scene.light_manager->tag_update(&scene, LightManager::SHADER_COMPILED);
     }
 
@@ -769,8 +769,8 @@ void OSLShaderManager::device_update_specific(Device &device,
     og->background_state = og->surface_state[background_id & SHADER_MASK];
   });
 
-  for (Shader *shader : scene.shaders) {
-    shader->clear_modified();
+  for (Shader &shader : scene.shaders) {
+    shader.clear_modified();
   }
 
   update_flags = UPDATE_NONE;
@@ -1065,8 +1065,8 @@ string OSLCompiler::compatible_name(const ShaderNode &node, const ShaderInput &i
   }
 
   /* if output exists with the same name, add "In" suffix */
-  for (const ShaderOutput *output : node.outputs) {
-    if (input.name() == output->name()) {
+  for (const ShaderOutput &output : node.outputs) {
+    if (input.name() == output.name()) {
       sname += "In";
       break;
     }
@@ -1086,8 +1086,8 @@ string OSLCompiler::compatible_name(const ShaderNode &node, const ShaderOutput &
   }
 
   /* if input exists with the same name, add "Out" suffix */
-  for (const ShaderInput *input : node.inputs) {
-    if (input->name() == output.name()) {
+  for (const ShaderInput &input : node.inputs) {
+    if (input.name() == output.name()) {
       sname += "Out";
       break;
     }
@@ -1145,19 +1145,19 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   }
 
   /* pass in fixed parameter values */
-  for (const ShaderInput *input : node->inputs) {
-    if (!input->link) {
+  for (const ShaderInput &input : node->inputs) {
+    if (!input.link) {
       /* checks to untangle graphs */
-      if (node_skip_input(*node, *input)) {
+      if (node_skip_input(*node, input)) {
         continue;
       }
-      if ((input->flags() & SocketType::LINK_OSL_INITIALIZER) && !(input->constant_folded_in)) {
+      if ((input.flags() & SocketType::LINK_OSL_INITIALIZER) && !(input.constant_folded_in)) {
         continue;
       }
 
-      const string param_name = compatible_name(*node, *input);
-      const SocketType &socket = input->socket_type;
-      switch (input->type()) {
+      const string param_name = compatible_name(*node, input);
+      const SocketType &socket = input.socket_type;
+      switch (input.type()) {
         case SocketType::COLOR:
           parameter_color(param_name.c_str(), node->get_float3(socket));
           break;
@@ -1192,17 +1192,17 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   ss->Shader(*current_group, get_shader_usage(), name, id(*node));
 
   /* link inputs to other nodes */
-  for (const ShaderInput *input : node->inputs) {
-    if (input->link) {
-      if (node_skip_input(*node, *input)) {
+  for (const ShaderInput &input : node->inputs) {
+    if (input.link) {
+      if (node_skip_input(*node, input)) {
         continue;
       }
 
       /* connect shaders */
       const LayerParam layer_param_from = get_output_layer_param(
-          id(*input->link->parent), compatible_name(*input->link->parent, *input->link));
+          id(*input.link->parent), compatible_name(*input.link->parent, *input.link));
       const string id_to = id(*node);
-      const string param_to = compatible_name(*node, *input);
+      const string param_to = compatible_name(*node, input);
 
       ss->ConnectShaders(
           *current_group, layer_param_from.layer, layer_param_from.param, id_to, param_to);
@@ -1504,9 +1504,9 @@ void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, ShaderInput &in
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
 
   if (node != nullptr && !dependencies.contains(node)) {
-    for (ShaderInput *in : node->inputs) {
-      if (!node_skip_input(*node, *in)) {
-        find_dependencies(dependencies, *in);
+    for (ShaderInput &in : node->inputs) {
+      if (!node_skip_input(*node, in)) {
+        find_dependencies(dependencies, in);
       }
     }
 
@@ -1526,9 +1526,9 @@ void OSLCompiler::generate_nodes(const ShaderNodeSet &nodes)
       if (!done.contains(node)) {
         bool inputs_done = true;
 
-        for (const ShaderInput *input : node->inputs) {
-          if (!node_skip_input(*node, *input)) {
-            if (input->link && !done.contains(input->link->parent)) {
+        for (const ShaderInput &input : node->inputs) {
+          if (!node_skip_input(*node, input)) {
+            if (input.link && !done.contains(input.link->parent)) {
               inputs_done = false;
             }
           }

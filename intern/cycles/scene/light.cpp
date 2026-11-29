@@ -498,12 +498,12 @@ LightManager::LightManager()
 
 bool LightManager::has_background_light(const Scene &scene) const
 {
-  for (const Object *object : scene.objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : scene.objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    const Light &light = *static_cast<Light *>(object->get_geometry());
+    const Light &light = *static_cast<Light *>(object.get_geometry());
     if (light.is_background_light() && light.is_enabled) {
       return true;
     }
@@ -520,13 +520,13 @@ void LightManager::test_enabled_lights(Scene &scene)
   vector<BackgroundLight *> background_lights;
   size_t num_lights = 0;
   bool has_portal = false;
-  for (const Object *object : scene.objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : scene.objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    Light &light = *static_cast<Light *>(object->get_geometry());
-    light.is_enabled = light.has_contribution(scene, *object);
+    Light &light = *static_cast<Light *>(object.get_geometry());
+    light.is_enabled = light.has_contribution(scene, object);
     has_portal |= light.is_portal_light();
 
     if (light.is_background_light()) {
@@ -588,17 +588,17 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
 
   const int num_lights = kintegrator.num_lights;
   const size_t max_num_triangles = std::numeric_limits<int>::max() - 1 - kintegrator.num_lights;
-  for (const Object *object : scene.objects) {
+  for (const Object &object : scene.objects) {
     if (progress.get_cancel()) {
       return;
     }
 
-    if (!object->usable_as_light()) {
+    if (!object.usable_as_light()) {
       continue;
     }
 
     /* Count emissive triangles. */
-    Mesh &mesh = *static_cast<Mesh *>(object->get_geometry());
+    Mesh &mesh = *static_cast<Mesh *>(object.get_geometry());
     const int mesh_num_triangles = static_cast<int>(mesh.num_triangles());
 
     for (int i = 0; i < mesh_num_triangles; i++) {
@@ -633,19 +633,19 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
   /* Triangles. */
   size_t offset = 0;
 
-  for (const Object *object : scene.objects) {
+  for (const Object &object : scene.objects) {
     if (progress.get_cancel()) {
       return;
     }
 
-    if (!object->usable_as_light()) {
+    if (!object.usable_as_light()) {
       continue;
     }
     /* Sum area. */
-    Mesh &mesh = *static_cast<Mesh *>(object->get_geometry());
+    Mesh &mesh = *static_cast<Mesh *>(object.get_geometry());
     const bool transform_applied = mesh.transform_applied;
-    const Transform tfm = object->get_tfm();
-    const int visibility_flag = light_object_visibility_flags(*object);
+    const Transform tfm = object.get_tfm();
+    const int visibility_flag = light_object_visibility_flags(object);
 
     const size_t mesh_num_triangles = mesh.num_triangles();
     const span<const packed_float3> mesh_positions = mesh.get_position();
@@ -659,7 +659,7 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
         distribution[offset].totarea = totarea;
         distribution[offset].prim = i + mesh.prim_offset;
         distribution[offset].visibility_flag = visibility_flag;
-        distribution[offset].object_id = object->index;
+        distribution[offset].object_id = object.index;
         offset++;
 
         const Mesh::Triangle t = mesh.get_triangle(i);
@@ -688,19 +688,19 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
 
   if (num_lights > 0) {
     const float lightarea = (totarea > 0.0f) ? totarea / num_lights : 1.0f;
-    for (const Object *object : scene.objects) {
-      if (!object->get_geometry()->is_light()) {
+    for (const Object &object : scene.objects) {
+      if (!object.get_geometry()->is_light()) {
         continue;
       }
 
-      const Light &light = *static_cast<Light *>(object->get_geometry());
+      const Light &light = *static_cast<Light *>(object.get_geometry());
       if (!light.is_enabled) {
         continue;
       }
 
       distribution[offset].totarea = totarea;
       distribution[offset].prim = ~light_index;
-      distribution[offset].object_id = object->index;
+      distribution[offset].object_id = object.index;
       distribution[offset].visibility_flag = 0;
       totarea += lightarea;
 
@@ -818,7 +818,7 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
     if (emitter.is_triangle()) {
       /* Triangle. */
-      const Object &object = *flatten.scene->objects[emitter.object_id];
+      const Object &object = flatten.scene->objects[emitter.object_id];
       Mesh &mesh = *static_cast<Mesh *>(object.get_geometry());
       const Shader &shader = *static_cast<Shader *>(
           mesh.get_used_shaders()[mesh.get_shader()[emitter.prim_id]]);
@@ -1214,12 +1214,12 @@ void LightManager::device_update_background(Device &device,
   bool background_mis = false;
 
   /* find background light */
-  for (const Object *object : scene.objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : scene.objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    Light &light = *static_cast<Light *>(object->get_geometry());
+    Light &light = *static_cast<Light *>(object.get_geometry());
     if (light.is_background_light() && light.is_enabled) {
       background_light = static_cast<BackgroundLight *>(&light);
       background_mis |= light.use_mis;
@@ -1245,17 +1245,17 @@ void LightManager::device_update_background(Device &device,
   Shader &shader = *scene.background->get_shader(scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
-  for (ShaderNode *node : shader.graph->nodes) {
-    if (node->is_node_type(EnvironmentTextureNode::get_node_type())) {
-      EnvironmentTextureNode &env = *(EnvironmentTextureNode *)node;
+  for (ShaderNode &node : shader.graph->nodes) {
+    if (node.is_node_type(EnvironmentTextureNode::get_node_type())) {
+      EnvironmentTextureNode &env = (EnvironmentTextureNode &)node;
       if (!env.handle.empty()) {
         const ImageMetaData metadata = env.handle.metadata(progress);
         environment_res.x = max(environment_res.x, (int)metadata.width);
         environment_res.y = max(environment_res.y, (int)metadata.height);
       }
     }
-    if (node->is_node_type(SkyTextureNode::get_node_type())) {
-      SkyTextureNode &sky = *(SkyTextureNode *)node;
+    if (node.is_node_type(SkyTextureNode::get_node_type())) {
+      SkyTextureNode &sky = (SkyTextureNode &)node;
       if (sky.get_sun_disc()) {
         /* Ensure that the input coordinates aren't transformed before they reach the node.
          * If that is the case, the logic used for sampling the Sun's location does not work
@@ -1399,12 +1399,12 @@ void LightManager::count_lights(KernelIntegrator &kintegrator, const Scene &scen
   size_t num_background_lights = 0;
   size_t num_distant_lights = 0;
 
-  for (const Object *object : scene.objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : scene.objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    const Light &light = *static_cast<const Light *>(object.get_geometry());
     if (light.is_enabled) {
       num_lights++;
       num_distant_lights += light.is_distant_light();
@@ -1434,18 +1434,18 @@ void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
   int light_index = 0;
   int portal_index = kintegrator.num_lights;
 
-  for (const Object *object : scene.objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : scene.objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    const Light &light = *static_cast<const Light *>(object.get_geometry());
     if (light.is_portal_light()) {
-      light.copy_to_kernel(klights[portal_index], scene, *object);
+      light.copy_to_kernel(klights[portal_index], scene, object);
       portal_index++;
     }
     else if (light.is_enabled) {
-      light.copy_to_kernel(klights[light_index], scene, *object);
+      light.copy_to_kernel(klights[light_index], scene, object);
       light_index++;
     }
   }

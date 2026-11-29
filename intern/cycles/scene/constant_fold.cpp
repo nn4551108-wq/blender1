@@ -19,8 +19,8 @@ ConstantFolder::ConstantFolder(ShaderGraph &graph,
 
 bool ConstantFolder::all_inputs_constant() const
 {
-  for (const ShaderInput *input : node->inputs) {
-    if (input->link) {
+  for (const ShaderInput &input : node->inputs) {
+    if (input.link) {
       return false;
     }
   }
@@ -38,7 +38,7 @@ void ConstantFolder::make_constant(const float value) const
     sock->constant_folded_in = true;
   }
 
-  graph->disconnect(output);
+  graph->disconnect(*output);
 }
 
 void ConstantFolder::make_constant(const float3 value) const
@@ -51,7 +51,7 @@ void ConstantFolder::make_constant(const float3 value) const
     sock->constant_folded_in = true;
   }
 
-  graph->disconnect(output);
+  graph->disconnect(*output);
 }
 
 void ConstantFolder::make_constant(const int value) const
@@ -64,7 +64,7 @@ void ConstantFolder::make_constant(const int value) const
     sock->constant_folded_in = true;
   }
 
-  graph->disconnect(output);
+  graph->disconnect(*output);
 }
 
 void ConstantFolder::make_constant_clamp(const float value, bool clamp) const
@@ -120,7 +120,7 @@ void ConstantFolder::bypass(ShaderOutput &new_output) const
    * folding if the node has multiple outputs and will thus be folded multiple times. */
   const vector<ShaderInput *> outputs = output->links;
 
-  graph->disconnect(output);
+  graph->disconnect(*output);
 
   for (ShaderInput *sock : outputs) {
     graph->connect(&new_output, sock);
@@ -133,7 +133,7 @@ void ConstantFolder::discard() const
 
   LOG_TRACE << "Discarding closure " << node->name << ".";
 
-  graph->disconnect(output);
+  graph->disconnect(*output);
 }
 
 void ConstantFolder::bypass_or_discard(ShaderInput &input) const
@@ -169,9 +169,9 @@ bool ConstantFolder::try_bypass_or_make_constant(ShaderInput &input, bool clamp)
   }
   else {
     /* disconnect other inputs if we can't fully bypass due to clamp */
-    for (ShaderInput *other : node->inputs) {
-      if (other != &input && other->link) {
-        graph->disconnect(other);
+    for (ShaderInput &other : node->inputs) {
+      if (&other != &input && other.link) {
+        graph->disconnect(&other);
       }
     }
   }

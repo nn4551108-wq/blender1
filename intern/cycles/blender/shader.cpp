@@ -1380,8 +1380,8 @@ static void add_nodes_inlined(Scene &scene,
 
         /* Muted nodes can result in multiple Cycles input sockets mapping to the same Blender
          * input socket, so this needs to be a multimap. */
-        input_map.emplace(b_link.in, proxy.inputs[0]);
-        output_map[b_link.out] = proxy.outputs[0];
+        input_map.emplace(b_link.in, &proxy.inputs[0]);
+        output_map[b_link.out] = &proxy.outputs[0];
       }
     }
     else if (b_node->is_group()) {
@@ -1405,9 +1405,9 @@ static void add_nodes_inlined(Scene &scene,
         /* register the proxy node for internal binding */
         group_proxy_input_map[b_input->identifier] = &proxy;
 
-        input_map.emplace(b_input, proxy.inputs[0]);
+        input_map.emplace(b_input, &proxy.inputs[0]);
 
-        set_default_value(*proxy.inputs[0], *b_input, b_data, b_ntree.id);
+        set_default_value(proxy.inputs[0], *b_input, b_data, b_ntree.id);
       }
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const SocketType::Type output_type = convert_socket_type(*b_output);
@@ -1420,7 +1420,7 @@ static void add_nodes_inlined(Scene &scene,
         /* register the proxy node for internal binding */
         group_proxy_output_map[b_output->identifier] = &proxy;
 
-        output_map[b_output] = proxy.outputs[0];
+        output_map[b_output] = &proxy.outputs[0];
       }
 
       if (b_group_ntree) {
@@ -1442,7 +1442,7 @@ static void add_nodes_inlined(Scene &scene,
         if (proxy_it != proxy_input_map.end()) {
           ConvertNode &proxy = *proxy_it->second;
 
-          output_map[b_output] = proxy.outputs[0];
+          output_map[b_output] = &proxy.outputs[0];
         }
       }
     }
@@ -1455,9 +1455,9 @@ static void add_nodes_inlined(Scene &scene,
           if (proxy_it != proxy_output_map.end()) {
             ConvertNode &proxy = *proxy_it->second;
 
-            input_map.emplace(b_input, proxy.inputs[0]);
+            input_map.emplace(b_input, &proxy.inputs[0]);
 
-            set_default_value(*proxy.inputs[0], *b_input, b_data, b_ntree.id);
+            set_default_value(proxy.inputs[0], *b_input, b_data, b_ntree.id);
           }
         }
       }
@@ -1616,9 +1616,9 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
 {
   bool updated = false;
 
-  for (ShaderNode *node : graph.nodes) {
-    if (node->is_a(AttributeNode::get_node_type())) {
-      AttributeNode &attr_node = *static_cast<AttributeNode *>(node);
+  for (ShaderNode &node : graph.nodes) {
+    if (node.is_a(AttributeNode::get_node_type())) {
+      AttributeNode &attr_node = static_cast<AttributeNode &>(node);
 
       std::string real_name;
       const int type = blender_attribute_name_split_type(attr_node.get_attribute(), real_name);
@@ -1634,12 +1634,12 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
         /* Replace all outgoing links, using appropriate output types. */
         const float val_avg = (value.x + value.y + value.z) / 3.0f;
 
-        for (ShaderOutput *output : node->outputs) {
+        for (ShaderOutput &output : node.outputs) {
           float val_float;
           float3 val_float3;
 
-          if (output->type() == SocketType::FLOAT) {
-            val_float = (output->name() == "Alpha") ? value.w : val_avg;
+          if (output.type() == SocketType::FLOAT) {
+            val_float = (output.name() == "Alpha") ? value.w : val_avg;
             val_float3 = make_float3(val_float);
           }
           else {
@@ -1647,7 +1647,7 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
             val_float3 = make_float3(value);
           }
 
-          for (ShaderInput *sock : output->links) {
+          for (ShaderInput *sock : output.links) {
             if (sock->type() == SocketType::FLOAT) {
               sock->set(val_float);
             }

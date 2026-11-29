@@ -387,7 +387,7 @@ bool GeometryManager::displace(Device &device,
   size_t object_index = OBJECT_NONE;
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    if (scene.objects[i]->get_geometry() == &mesh) {
+    if (scene.objects[i].get_geometry() == &mesh) {
       object_index = i;
       break;
     }

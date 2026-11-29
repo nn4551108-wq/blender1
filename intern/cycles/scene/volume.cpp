@@ -972,8 +972,8 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
   }
 
   /* Loop through the volume objects to initialize their root nodes. */
-  for (const Object *object : scene.objects) {
-    const Geometry &geom = *object->get_geometry();
+  for (const Object &object : scene.objects) {
+    const Geometry &geom = *object.get_geometry();
     if (!geom.has_volume) {
       continue;
     }
@@ -985,13 +985,13 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
         continue;
       }
 
-      if (!object_octrees_.contains({object, &shader})) {
+      if (!object_octrees_.contains({&object, &shader})) {
         if (geom.is_light()) {
           const Light &light = static_cast<const Light &>(geom);
           if (light.is_background_light()) {
             /* World volume is unbounded, use some practical large number instead. */
             const float3 size = make_float3(10000.0f);
-            object_octrees_[{object, &shader}] = std::make_shared<Octree>(BoundBox(-size, size));
+            object_octrees_[{&object, &shader}] = std::make_shared<Octree>(BoundBox(-size, size));
           }
         }
         else {
@@ -1002,30 +1002,30 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
             /* TODO(weizhen): check object attribute. */
             if (auto it = geometry_octrees.find({&geom, &shader}); it != geometry_octrees.end()) {
               /* Share octree with other instances. */
-              object_octrees_[{object, &shader}] = it->second;
+              object_octrees_[{&object, &shader}] = it->second;
             }
             else {
               auto octree = std::make_shared<Octree>(geom.bounds);
               geometry_octrees[{&geom, &shader}] = octree;
-              object_octrees_[{object, &shader}] = octree;
+              object_octrees_[{&object, &shader}] = octree;
             }
           }
           else {
             /* TODO(weizhen): we can still share the octree if the spatial variation is in object
              * space, but that might be tricky to determine. */
-            object_octrees_[{object, &shader}] = std::make_shared<Octree>(geom.bounds);
+            object_octrees_[{&object, &shader}] = std::make_shared<Octree>(geom.bounds);
           }
         }
       }
 
 #ifdef WITH_OPENVDB
-      if (geom.is_mesh() && !VolumeManager::is_homogeneous_volume(*object, shader) &&
+      if (geom.is_mesh() && !VolumeManager::is_homogeneous_volume(object, shader) &&
           !vdb_map_.contains({&geom, &shader}))
       {
         const Mesh &mesh = static_cast<const Mesh &>(geom);
         const float3 dim = mesh.bounds.size();
         if (dim.x > 0.0f && dim.y > 0.0f && dim.z > 0.0f) {
-          const char *name = object->get_asset_name().c_str();
+          const char *name = object.get_asset_name().c_str();
           progress.set_substatus(string_printf("Creating SDF grid for %s", name));
           vdb_map_[{&geom, &shader}] = mesh_to_sdf_grid(mesh, &shader, 1.0f);
         }
@@ -1234,14 +1234,14 @@ void VolumeManager::update_step_size(const Scene &scene, DeviceScene &dscene, Pr
 
   float *volume_step_size = dscene.volume_step_size.data();
 
-  for (const Object *object : scene.objects) {
-    const Geometry &geom = *object->get_geometry();
+  for (const Object &object : scene.objects) {
+    const Geometry &geom = *object.get_geometry();
     if (!geom.has_volume) {
       continue;
     }
 
-    volume_step_size[object->index] = scene.integrator->get_volume_step_rate() *
-                                      object->compute_volume_step_size(progress);
+    volume_step_size[object.index] = scene.integrator->get_volume_step_rate() *
+                                     object.compute_volume_step_size(progress);
   }
 
   dscene.volume_step_size.copy_to_device();

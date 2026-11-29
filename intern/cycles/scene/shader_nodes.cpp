@@ -366,11 +366,11 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
   /* TODO(lukas): This is quite inefficient. A fairly simple improvement would
    * be to have a cache in each mesh that is indexed by attribute.
    * Additionally, building a graph-to-meshes list once could help. */
-  for (Geometry *geom : scene.geometry) {
-    for (Node *node : geom->get_used_shaders()) {
+  for (Geometry &geom : scene.geometry) {
+    for (Node *node : geom.get_used_shaders()) {
       const Shader &shader = *static_cast<Shader *>(node);
       if (shader.graph.get() == graph) {
-        geom->get_uv_tiles(attribute, used_tiles);
+        geom.get_uv_tiles(attribute, used_tiles);
       }
     }
   }
@@ -2060,17 +2060,17 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
     }
   }
   else {
-    ShaderInput &in = *inputs[0];
+    ShaderInput &in = inputs[0];
     ShaderNode &prev = *in.link->parent;
 
     /* no-op conversion of A to B to A */
     if (prev.type == get_node_types()[to][from]) {
-      ShaderInput *prev_in = prev.inputs[0];
+      ShaderInput &prev_in = prev.inputs[0];
 
       if (SocketType::is_float3(from) && (to == SocketType::FLOAT || SocketType::is_float3(to)) &&
-          prev_in->link)
+          prev_in.link)
       {
-        folder.bypass(*prev_in->link);
+        folder.bypass(*prev_in.link);
       }
     }
   }
@@ -2118,8 +2118,8 @@ void ConvertNode::compile(SVMCompiler &compiler)
   /* proxy nodes should have been removed at this point */
   assert(special_type != SHADER_SPECIAL_TYPE_PROXY);
 
-  const ShaderInput *in = inputs[0];
-  ShaderOutput *out = outputs[0];
+  const ShaderInput &in = inputs[0];
+  ShaderOutput &out = outputs[0];
 
   const NodeConvert cvt_type = convert_type();
   if (cvt_type != NODE_CONVERT_NONE) {
@@ -2127,19 +2127,19 @@ void ConvertNode::compile(SVMCompiler &compiler)
                       NODE_CONVERT,
                       SVMNodeConvert{
                           .convert_type = cvt_type,
-                          .from_offset = compiler.input_link(in->name().c_str()),
-                          .to_offset = compiler.output(out->name().c_str()),
+                          .from_offset = compiler.input_link(in.name().c_str()),
+                          .to_offset = compiler.output(out.name().c_str()),
                       });
   }
   else {
     /* float3 to float3 */
-    if (in->link) {
+    if (in.link) {
       /* no op in SVM */
-      compiler.stack_link(in, *out);
+      compiler.stack_link(in, out);
     }
     else {
       /* set 0,0,0 value */
-      compiler.add_value_node(this, value_color, compiler.output(out->name().c_str()));
+      compiler.add_value_node(this, value_color, compiler.output(out.name().c_str()));
     }
   }
 }
@@ -3135,7 +3135,7 @@ void OpenPBRBsdfNode::expand(ShaderGraph &graph)
   ShaderOutput *volume_out = nullptr;
   if (surface_in.link && surface_in.link != &openpbr_out) {
     const vector<ShaderInput *> inputs = openpbr_out.links;
-    graph.disconnect(&openpbr_out);
+    graph.disconnect(openpbr_out);
 
     for (ShaderInput *input : inputs) {
       AddClosureNode &add = *graph.create_node<AddClosureNode>();
@@ -6579,7 +6579,7 @@ void SeparateColorNode::constant_fold(const ConstantFolder &folder)
     float3 col = svm_separate_color(color_type, color);
 
     for (int channel = 0; channel < 3; channel++) {
-      if (outputs[channel] == folder.output) {
+      if (&outputs[channel] == folder.output) {
         folder.make_constant(col[channel]);
         return;
       }
@@ -6627,7 +6627,7 @@ void SeparateXYZNode::constant_fold(const ConstantFolder &folder)
 {
   if (folder.all_inputs_constant()) {
     for (int channel = 0; channel < 3; channel++) {
-      if (outputs[channel] == folder.output) {
+      if (&outputs[channel] == folder.output) {
         folder.make_constant(vector[channel]);
         return;
       }
@@ -7523,8 +7523,8 @@ bool MathNode::is_linear_operation()
   }
 
   int num_variable_inputs = 0;
-  for (const ShaderInput *input : inputs) {
-    num_variable_inputs += (input->link) ? 1 : 0;
+  for (const ShaderInput &input : inputs) {
+    num_variable_inputs += (input.link) ? 1 : 0;
   }
   return num_variable_inputs <= 1;
 }
@@ -7759,8 +7759,8 @@ bool VectorMathNode::is_linear_operation()
   }
 
   int num_variable_inputs = 0;
-  for (const ShaderInput *input : inputs) {
-    num_variable_inputs += (input->link) ? 1 : 0;
+  for (const ShaderInput &input : inputs) {
+    num_variable_inputs += (input.link) ? 1 : 0;
   }
   return num_variable_inputs <= 1;
 }
@@ -8312,9 +8312,9 @@ void OSLNode::attributes(Shader &shader, AttributeRequestSet &attributes)
    * here if there are any sockets that have LINK_TANGENT or
    * LINK_TEXTURE_GENERATED flags */
   if (shader.has_surface_link()) {
-    for (const ShaderInput *in : inputs) {
-      if (!in->link && (in->flags() & SocketType::LINK_TANGENT ||
-                        in->flags() & SocketType::LINK_TEXTURE_GENERATED))
+    for (const ShaderInput &in : inputs) {
+      if (!in.link && (in.flags() & SocketType::LINK_TANGENT ||
+                       in.flags() & SocketType::LINK_TEXTURE_GENERATED))
       {
         attributes.add(ATTR_STD_GENERATED);
         break;

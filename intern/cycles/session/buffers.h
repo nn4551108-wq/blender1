@@ -34,7 +34,7 @@ class BufferPass : public Node {
   int offset = -1;
 
   BufferPass();
-  explicit BufferPass(const Pass *scene_pass);
+  explicit BufferPass(const Pass &scene_pass);
 
   BufferPass(BufferPass &&other) noexcept = default;
   BufferPass(const BufferPass &other) = default;

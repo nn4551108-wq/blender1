@@ -359,7 +359,7 @@ class ShaderGraph : public NodeOwner {
   OutputNode *output();
 
   void connect(ShaderOutput *from, ShaderInput *to);
-  void disconnect(ShaderOutput *from);
+  void disconnect(ShaderOutput &from);
   void disconnect(ShaderInput *to);
   void relink(ShaderInput &from, ShaderInput &to);
   void relink(const ShaderOutput &from, ShaderOutput *to);

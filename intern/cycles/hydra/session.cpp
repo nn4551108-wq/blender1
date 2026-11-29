@@ -101,14 +101,14 @@ void HdCyclesSession::UpdateScene()
   if (scene.light_manager->need_update()) {
     const Light *background_light = nullptr;
     bool have_lights = false;
-    for (const Object *object : scene.objects) {
-      if (!object->get_geometry()->is_light()) {
+    for (const Object &object : scene.objects) {
+      if (!object.get_geometry()->is_light()) {
         continue;
       }
 
       have_lights = true;
 
-      const Light &light = *static_cast<Light *>(object->get_geometry());
+      const Light &light = *static_cast<Light *>(object.get_geometry());
       if (light.is_background_light()) {
         background_light = &light;
         break;
@@ -121,9 +121,9 @@ void HdCyclesSession::UpdateScene()
 
       /* Set background color depending to non-zero value if there are no
        * lights in the scene, to match behavior of other renderers. */
-      for (ShaderNode *node : scene.default_background->graph->nodes) {
-        if (node->is_a(BackgroundNode::get_node_type())) {
-          BackgroundNode &bgNode = *static_cast<BackgroundNode *>(node);
+      for (ShaderNode &node : scene.default_background->graph->nodes) {
+        if (node.is_a(BackgroundNode::get_node_type())) {
+          BackgroundNode &bgNode = static_cast<BackgroundNode &>(node);
           bgNode.set_color((have_lights) ? zero_float3() : make_float3(0.5f));
         }
       }

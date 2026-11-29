@@ -74,9 +74,9 @@ void BakeManager::device_update(const Device & /*device*/,
     kbake.use = true;
 
     int object_index = 0;
-    for (const Object *object : scene.objects) {
-      const Geometry *geom = object->get_geometry();
-      if (object->get_is_bake_target() && geom->is_mesh()) {
+    for (const Object &object : scene.objects) {
+      const Geometry *geom = object.get_geometry();
+      if (object.get_is_bake_target() && geom->is_mesh()) {
         kbake.object_index = object_index;
         kbake.tri_offset = geom->prim_offset;
         break;

@@ -403,8 +403,8 @@ PassInfo Pass::get_info(const PassType type,
 
 bool Pass::contains(const unique_ptr_vector<Pass> &passes, PassType type)
 {
-  for (const Pass *pass : passes) {
-    if (pass->get_type() != type) {
+  for (const Pass &pass : passes) {
+    if (pass.get_type() != type) {
       continue;
     }
 
@@ -416,9 +416,9 @@ bool Pass::contains(const unique_ptr_vector<Pass> &passes, PassType type)
 
 const Pass *Pass::find(const unique_ptr_vector<Pass> &passes, const string &name)
 {
-  for (const Pass *pass : passes) {
-    if (pass->get_name() == name) {
-      return pass;
+  for (const Pass &pass : passes) {
+    if (pass.get_name() == name) {
+      return &pass;
     }
   }
 
@@ -430,13 +430,12 @@ const Pass *Pass::find(const unique_ptr_vector<Pass> &passes,
                        PassMode mode,
                        const ustring &lightgroup)
 {
-  for (const Pass *pass : passes) {
-    if (pass->get_type() != type || pass->get_mode() != mode ||
-        pass->get_lightgroup() != lightgroup)
+  for (const Pass &pass : passes) {
+    if (pass.get_type() != type || pass.get_mode() != mode || pass.get_lightgroup() != lightgroup)
     {
       continue;
     }
-    return pass;
+    return &pass;
   }
 
   return nullptr;
@@ -446,19 +445,18 @@ int Pass::get_offset(const unique_ptr_vector<Pass> &passes, const Pass *pass)
 {
   int pass_offset = 0;
 
-  for (const Pass *current_pass : passes) {
+  for (const Pass &current_pass : passes) {
     /* Note that pass name is allowed to be empty. This is why we check for type and mode. */
-    if (current_pass->get_type() == pass->get_type() &&
-        current_pass->get_mode() == pass->get_mode() &&
-        current_pass->get_name() == pass->get_name())
+    if (current_pass.get_type() == pass->get_type() &&
+        current_pass.get_mode() == pass->get_mode() && current_pass.get_name() == pass->get_name())
     {
-      if (current_pass->is_written()) {
+      if (current_pass.is_written()) {
         return pass_offset;
       }
       return PASS_UNUSED;
     }
-    if (current_pass->is_written()) {
-      pass_offset += current_pass->get_info().num_components;
+    if (current_pass.is_written()) {
+      pass_offset += current_pass.get_info().num_components;
     }
   }
 

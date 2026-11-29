@@ -225,7 +225,7 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
   bool have_lightgroup = false;
 
   for (size_t i = 0; i < scene.passes.size(); i++) {
-    const Pass &pass = *scene.passes[i];
+    const Pass &pass = scene.passes[i];
 
     if (pass.get_type() == PASS_NONE || !pass.is_written()) {
       continue;
@@ -493,23 +493,23 @@ int Film::get_aov_offset(const Scene &scene, string name, bool &is_color) const
 {
   int offset_color = 0;
   int offset_value = 0;
-  for (const Pass *pass : scene.passes) {
-    if (pass->get_name() == name) {
-      if (pass->get_type() == PASS_AOV_VALUE) {
+  for (const Pass &pass : scene.passes) {
+    if (pass.get_name() == name) {
+      if (pass.get_type() == PASS_AOV_VALUE) {
         is_color = false;
         return offset_value;
       }
-      if (pass->get_type() == PASS_AOV_COLOR) {
+      if (pass.get_type() == PASS_AOV_COLOR) {
         is_color = true;
         return offset_color;
       }
     }
 
-    if (pass->get_type() == PASS_AOV_VALUE) {
-      offset_value += pass->get_info().num_components;
+    if (pass.get_type() == PASS_AOV_VALUE) {
+      offset_value += pass.get_info().num_components;
     }
-    else if (pass->get_type() == PASS_AOV_COLOR) {
-      offset_color += pass->get_info().num_components;
+    else if (pass.get_type() == PASS_AOV_COLOR) {
+      offset_color += pass.get_info().num_components;
     }
   }
 
@@ -520,8 +520,8 @@ bool Film::update_lightgroups(Scene &scene) const
 {
   map<ustring, int> lightgroups;
   int i = 0;
-  for (const Pass *pass : scene.passes) {
-    const ustring lightgroup = pass->get_lightgroup();
+  for (const Pass &pass : scene.passes) {
+    const ustring lightgroup = pass.get_lightgroup();
     if (!lightgroup.empty()) {
       if (!lightgroups.contains(lightgroup)) {
         lightgroups[lightgroup] = i++;
@@ -678,8 +678,8 @@ void Film::update_passes(Scene &scene)
 
   if (have_uv_pass != prev_have_uv_pass) {
     scene.geometry_manager->tag_update(scene, GeometryManager::UV_PASS_NEEDED);
-    for (Shader *shader : scene.shaders) {
-      shader->need_update_uvs = true;
+    for (Shader &shader : scene.shaders) {
+      shader.need_update_uvs = true;
     }
   }
   if (have_motion_pass != prev_have_motion_pass) {
@@ -698,8 +698,8 @@ void Film::update_passes(Scene &scene)
   /* Debug logging. */
   if (LOG_IS_ON(LOG_LEVEL_INFO)) {
     LOG_INFO << "Effective scene passes:";
-    for (const Pass *pass : scene.passes) {
-      LOG_INFO << "- " << *pass;
+    for (const Pass &pass : scene.passes) {
+      LOG_INFO << "- " << pass;
     }
   }
 }
@@ -772,25 +772,25 @@ void Film::finalize_passes(Scene &scene, const bool use_denoise) const
 
     /* Merge duplicate passes. */
     bool duplicate_found = false;
-    for (Pass *new_pass : new_passes) {
+    for (Pass &new_pass : new_passes) {
       /* If different type or denoising, don't merge. */
-      if (new_pass->get_type() != pass->get_type() || new_pass->get_mode() != pass->get_mode()) {
+      if (new_pass.get_type() != pass->get_type() || new_pass.get_mode() != pass->get_mode()) {
         continue;
       }
 
       /* If both passes have a name and the names are different, don't merge.
        * If either pass has a name, we'll use that name. */
-      if (!pass->get_name().empty() && !new_pass->get_name().empty() &&
-          pass->get_name() != new_pass->get_name())
+      if (!pass->get_name().empty() && !new_pass.get_name().empty() &&
+          pass->get_name() != new_pass.get_name())
       {
         continue;
       }
 
-      if (!pass->get_name().empty() && new_pass->get_name().empty()) {
-        new_pass->set_name(pass->get_name());
+      if (!pass->get_name().empty() && new_pass.get_name().empty()) {
+        new_pass.set_name(pass->get_name());
       }
 
-      new_pass->is_auto_ &= pass->is_auto_;
+      new_pass.is_auto_ &= pass->is_auto_;
       duplicate_found = true;
       break;
     }
@@ -812,13 +812,13 @@ uint64_t Film::get_kernel_features(const Scene &scene) const
 {
   uint64_t kernel_features = 0;
 
-  for (const Pass *pass : scene.passes) {
-    if (!pass->is_written()) {
+  for (const Pass &pass : scene.passes) {
+    if (!pass.is_written()) {
       continue;
     }
 
-    const PassType pass_type = pass->get_type();
-    const PassMode pass_mode = pass->get_mode();
+    const PassType pass_type = pass.get_type();
+    const PassMode pass_mode = pass.get_mode();
 
     const bool has_denoise_pass = (pass_mode == PassMode::DENOISED) &&
                                   !is_volume_guiding_pass(pass_type);

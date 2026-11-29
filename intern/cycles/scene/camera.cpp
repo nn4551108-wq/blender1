@@ -622,10 +622,9 @@ void Camera::device_update_volume(const Device & /*device*/,
       parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
                    [&](const blocked_range<size_t> &r) {
                      for (size_t i = r.begin(); i != r.end(); i++) {
-                       const Object *object = scene.objects[i];
-                       if (object->get_geometry()->has_volume &&
-                           viewplane_boundbox.intersects(object->bounds))
-                       {
+                       const Object &object = scene.objects[i];
+                       if (object.get_geometry()->has_volume &&
+                           viewplane_boundbox.intersects(object.bounds)) {
                          /* TODO(sergey): Consider adding more grained check. */
                          LOG_INFO << "Detected camera inside volume.";
                          kernel_camera.is_inside_volume = 1;

@@ -141,7 +141,7 @@ class SVMCompiler {
   SVMStackOffset stack_assign(ShaderInput &input);
   SVMStackOffset stack_find_offset(const ShaderIO &io);
   void stack_clear_offset(const ShaderIO &io, const SVMStackOffset offset);
-  void stack_link(const ShaderInput *input, ShaderOutput &output);
+  void stack_link(const ShaderInput &input, ShaderOutput &output);
 
   uint attribute(ustring name);
   uint attribute(AttributeStandard std) const;

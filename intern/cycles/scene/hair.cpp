@@ -569,7 +569,7 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
   size_t object_index = OBJECT_NONE;
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    if (scene.objects[i]->get_geometry() == this) {
+    if (scene.objects[i].get_geometry() == this) {
       object_index = i;
       break;
     }

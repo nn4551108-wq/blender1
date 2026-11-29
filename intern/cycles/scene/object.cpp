@@ -512,23 +512,23 @@ void ObjectManager::update_interactive_motion(Scene &scene)
   parallel_for(blocked_range<size_t>(0, scene.objects.size(), 32),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
-                   Object *ob = scene.objects[i];
+                   Object &ob = scene.objects[i];
 
-                   const bool use_motion = ob->use_motion();
+                   const bool use_motion = ob.use_motion();
 
-                   array<Transform> motion = ob->get_motion();
+                   array<Transform> motion = ob.get_motion();
                    if (motion.empty()) {
                      /* Can always store current matrix in motion array with a single element,
                       * since that still causes 'use_motion()' to return false. */
                      motion.resize(1);
                    }
-                   motion[0] = ob->tfm;
+                   motion[0] = ob.tfm;
 
                    /* Trigger another update if there was motion compared to previous frame, so
                     * that last movement does not stick around. */
-                   ob->set_motion(motion);
+                   ob.set_motion(motion);
 
-                   if (use_motion && ob->motion_is_modified()) {
+                   if (use_motion && ob.motion_is_modified()) {
                      update = true;
                    }
                  }
@@ -793,9 +793,9 @@ void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
   /* On MetalRT, primitive / curve segment offsets can't be baked at BVH build time. Intersection
    * handlers need to apply the offset manually. */
   uint *object_prim_offset = dscene.object_prim_offset.alloc(scene.objects.size());
-  for (Object *ob : scene.objects) {
+  for (Object &ob : scene.objects) {
     uint32_t prim_offset = 0;
-    if (Geometry *const geom = ob->geometry) {
+    if (Geometry *const geom = ob.geometry) {
       if (geom->is_hair()) {
         prim_offset = ((Hair *)geom)->curve_segment_offset;
       }
@@ -803,7 +803,7 @@ void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
         prim_offset = geom->prim_offset;
       }
     }
-    const uint obj_index = ob->get_device_index();
+    const uint obj_index = ob.get_device_index();
     object_prim_offset[obj_index] = prim_offset;
   }
 
@@ -840,13 +840,13 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
     uint *motion_offsets = state.motion_offset.resize(scene.objects.size());
     uint motion_offset = 0;
 
-    for (Object *ob : scene.objects) {
+    for (Object &ob : scene.objects) {
       *motion_offsets = motion_offset;
       motion_offsets++;
 
       /* Clear motion array if there is no actual motion. */
-      ob->update_motion(state.need_motion);
-      motion_offset += ob->motion.size();
+      ob.update_motion(state.need_motion);
+      motion_offset += ob.motion.size();
     }
 
     state.object_motion = dscene.object_motion.alloc(motion_offset);
@@ -856,9 +856,9 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
    * 0 is dummy particle, index starts at 1.
    */
   int numparticles = 1;
-  for (ParticleSystem *psys : scene.particle_systems) {
-    state.particle_offset[psys] = numparticles;
-    numparticles += psys->particles.size();
+  for (ParticleSystem &psys : scene.particle_systems) {
+    state.particle_offset[&psys] = numparticles;
+    numparticles += psys.particles.size();
   }
 
   /* as all the arrays are the same size, checking only dscene.objects is sufficient */
@@ -870,8 +870,8 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
   parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
-                   Object *ob = state.scene->objects[i];
-                   device_update_object_transform(state, *ob, update_all, scene);
+                   Object &ob = state.scene->objects[i];
+                   device_update_object_transform(state, ob, update_all, scene);
                  }
                });
 
@@ -945,12 +945,12 @@ void ObjectManager::device_update(const Device &device,
     });
 
     int index = 0;
-    for (Object *object : scene.objects) {
-      object->index = index++;
+    for (Object &object : scene.objects) {
+      object.index = index++;
 
       /* this is a bit too broad, however a bigger refactor might be needed to properly separate
        * update each type of data (transform, flags, etc.) */
-      if (object->is_modified()) {
+      if (object.is_modified()) {
         dscene.objects.tag_modified();
         dscene.object_motion_pass.tag_modified();
         dscene.object_motion.tag_modified();
@@ -959,13 +959,13 @@ void ObjectManager::device_update(const Device &device,
       }
 
       /* Update world object index. */
-      if (!object->get_geometry()->is_light()) {
+      if (!object.get_geometry()->is_light()) {
         continue;
       }
 
-      const Light &light = *static_cast<const Light *>(object->get_geometry());
+      const Light &light = *static_cast<const Light *>(object.get_geometry());
       if (light.is_background_light()) {
-        dscene.data.background.object_index = object->index;
+        dscene.data.background.object_index = object.index;
       }
     }
   }
@@ -983,8 +983,8 @@ void ObjectManager::device_update(const Device &device,
     device_update_transforms(dscene, scene, progress);
   }
 
-  for (Object *object : scene.objects) {
-    object->clear_modified();
+  for (Object &object : scene.objects) {
+    object.clear_modified();
   }
 }
 
@@ -1024,57 +1024,57 @@ void ObjectManager::device_update_flags(const Device & /*unused*/,
   /* Object volume intersection. */
   vector<Object *> volume_objects;
   bool has_volume_objects = false;
-  for (Object *object : scene.objects) {
-    if (object->geometry->has_volume) {
+  for (Object &object : scene.objects) {
+    if (object.geometry->has_volume) {
       /* If the bounds are not valid it is not always possible to calculate the volume step, and
        * the step size is not needed for the displacement. So, delay calculation of the volume
        * step size until the final bounds are known. */
       if (bounds_valid) {
-        volume_objects.push_back(object);
+        volume_objects.push_back(&object);
       }
       has_volume_objects = true;
     }
   }
 
-  for (Object *object : scene.objects) {
-    if (object->geometry->has_volume) {
-      object_flag[object->index] |= SD_OBJECT_HAS_VOLUME;
-      object_flag[object->index] &= ~SD_OBJECT_HAS_VOLUME_ATTRIBUTES;
+  for (Object &object : scene.objects) {
+    if (object.geometry->has_volume) {
+      object_flag[object.index] |= SD_OBJECT_HAS_VOLUME;
+      object_flag[object.index] &= ~SD_OBJECT_HAS_VOLUME_ATTRIBUTES;
 
-      for (const Attribute &attr : object->geometry->attributes.attributes) {
+      for (const Attribute &attr : object.geometry->attributes.attributes) {
         if (attr.element == ATTR_ELEMENT_VOXEL) {
-          object_flag[object->index] |= SD_OBJECT_HAS_VOLUME_ATTRIBUTES;
+          object_flag[object.index] |= SD_OBJECT_HAS_VOLUME_ATTRIBUTES;
         }
       }
     }
     else {
-      object_flag[object->index] &= ~(SD_OBJECT_HAS_VOLUME | SD_OBJECT_HAS_VOLUME_ATTRIBUTES);
+      object_flag[object.index] &= ~(SD_OBJECT_HAS_VOLUME | SD_OBJECT_HAS_VOLUME_ATTRIBUTES);
     }
 
-    if (object->is_shadow_catcher) {
-      object_flag[object->index] |= SD_OBJECT_SHADOW_CATCHER;
+    if (object.is_shadow_catcher) {
+      object_flag[object.index] |= SD_OBJECT_SHADOW_CATCHER;
     }
     else {
-      object_flag[object->index] &= ~SD_OBJECT_SHADOW_CATCHER;
+      object_flag[object.index] &= ~SD_OBJECT_SHADOW_CATCHER;
     }
 
     /* Corner normals might get removed by subdivision and displacement. */
-    if (object->geometry->attributes.find(ATTR_STD_CORNER_NORMAL)) {
-      object_flag[object->index] |= SD_OBJECT_HAS_CORNER_NORMALS;
+    if (object.geometry->attributes.find(ATTR_STD_CORNER_NORMAL)) {
+      object_flag[object.index] |= SD_OBJECT_HAS_CORNER_NORMALS;
     }
     else {
-      object_flag[object->index] &= ~SD_OBJECT_HAS_CORNER_NORMALS;
+      object_flag[object.index] &= ~SD_OBJECT_HAS_CORNER_NORMALS;
     }
 
     if (bounds_valid) {
-      object->intersects_volume = false;
+      object.intersects_volume = false;
       for (const Object *volume_object : volume_objects) {
-        if (object == volume_object) {
+        if (&object == volume_object) {
           continue;
         }
-        if (object->bounds.intersects(volume_object->bounds)) {
-          object_flag[object->index] |= SD_OBJECT_INTERSECTS_VOLUME;
-          object->intersects_volume = true;
+        if (object.bounds.intersects(volume_object->bounds)) {
+          object_flag[object.index] |= SD_OBJECT_INTERSECTS_VOLUME;
+          object.intersects_volume = true;
           break;
         }
       }
@@ -1083,7 +1083,7 @@ void ObjectManager::device_update_flags(const Device & /*unused*/,
       /* Not really valid, but can't make more reliable in the case
        * of bounds not being up to date.
        */
-      object_flag[object->index] |= SD_OBJECT_INTERSECTS_VOLUME;
+      object_flag[object.index] |= SD_OBJECT_INTERSECTS_VOLUME;
     }
   }
 
@@ -1144,13 +1144,13 @@ void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
 
   bool update = false;
 
-  for (Object *object : scene.objects) {
-    Geometry &geom = *object->geometry;
+  for (Object &object : scene.objects) {
+    Geometry &geom = *object.geometry;
 
-    KernelObject &kobject = kobjects[object->index];
+    KernelObject &kobject = kobjects[object.index];
 
     /* An object attribute map cannot have a zero offset because mesh maps come first. */
-    size_t attr_map_offset = object->attr_map_offset;
+    size_t attr_map_offset = object.attr_map_offset;
     if (attr_map_offset == 0) {
       attr_map_offset = geom.attr_map_offset;
     }
@@ -1277,11 +1277,11 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
                                need_motion != Scene::MOTION_PASS_INTERACTIVE;
   int i = 0;
 
-  for (const Object *object : scene.objects) {
-    const map<Geometry *, int>::iterator it = geometry_users.find(object->geometry);
+  for (const Object &object : scene.objects) {
+    const map<Geometry *, int>::iterator it = geometry_users.find(object.geometry);
 
     if (it == geometry_users.end()) {
-      geometry_users[object->geometry] = 1;
+      geometry_users[object.geometry] = 1;
     }
     else {
       it->second++;
@@ -1295,13 +1295,13 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
   uint *object_flag = dscene.object_flag.data();
 
   /* apply transforms for objects with single user geometry */
-  for (Object *object : scene.objects) {
+  for (Object &object : scene.objects) {
     /* Annoying feedback loop here: we can't use is_instanced() because
      * it'll use uninitialized transform_applied flag.
      *
      * Could be solved by moving reference counter to Geometry.
      */
-    Geometry *geom = object->geometry;
+    Geometry *geom = object.geometry;
     bool apply = (geometry_users[geom] == 1) && !geom->has_surface_bssrdf &&
                  !geom->has_true_displacement();
 
@@ -1313,7 +1313,7 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
       /* Can't apply non-uniform scale to curves and points, this can't be
        * represented by control points and radius alone. */
       float scale;
-      apply = apply && transform_uniform_scale(object->tfm, scale);
+      apply = apply && transform_uniform_scale(object.tfm, scale);
     }
 
     /* Applying transform on Gaussian splats is not trivial as in general case it requires
@@ -1324,9 +1324,9 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
     }
 
     if (apply) {
-      if (!(motion_blur && object->use_motion())) {
+      if (!(motion_blur && object.use_motion())) {
         if (!geom->transform_applied) {
-          object->apply_transform(apply_to_motion);
+          object.apply_transform(apply_to_motion);
           geom->transform_applied = true;
 
           if (progress.get_cancel()) {
@@ -1390,13 +1390,13 @@ string ObjectManager::get_cryptomatte_objects(const Scene &scene) const
   string manifest = "{";
 
   unordered_set<ustring> objects;
-  for (const Object *object : scene.objects) {
-    if (objects.contains(object->name)) {
+  for (const Object &object : scene.objects) {
+    if (objects.contains(object.name)) {
       continue;
     }
-    objects.insert(object->name);
-    const uint32_t hash_name = util_murmur_hash3(object->name.c_str(), object->name.length(), 0);
-    manifest += string_printf("\"%s\":\"%08x\",", object->name.c_str(), hash_name);
+    objects.insert(object.name);
+    const uint32_t hash_name = util_murmur_hash3(object.name.c_str(), object.name.length(), 0);
+    manifest += string_printf("\"%s\":\"%08x\",", object.name.c_str(), hash_name);
   }
   manifest[manifest.size() - 1] = '}';
   return manifest;
@@ -1406,14 +1406,14 @@ string ObjectManager::get_cryptomatte_assets(const Scene &scene) const
 {
   string manifest = "{";
   unordered_set<ustring> assets;
-  for (const Object *ob : scene.objects) {
-    if (assets.contains(ob->asset_name)) {
+  for (const Object &ob : scene.objects) {
+    if (assets.contains(ob.asset_name)) {
       continue;
     }
-    assets.insert(ob->asset_name);
+    assets.insert(ob.asset_name);
     const uint32_t hash_asset = util_murmur_hash3(
-        ob->asset_name.c_str(), ob->asset_name.length(), 0);
-    manifest += string_printf("\"%s\":\"%08x\",", ob->asset_name.c_str(), hash_asset);
+        ob.asset_name.c_str(), ob.asset_name.length(), 0);
+    manifest += string_printf("\"%s\":\"%08x\",", ob.asset_name.c_str(), hash_asset);
   }
   manifest[manifest.size() - 1] = '}';
   return manifest;

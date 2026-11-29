@@ -41,12 +41,12 @@ void ProceduralManager::update(Scene &scene, Progress &progress)
     }
   });
 
-  for (const Procedural *procedural : scene.procedurals) {
+  for (const Procedural &procedural : scene.procedurals) {
     if (progress.get_cancel()) {
       return;
     }
 
-    procedural->generate(scene, progress);
+    procedural.generate(scene, progress);
   }
 
   if (progress.get_cancel()) {

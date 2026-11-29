@@ -96,7 +96,7 @@ static void print_emitters(FILE *file, const Scene &scene, const LightTree &tree
     string label = string_printf("<f%d> emitter %s", field++, std::to_string(i).c_str());
 
     /* Emitter details (type, object or light name). */
-    const Object &object = *scene.objects[emitter.object_id];
+    const Object &object = scene.objects[emitter.object_id];
     if (emitter.is_light()) {
       label += string_printf("|<f%d> light", field++);
     }

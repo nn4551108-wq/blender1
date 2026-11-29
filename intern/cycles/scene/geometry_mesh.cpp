@@ -36,20 +36,20 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
   size_t point_size = 0;
 
-  for (Geometry *geom : scene.geometry) {
-    if (geom->is_mesh() || geom->is_volume()) {
-      const Mesh &mesh = *static_cast<Mesh *>(geom);
+  for (Geometry &geom : scene.geometry) {
+    if (geom.is_mesh() || geom.is_volume()) {
+      const Mesh &mesh = static_cast<Mesh &>(geom);
 
       tri_size += mesh.num_triangles();
     }
-    else if (geom->is_hair()) {
-      const Hair &hair = *static_cast<Hair *>(geom);
+    else if (geom.is_hair()) {
+      const Hair &hair = static_cast<Hair &>(geom);
 
       curve_size += hair.num_curves();
       curve_segment_size += hair.num_segments();
     }
-    else if (geom->is_pointcloud()) {
-      const PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+    else if (geom.is_pointcloud()) {
+      const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
       point_size += pointcloud.num_points();
     }
   }
@@ -64,9 +64,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
     const bool copy_all_data = dscene.tri_shader.need_realloc() ||
                                dscene.tri_vindex.need_realloc();
 
-    for (Geometry *geom : scene.geometry) {
-      if (geom->is_mesh() || geom->is_volume()) {
-        Mesh &mesh = *static_cast<Mesh *>(geom);
+    for (Geometry &geom : scene.geometry) {
+      if (geom.is_mesh() || geom.is_volume()) {
+        Mesh &mesh = static_cast<Mesh &>(geom);
 
         if (mesh.shader_is_modified() || mesh.smooth_is_modified() ||
             mesh.triangles_is_modified() || copy_all_data)
@@ -101,9 +101,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
     const bool copy_all_data = dscene.curves.need_realloc() ||
                                dscene.curve_segments.need_realloc();
 
-    for (Geometry *geom : scene.geometry) {
-      if (geom->is_hair()) {
-        Hair &hair = *static_cast<Hair *>(geom);
+    for (Geometry &geom : scene.geometry) {
+      if (geom.is_hair()) {
+        Hair &hair = static_cast<Hair &>(geom);
 
         const bool curve_data_modified = hair.curve_shader_is_modified() ||
                                          hair.curve_first_key_is_modified();
@@ -130,9 +130,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
     const span<uint> points_shader(dscene.points_shader.alloc(point_size), point_size);
 
-    for (Geometry *geom : scene.geometry) {
-      if (geom->is_pointcloud()) {
-        PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+    for (Geometry &geom : scene.geometry) {
+      if (geom.is_pointcloud()) {
+        PointCloud &pointcloud = static_cast<PointCloud &>(geom);
         pointcloud.pack(scene,
                         points_shader.subspan(pointcloud.prim_offset, pointcloud.num_points()));
         if (progress.get_cancel()) {

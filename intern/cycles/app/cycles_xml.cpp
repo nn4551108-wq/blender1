@@ -232,9 +232,9 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
         if (graph_reader.node_map.contains(from_node_name)) {
           ShaderNode &fromnode = *(ShaderNode *)graph_reader.node_map[from_node_name];
 
-          for (ShaderOutput *out : fromnode.outputs) {
-            if (string_iequals(out->socket_type.name.string(), from_socket_name.string())) {
-              output = out;
+          for (ShaderOutput &out : fromnode.outputs) {
+            if (string_iequals(out.socket_type.name.string(), from_socket_name.string())) {
+              output = &out;
             }
           }
 
@@ -250,9 +250,9 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
         if (graph_reader.node_map.contains(to_node_name)) {
           ShaderNode &tonode = *(ShaderNode *)graph_reader.node_map[to_node_name];
 
-          for (ShaderInput *in : tonode.inputs) {
-            if (string_iequals(in->socket_type.name.string(), to_socket_name.string())) {
-              input = in;
+          for (ShaderInput &in : tonode.inputs) {
+            if (string_iequals(in.socket_type.name.string(), to_socket_name.string())) {
+              input = &in;
             }
           }
 
@@ -721,9 +721,9 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   if (xml_read_string(shadername, node, "shader")) {
     bool found = false;
 
-    for (Shader *shader : state.scene->shaders) {
-      if (shader->name == shadername) {
-        state.shader = shader;
+    for (Shader &shader : state.scene->shaders) {
+      if (shader.name == shadername) {
+        state.shader = &shader;
         found = true;
         break;
       }
@@ -740,9 +740,9 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   if (xml_read_string(objectname, node, "object")) {
     bool found = false;
 
-    for (Object *object : state.scene->objects) {
-      if (object->name == objectname) {
-        state.object = object;
+    for (Object &object : state.scene->objects) {
+      if (object.name == objectname) {
+        state.object = &object;
         found = true;
         break;
       }

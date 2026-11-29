@@ -48,7 +48,7 @@ void ParticleSystemManager::device_update_particles(const Device & /*unused*/,
    * in case a shader uses particle info without actual particle data. */
   int num_particles = 1;
   for (size_t j = 0; j < scene.particle_systems.size(); j++) {
-    num_particles += scene.particle_systems[j]->particles.size();
+    num_particles += scene.particle_systems[j].particles.size();
   }
 
   KernelParticle *kparticles = dscene.particles.alloc(num_particles);
@@ -58,7 +58,7 @@ void ParticleSystemManager::device_update_particles(const Device & /*unused*/,
 
   int i = 1;
   for (size_t j = 0; j < scene.particle_systems.size(); j++) {
-    const ParticleSystem &psys = *scene.particle_systems[j];
+    const ParticleSystem &psys = scene.particle_systems[j];
 
     for (size_t k = 0; k < psys.particles.size(); k++) {
       /* pack in texture */

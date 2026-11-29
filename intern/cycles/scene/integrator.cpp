@@ -247,13 +247,13 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
    * transparent shaders in the scene. Otherwise we can disable it
    * to improve performance a bit. */
   kintegrator.transparent_shadows = false;
-  for (const Shader *shader : scene.shaders) {
-    if (shader->reference_count() == 0) {
+  for (const Shader &shader : scene.shaders) {
+    if (shader.reference_count() == 0) {
       continue;
     }
     /* keep this in sync with SD_HAS_TRANSPARENT_SHADOW in shader.cpp */
-    if ((shader->has_surface_transparent && shader->get_use_transparent_shadow()) ||
-        shader->has_volume)
+    if ((shader.has_surface_transparent && shader.get_use_transparent_shadow()) ||
+        shader.has_volume)
     {
       kintegrator.transparent_shadows = true;
       break;

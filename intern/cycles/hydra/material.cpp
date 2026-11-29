@@ -390,9 +390,9 @@ void HdCyclesMaterial::UpdateConnections(NodeDesc &nodeDesc,
 
     /* Find the input to connect to on the passed in node. */
     ShaderInput *input = nullptr;
-    for (ShaderInput *in : nodeDesc.node->inputs) {
-      if (string_iequals(in->socket_type.name.string(), inputName)) {
-        input = in;
+    for (ShaderInput &in : nodeDesc.node->inputs) {
+      if (string_iequals(in.socket_type.name.string(), inputName)) {
+        input = &in;
         break;
       }
     }
@@ -440,9 +440,9 @@ void HdCyclesMaterial::UpdateConnections(NodeDesc &nodeDesc,
                                        upstreamOutputName.GetString();
 
     ShaderOutput *output = nullptr;
-    for (ShaderOutput *out : srcNodeIt->second.node->outputs) {
-      if (string_iequals(out->socket_type.name.string(), outputName)) {
-        output = out;
+    for (ShaderOutput &out : srcNodeIt->second.node->outputs) {
+      if (string_iequals(out.socket_type.name.string(), outputName)) {
+        output = &out;
         break;
       }
     }
@@ -608,8 +608,8 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
   /* Return no graph if nothing got successfully linked due unsupported nodes,
    * avoids the surface becoming transparent then. */
   bool any_output_linked = false;
-  for (const ShaderInput *input : graph->output()->inputs) {
-    any_output_linked |= input->link != nullptr;
+  for (const ShaderInput &input : graph->output()->inputs) {
+    any_output_linked |= input.link != nullptr;
   }
   if (!any_output_linked) {
     _nodes.clear();

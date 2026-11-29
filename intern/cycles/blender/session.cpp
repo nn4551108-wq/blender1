@@ -720,9 +720,9 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
    * other way, in that case Blender will report a warning afterwards. */
   Object *bake_object = nullptr;
   if (!session->progress.get_cancel()) {
-    for (Object *ob : scene->objects) {
-      if (ob->get_is_bake_target()) {
-        bake_object = ob;
+    for (Object &ob : scene->objects) {
+      if (ob.get_is_bake_target()) {
+        bake_object = &ob;
         break;
       }
     }

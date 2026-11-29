@@ -474,8 +474,8 @@ void Scene::need_global_attributes(AttributeRequestSet &attributes) const
     }
   }
 
-  for (const Shader *shader : shaders) {
-    attributes.add(shader->global_attributes);
+  for (const Shader &shader : shaders) {
+    attributes.add(shader.global_attributes);
   }
 }
 
@@ -562,20 +562,20 @@ void Scene::update_kernel_features()
   bool has_caustics_caster = false;
   bool has_caustics_light = false;
 
-  for (const Object *object : objects) {
-    if (object->get_is_caustics_caster()) {
+  for (const Object &object : objects) {
+    if (object.get_is_caustics_caster()) {
       has_caustics_caster = true;
     }
-    else if (object->get_is_caustics_receiver()) {
+    else if (object.get_is_caustics_receiver()) {
       has_caustics_receiver = true;
     }
-    Geometry &geom = *object->get_geometry();
+    Geometry &geom = *object.get_geometry();
     if (use_motion) {
-      if (object->use_motion() || geom.get_use_motion_blur()) {
+      if (object.use_motion() || geom.get_use_motion_blur()) {
         kernel_features |= KERNEL_FEATURE_OBJECT_MOTION;
       }
     }
-    if (object->get_is_shadow_catcher() && !geom.is_light()) {
+    if (object.get_is_shadow_catcher() && !geom.is_light()) {
       kernel_features |= KERNEL_FEATURE_SHADOW_CATCHER;
     }
     if (geom.is_hair()) {
@@ -597,15 +597,15 @@ void Scene::update_kernel_features()
                                   static_cast<Mesh *>(&geom)->num_triangles());
     }
     else if (geom.is_light()) {
-      const Light &light = *static_cast<const Light *>(object->get_geometry());
+      const Light &light = *static_cast<const Light *>(object.get_geometry());
       if (light.get_use_caustics()) {
         has_caustics_light = true;
       }
     }
-    if (object->has_light_linking()) {
+    if (object.has_light_linking()) {
       kernel_features |= KERNEL_FEATURE_LIGHT_LINKING;
     }
-    if (object->has_shadow_linking()) {
+    if (object.has_shadow_linking()) {
       kernel_features |= KERNEL_FEATURE_SHADOW_LINKING;
     }
   }
@@ -642,9 +642,9 @@ void Scene::update_kernel_features()
    * and kernels need to be rebuilt. */
   if (device->set_bvh_limits(objects.size(), kernel_max_prim_count)) {
     kernels_loaded = false;
-    for (Geometry *geom : geometry) {
-      geom->need_update_rebuild = true;
-      geom->tag_modified();
+    for (Geometry &geom : geometry) {
+      geom.need_update_rebuild = true;
+      geom.tag_modified();
     }
   }
 }
@@ -746,7 +746,7 @@ int Scene::get_max_closure_count()
 
   int max_closures = 0;
   for (int i = 0; i < shaders.size(); i++) {
-    Shader &shader = *shaders[i];
+    Shader &shader = shaders[i];
     if (shader.reference_count()) {
       const int num_closures = shader.graph->get_num_closures();
       max_closures = max(max_closures, num_closures);
@@ -782,12 +782,12 @@ int Scene::get_volume_stack_size() const
   /* Quick non-expensive check. Can over-estimate maximum possible nested level,
    * but does not require expensive calculation during pre-processing. */
   bool has_volume_object = false;
-  for (const Object *object : objects) {
-    if (!object->get_geometry()->has_volume) {
+  for (const Object &object : objects) {
+    if (!object.get_geometry()->has_volume) {
       continue;
     }
 
-    if (object->intersects_volume) {
+    if (object.intersects_volume) {
       /* Object intersects another volume, assume it's possible to go deeper in
        * the stack. */
       /* TODO(sergey): This might count nesting twice (A intersects B and B
@@ -819,11 +819,11 @@ bool Scene::has_shadow_catcher()
 {
   if (shadow_catcher_modified_) {
     has_shadow_catcher_ = false;
-    for (const Object *object : objects) {
+    for (const Object &object : objects) {
       /* Shadow catcher flags on lights only controls effect on other objects, it's
        * not catching shadows itself. This is on by default, so ignore to avoid
        * performance impact when there is no actual shadow catcher. */
-      if (object->get_is_shadow_catcher() && !object->get_geometry()->is_light()) {
+      if (object.get_is_shadow_catcher() && !object.get_geometry()->is_light()) {
         has_shadow_catcher_ = true;
         break;
       }
@@ -858,12 +858,12 @@ void Scene::tag_has_volume_modified()
 
 bool Scene::use_light_mis() const
 {
-  for (const Object *object : objects) {
-    if (!object->get_geometry()->is_light()) {
+  for (const Object &object : objects) {
+    if (!object.get_geometry()->is_light()) {
       continue;
     }
 
-    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    const Light &light = *static_cast<const Light *>(object.get_geometry());
     if (light.get_is_enabled() && light.get_use_mis() && light.is_traceable()) {
       return true;
     }

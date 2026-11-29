@@ -153,8 +153,8 @@ device_image &ImageCache::alloc_full(Device &device,
 void ImageCache::free_full(const uint image_info_id)
 {
   thread_scoped_lock device_lock(device_mutex);
-  deferred_updates.erase(images[image_info_id]);
-  images.steal(image_info_id);
+  deferred_updates.erase(images[image_info_id].get());
+  images[image_info_id].reset();
 }
 
 void ImageCache::free_image(DeviceScene &dscene, const KernelImageTexture &tex)
@@ -370,7 +370,7 @@ device_image &ImageCache::alloc_tile(Device &device,
   }
 
   for (size_t i = first_free; i < images.size(); i++) {
-    DeviceImage *img_candidate = images[i];
+    DeviceImage *img_candidate = images[i].get();
     if (img_candidate && img_candidate->occupancy != ~uint64_t(0) && img_candidate->key() == key) {
       img = img_candidate;
 
@@ -397,7 +397,7 @@ device_image &ImageCache::alloc_tile(Device &device,
     unique_ptr<DeviceImage> new_img = make_unique<DeviceImage>(
         &device, "tile_image", image_info_id, type, interpolation, EXTENSION_EXTEND);
     img = new_img.get();
-    images.replace(image_info_id, std::move(new_img));
+    images[image_info_id] = std::move(new_img);
 
     img->alloc(tile_size_padded * TILE_IMAGE_MAX_TILES, tile_size_padded);
     tile_offset = 0;
@@ -435,7 +435,7 @@ device_image &ImageCache::alloc_tile(Device &device,
   if (img->occupancy == ~uint64_t(0)) {
     size_t new_first_free = img->image_info_id + 1;
     while (new_first_free < images.size()) {
-      const DeviceImage *next = images[new_first_free];
+      const DeviceImage *next = images[new_first_free].get();
       if (next && next->occupancy != ~uint64_t(0) && next->key() == key) {
         break;
       }
@@ -455,7 +455,7 @@ void ImageCache::free_tile(const KernelTileDescriptor tile, const bool free_empt
   const uint tile_offset = kernel_tile_descriptor_offset(tile);
 
   /* Look up pooled image by image_info_id. */
-  DeviceImage *img = images[image_info_id];
+  DeviceImage *img = images[image_info_id].get();
   assert(img && img->image_info_id == image_info_id);
 
   img->occupancy &= ~(uint64_t(1) << tile_offset);
@@ -474,14 +474,14 @@ void ImageCache::free_tile(const KernelTileDescriptor tile, const bool free_empt
   if (img->occupancy == 0 && free_empty_image) {
     /* All tiles free, remove the device image entirely. */
     stats.remove_tiled_bytes(img->memory_size());
-    deferred_updates.erase(images[image_info_id]);
-    images.replace(image_info_id, nullptr);
+    deferred_updates.erase(images[image_info_id].get());
+    images[image_info_id] = nullptr;
 
     if (image_info_id == images_first_free[key]) {
       /* Search for next free one. */
       size_t new_first_free = image_info_id + 1;
       while (new_first_free < images.size()) {
-        const DeviceImage *next = images[new_first_free];
+        const DeviceImage *next = images[new_first_free].get();
         if (next && next->occupancy != ~uint64_t(0) && next->key() == key) {
           break;
         }
@@ -920,7 +920,7 @@ void ImageCache::evict_unused(const Device &device,
 
       /* Look up the DeviceImage to determine host-mapped status and tile size. */
       const uint image_info_id = kernel_tile_descriptor_image_info_id(descriptor);
-      const DeviceImage *img = images[image_info_id];
+      const DeviceImage *img = images[image_info_id].get();
       bool is_host_mapped = false;
       size_t tile_bytes = 0;
       if (img) {

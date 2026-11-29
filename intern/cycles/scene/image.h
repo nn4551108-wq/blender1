@@ -175,7 +175,7 @@ class ImageManager {
 
   void evict_unused(Device &device, Scene &scene);
 
-  void collect_statistics(RenderStats &stats, Scene &scene);
+  void collect_statistics(RenderStats &stats, Scene &scene) const;
 
   void tag_update();
 
@@ -191,8 +191,9 @@ class ImageManager {
   thread_mutex images_mutex;
   int animation_frame = 0;
 
-  unique_ptr_vector<ImageSingle> images;
-  unique_ptr_vector<ImageUDIM> image_udims;
+  /* Null for freed slots. */
+  vector<unique_ptr<ImageSingle>> images;
+  vector<unique_ptr<ImageUDIM>> image_udims;
   int num_udim_tiles = 0;
 
   ImageCache image_cache;

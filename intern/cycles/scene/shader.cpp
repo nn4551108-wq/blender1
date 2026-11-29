@@ -223,9 +223,9 @@ static float3 output_estimate_emission(ShaderOutput *output, bool &is_constant)
       estimate = zero_float3();
     }
 
-    for (const ShaderInput *in : node->inputs) {
-      if (in->type() == SocketType::CLOSURE && in->link) {
-        estimate += output_estimate_emission(in->link, is_constant);
+    for (const ShaderInput &in : node->inputs) {
+      if (in.type() == SocketType::CLOSURE && in.link) {
+        estimate += output_estimate_emission(in.link, is_constant);
       }
     }
   }
@@ -242,8 +242,8 @@ void Shader::estimate_emission()
   /* If the shader has AOVs, they need to be evaluated, so we can't skip the shader. */
   emission_is_constant = true;
 
-  for (const ShaderNode *node : graph->nodes) {
-    if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
+  for (const ShaderNode &node : graph->nodes) {
+    if (node.special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
       emission_is_constant = false;
       break;
     }
@@ -318,8 +318,8 @@ bool Shader::has_surface_shadow_transparency() const
     return false;
   }
 
-  for (ShaderNode *node : graph->nodes) {
-    if (node->has_surface_transparent()) {
+  for (ShaderNode &node : graph->nodes) {
+    if (node.has_surface_transparent()) {
       return true;
     }
   }
@@ -362,10 +362,10 @@ void Shader::tag_update(Scene &scene)
   if (!has_surface && !has_volume_connected) {
     /* If we need to output surface AOVs, add a Transparent BSDF so that the
      * surface shader runs. */
-    for (const ShaderNode *node : graph->nodes) {
-      if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
-        for (const ShaderInput *in : node->inputs) {
-          if (in->link) {
+    for (const ShaderNode &node : graph->nodes) {
+      if (node.special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
+        for (const ShaderInput &in : node.inputs) {
+          if (in.link) {
             TransparentBsdfNode &transparent = *graph->create_node<TransparentBsdfNode>();
             graph->connect(&transparent.output("BSDF"), output.input("Surface"));
             has_surface = true;
@@ -389,9 +389,9 @@ void Shader::tag_update(Scene &scene)
 
   attributes.clear();
   global_attributes.clear();
-  for (ShaderNode *node : graph->nodes) {
-    node->attributes(*this, attributes);
-    node->global_attributes(*this, global_attributes);
+  for (ShaderNode &node : graph->nodes) {
+    node.attributes(*this, attributes);
+    node.global_attributes(*this, global_attributes);
   }
 
   if (has_displacement) {
@@ -524,8 +524,8 @@ void ShaderManager::device_update_pre(const Device & /*device*/,
   }
 
   uint id = 0;
-  for (Shader *shader : scene.shaders) {
-    shader->id = id++;
+  for (Shader &shader : scene.shaders) {
+    shader.id = id++;
   }
 
   /* Those shaders should always be compiled as they are used as a fallback if a shader cannot be
@@ -539,63 +539,63 @@ void ShaderManager::device_update_pre(const Device & /*device*/,
   /* Preprocess shader graph. */
   bool has_volumes = false;
 
-  for (Shader *shader : scene.shaders) {
-    if (shader->is_modified()) {
-      ShaderNode &output = *shader->graph->output();
-      shader->has_bump_from_displacement = (shader->get_displacement_method() != DISPLACE_TRUE) &&
-                                           output.input("Surface")->link &&
-                                           output.input("Displacement")->link;
-      shader->has_bssrdf_bump = shader->has_bump_from_displacement;
+  for (Shader &shader : scene.shaders) {
+    if (shader.is_modified()) {
+      ShaderNode &output = *shader.graph->output();
+      shader.has_bump_from_displacement = (shader.get_displacement_method() != DISPLACE_TRUE) &&
+                                          output.input("Surface")->link &&
+                                          output.input("Displacement")->link;
+      shader.has_bssrdf_bump = shader.has_bump_from_displacement;
 
-      shader->graph->finalize(scene,
-                              shader->has_bump_from_displacement,
-                              shader->get_displacement_method() == DISPLACE_BOTH);
+      shader.graph->finalize(scene,
+                             shader.has_bump_from_displacement,
+                             shader.get_displacement_method() == DISPLACE_BOTH);
 
-      shader->has_surface = output.input("Surface")->link != nullptr;
-      shader->has_surface_transparent = false;
-      shader->has_surface_raytrace = false;
-      shader->has_surface_bssrdf = false;
-      shader->has_surface_spatial_varying = false;
+      shader.has_surface = output.input("Surface")->link != nullptr;
+      shader.has_surface_transparent = false;
+      shader.has_surface_raytrace = false;
+      shader.has_surface_bssrdf = false;
+      shader.has_surface_spatial_varying = false;
 
       /* Detect volume changes after finalize, which may remove the volume output. */
-      const bool prev_has_volume = shader->has_volume;
-      shader->has_volume = output.input("Volume")->link != nullptr;
+      const bool prev_has_volume = shader.has_volume;
+      shader.has_volume = output.input("Volume")->link != nullptr;
 
-      if (shader->has_volume != prev_has_volume) {
+      if (shader.has_volume != prev_has_volume) {
         scene.geometry_manager->need_flags_update = true;
         scene.object_manager->need_flags_update = true;
         scene.volume_manager->need_update_step_size = true;
       }
-      if (shader->has_volume || prev_has_volume) {
-        scene.volume_manager->tag_update(shader);
+      if (shader.has_volume || prev_has_volume) {
+        scene.volume_manager->tag_update(&shader);
       }
 
-      shader->has_volume_spatial_varying = false;
-      shader->has_volume_attribute_dependency = false;
-      shader->has_displacement = output.input("Displacement")->link != nullptr;
-      shader->has_bump_from_surface = false;
-      shader->has_dispersion = false;
+      shader.has_volume_spatial_varying = false;
+      shader.has_volume_attribute_dependency = false;
+      shader.has_displacement = output.input("Displacement")->link != nullptr;
+      shader.has_bump_from_surface = false;
+      shader.has_dispersion = false;
 
       /* Determine both properties. */
-      shader->has_light_path_node = false;
-      shader->has_aov_output_node = false;
-      shader->has_time_dependency = false;
-      for (const ShaderNode *node : shader->graph->nodes) {
-        if (node->special_type == SHADER_SPECIAL_TYPE_LIGHT_PATH) {
+      shader.has_light_path_node = false;
+      shader.has_aov_output_node = false;
+      shader.has_time_dependency = false;
+      for (const ShaderNode &node : shader.graph->nodes) {
+        if (node.special_type == SHADER_SPECIAL_TYPE_LIGHT_PATH) {
           /* TODO: check if the light path node is linked to the volume output. */
-          shader->has_light_path_node = true;
+          shader.has_light_path_node = true;
         }
-        else if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
-          shader->has_aov_output_node = true;
+        else if (node.special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
+          shader.has_aov_output_node = true;
         }
-        else if (node->special_type == SHADER_SPECIAL_TYPE_SCENE_TIME) {
-          shader->has_time_dependency = true;
+        else if (node.special_type == SHADER_SPECIAL_TYPE_SCENE_TIME) {
+          shader.has_time_dependency = true;
         }
       }
     }
 
-    if (shader->reference_count()) {
-      has_volumes |= shader->has_volume;
+    if (shader.reference_count()) {
+      has_volumes |= shader.has_volume;
     }
   }
 
@@ -634,90 +634,90 @@ void ShaderManager::device_update_common(const Device & /*device*/,
   KernelShader *kshader = dscene.shaders.alloc(scene.shaders.size());
   bool has_transparent_shadow = false;
 
-  for (const Shader *shader : scene.shaders) {
+  for (const Shader &shader : scene.shaders) {
     uint flag = 0;
 
-    if (shader->emission_sampling == EMISSION_SAMPLING_FRONT) {
+    if (shader.emission_sampling == EMISSION_SAMPLING_FRONT) {
       flag |= SD_MIS_FRONT;
     }
-    else if (shader->emission_sampling == EMISSION_SAMPLING_BACK) {
+    else if (shader.emission_sampling == EMISSION_SAMPLING_BACK) {
       flag |= SD_MIS_BACK;
     }
-    else if (shader->emission_sampling == EMISSION_SAMPLING_FRONT_BACK) {
+    else if (shader.emission_sampling == EMISSION_SAMPLING_FRONT_BACK) {
       flag |= SD_MIS_FRONT | SD_MIS_BACK;
     }
 
-    if (!is_zero(shader->emission_estimate)) {
+    if (!is_zero(shader.emission_estimate)) {
       flag |= SD_HAS_EMISSION;
     }
-    if (shader->has_surface_transparent && shader->get_use_transparent_shadow()) {
+    if (shader.has_surface_transparent && shader.get_use_transparent_shadow()) {
       flag |= SD_HAS_TRANSPARENT_SHADOW;
     }
-    if (shader->has_surface_raytrace) {
+    if (shader.has_surface_raytrace) {
       flag |= SD_HAS_RAYTRACE;
     }
-    if (shader->has_volume) {
+    if (shader.has_volume) {
       flag |= SD_HAS_VOLUME;
       /* TODO: this could check more fine grained, to skip useless volumes enclosed inside an
        * opaque bsdf. */
       flag |= SD_HAS_TRANSPARENT_SHADOW;
     }
     /* in this case we can assume transparent surface */
-    if (shader->has_volume_connected && !shader->has_surface) {
+    if (shader.has_volume_connected && !shader.has_surface) {
       flag |= SD_HAS_ONLY_VOLUME;
     }
-    if (shader->has_volume && shader->has_volume_spatial_varying) {
+    if (shader.has_volume && shader.has_volume_spatial_varying) {
       flag |= SD_HETEROGENEOUS_VOLUME;
     }
-    if (shader->has_volume_attribute_dependency) {
+    if (shader.has_volume_attribute_dependency) {
       flag |= SD_NEED_VOLUME_ATTRIBUTES;
     }
-    if (shader->has_bssrdf_bump) {
+    if (shader.has_bssrdf_bump) {
       flag |= SD_HAS_BSSRDF_BUMP;
     }
-    if (shader->get_volume_sampling_method() == VOLUME_SAMPLING_EQUIANGULAR) {
+    if (shader.get_volume_sampling_method() == VOLUME_SAMPLING_EQUIANGULAR) {
       flag |= SD_VOLUME_EQUIANGULAR;
     }
-    if (shader->get_volume_sampling_method() == VOLUME_SAMPLING_MULTIPLE_IMPORTANCE) {
+    if (shader.get_volume_sampling_method() == VOLUME_SAMPLING_MULTIPLE_IMPORTANCE) {
       flag |= SD_VOLUME_MIS;
     }
-    if (shader->get_volume_interpolation_method() == VOLUME_INTERPOLATION_CUBIC) {
+    if (shader.get_volume_interpolation_method() == VOLUME_INTERPOLATION_CUBIC) {
       flag |= SD_VOLUME_CUBIC;
     }
-    if (shader->has_bump_from_displacement) {
+    if (shader.has_bump_from_displacement) {
       flag |= SD_HAS_BUMP_FROM_DISPLACEMENT;
     }
-    if (shader->has_bump_from_surface) {
+    if (shader.has_bump_from_surface) {
       flag |= SD_HAS_BUMP_FROM_SURFACE;
     }
-    if (shader->get_displacement_method() != DISPLACE_BUMP) {
+    if (shader.get_displacement_method() != DISPLACE_BUMP) {
       flag |= SD_HAS_DISPLACEMENT;
     }
-    if (shader->get_use_bump_map_correction()) {
+    if (shader.get_use_bump_map_correction()) {
       flag |= SD_USE_BUMP_MAP_CORRECTION;
     }
 
     /* constant emission check */
-    if (shader->emission_is_constant) {
+    if (shader.emission_is_constant) {
       flag |= SD_HAS_CONSTANT_EMISSION;
     }
 
-    if (shader->has_light_path_node) {
+    if (shader.has_light_path_node) {
       flag |= SD_HAS_LIGHT_PATH_NODE;
     }
-    if (shader->has_dispersion) {
+    if (shader.has_dispersion) {
       flag |= SD_REQUIRES_WAVELENGTH;
     }
 
     const uint32_t cryptomatte_id = util_murmur_hash3(
-        shader->name.c_str(), shader->name.length(), 0);
+        shader.name.c_str(), shader.name.length(), 0);
 
     /* regular shader */
     kshader->flags = flag;
-    kshader->pass_id = shader->get_pass_id();
-    kshader->constant_emission[0] = shader->emission_estimate.x;
-    kshader->constant_emission[1] = shader->emission_estimate.y;
-    kshader->constant_emission[2] = shader->emission_estimate.z;
+    kshader->pass_id = shader.get_pass_id();
+    kshader->constant_emission[0] = shader.emission_estimate.x;
+    kshader->constant_emission[1] = shader.emission_estimate.y;
+    kshader->constant_emission[2] = shader.emission_estimate.z;
     kshader->cryptomatte_id = util_hash_to_float(cryptomatte_id);
     kshader++;
 
@@ -874,18 +874,18 @@ uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph) const
 {
   uint64_t kernel_features = 0;
 
-  for (ShaderNode *node : graph.nodes) {
-    kernel_features |= node->get_feature();
-    if (node->special_type == SHADER_SPECIAL_TYPE_CLOSURE) {
-      const BsdfBaseNode &bsdf_node = *static_cast<BsdfBaseNode *>(node);
+  for (ShaderNode &node : graph.nodes) {
+    kernel_features |= node.get_feature();
+    if (node.special_type == SHADER_SPECIAL_TYPE_CLOSURE) {
+      const BsdfBaseNode &bsdf_node = static_cast<BsdfBaseNode &>(node);
       if (CLOSURE_IS_VOLUME(bsdf_node.get_closure_type())) {
         kernel_features |= KERNEL_FEATURE_NODE_VOLUME;
       }
     }
-    if (node->has_surface_bssrdf()) {
+    if (node.has_surface_bssrdf()) {
       kernel_features |= KERNEL_FEATURE_SUBSURFACE;
     }
-    if (node->has_surface_transparent()) {
+    if (node.has_surface_transparent()) {
       kernel_features |= KERNEL_FEATURE_TRANSPARENT;
     }
   }
@@ -902,7 +902,7 @@ uint64_t ShaderManager::get_kernel_features(Scene &scene) const
 {
   uint64_t kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
   for (int i = 0; i < scene.shaders.size(); i++) {
-    Shader &shader = *scene.shaders[i];
+    Shader &shader = scene.shaders[i];
     if (!shader.reference_count()) {
       continue;
     }
@@ -944,14 +944,14 @@ string ShaderManager::get_cryptomatte_materials(const Scene &scene) const
 {
   string manifest = "{";
   unordered_set<ustring> materials;
-  for (const Shader *shader : scene.shaders) {
-    if (materials.contains(shader->name)) {
+  for (const Shader &shader : scene.shaders) {
+    if (materials.contains(shader.name)) {
       continue;
     }
-    materials.insert(shader->name);
+    materials.insert(shader.name);
     const uint32_t cryptomatte_id = util_murmur_hash3(
-        shader->name.c_str(), shader->name.length(), 0);
-    manifest += string_printf("\"%s\":\"%08x\",", shader->name.c_str(), cryptomatte_id);
+        shader.name.c_str(), shader.name.length(), 0);
+    manifest += string_printf("\"%s\":\"%08x\",", shader.name.c_str(), cryptomatte_id);
   }
   manifest[manifest.size() - 1] = '}';
   return manifest;

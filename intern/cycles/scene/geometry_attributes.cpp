@@ -50,8 +50,8 @@ bool Geometry::need_attribute(const Scene &scene, ustring name) const
     return false;
   }
 
-  for (const Shader *shader : scene.shaders) {
-    if (shader->global_attributes.find(name)) {
+  for (const Shader &shader : scene.shaders) {
+    if (shader.global_attributes.find(name)) {
       return true;
     }
   }
@@ -165,7 +165,7 @@ void GeometryManager::update_svm_attributes(
   size_t attr_map_size = 0;
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry &geom = *scene.geometry[i];
+    Geometry &geom = scene.geometry[i];
     geom.attr_map_offset = attr_map_size;
 
     size_t attr_count = 0;
@@ -189,14 +189,14 @@ void GeometryManager::update_svm_attributes(
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    Object *object = scene.objects[i];
+    Object &object = scene.objects[i];
 
     /* only allocate a table for the object if it actually has attributes */
     if (object_attributes[i].size() == 0) {
-      object->attr_map_offset = 0;
+      object.attr_map_offset = 0;
     }
     else {
-      object->attr_map_offset = attr_map_size;
+      object.attr_map_offset = attr_map_size;
       attr_map_size += (object_attributes[i].size() + 1) * ATTR_PRIM_TYPES;
     }
   }
@@ -214,7 +214,7 @@ void GeometryManager::update_svm_attributes(
   memset(attr_map.data(), 0, attr_map.size_bytes());
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    const Geometry &geom = *scene.geometry[i];
+    const Geometry &geom = scene.geometry[i];
     const AttributeRequestSet &attributes = geom_attributes[i];
 
     /* set geometry attributes */
@@ -246,12 +246,12 @@ void GeometryManager::update_svm_attributes(
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    const Object *object = scene.objects[i];
+    const Object &object = scene.objects[i];
     const AttributeRequestSet &attributes = object_attributes[i];
 
     /* set object attributes */
     if (attributes.size() > 0) {
-      size_t index = object->attr_map_offset;
+      size_t index = object.attr_map_offset;
 
       for (const AttributeRequest &req : attributes.requests) {
         uint64_t id;
@@ -266,7 +266,7 @@ void GeometryManager::update_svm_attributes(
         index += ATTR_PRIM_TYPES;
       }
 
-      emit_attribute_map_terminator(attr_map, index, true, object->geometry->attr_map_offset);
+      emit_attribute_map_terminator(attr_map, index, true, object.geometry->attr_map_offset);
     }
   }
 
@@ -595,7 +595,7 @@ void GeometryManager::device_update_attributes(Device &device,
   scene.need_global_attributes(global_attributes);
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry &geom = *scene.geometry[i];
+    Geometry &geom = scene.geometry[i];
 
     geom.index = i;
     geom_attributes[i].add(global_attributes);
@@ -640,11 +640,11 @@ void GeometryManager::device_update_attributes(Device &device,
   object_attribute_values.reserve(scene.objects.size());
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    Object &object = *scene.objects[i];
+    Object &object = scene.objects[i];
     Geometry &geom = *object.geometry;
     const size_t geom_idx = geom.index;
 
-    assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == &geom);
+    assert(geom_idx < scene.geometry.size() && &scene.geometry[geom_idx] == &geom);
 
     object_attribute_values.push_back(AttributeSet(geom, ATTR_PRIM_GEOMETRY));
 
@@ -676,7 +676,7 @@ void GeometryManager::device_update_attributes(Device &device,
   AttributeTableBuilder builder(dscene);
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry &geom = *scene.geometry[i];
+    Geometry &geom = scene.geometry[i];
     const AttributeRequestSet &attributes = geom_attributes[i];
     unordered_set<const Attribute *> reserved;
     for (const AttributeRequest &req : attributes.requests) {
@@ -700,10 +700,10 @@ void GeometryManager::device_update_attributes(Device &device,
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    Object *object = scene.objects[i];
+    Object &object = scene.objects[i];
 
     for (const Attribute &attr : object_attribute_values[i].attributes) {
-      builder.reserve(*object->geometry, &attr, ATTR_PRIM_GEOMETRY);
+      builder.reserve(*object.geometry, &attr, ATTR_PRIM_GEOMETRY);
     }
   }
 
@@ -723,7 +723,7 @@ void GeometryManager::device_update_attributes(Device &device,
 
   /* Fill in attributes. */
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry &geom = *scene.geometry[i];
+    Geometry &geom = scene.geometry[i];
     AttributeRequestSet &attributes = geom_attributes[i];
 
     unordered_map<const Attribute *, const AttributeRequest *> added;
@@ -754,7 +754,7 @@ void GeometryManager::device_update_attributes(Device &device,
   }
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    Object *object = scene.objects[i];
+    Object &object = scene.objects[i];
     AttributeRequestSet &attributes = object_attributes[i];
     const AttributeSet &values = object_attribute_values[i];
 
@@ -776,7 +776,7 @@ void GeometryManager::device_update_attributes(Device &device,
         attr->modified |= attributes_need_realloc[int(Attribute::kernel_type(*attr))];
       }
 
-      builder.add(object->geometry, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
+      builder.add(object.geometry, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
 
       if (progress.get_cancel()) {
         return;

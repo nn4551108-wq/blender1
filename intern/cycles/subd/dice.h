@@ -33,7 +33,7 @@ struct SubdParams {
   Camera *camera = nullptr;
   Transform objecttoworld = transform_identity();
 
-  SubdParams(Mesh *mesh_, bool ptex_ = false) : mesh(mesh_), ptex(ptex_) {}
+  SubdParams(Mesh &mesh_, bool ptex_ = false) : mesh(&mesh_), ptex(ptex_) {}
 };
 
 class EdgeDice {

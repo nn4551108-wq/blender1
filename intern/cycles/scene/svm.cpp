@@ -83,7 +83,7 @@ void SVMShaderManager::device_update_specific(Device &device,
   vector<array<int>> shader_svm_nodes(num_shaders);
   for (int i = 0; i < num_shaders; i++) {
     task_pool.push([this, &scene, &progress, &shader_svm_nodes, i] {
-      device_update_shader(scene, *scene.shaders[i], progress, shader_svm_nodes[i]);
+      device_update_shader(scene, scene.shaders[i], progress, shader_svm_nodes[i]);
     });
   }
   task_pool.wait_work();
@@ -105,7 +105,7 @@ void SVMShaderManager::device_update_specific(Device &device,
 
   int node_offset = num_shaders * jump_node_size;
   for (int i = 0; i < num_shaders; i++) {
-    Shader &shader = *scene.shaders[i];
+    Shader &shader = scene.shaders[i];
 
     shader.clear_modified();
     if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
@@ -367,13 +367,13 @@ SVMStackOffset SVMCompiler::output(ShaderOutput &shader_output)
   return (!shader_output.links.empty()) ? stack_assign(shader_output) : SVM_STACK_INVALID;
 }
 
-void SVMCompiler::stack_link(const ShaderInput *input, ShaderOutput &output)
+void SVMCompiler::stack_link(const ShaderInput &input, ShaderOutput &output)
 {
   if (output.stack_offset == SVM_STACK_INVALID) {
-    assert(input->link);
-    assert(stack_size(output.type()) == stack_size(input->link->type()));
+    assert(input.link);
+    assert(stack_size(output.type()) == stack_size(input.link->type()));
 
-    output.stack_offset = input->link->stack_offset;
+    output.stack_offset = input.link->stack_offset;
     const int size = stack_size(output);
 
     for (int i = 0; i < size; i++) {
@@ -406,8 +406,8 @@ void SVMCompiler::stack_clear_users(ShaderNode &node, const ShaderNodeSet &done)
    * of stack assignment code and every SVM node implementation. It's not obvious if it's
    * worth it. */
 
-  for (ShaderInput *input : node.inputs) {
-    ShaderOutput *output = input->link;
+  for (ShaderInput &input : node.inputs) {
+    ShaderOutput *output = input.link;
 
     if (output && output->stack_offset != SVM_STACK_INVALID && is_sole_user(&node, *output, done))
     {
@@ -423,10 +423,10 @@ void SVMCompiler::stack_clear_users(ShaderNode &node, const ShaderNodeSet &done)
 
 void SVMCompiler::stack_clear_temporary(ShaderNode &node)
 {
-  for (ShaderInput *input : node.inputs) {
-    if (!input->link && input->stack_offset != SVM_STACK_INVALID) {
-      stack_clear_offset(*input, input->stack_offset);
-      input->stack_offset = SVM_STACK_INVALID;
+  for (ShaderInput &input : node.inputs) {
+    if (!input.link && input.stack_offset != SVM_STACK_INVALID) {
+      stack_clear_offset(input, input.stack_offset);
+      input.stack_offset = SVM_STACK_INVALID;
     }
   }
 }
@@ -517,18 +517,18 @@ void SVMCompiler::stack_zero_incomplete_derivatives(const ShaderNode &node)
 
   /* Zero derivatives. Note we can not use add_value_node since it will
    * automatically write derivatives. */
-  for (const ShaderOutput *output : node.outputs) {
-    if (output->stack_offset == SVM_STACK_INVALID) {
+  for (const ShaderOutput &output : node.outputs) {
+    if (output.stack_offset == SVM_STACK_INVALID) {
       continue;
     }
-    const int base_size = stack_size(output->type());
+    const int base_size = stack_size(output.type());
     if (base_size == 3) {
-      add_value_node(nullptr, zero_float3(), output->stack_offset + 3);
-      add_value_node(nullptr, zero_float3(), output->stack_offset + 6);
+      add_value_node(nullptr, zero_float3(), output.stack_offset + 3);
+      add_value_node(nullptr, zero_float3(), output.stack_offset + 6);
     }
     else if (base_size == 1) {
-      add_value_node(nullptr, 0.0f, output->stack_offset + 1);
-      add_value_node(nullptr, 0.0f, output->stack_offset + 2);
+      add_value_node(nullptr, 0.0f, output.stack_offset + 1);
+      add_value_node(nullptr, 0.0f, output.stack_offset + 2);
     }
   }
 }
@@ -557,8 +557,8 @@ void SVMCompiler::find_dependencies(ShaderNodeSet &dependencies,
   ShaderNode *node = (input.link) ? input.link->parent : nullptr;
   if (node != nullptr && !done.contains(node) && node != skip_node && !dependencies.contains(node))
   {
-    for (ShaderInput *in : node->inputs) {
-      find_dependencies(dependencies, done, *in, skip_node);
+    for (ShaderInput &in : node->inputs) {
+      find_dependencies(dependencies, done, in, skip_node);
     }
     dependencies.insert(node);
   }
@@ -595,9 +595,9 @@ int SVMCompiler::stack_node_output_size(const ShaderNode &node) const
 {
   /* Compute stack size that will be allocated by this node. */
   int size = 0;
-  for (const ShaderOutput *output : node.outputs) {
-    if (!output->links.empty() && output->stack_offset == SVM_STACK_INVALID) {
-      size += stack_size(*output);
+  for (const ShaderOutput &output : node.outputs) {
+    if (!output.links.empty() && output.stack_offset == SVM_STACK_INVALID) {
+      size += stack_size(output);
     }
   }
   return size;
@@ -630,9 +630,9 @@ void SVMCompiler::generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &
   /* Producer nodes feeding into #node that have not been scheduled yet. */
   auto get_producers = [&](const ShaderNode *node, vector<ShaderNode *> &producers) {
     producers.clear();
-    for (const ShaderInput *input : node->inputs) {
-      if (input->link) {
-        ShaderNode *producer = input->link->parent;
+    for (const ShaderInput &input : node->inputs) {
+      if (input.link) {
+        ShaderNode *producer = input.link->parent;
         if (!done_flag[producer->id] &&
             std::find(producers.begin(), producers.end(), producer) == producers.end())
         {
@@ -650,8 +650,8 @@ void SVMCompiler::generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &
       continue;
     }
     consumers.clear();
-    for (const ShaderOutput *output : node->outputs) {
-      for (const ShaderInput *in : output->links) {
+    for (const ShaderOutput &output : node->outputs) {
+      for (const ShaderInput *in : output.links) {
         ShaderNode *consumer = in->parent;
         if (!done_flag[consumer->id] && nodes.contains(consumer) &&
             std::find(consumers.begin(), consumers.end(), consumer) == consumers.end())
@@ -718,8 +718,8 @@ void SVMCompiler::generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &
     }
     compute_sethi_ullman_number(node);
     bool is_sink = true;
-    for (const ShaderOutput *output : node->outputs) {
-      for (const ShaderInput *in : output->links) {
+    for (const ShaderOutput &output : node->outputs) {
+      for (const ShaderInput *in : output.links) {
         if (!done_flag[in->parent->id] && nodes.contains(in->parent)) {
           is_sink = false;
           break;
@@ -766,10 +766,10 @@ void SVMCompiler::generate_closure_node(ShaderNode &node, CompilerState &state)
   }
 
   /* execute dependencies for closure */
-  for (ShaderInput *in : node.inputs) {
-    if (in->link != nullptr) {
+  for (ShaderInput &in : node.inputs) {
+    if (in.link != nullptr) {
       ShaderNodeSet dependencies;
-      find_dependencies(dependencies, state.nodes_done, *in);
+      find_dependencies(dependencies, state.nodes_done, in);
       generate_svm_nodes(dependencies, state);
     }
   }
@@ -819,9 +819,9 @@ void SVMCompiler::generated_shared_closure_nodes(ShaderNode &root_node,
     generate_multi_closure(root_node, node, state);
   }
   else {
-    for (ShaderInput *in : node->inputs) {
-      if (in->type() == SocketType::CLOSURE && in->link) {
-        generated_shared_closure_nodes(root_node, in->link->parent, state, shared);
+    for (ShaderInput &in : node->inputs) {
+      if (in.type() == SocketType::CLOSURE && in.link) {
+        generated_shared_closure_nodes(root_node, in.link->parent, state, shared);
       }
     }
   }
@@ -831,14 +831,14 @@ void SVMCompiler::find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
                                                   ShaderGraph &graph,
                                                   const CompilerState &state) const
 {
-  for (ShaderNode *node : graph.nodes) {
-    if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
-      OutputAOVNode *aov_node = static_cast<OutputAOVNode *>(node);
+  for (ShaderNode &node : graph.nodes) {
+    if (node.special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
+      OutputAOVNode *aov_node = static_cast<OutputAOVNode *>(&node);
       if (aov_node->offset >= 0) {
         aov_nodes.insert(aov_node);
-        for (ShaderInput *in : node->inputs) {
-          if (in->link != nullptr) {
-            find_dependencies(aov_nodes, state.nodes_done, *in);
+        for (ShaderInput &in : node.inputs) {
+          if (in.link != nullptr) {
+            find_dependencies(aov_nodes, state.nodes_done, in);
           }
         }
       }
@@ -897,9 +897,9 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
        * happens when a node of current subbranch is used by a parent
        * node or so */
       if (&root_node != node) {
-        for (ShaderInput *in : root_node.inputs) {
+        for (ShaderInput &in : root_node.inputs) {
           ShaderNodeSet rootdeps;
-          find_dependencies(rootdeps, state.nodes_done, *in, node);
+          find_dependencies(rootdeps, state.nodes_done, in, node);
           set_intersection(rootdeps.begin(),
                            rootdeps.end(),
                            cl1deps.begin(),
@@ -1011,10 +1011,10 @@ static void mark_nodes_requiring_derivatives(const SVMCompiler &compiler,
   queue<ShaderNode *> traverse_queue;
   ShaderNodeSet scheduled;
   /* Check if texture nodes need derivatives. */
-  for (ShaderNode *node : graph.nodes) {
-    if (node->is_texture_node_and_needs_derivatives(compiler)) {
-      traverse_queue.push(node);
-      scheduled.insert(node);
+  for (ShaderNode &node : graph.nodes) {
+    if (node.is_texture_node_and_needs_derivatives(compiler)) {
+      traverse_queue.push(&node);
+      scheduled.insert(&node);
     }
   }
   /* Mark all ancestors of texture nodes as requiring derivatives, if the texture nodes themselves
@@ -1024,15 +1024,15 @@ static void mark_nodes_requiring_derivatives(const SVMCompiler &compiler,
     traverse_queue.pop();
     node.set_need_derivatives();
     LOG_DEBUG << "Marking " << node.name << " as requiring derivatives";
-    for (const ShaderInput *input : node.inputs) {
-      if (input->link == nullptr) {
+    for (const ShaderInput &input : node.inputs) {
+      if (input.link == nullptr) {
         continue;
       }
-      if (scheduled.contains(input->link->parent)) {
+      if (scheduled.contains(input.link->parent)) {
         continue;
       }
-      traverse_queue.push(input->link->parent);
-      scheduled.insert(input->link->parent);
+      traverse_queue.push(input.link->parent);
+      scheduled.insert(input.link->parent);
     }
   }
 }
@@ -1084,13 +1084,13 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
   memset((void *)&active_stack, 0, sizeof(active_stack));
   current_svm_nodes.clear();
 
-  for (ShaderNode *node : graph.nodes) {
-    node->added_to_svm = false;
-    for (ShaderInput *input : node->inputs) {
-      input->stack_offset = SVM_STACK_INVALID;
+  for (ShaderNode &node : graph.nodes) {
+    node.added_to_svm = false;
+    for (ShaderInput &input : node.inputs) {
+      input.stack_offset = SVM_STACK_INVALID;
     }
-    for (ShaderOutput *output : node->outputs) {
-      output->stack_offset = SVM_STACK_INVALID;
+    for (ShaderOutput &output : node.outputs) {
+      output.stack_offset = SVM_STACK_INVALID;
     }
   }
 
@@ -1277,8 +1277,8 @@ string SVMCompiler::Summary::full_report() const
 SVMCompiler::CompilerState::CompilerState(const ShaderGraph &graph)
 {
   int max_id = 0;
-  for (const ShaderNode *node : graph.nodes) {
-    max_id = max(node->id, max_id);
+  for (const ShaderNode &node : graph.nodes) {
+    max_id = max(node.id, max_id);
   }
   nodes_done_flag.resize(max_id + 1, false);
   node_feature_mask = 0;

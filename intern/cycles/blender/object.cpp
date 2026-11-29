@@ -636,10 +636,10 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
 
   /* Check which geometry already has motion blur so it can be skipped. */
   geometry_motion_attribute_synced.clear();
-  for (Geometry *geom : scene.geometry) {
-    const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
+  for (Geometry &geom : scene.geometry) {
+    const Attribute *attr_P = geom.attributes.find(ATTR_STD_POSITION);
     if (attr_P && attr_P->has_motion()) {
-      geometry_motion_attribute_synced.insert(geom);
+      geometry_motion_attribute_synced.insert(&geom);
     }
   }
 

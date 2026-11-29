@@ -100,7 +100,8 @@ class ImageCache {
   static const int TILE_IMAGE_MAX_TILES = 64;
   static_assert(TILE_IMAGE_MAX_TILES <= sizeof(uint64_t) * 8);
 
-  unique_ptr_vector<DeviceImage> images;
+  /* Null for freed slots. */
+  vector<unique_ptr<DeviceImage>> images;
   unordered_map<DeviceImageKey, size_t, DeviceImageKey::Hash> images_first_free;
 
   unordered_set<device_image *> deferred_updates;
