@@ -941,6 +941,12 @@ std::string Extractor::field_slot(const FieldDecl *field)
           pointee_name(field->getType()),
           rd->getNameAsString()});
     fact({"B", key});
+    /* The same field in translation units with another namespace, like the CUDA kernel. */
+    std::string file;
+    unsigned offset = 0;
+    if (resolve_edit_loc(field->getLocation(), false, file, offset)) {
+      fact({"DL", key, file + ":" + std::to_string(offset) + "#field"});
+    }
   }
   return key;
 }
