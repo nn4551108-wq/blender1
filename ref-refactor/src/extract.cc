@@ -4674,6 +4674,29 @@ void Extractor::sink(const Expr *arg,
     edit(inner->getBeginLoc(), 0, "*", {s});
     return;
   }
+  /* "p + i" becomes "p[i]" rather than "*(p + i)". */
+  if (const auto *bo = dyn_cast<BinaryOperator>(inner)) {
+    const Expr *lhs = bo->getLHS();
+    const Expr *rhs = bo->getRHS();
+    const Expr *base = lhs->IgnoreImpCasts();
+    /* "[]" binds tighter than unary and binary operators on the left. */
+    const bool postfix = isa<DeclRefExpr>(base) || isa<MemberExpr>(base) ||
+                         isa<ArraySubscriptExpr>(base) || isa<CallExpr>(base) ||
+                         isa<ParenExpr>(base);
+    if (bo->getOpcode() == BO_Add && lhs->getType()->isPointerType() && postfix &&
+        !bo->getBeginLoc().isMacroID() && !bo->getEndLoc().isMacroID() &&
+        !lhs->getEndLoc().isMacroID() && !rhs->getBeginLoc().isMacroID())
+    {
+      const SourceLocation lhs_end = Lexer::getLocForEndOfToken(
+          lhs->getEndLoc(), 0, sm_, ctx_.getLangOpts());
+      const unsigned length = sm_.getFileOffset(rhs->getBeginLoc()) - sm_.getFileOffset(lhs_end);
+      const SourceLocation rhs_end = Lexer::getLocForEndOfToken(
+          rhs->getEndLoc(), 0, sm_, ctx_.getLangOpts());
+      edit(lhs_end, length, "[", {s});
+      edit(rhs_end, 0, "]", {s});
+      return;
+    }
+  }
   insert_before(expr, "*", {s});
 }
 
