@@ -356,7 +356,7 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      return kernel_embree_intersect_volume(kg, &ray, isect, visibility);
+      return kernel_embree_intersect_volume(kg, ray, isect, visibility);
     }
   }
 #    endif
@@ -394,7 +394,7 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
 
 ccl_device_intersect uint scene_intersect_volume(KernelGlobals kg,
                                                  const ccl_private Ray &ray,
-                                                 ccl_private Intersection *isect,
+                                                 ccl_private Intersection isect[],
                                                  const uint max_hits,
                                                  const uint visibility)
 {
@@ -406,7 +406,7 @@ ccl_device_intersect uint scene_intersect_volume(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      return kernel_embree_intersect_volume(kg, &ray, isect, max_hits, visibility);
+      return kernel_embree_intersect_volume(kg, ray, isect, max_hits, visibility);
     }
   }
 #    endif

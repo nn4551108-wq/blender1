@@ -77,7 +77,7 @@ ccl_device_forceinline bool bvh_unaligned_node_intersect_child(KernelGlobals kg,
                                                                const float tmax,
                                                                const int node_addr,
                                                                const int child,
-                                                               float dist[2])
+                                                               ccl_private float &r_dist)
 {
   Transform space = bvh_unaligned_node_fetch_space(kg, node_addr, child);
   float3 aligned_dir = transform_direction(&space, dir);
@@ -93,7 +93,7 @@ ccl_device_forceinline bool bvh_unaligned_node_intersect_child(KernelGlobals kg,
   const float far_z = max(lower_xyz.z, upper_xyz.z);
   const float tnear = max4(tmin, near_x, near_y, near_z);
   const float tfar = min4(tmax, far_x, far_y, far_z);
-  *dist = tnear;
+  r_dist = tnear;
   return tnear <= tfar;
 }
 
@@ -110,7 +110,7 @@ ccl_device_forceinline int bvh_unaligned_node_intersect(KernelGlobals kg,
 #ifdef __VISIBILITY_FLAG__
   float4 cnodes = kernel_data_fetch(bvh_nodes, node_addr + 0);
 #endif
-  if (bvh_unaligned_node_intersect_child(kg, P, dir, tmin, tmax, node_addr, 0, &dist[0])) {
+  if (bvh_unaligned_node_intersect_child(kg, P, dir, tmin, tmax, node_addr, 0, dist[0])) {
 #ifdef __VISIBILITY_FLAG__
     if ((__float_as_uint(cnodes.x) & visibility))
 #endif
@@ -118,7 +118,7 @@ ccl_device_forceinline int bvh_unaligned_node_intersect(KernelGlobals kg,
       mask |= 1;
     }
   }
-  if (bvh_unaligned_node_intersect_child(kg, P, dir, tmin, tmax, node_addr, 1, &dist[1])) {
+  if (bvh_unaligned_node_intersect_child(kg, P, dir, tmin, tmax, node_addr, 1, dist[1])) {
 #ifdef __VISIBILITY_FLAG__
     if ((__float_as_uint(cnodes.y) & visibility))
 #endif

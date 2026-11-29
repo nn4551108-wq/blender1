@@ -761,8 +761,8 @@ ccl_device_intersect void kernel_embree_intersect_shadow_all(KernelGlobals kg,
 #ifdef __VOLUME__
 
 ccl_device_intersect uint kernel_embree_intersect_volume(KernelGlobals kg,
-                                                         const ccl_private Ray *ray,
-                                                         ccl_private Intersection *isect,
+                                                         const ccl_private Ray &ray,
+                                                         ccl_private Intersection isect[],
 #  ifdef __VOLUME_RECORD_ALL__
                                                          const uint max_hits,
 #  endif
@@ -776,9 +776,9 @@ ccl_device_intersect uint kernel_embree_intersect_volume(KernelGlobals kg,
   ctx.max_hits = numhit_t(max_hits);
 #  endif
   ctx.num_hits = numhit_t(0);
-  ctx.ray = ray;
+  ctx.ray = &ray;
   RTCRay rtc_ray;
-  kernel_embree_setup_ray(*ray, rtc_ray, visibility);
+  kernel_embree_setup_ray(ray, rtc_ray, visibility);
   RTCOccludedArguments args;
   rtcInitOccludedArguments(&args);
   args.occluded = reinterpret_cast<RTCOccludedFunctionN>(
