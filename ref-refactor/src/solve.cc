@@ -481,16 +481,21 @@ void Solver::Impl::add_line(const std::string &line)
  */
 bool Solver::Impl::in_inactive_code(const Slot &s) const
 {
+  /* Free functions can't be named as members, like "geom->is_mesh()". */
   auto it = skipped_name_regions.find(s.fname);
-  if (it == skipped_name_regions.end()) {
-    return false;
-  }
   if (s.class_name.empty()) {
-    return true;
+    return it != skipped_name_regions.end();
   }
-  for (const int region : it->second) {
-    if (skipped_regions[region].count(s.class_name)) {
-      return true;
+  /* Methods and fields, only when the class is named in the same region. */
+  for (const std::string &name : {s.fname, "." + s.fname}) {
+    auto it = skipped_name_regions.find(name);
+    if (it == skipped_name_regions.end()) {
+      continue;
+    }
+    for (const int region : it->second) {
+      if (skipped_regions[region].count(s.class_name)) {
+        return true;
+      }
     }
   }
   return false;

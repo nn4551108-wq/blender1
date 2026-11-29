@@ -3,6 +3,11 @@ struct Ray {
   int b;
 };
 
+static int ray_a(const Ray &ray)
+{
+  return ray.a;
+}
+
 static int ray_b(const Ray &ray)
 {
   return ray.b;

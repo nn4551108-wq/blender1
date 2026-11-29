@@ -53,11 +53,13 @@ std::string normalize_path(const std::string &path)
   return std::string(abs);
 }
 
-std::vector<std::string> lex_identifiers(std::string_view text)
+std::vector<std::string> lex_identifiers(std::string_view text, const bool mark_members)
 {
   std::vector<std::string> result;
   size_t i = 0;
   const size_t n = text.size();
+  /* After "." or "->", the identifier names a member. */
+  bool member = false;
   auto is_ident_start = [](char c) { return std::isalpha((unsigned char)c) || c == '_'; };
   auto is_ident = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
   while (i < n) {
@@ -77,20 +79,32 @@ std::vector<std::string> lex_identifiers(std::string_view text)
         i += (text[i] == '\\') ? 2 : 1;
       }
       i++;
+      member = false;
     }
     else if (is_ident_start(c)) {
       const size_t start = i;
       while (i < n && is_ident(text[i])) {
         i++;
       }
-      result.emplace_back(text.substr(start, i - start));
+      result.emplace_back(std::string(member && mark_members ? "." : "") +
+                          std::string(text.substr(start, i - start)));
+      member = false;
     }
     else if (std::isdigit((unsigned char)c)) {
       while (i < n && is_ident(text[i])) {
         i++;
       }
+      member = false;
     }
     else {
+      if (c == '.' || (c == '-' && i + 1 < n && text[i + 1] == '>')) {
+        member = true;
+        i += (c == '.') ? 1 : 2;
+        continue;
+      }
+      if (!std::isspace((unsigned char)c)) {
+        member = false;
+      }
       i++;
     }
   }
@@ -127,7 +141,7 @@ std::vector<std::string> extract_unparsed_file(const std::string &path)
   }
   const std::string_view text = (*buffer)->getBuffer();
   std::set<std::string> facts;
-  const std::vector<std::string> names = lex_identifiers(text);
+  const std::vector<std::string> names = lex_identifiers(text, true);
   facts.insert(region_fact(path, std::set<std::string>(names.begin(), names.end())));
   for (const std::string &name : lex_defines(text)) {
     facts.insert("SKD\t" + name);
@@ -142,8 +156,12 @@ struct SkippedRange {
   FileID fid;
   unsigned begin;
   unsigned end;
+  /** Identifiers, prefixed with "." when accessed as a member. */
   std::set<std::string> identifiers;
   std::string loc;
+  /** Lines between the directives, empty when there are none. */
+  unsigned content_begin = 0;
+  unsigned content_end = 0;
   /**
    * Active in another inclusion of the same header, like Cycles BVH traversal
    * included once per feature set. Its code is analyzed there, for slots
@@ -177,8 +195,16 @@ class SkippedRangeCollector : public PPCallbacks {
     skipped.fid = fid;
     skipped.begin = begin_offset;
     skipped.end = end_offset;
-    for (std::string &name : lex_identifiers(text)) {
+    for (std::string &name : lex_identifiers(text, true)) {
       skipped.identifiers.insert(std::move(name));
+    }
+    /* Content without the directive lines, which are shared by the ranges of
+     * "#if" and "#else" branches. */
+    const size_t first_newline = text.find('\n');
+    const size_t last_newline = text.rfind('\n');
+    if (first_newline != std::string_view::npos && first_newline < last_newline) {
+      skipped.content_begin = begin_offset + unsigned(first_newline) + 1;
+      skipped.content_end = begin_offset + unsigned(last_newline);
     }
     for (std::string &name : lex_defines(text)) {
       defines.insert(std::move(name));
@@ -210,7 +236,7 @@ class SkippedRangeCollector : public PPCallbacks {
     }
     for (SkippedRange &range : ranges_) {
       OptionalFileEntryRef entry = sm_.getFileEntryRefForID(range.fid);
-      if (!entry) {
+      if (!entry || range.content_begin == range.content_end) {
         continue;
       }
       for (const FileID other : inclusions_[&entry->getFileEntry()]) {
@@ -219,7 +245,8 @@ class SkippedRangeCollector : public PPCallbacks {
         }
         bool overlap = false;
         for (const SkippedRange *o : by_fid[other]) {
-          overlap |= o->begin < range.end && range.begin < o->end;
+          overlap |= o->content_begin < range.content_end &&
+                     range.content_begin < o->content_end;
         }
         if (!overlap) {
           range.covered = true;
@@ -1725,9 +1752,12 @@ SourceLocation Extractor::arrow_loc(const MemberExpr *me)
   if (field == nullptr || !field->isAnonymousStructOrUnion()) {
     return me->getOperatorLoc();
   }
-  const SourceLocation end = me->getBase()->getEndLoc();
+  SourceLocation end = me->getBase()->getEndLoc();
   if (end.isMacroID()) {
-    return SourceLocation();
+    if (!sm_.isMacroArgExpansion(end)) {
+      return SourceLocation();
+    }
+    end = sm_.getSpellingLoc(end);
   }
   const std::optional<Token> token = Lexer::findNextToken(end, sm_, ctx_.getLangOpts());
   if (!token || !token->is(tok::arrow)) {
@@ -1785,7 +1815,8 @@ void Extractor::macro_uses(const DeclRefExpr *dre, const VarInfo &vi)
   bool const_only = false;
   if (const auto *me = dyn_cast_or_null<MemberExpr>(p)) {
     if (me->isArrow() && me->getBase() == cur && isa<FieldDecl>(me->getMemberDecl())) {
-      op_loc = me->getOperatorLoc();
+      /* Anonymous members have no operator location, the "->" follows the base. */
+      op_loc = me->getOperatorLoc().isValid() ? me->getOperatorLoc() : me->getBase()->getEndLoc();
     }
   }
   else if (const auto *uo = dyn_cast_or_null<UnaryOperator>(p)) {
