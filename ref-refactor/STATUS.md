@@ -33,8 +33,16 @@ ones. Host code is left for spans.
 
 The extra commands parse the CUDA kernel with clang, so `__KERNEL_GPU__` code
 is analyzed and edited like CPU code. It needs the CUDA toolkit
-(`--cuda-path`), not nvcc builds. OptiX, Metal, oneAPI and HIP-RT code is
-still only lexed: names appearing there block conversion.
+(`--cuda-path`), not nvcc builds.
+
+OptiX, Metal, oneAPI and HIP-RT code, and code inactive in all parsed
+configurations, is lexed. Calls there that resolve to a unique function by
+name and number of arguments are edited as text, like `&x` to `x` or `p` to
+`*p`, and so are `p->member` and `*p` uses of parameters. Other uses of a
+name still block conversion. Manual changes on `ref-refactor-base` are
+needed for functions with a second definition in such code, like
+`scene_intersect()` per backend, and must be written in the unconverted
+style, as the tool edits the call sites.
 
 Without tool or hint changes this reproduces the committed code exactly, which
 is a good check. Then `ninja install` in `../build_linux`, `ctest -j4 -R
