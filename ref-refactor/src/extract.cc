@@ -1065,6 +1065,10 @@ void Extractor::declare_pointee_const_edit(TypeLoc tl,
   else if (auto rtl = tl.getAs<LValueReferenceTypeLoc>()) {
     pointee = rtl.getPointeeLoc();
   }
+  else if (auto atl = tl.getAs<ArrayTypeLoc>()) {
+    /* Array parameter, like "T items[4]". */
+    pointee = atl.getElementLoc();
+  }
   if (pointee.isNull()) {
     /* Type spelled through a typedef or auto, const can not be inserted. */
     fact({"E", "", "0", "0", "const ", loc_str(fallback), lits[0]});
