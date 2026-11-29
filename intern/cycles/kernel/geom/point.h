@@ -34,17 +34,17 @@ ccl_device T point_attribute(KernelGlobals kg,
 
 /* Point position */
 
-ccl_device float3 point_position(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float3 point_position(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (sd->type & PRIMITIVE_ANY_POINT) {
+  if (sd.type & PRIMITIVE_ANY_POINT) {
     /* World space center. */
-    const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
-    float3 P = (sd->type & PRIMITIVE_MOTION) ?
-                   make_float3(motion_point(kg, sd->object, sd->prim, sd->time)) :
-                   make_float3(kernel_data_fetch(points, position_offset + sd->prim));
+    const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
+    float3 P = (sd.type & PRIMITIVE_MOTION) ?
+                   make_float3(motion_point(kg, sd.object, sd.prim, sd.time)) :
+                   make_float3(kernel_data_fetch(points, position_offset + sd.prim));
 
-    if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, sd, &P);
+    if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+      object_position_transform(kg, &sd, &P);
     }
 
     return P;
@@ -55,20 +55,20 @@ ccl_device float3 point_position(KernelGlobals kg, const ccl_private ShaderData 
 
 /* Point radius */
 
-ccl_device float point_radius(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float point_radius(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (sd->type & PRIMITIVE_ANY_POINT) {
+  if (sd.type & PRIMITIVE_ANY_POINT) {
     /* World space radius. */
-    const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
-    const float r = kernel_data_fetch(points, position_offset + sd->prim).w;
+    const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
+    const float r = kernel_data_fetch(points, position_offset + sd.prim).w;
 
-    if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+    if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
       return r;
     }
 
     const float normalized_r = r * (1.0f / M_SQRT3_F);
     float3 dir = make_float3(normalized_r, normalized_r, normalized_r);
-    object_dir_transform(kg, *sd, dir);
+    object_dir_transform(kg, sd, dir);
     return len(dir);
   }
 

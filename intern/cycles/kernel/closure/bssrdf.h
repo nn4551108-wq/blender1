@@ -248,7 +248,7 @@ ccl_device_forceinline float bssrdf_pdf(const Spectrum radius, const float r)
 
 /* Setup */
 
-ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData *sd, Spectrum weight)
+ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData &sd, Spectrum weight)
 {
   const float sample_weight = fabsf(average(weight));
   if (sample_weight < CLOSURE_WEIGHT_CUTOFF) {

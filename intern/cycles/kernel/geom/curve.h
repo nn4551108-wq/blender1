@@ -89,39 +89,39 @@ ccl_device T curve_attribute(KernelGlobals kg,
 
 /* Curve thickness */
 
-ccl_device float curve_thickness(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float curve_thickness(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (!(sd->type & PRIMITIVE_CURVE)) {
+  if (!(sd.type & PRIMITIVE_CURVE)) {
     return 0.0f;
   }
 
-  const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
-  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+  const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
+  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
   const int k1 = k0 + 1;
 
   float4 P_curve[2];
 
 #  ifdef __OBJECT_MOTION__
-  if (sd->type & PRIMITIVE_MOTION) {
-    motion_curve_keys_linear(kg, sd->object, sd->time, k0, k1, P_curve);
+  if (sd.type & PRIMITIVE_MOTION) {
+    motion_curve_keys_linear(kg, sd.object, sd.time, k0, k1, P_curve);
   }
   else
 #  endif
   {
-    const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+    const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
     P_curve[0] = kernel_data_fetch(curve_keys, position_offset + k0);
     P_curve[1] = kernel_data_fetch(curve_keys, position_offset + k1);
   }
 
-  float r = 2.0f * ((P_curve[1].w - P_curve[0].w) * sd->u + P_curve[0].w);
+  float r = 2.0f * ((P_curve[1].w - P_curve[0].w) * sd.u + P_curve[0].w);
 
-  if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+  if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
     return r;
   }
 
   const float normalized_r = r * (1.0f / M_SQRT3_F);
   float3 dir = make_float3(normalized_r, normalized_r, normalized_r);
-  object_dir_transform(kg, *sd, dir);
+  object_dir_transform(kg, sd, dir);
   return len(dir);
 }
 

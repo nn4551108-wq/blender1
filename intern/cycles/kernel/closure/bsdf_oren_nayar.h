@@ -138,7 +138,7 @@ ccl_device int bsdf_oren_nayar_sample(const ccl_private ShaderClosure &sc,
 {
   const ccl_private OrenNayarBsdf &bsdf = (const ccl_private OrenNayarBsdf &)sc;
 
-  sample_cos_hemisphere(bsdf.N, rand, &wo, &pdf);
+  sample_cos_hemisphere(bsdf.N, rand, wo, pdf);
 
   if (dot(Ng, wo) > 0.0f) {
     eval = bsdf_oren_nayar_get_intensity(bsdf, bsdf.N, wi, wo);

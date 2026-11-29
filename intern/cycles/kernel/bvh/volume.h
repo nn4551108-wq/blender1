@@ -222,11 +222,11 @@ ccl_device_inline
 }
 
 ccl_device_inline bool BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ray,
-                                         ccl_private Intersection *isect,
+                                         const ccl_private Ray &ray,
+                                         ccl_private Intersection &isect,
                                          const uint visibility)
 {
-  return BVH_FUNCTION_FULL_NAME(BVH)(kg, *ray, *isect, visibility);
+  return BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, isect, visibility);
 }
 
 #undef BVH_FUNCTION_NAME

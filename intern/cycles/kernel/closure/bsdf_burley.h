@@ -71,7 +71,7 @@ ccl_device int bsdf_burley_sample(ccl_private const ShaderClosure &sc,
   float3 N = bsdf.N;
 
   // distribution over the hemisphere
-  sample_cos_hemisphere(N, rand, &wo, &pdf);
+  sample_cos_hemisphere(N, rand, wo, pdf);
 
   if (dot(Ng, wo) > 0.0f) {
     eval = bsdf_burley_get_intensity(bsdf.roughness, bsdf.N, wi, wo);

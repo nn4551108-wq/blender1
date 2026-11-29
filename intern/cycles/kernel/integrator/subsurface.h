@@ -32,7 +32,7 @@ ccl_device_inline bool subsurface_entry_bounce(KernelGlobals kg,
     if (rand_bsdf.x < 0.5f) {
       rand_bsdf.x *= 2.0f;
       float pdf;
-      sample_cos_hemisphere(-bssrdf.N, rand_bsdf, &wo, &pdf);
+      sample_cos_hemisphere(-bssrdf.N, rand_bsdf, wo, pdf);
       return true;
     }
     rand_bsdf.x = 2.0f * (rand_bsdf.x - 0.5f);

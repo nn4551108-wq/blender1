@@ -647,7 +647,7 @@ ccl_device_forceinline void guiding_write_debug_passes(
       if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
         continue;
       }
-      avg_roughness += sc.sample_weight * bsdf_get_specular_roughness_squared(&sc);
+      avg_roughness += sc.sample_weight * bsdf_get_specular_roughness_squared(sc);
       sum_sample_weight += sc.sample_weight;
     }
 

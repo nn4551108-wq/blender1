@@ -443,7 +443,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_hair_info(kg, sd, stack, svm_node_get<SVMNodeHairInfo>(kg, offset));
       break;
       SVM_CASE(NODE_POINT_INFO)
-      svm_node_point_info(kg, &sd, stack, svm_node_get<SVMNodePointInfo>(kg, offset));
+      svm_node_point_info(kg, sd, stack, svm_node_get<SVMNodePointInfo>(kg, offset));
       break;
       SVM_CASE(NODE_TEXTURE_MAPPING)
       svm_node_texture_mapping<float3>(stack, svm_node_get<SVMNodeTextureMapping>(kg, offset));

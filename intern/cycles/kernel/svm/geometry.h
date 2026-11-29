@@ -208,7 +208,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
       break; /* handled as attribute */
     case NODE_INFO_CURVE_THICKNESS: {
 #ifdef __HAIR__
-      data = curve_thickness(kg, &sd);
+      data = curve_thickness(kg, sd);
 #else
       data = 0.0f;
 #endif
@@ -232,7 +232,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
 /* Point Info */
 
 ccl_device_noinline void svm_node_point_info(KernelGlobals kg,
-                                             ccl_private const ShaderData *sd,
+                                             ccl_private const ShaderData &sd,
                                              ccl_private float *ccl_restrict stack,
                                              const ccl_global SVMNodePointInfo &ccl_restrict node)
 {
@@ -256,7 +256,7 @@ ccl_device_noinline void svm_node_point_info(KernelGlobals kg,
   }
 
   (void)kg;
-  (void)sd;
+  (void)&sd;
 }
 
 CCL_NAMESPACE_END

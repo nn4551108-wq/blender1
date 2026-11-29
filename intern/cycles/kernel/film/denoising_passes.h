@@ -107,7 +107,7 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
 
     /* bsdf_get_specular_roughness_squared returns GGX alpha squared (alpha_x*alpha_y). Use sqrtf
      * to get GGX alpha. */
-    const float roughness = sqrtf(bsdf_get_specular_roughness_squared(&sc));
+    const float roughness = sqrtf(bsdf_get_specular_roughness_squared(sc));
 
     /* Transition smoothly from specular to diffuse between 0.0 and 0.15 roughness. */
     const float diffuse_weight = (sc.type == CLOSURE_BSDF_HAIR_HUANG_ID) ?

@@ -497,7 +497,7 @@ ccl_device
         }
         else {
           const ClosureType subsurface_method = data.subsurface_method;
-          ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, closure_weight);
+          ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, closure_weight);
           if (bssrdf) {
             const float3 subsurface_radius = stack_load(stack, data.subsurface_radius);
             const float subsurface_scale = stack_load(stack, data.subsurface_scale);
@@ -700,7 +700,7 @@ ccl_device
         }
         else {
           const ClosureType subsurface_method = CLOSURE_BSSRDF_RANDOM_WALK_ID;
-          ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, closure_weight);
+          ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, closure_weight);
           if (bssrdf) {
             bssrdf->radius = subsurface.radius;
             bssrdf->albedo = subsurface.color;
@@ -1341,7 +1341,7 @@ ccl_device
       N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
-      ccl_private Bssrdf *bssrdf = bssrdf_alloc(&sd, weight);
+      ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, weight);
 
       if (bssrdf) {
         const float scale = stack_load(stack, bsdf_data.scale);
@@ -1417,7 +1417,7 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData &
       float g_D;
       float alpha;
       float mixture;
-      phase_mie_fitted_parameters(d, &g_HG, &g_D, &alpha, &mixture);
+      phase_mie_fitted_parameters(d, g_HG, g_D, alpha, mixture);
       ccl_private HenyeyGreensteinVolume *hg = (ccl_private HenyeyGreensteinVolume *)bsdf_alloc(
           sd, sizeof(HenyeyGreensteinVolume), weight * (1.0f - mixture));
       if (hg) {
@@ -1702,10 +1702,10 @@ ccl_device_noinline void svm_node_closure_holdout(
       return;
     }
 
-    closure_alloc(&sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight * mix_weight);
+    closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight * mix_weight);
   }
   else {
-    closure_alloc(&sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight);
+    closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight);
   }
 
   sd.runtime_flag |= SR_HOLDOUT;

@@ -60,7 +60,7 @@ ccl_device int bsdf_diffuse_sample(const ccl_private ShaderClosure &sc,
   const float3 N = bsdf.N;
 
   // distribution over the hemisphere
-  sample_cos_hemisphere(N, rand, &wo, &pdf);
+  sample_cos_hemisphere(N, rand, wo, pdf);
 
   if (dot(Ng, wo) > 0.0f) {
     eval = make_spectrum(pdf);
@@ -113,7 +113,7 @@ ccl_device int bsdf_translucent_sample(const ccl_private ShaderClosure &sc,
 
   // we are viewing the surface from the right side - send a ray out with cosine
   // distribution over the hemisphere
-  sample_cos_hemisphere(-N, rand, &wo, &pdf);
+  sample_cos_hemisphere(-N, rand, wo, pdf);
   if (dot(Ng, wo) < 0) {
     eval = make_spectrum(pdf);
   }

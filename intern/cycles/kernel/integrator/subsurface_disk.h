@@ -147,7 +147,7 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
       /* Transform normal to world space. */
       Transform itfm;
       object_fetch_transform_motion_test(kg, object, time, &itfm);
-      hit_Ng = normalize(transform_direction_transposed(&itfm, hit_Ng));
+      hit_Ng = normalize(transform_direction_transposed(itfm, hit_Ng));
     }
 
     /* Quickly retrieve P and Ng without setting up ShaderData. */

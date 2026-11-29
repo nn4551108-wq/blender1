@@ -315,12 +315,12 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
 
 ccl_device_inline float3 background_sun_sample(KernelGlobals kg,
                                                const float2 rand,
-                                               ccl_private float *pdf)
+                                               ccl_private float &pdf)
 {
   const float3 N = make_float3(kernel_data.background.sun);
   const float angle = kernel_data.background.sun.w;
   float unused;
-  return sample_uniform_cone(N, one_minus_cos(angle), rand, &unused, pdf);
+  return sample_uniform_cone(N, one_minus_cos(angle), rand, unused, pdf);
 }
 
 ccl_device_inline float background_sun_pdf(KernelGlobals kg, const float3 D)
@@ -396,7 +396,7 @@ ccl_device_inline float3 background_light_sample(KernelGlobals kg,
       rand.x = (rand.x - portal_method_pdf) / sun_method_pdf;
     }
 
-    D = background_sun_sample(kg, rand, &pdf);
+    D = background_sun_sample(kg, rand, pdf);
 
     /* Skip MIS if this is the only method. */
     if (sun_method_pdf == 1.0f) {

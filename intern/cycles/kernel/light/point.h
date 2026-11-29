@@ -37,7 +37,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight &klight,
     if (d_sq > r_sq) {
       /* Outside sphere. */
       const float one_minus_cos = sin_sqr_to_one_minus_cos(r_sq / d_sq);
-      ls.D = sample_uniform_cone(-lightN, one_minus_cos, rand, &cos_theta, &ls.pdf);
+      ls.D = sample_uniform_cone(-lightN, one_minus_cos, rand, cos_theta, ls.pdf);
     }
     else {
       /* Inside sphere. */
@@ -47,7 +47,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight &klight,
         ls.pdf = M_1_2PI_F * 0.5f;
       }
       else {
-        sample_cos_hemisphere(N, rand, &ls.D, &ls.pdf);
+        sample_cos_hemisphere(N, rand, ls.D, ls.pdf);
       }
       cos_theta = -dot(ls.D, lightN);
     }

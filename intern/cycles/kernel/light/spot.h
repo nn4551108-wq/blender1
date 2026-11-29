@@ -68,12 +68,12 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
 
       if (in_volume_segment || one_minus_cos_half_angle < one_minus_cos_half_spot_spread) {
         /* Sample visible part of the sphere. */
-        ls.D = sample_uniform_cone(-lightN, one_minus_cos_half_angle, rand, &cos_theta, &ls.pdf);
+        ls.D = sample_uniform_cone(-lightN, one_minus_cos_half_angle, rand, cos_theta, ls.pdf);
       }
       else {
         /* Sample spread cone. */
         ls.D = sample_uniform_cone(
-            -klight->spot.dir, one_minus_cos_half_spot_spread, rand, &cos_theta, &ls.pdf);
+            -klight->spot.dir, one_minus_cos_half_spot_spread, rand, cos_theta, ls.pdf);
 
         if (!ray_sphere_intersect(
                 P, ls.D, 0.0f, FLT_MAX, klight->co, klight->spot.radius, ls.P, ls.t))
@@ -91,7 +91,7 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
         ls.pdf = M_1_2PI_F * 0.5f;
       }
       else {
-        sample_cos_hemisphere(N, rand, &ls.D, &ls.pdf);
+        sample_cos_hemisphere(N, rand, ls.D, ls.pdf);
       }
       cos_theta = -dot(ls.D, lightN);
     }

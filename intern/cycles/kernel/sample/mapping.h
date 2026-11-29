@@ -70,8 +70,8 @@ ccl_device void make_orthonormals_safe_tangent(const float3 N,
 /* sample direction with cosine weighted distributed in hemisphere */
 ccl_device_inline void sample_cos_hemisphere(const float3 N,
                                              const float2 rand_in,
-                                             ccl_private float3 *wo,
-                                             ccl_private float *pdf)
+                                             ccl_private float3 &wo,
+                                             ccl_private float &pdf)
 {
   const float2 rand = sample_uniform_disk(rand_in);
   const float costheta = safe_sqrtf(1.0f - len_squared(rand));
@@ -79,8 +79,8 @@ ccl_device_inline void sample_cos_hemisphere(const float3 N,
   float3 T;
   float3 B;
   make_orthonormals(N, T, B);
-  *wo = rand.x * T + rand.y * B + costheta * N;
-  *pdf = costheta * M_1_PI_F;
+  wo = rand.x * T + rand.y * B + costheta * N;
+  pdf = costheta * M_1_PI_F;
 }
 
 ccl_device_inline float pdf_cos_hemisphere(const float3 N, const float3 D)
@@ -125,8 +125,8 @@ ccl_device_inline float pdf_uniform_cone(const float3 N, const float3 D, const f
 ccl_device_inline float3 sample_uniform_cone(const float3 N,
                                              const float one_minus_cos_angle,
                                              const float2 rand,
-                                             ccl_private float *cos_theta,
-                                             ccl_private float *pdf)
+                                             ccl_private float &cos_theta,
+                                             ccl_private float &pdf)
 {
   if (one_minus_cos_angle > 0) {
     /* Remap radius to get a uniform distribution w.r.t. solid angle on the cone.
@@ -155,21 +155,21 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
     const float r2 = len_squared(xy);
 
     /* Equivalent to `mix(cos_angle, 1.0f, 1.0f - r2)`. */
-    *cos_theta = 1.0f - r2 * one_minus_cos_angle;
+    cos_theta = 1.0f - r2 * one_minus_cos_angle;
 
     /* Remap disk radius to cone radius, equivalent to `xy *= sin_theta / sqrt(r2)`. */
     xy *= safe_sqrtf(one_minus_cos_angle * (2.0f - one_minus_cos_angle * r2));
 
-    *pdf = M_1_2PI_F / one_minus_cos_angle;
+    pdf = M_1_2PI_F / one_minus_cos_angle;
 
     float3 T;
     float3 B;
     make_orthonormals(N, T, B);
-    return xy.x * T + xy.y * B + *cos_theta * N;
+    return xy.x * T + xy.y * B + cos_theta * N;
   }
 
-  *cos_theta = 1.0f;
-  *pdf = 1.0f;
+  cos_theta = 1.0f;
+  pdf = 1.0f;
 
   return N;
 }

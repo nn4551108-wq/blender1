@@ -80,7 +80,7 @@ ccl_device int bsdf_diffuse_ramp_sample(const ccl_private ShaderClosure &sc,
   const float3 N = bsdf.N;
 
   // distribution over the hemisphere
-  sample_cos_hemisphere(N, rand, &wo, &pdf);
+  sample_cos_hemisphere(N, rand, wo, pdf);
 
   if (dot(Ng, wo) > 0.0f) {
     eval = rgb_to_spectrum(bsdf_diffuse_ramp_get_color(bsdf.colors, pdf * M_PI_F) * M_1_PI_F);

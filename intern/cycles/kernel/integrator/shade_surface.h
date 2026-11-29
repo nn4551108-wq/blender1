@@ -566,8 +566,8 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
                                                bsdf_eval,
                                                bsdf_wo,
                                                bsdf_pdf,
-                                               &bsdf_sampled_roughness,
-                                               &bsdf_eta,
+                                               bsdf_sampled_roughness,
+                                               bsdf_eta,
                                                bsdf_avg_roughness_squared);
 
     if (bsdf_pdf == 0.0f || bsdf_eval_is_zero(bsdf_eval)) {
@@ -701,7 +701,7 @@ ccl_device_forceinline void integrate_surface_ao(KernelGlobals kg,
 
   float3 ao_D;
   float ao_pdf;
-  sample_cos_hemisphere(ao_N, rand_bsdf, &ao_D, &ao_pdf);
+  sample_cos_hemisphere(ao_N, rand_bsdf, ao_D, ao_pdf);
 
   bool skip_self = true;
 

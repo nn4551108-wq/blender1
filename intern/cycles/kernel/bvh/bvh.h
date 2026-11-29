@@ -365,11 +365,11 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   {
 #    ifdef __OBJECT_MOTION__
     if (kernel_data.bvh.have_motion) {
-      return bvh_intersect_volume_motion(kg, ray, isect, visibility);
+      return bvh_intersect_volume_motion(kg, *ray, *isect, visibility);
     }
 #    endif /* __OBJECT_MOTION__ */
 
-    return bvh_intersect_volume(kg, ray, isect, visibility);
+    return bvh_intersect_volume(kg, *ray, *isect, visibility);
   }
 
   kernel_assert(false);
