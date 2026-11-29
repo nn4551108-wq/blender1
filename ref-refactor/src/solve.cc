@@ -140,6 +140,8 @@ struct Slot {
   bool array_other = false;
   bool array_edit_blocked = false;
   bool fixed_edit_blocked = false;
+  /* Called from code that is not parsed, edited lexically. */
+  bool lexical_caller = false;
 
   std::vector<Reason> const_blocks;
   std::vector<Reason> ref_blocks;
@@ -241,6 +243,20 @@ struct Solver::Impl {
    */
   std::unordered_map<std::string, std::pair<std::set<int>, bool>> call_sites;
   std::vector<std::vector<int>> ref_together;
+  /** Calls found by lexing inactive and unparsed code. */
+  struct LexCall {
+    std::string name;
+    std::string file;
+    unsigned offset;
+    std::vector<std::string> args;
+  };
+  std::vector<LexCall> lexical_calls;
+  /** Functions by unqualified name, with their number of parameters. */
+  std::unordered_map<std::string, std::vector<std::pair<std::string, int>>> functions_by_name;
+  /** Lexical calls resolved to a function, which no longer block it by name. */
+  std::set<std::pair<std::string, unsigned>> resolved_calls;
+  void resolve_lexical_calls();
+  void index_skipped_names();
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
@@ -494,6 +510,19 @@ void Solver::Impl::add_line(const std::string &line)
   }
   else if (type == "O") {
     overloads[str(1) + "\t" + str(2)].insert(str(3));
+    const std::string qualname = str(1);
+    const size_t scope = qualname.rfind("::");
+    const std::string fname = scope == std::string::npos ? qualname : qualname.substr(scope + 2);
+    const std::string signature = str(2);
+    functions_by_name[fname].emplace_back(
+        str(3), int(std::count(signature.begin(), signature.end(), ';')));
+  }
+  else if (type == "LC") {
+    LexCall call{str(1), str(2), unsigned(std::stoul(str(3))), {}};
+    for (size_t i = 5; i < f.size(); i++) {
+      call.args.emplace_back(f[i]);
+    }
+    lexical_calls.push_back(std::move(call));
   }
   else if (type == "DN") {
     /* Dependent calls in other code are covered by the instantiation scan,
@@ -641,6 +670,173 @@ bool Solver::Impl::positions_active(const std::string &file,
   return active;
 }
 
+void Solver::Impl::index_skipped_names()
+{
+  for (const auto &[id, names_text, file] : region_names) {
+    const int index = int(skipped_regions.size());
+    skipped_regions.emplace_back();
+    skipped_region_ids.push_back(relative_path(id));
+    std::string_view names = names_text;
+    while (!names.empty()) {
+      const size_t space = names.find(' ');
+      const std::string_view item = names.substr(0, space);
+      const size_t at = item.find('@');
+      const std::string name(item.substr(0, at));
+      const std::string positions(at == std::string_view::npos ? "" : item.substr(at + 1));
+      /* Calls resolved by lexing are edited instead. */
+      std::string remaining;
+      std::string_view rest = positions;
+      while (!rest.empty()) {
+        const size_t comma = rest.find(',');
+        const std::string offset(rest.substr(0, comma));
+        rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+        if (!resolved_calls.count({file, unsigned(std::stoul(offset))})) {
+          remaining += (remaining.empty() ? "" : ",") + offset;
+        }
+      }
+      if (!name.empty() && !positions.empty() && remaining.empty()) {
+        if (space == std::string_view::npos) {
+          break;
+        }
+        names.remove_prefix(space + 1);
+        continue;
+      }
+      if (!name.empty() && !positions_active(file, remaining)) {
+        skipped_regions.back().insert(name);
+        skipped_name_regions[name].push_back(index);
+      }
+      if (space == std::string_view::npos) {
+        break;
+      }
+      names.remove_prefix(space + 1);
+    }
+  }
+}
+
+/**
+ * Calls in inactive and unparsed code resolved to a unique function by name
+ * and number of arguments: their arguments are edited like other calls.
+ * Calls not resolved pass pointer variables of the caller with "&" when those
+ * become references.
+ */
+void Solver::Impl::resolve_lexical_calls()
+{
+  auto add_edit = [&](const std::string &file,
+                      const unsigned offset,
+                      const unsigned length,
+                      const std::string &text,
+                      std::vector<Lit> lits) {
+    EditFact e;
+    e.edit = {file, offset, length, text};
+    e.loc = file + ":" + std::to_string(offset);
+    e.lits = std::move(lits);
+    edits.push_back(std::move(e));
+  };
+  auto find_slot = [&](const std::string &key) {
+    auto it = slot_index.find(key);
+    return it == slot_index.end() ? -1 : it->second;
+  };
+
+  for (const LexCall &call : lexical_calls) {
+    if (positions_active(call.file, std::to_string(call.offset))) {
+      /* Analyzed in another configuration. */
+      continue;
+    }
+    std::vector<std::array<std::string, 5>> args;
+    for (const std::string &arg : call.args) {
+      std::array<std::string, 5> fields;
+      size_t start = 0;
+      for (int i = 0; i < 5; i++) {
+        const size_t bar = arg.find('|', start);
+        fields[i] = arg.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
+        start = bar == std::string::npos ? arg.size() : bar + 1;
+      }
+      args.push_back(fields);
+    }
+
+    /* One function, possibly in several translation units, with this many
+     * parameters and no method. */
+    std::vector<std::string> candidates;
+    auto it = functions_by_name.find(call.name);
+    if (it != functions_by_name.end()) {
+      for (const auto &[fkey, arity] : it->second) {
+        if (arity == int(args.size()) &&
+            std::find(candidates.begin(), candidates.end(), fkey) == candidates.end())
+        {
+          candidates.push_back(fkey);
+        }
+      }
+    }
+    std::vector<int> params;
+    bool resolved = !candidates.empty();
+    for (size_t c = 0; c < candidates.size() && resolved; c++) {
+      if (find_slot(candidates[c] + "#this") != -1) {
+        resolved = false;
+        break;
+      }
+      std::vector<int> roots;
+      for (size_t i = 0; i < args.size(); i++) {
+        const int slot = find_slot(candidates[c] + "#" + std::to_string(i));
+        if (slot != -1 && !slots[slot].class_name.empty()) {
+          resolved = false;
+        }
+        roots.push_back(slot == -1 ? -1 : find(slot));
+      }
+      if (c == 0) {
+        params = roots;
+      }
+      else if (roots != params) {
+        resolved = false;
+      }
+    }
+
+    for (size_t i = 0; i < args.size(); i++) {
+      const auto &[kind, begin_text, end_text, amp_text, var_key] = args[i];
+      const int var = var_key.empty() ? -1 : find_slot(var_key);
+      const int param = resolved ? params[i] : -1;
+      if (kind == "complex" && begin_text.empty()) {
+        continue;
+      }
+      const unsigned begin = unsigned(std::stoul(begin_text));
+      if (param == -1) {
+        /* The callee keeps taking a pointer. */
+        if (var != -1) {
+          add_edit(call.file, begin, 0, "&", {{'R', false, var}});
+        }
+        continue;
+      }
+      Slot &s = slots[param];
+      s.lexical_caller = true;
+      const std::string loc = relative_path(call.file) + " (lexical)";
+      if (kind == "null") {
+        s.flows.push_back({FlowKind::Null, -1, loc});
+        s.ref_blocks.push_back({"null passed in code that is not parsed", loc});
+      }
+      else if (kind == "addr") {
+        s.flows.push_back({FlowKind::NonNull, -1, loc});
+        add_edit(call.file, unsigned(std::stoul(amp_text)), 1, "", {{'R', false, param}});
+      }
+      else if (var != -1) {
+        s.flows.push_back({FlowKind::Slot, var, loc});
+        add_edit(call.file, begin, 0, "*", {{'R', false, param}, {'R', true, var}});
+        add_edit(call.file, begin, 0, "&", {{'R', false, var}, {'R', true, param}});
+      }
+      else if (kind == "ident" || kind == "simple") {
+        s.flows.push_back({FlowKind::Unknown, -1, loc});
+        add_edit(call.file, begin, 0, "*", {{'R', false, param}});
+      }
+      else {
+        s.flows.push_back({FlowKind::Unknown, -1, loc});
+        add_edit(call.file, begin, 0, "*(", {{'R', false, param}});
+        add_edit(call.file, unsigned(std::stoul(end_text)), 0, ")", {{'R', false, param}});
+      }
+    }
+    if (resolved) {
+      resolved_calls.insert({call.file, call.offset});
+    }
+  }
+}
+
 void Solver::Impl::prepare()
 {
   /* Call text binding to different slots, or to a pointer that is not a slot. */
@@ -663,27 +859,6 @@ void Solver::Impl::prepare()
     if (!positions_active(block.file, block.positions, block.decl)) {
       Slot &s = slots[slot(block.key)];
       (block.ref ? s.ref_blocks : s.const_blocks).push_back(block.reason);
-    }
-  }
-  for (const auto &[id, names_text, file] : region_names) {
-    const int index = int(skipped_regions.size());
-    skipped_regions.emplace_back();
-    skipped_region_ids.push_back(relative_path(id));
-    std::string_view names = names_text;
-    while (!names.empty()) {
-      const size_t space = names.find(' ');
-      const std::string_view item = names.substr(0, space);
-      const size_t at = item.find('@');
-      const std::string name(item.substr(0, at));
-      const std::string positions(at == std::string_view::npos ? "" : item.substr(at + 1));
-      if (!name.empty() && !positions_active(file, positions)) {
-        skipped_regions.back().insert(name);
-        skipped_name_regions[name].push_back(index);
-      }
-      if (space == std::string_view::npos) {
-        break;
-      }
-      names.remove_prefix(space + 1);
     }
   }
   for (const auto &[name, file, position] : region_defines) {
@@ -734,6 +909,9 @@ void Solver::Impl::prepare()
   for (size_t i = 0; i < slots.size(); i++) {
     members[find(int(i))].push_back(int(i));
   }
+
+  resolve_lexical_calls();
+  index_skipped_names();
 
   /* Function level blocks. */
   std::unordered_map<std::string, std::vector<int>> function_slots;
@@ -1263,7 +1441,8 @@ void Solver::Impl::compute_arrays()
                                   "name referenced outside scanned code",
                                   "call binds to a pointer that is not converted"}));
     candidate[root] &= ok;
-    fixed_candidate[root] &= ok && !s.fixed_edit_blocked && only_array_reasons(s) &&
+    fixed_candidate[root] &= ok && !s.fixed_edit_blocked && !s.lexical_caller &&
+                             only_array_reasons(s) &&
                              !s.array_other && (s.has_body || s.pure_virtual);
     used[root] |= s.subscripted;
     any_body[root] |= s.has_body;

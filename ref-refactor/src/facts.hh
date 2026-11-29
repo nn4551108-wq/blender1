@@ -49,6 +49,7 @@
 
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -95,5 +96,37 @@ inline std::string join_fields(const std::vector<std::string> &fields)
 std::vector<std::string> lex_identifiers(std::string_view text,
                                          bool mark_members = false,
                                          std::vector<size_t> *r_offsets = nullptr);
+
+/** Argument of a call found by lexing, see lex_calls(). */
+struct LexicalArg {
+  /* "null", "addr" (&x), "ident" (x), "simple" (a.b->c) or "complex". */
+  std::string kind;
+  unsigned begin = 0;
+  unsigned end = 0;
+  /* Offset of "&" for "addr". */
+  unsigned amp = 0;
+  std::string ident;
+};
+
+struct LexicalCall {
+  std::string name;
+  unsigned offset = 0;
+  std::vector<LexicalArg> args;
+};
+
+/**
+ * Calls like "f(&a, b)" in code that is not parsed, with offsets relative to
+ * #base. Not declarations, member calls or calls in preprocessor directives.
+ */
+std::vector<LexicalCall> lex_calls(std::string_view text, unsigned base);
+
+/**
+ * Fact "LC name file offset argc arg..." with each argument as
+ * "kind|begin|end|amp|var", var being the slot of a variable passed directly,
+ * looked up in #vars by argument offset.
+ */
+std::string lexical_call_fact(const LexicalCall &call,
+                              const std::string &file,
+                              const std::map<unsigned, std::string> &vars);
 
 }  // namespace rr

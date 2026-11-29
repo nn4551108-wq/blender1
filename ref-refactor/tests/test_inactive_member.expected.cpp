@@ -12,17 +12,17 @@ static int get(const Data &data)
   return data.a;
 }
 
-/* Passed on in inactive code, the callee is unknown. */
-static int other(const Data *data)
+/* Passed on in inactive code to an unknown function, which keeps taking a pointer. */
+static int other(const Data &data)
 {
 #if 0
-  return use(data);
+  return use(&data);
 #endif
-  return data->a;
+  return data.a;
 }
 
 int main()
 {
   Data d = {};
-  return get(d) + other(&d);
+  return get(d) + other(d);
 }

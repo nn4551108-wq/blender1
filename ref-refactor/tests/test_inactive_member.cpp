@@ -12,7 +12,7 @@ static int get(const Data *data)
   return data->a;
 }
 
-/* Passed on in inactive code, the callee is unknown. */
+/* Passed on in inactive code to an unknown function, which keeps taking a pointer. */
 static int other(const Data *data)
 {
 #if 0

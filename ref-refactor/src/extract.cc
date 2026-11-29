@@ -166,6 +166,223 @@ static std::string region_fact(const std::string &id,
   return line;
 }
 
+/* -------------------------------------------------------------------- */
+/** Lexical calls, in code that is not parsed. */
+
+namespace {
+
+struct LexToken {
+  enum Kind { Ident, Number, String, Punct } kind;
+  std::string_view text;
+  unsigned offset;
+};
+
+/** Tokens of code, without comments and preprocessor directive lines. */
+std::vector<LexToken> lex_tokens(std::string_view text)
+{
+  std::vector<LexToken> tokens;
+  size_t i = 0;
+  const size_t n = text.size();
+  bool line_start = true;
+  auto is_ident = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+  while (i < n) {
+    const char c = text[i];
+    if (c == '\n') {
+      line_start = true;
+      i++;
+      continue;
+    }
+    if (std::isspace((unsigned char)c)) {
+      i++;
+      continue;
+    }
+    if (c == '#' && line_start) {
+      /* Directive, including continuation lines. */
+      while (i < n && text[i] != '\n') {
+        i += (text[i] == '\\' && i + 1 < n) ? 2 : 1;
+      }
+      continue;
+    }
+    line_start = false;
+    if (c == '/' && i + 1 < n && text[i + 1] == '/') {
+      while (i < n && text[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (c == '/' && i + 1 < n && text[i + 1] == '*') {
+      const size_t end = text.find("*/", i + 2);
+      i = (end == std::string_view::npos) ? n : end + 2;
+      continue;
+    }
+    const size_t start = i;
+    LexToken::Kind kind = LexToken::Punct;
+    if (c == '"' || c == '\'') {
+      i++;
+      while (i < n && text[i] != c && text[i] != '\n') {
+        i += (text[i] == '\\') ? 2 : 1;
+      }
+      i++;
+      kind = LexToken::String;
+    }
+    else if (std::isalpha((unsigned char)c) || c == '_') {
+      while (i < n && is_ident(text[i])) {
+        i++;
+      }
+      kind = LexToken::Ident;
+    }
+    else if (std::isdigit((unsigned char)c)) {
+      while (i < n && (is_ident(text[i]) || text[i] == '.')) {
+        i++;
+      }
+      kind = LexToken::Number;
+    }
+    else {
+      static const char *two[] = {"->", "::", "&&", "||", "==", "!=", "<=", ">=", "++", "--"};
+      i++;
+      for (const char *t : two) {
+        if (text.substr(start, 2) == t) {
+          i = start + 2;
+          break;
+        }
+      }
+    }
+    tokens.push_back({kind, text.substr(start, std::min(i, n) - start), unsigned(start)});
+  }
+  return tokens;
+}
+
+}  // namespace
+
+std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
+{
+  static const std::set<std::string_view> keywords = {
+      "return", "else", "case", "do", "throw", "co_return"};
+  const std::vector<LexToken> tokens = lex_tokens(text);
+  std::vector<LexicalCall> calls;
+  for (size_t t = 0; t < tokens.size(); t++) {
+    if (tokens[t].kind != LexToken::Ident) {
+      continue;
+    }
+    /* Not a declaration, member or qualified name. */
+    if (t > 0) {
+      const LexToken &prev = tokens[t - 1];
+      if ((prev.kind == LexToken::Ident && !keywords.count(prev.text)) || prev.text == "." ||
+          prev.text == "->" || prev.text == "::" || prev.text == "~")
+      {
+        continue;
+      }
+    }
+    size_t open = t + 1;
+    if (open < tokens.size() && tokens[open].text == "<") {
+      /* Template arguments. */
+      int depth = 0;
+      for (; open < tokens.size(); open++) {
+        depth += (tokens[open].text == "<") - (tokens[open].text == ">");
+        if (depth == 0) {
+          break;
+        }
+      }
+      open++;
+    }
+    if (open >= tokens.size() || tokens[open].text != "(") {
+      continue;
+    }
+    /* Arguments, split at commas outside of brackets. */
+    LexicalCall call;
+    call.name = std::string(tokens[t].text);
+    call.offset = base + tokens[t].offset;
+    std::vector<std::pair<size_t, size_t>> ranges;
+    int depth = 0;
+    size_t arg_begin = open + 1;
+    size_t close = open;
+    for (size_t k = open; k < tokens.size(); k++) {
+      const std::string_view tok = tokens[k].text;
+      if (tok == "(" || tok == "[" || tok == "{") {
+        depth++;
+      }
+      else if (tok == ")" || tok == "]" || tok == "}") {
+        depth--;
+        if (depth == 0) {
+          if (k > arg_begin || !ranges.empty()) {
+            ranges.emplace_back(arg_begin, k);
+          }
+          close = k;
+          break;
+        }
+      }
+      else if (tok == "," && depth == 1) {
+        ranges.emplace_back(arg_begin, k);
+        arg_begin = k + 1;
+      }
+    }
+    if (close == open) {
+      continue;
+    }
+    for (const auto &[a, b] : ranges) {
+      LexicalArg arg;
+      if (a >= b) {
+        arg.kind = "complex";
+        call.args.push_back(arg);
+        continue;
+      }
+      arg.begin = base + tokens[a].offset;
+      arg.end = base + tokens[b - 1].offset + unsigned(tokens[b - 1].text.size());
+      const std::string_view first = tokens[a].text;
+      if (b - a == 1 && (first == "nullptr" || first == "NULL" || first == "0")) {
+        arg.kind = "null";
+      }
+      else if (first == "&" && b - a > 1) {
+        arg.kind = "addr";
+        arg.amp = base + tokens[a].offset;
+      }
+      else if (b - a == 1 && tokens[a].kind == LexToken::Ident) {
+        arg.kind = "ident";
+        arg.ident = std::string(first);
+      }
+      else {
+        /* Member access chain like "a.b->c[i]" needs no parentheses. */
+        bool simple = tokens[a].kind == LexToken::Ident;
+        int bracket = 0;
+        for (size_t k = a + 1; k < b && simple; k++) {
+          const std::string_view tok = tokens[k].text;
+          if (tok == "[") {
+            bracket++;
+          }
+          else if (tok == "]") {
+            bracket--;
+          }
+          else if (bracket == 0) {
+            const bool member_op = tok == "." || tok == "->";
+            const bool after_member = tokens[k - 1].text == "." || tokens[k - 1].text == "->";
+            simple = member_op ? !after_member :
+                                 (after_member && tokens[k].kind == LexToken::Ident);
+          }
+        }
+        arg.kind = simple ? "simple" : "complex";
+      }
+      call.args.push_back(arg);
+    }
+    calls.push_back(std::move(call));
+  }
+  return calls;
+}
+
+std::string lexical_call_fact(const LexicalCall &call,
+                              const std::string &file,
+                              const std::map<unsigned, std::string> &vars)
+{
+  std::vector<std::string> fields = {
+      "LC", call.name, file, std::to_string(call.offset), std::to_string(call.args.size())};
+  for (const LexicalArg &arg : call.args) {
+    auto var = vars.find(arg.begin);
+    fields.push_back(arg.kind + "|" + std::to_string(arg.begin) + "|" + std::to_string(arg.end) +
+                     "|" + std::to_string(arg.amp) + "|" +
+                     (arg.kind == "ident" && var != vars.end() ? var->second : ""));
+  }
+  return join_fields(fields);
+}
+
 std::vector<std::string> extract_unparsed_file(const std::string &path)
 {
   auto buffer = llvm::MemoryBuffer::getFile(path);
@@ -174,8 +391,16 @@ std::vector<std::string> extract_unparsed_file(const std::string &path)
   }
   const std::string_view text = (*buffer)->getBuffer();
   std::set<std::string> facts;
-  const std::vector<std::string> names = lex_identifiers(text, true);
-  facts.insert(region_fact(path, std::set<std::string>(names.begin(), names.end())));
+  std::vector<size_t> offsets;
+  const std::vector<std::string> names = lex_identifiers(text, true, &offsets);
+  std::map<std::string, std::vector<unsigned>> positions;
+  for (size_t i = 0; i < names.size(); i++) {
+    positions[names[i]].push_back(unsigned(offsets[i]));
+  }
+  facts.insert(region_fact(path, std::set<std::string>(names.begin(), names.end()), path, &positions));
+  for (const LexicalCall &call : lex_calls(text, 0)) {
+    facts.insert(lexical_call_fact(call, path, {}));
+  }
   for (const std::string &name : lex_defines(text)) {
     facts.insert("SKD\t" + name);
   }
@@ -546,6 +771,10 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   {
     facts_.insert(join_fields(fields));
   }
+  void fact_line(std::string line)
+  {
+    facts_.insert(std::move(line));
+  }
   void edit(SourceLocation loc, unsigned length, const std::string &text, std::vector<std::string> lits);
   void insert_before(const Expr *e, const std::string &text, std::vector<std::string> lits);
   void block_const(const std::string &key, const std::string &reason, SourceLocation loc)
@@ -595,6 +824,15 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool is_ref_candidate_local(const VarDecl *vd);
   void declare_location(const std::string &key, SourceLocation loc);
   void analyze_body(const FunctionDecl *fd);
+  void lexical_calls(const FunctionDecl *fd);
+  std::set<const SkippedRange *> lexed_ranges_;
+  /** Offsets of parameters passed directly to lexical calls, by slot. */
+  std::map<std::string, std::set<unsigned>> lexical_args_;
+
+ public:
+  void remaining_lexical_calls();
+
+ private:
   bool inactive_member_edits(FileID fid,
                              const SkippedRange &range,
                              const std::string &name,
@@ -1593,9 +1831,72 @@ void Extractor::check_skipped_use(const VarDecl *vd,
 }
 
 /**
+ * Calls in inactive regions of a function body, edited by the solver like
+ * other calls. Parameters of the function passed directly are recorded, the
+ * solver then knows when they became references too.
+ */
+void Extractor::lexical_calls(const FunctionDecl *fd)
+{
+  if (!fd->hasBody()) {
+    return;
+  }
+  const SourceLocation begin = sm_.getExpansionLoc(fd->getBody()->getBeginLoc());
+  const SourceLocation end = sm_.getExpansionLoc(fd->getBody()->getEndLoc());
+  const auto [fid, begin_offset] = sm_.getDecomposedLoc(begin);
+  const auto [end_fid, end_offset] = sm_.getDecomposedLoc(end);
+  std::map<std::string, std::string> params;
+  for (const ParmVarDecl *pvd : fd->parameters()) {
+    const VarInfo &vi = var_info(pvd);
+    if (vi.tracked && vi.ref_candidate) {
+      params[vi.name] = vi.key;
+    }
+  }
+  for (const SkippedRange &range : skipped_) {
+    if (range.fid != fid || range.begin < begin_offset || range.end > end_offset ||
+        !lexed_ranges_.insert(&range).second)
+    {
+      continue;
+    }
+    const StringRef buffer = sm_.getBufferData(fid);
+    const std::string file = file_path(fid);
+    for (const LexicalCall &call :
+         lex_calls(buffer.substr(range.begin, range.end - range.begin), range.begin))
+    {
+      std::map<unsigned, std::string> vars;
+      for (const LexicalArg &arg : call.args) {
+        auto it = params.find(arg.ident);
+        if (arg.kind == "ident" && it != params.end()) {
+          vars[arg.begin] = it->second;
+          lexical_args_[it->second].insert(arg.begin);
+        }
+      }
+      fact_line(lexical_call_fact(call, file, vars));
+    }
+  }
+}
+
+/** Calls in inactive regions outside of function bodies, like whole functions. */
+void Extractor::remaining_lexical_calls()
+{
+  for (const SkippedRange &range : skipped_) {
+    if (!lexed_ranges_.insert(&range).second || sm_.isInSystemHeader(sm_.getLocForStartOfFile(range.fid))) {
+      continue;
+    }
+    const StringRef buffer = sm_.getBufferData(range.fid);
+    const std::string file = file_path(range.fid);
+    for (const LexicalCall &call :
+         lex_calls(buffer.substr(range.begin, range.end - range.begin), range.begin))
+    {
+      fact_line(lexical_call_fact(call, file, {}));
+    }
+  }
+}
+
+/**
  * A parameter only used as "p->member" in an inactive region, like code for
  * another configuration: edit those lexically to "p.member" when it becomes a
- * reference. Returns false when there are other uses.
+ * reference. Arguments of lexical calls are edited by the solver. Returns false
+ * when there are other uses.
  */
 bool Extractor::inactive_member_edits(const FileID fid,
                                       const SkippedRange &range,
@@ -1604,7 +1905,11 @@ bool Extractor::inactive_member_edits(const FileID fid,
 {
   const StringRef buffer = sm_.getBufferData(fid);
   std::vector<unsigned> arrows;
+  const std::set<unsigned> &call_args = lexical_args_[key];
   for (const unsigned offset : range.identifiers.at(name)) {
+    if (call_args.count(offset)) {
+      continue;
+    }
     size_t i = offset + name.size();
     while (i < buffer.size() && (buffer[i] == ' ' || buffer[i] == '\t')) {
       i++;
@@ -1650,6 +1955,7 @@ void Extractor::analyze_body(const FunctionDecl *fd)
 {
   const FunctionDecl *sf = slot_function(fd);
   std::vector<std::pair<const ParmVarDecl *, std::string>> deref_candidates;
+  lexical_calls(fd);
 
   for (unsigned i = 0; i < fd->getNumParams(); i++) {
     const ParmVarDecl *pvd = fd->getParamDecl(i);
@@ -4870,6 +5176,7 @@ class ExtractConsumer : public ASTConsumer {
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
+    extractor.remaining_lexical_calls();
 
     for (const SkippedRange &range : skipped_) {
       if (range.covered) {
