@@ -139,7 +139,7 @@ void BlenderSession::create_session()
 
   /* create sync */
   sync = make_unique<BlenderSync>(
-      b_engine, *b_data, *b_scene, scene, !background, use_developer_ui, session->progress);
+      b_engine, *b_data, *b_scene, *scene, !background, use_developer_ui, session->progress);
   if (b_v3d) {
     sync->sync_view(b_depsgraph, b_v3d, *b_rv3d, width, height);
   }
@@ -230,7 +230,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
   if (is_new_session) {
     /* Sync object should be re-created for new scene. */
     sync = make_unique<BlenderSync>(
-        b_engine, b_data, *b_scene, scene, !background, use_developer_ui, session->progress);
+        b_engine, b_data, *b_scene, *scene, !background, use_developer_ui, session->progress);
   }
   else {
     /* Sync recalculations to do just the required updates. */

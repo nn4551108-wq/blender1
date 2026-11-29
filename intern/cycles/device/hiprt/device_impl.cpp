@@ -355,7 +355,7 @@ bool HIPRTDevice::load_kernels(const uint64_t kernel_features)
     return false;
   }
 
-  kernels.load_raytrace(this, hiprt_module_);
+  kernels.load_raytrace(*this, hiprt_module_);
 
   return HIPDevice::load_kernels(kernel_features);
 }

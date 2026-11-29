@@ -44,7 +44,7 @@ class BlenderSync {
   BlenderSync(blender::RenderEngine &b_engine,
               blender::Main &b_data,
               blender::Scene &b_scene,
-              Scene *scene,
+              Scene &scene,
               bool preview,
               bool use_developer_ui,
               Progress &progress);

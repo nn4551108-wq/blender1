@@ -10,7 +10,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-bool HIPDeviceKernels::load_kernel(HIPDevice *device,
+bool HIPDeviceKernels::load_kernel(HIPDevice &device,
                                    hipModule_t hip_module,
                                    const DeviceKernel kernel)
 {
@@ -25,16 +25,16 @@ bool HIPDeviceKernels::load_kernel(HIPDevice *device,
   HIPDeviceKernel &hip_kernel = kernels_[int(kernel)];
 
   const std::string function_name = std::string("kernel_gpu_") + device_kernel_as_string(kernel);
-  hip_device_assert(*device,
+  hip_device_assert(device,
                     hipModuleGetFunction(&hip_kernel.function, hip_module, function_name.c_str()));
   if (!hip_kernel.function) {
     LOG_ERROR << "Unable to load kernel " << function_name;
     return false;
   }
 
-  hip_device_assert(*device, hipFuncSetCacheConfig(hip_kernel.function, hipFuncCachePreferL1));
+  hip_device_assert(device, hipFuncSetCacheConfig(hip_kernel.function, hipFuncCachePreferL1));
   hip_device_assert(
-      *device,
+      device,
       hipModuleOccupancyMaxPotentialBlockSize(
           &hip_kernel.min_blocks, &hip_kernel.num_threads_per_block, hip_kernel.function, 0, 0));
 
@@ -43,7 +43,7 @@ bool HIPDeviceKernels::load_kernel(HIPDevice *device,
   return true;
 }
 
-void HIPDeviceKernels::load_all(HIPDevice *device, hipModule_t hip_module)
+void HIPDeviceKernels::load_all(HIPDevice &device, hipModule_t hip_module)
 {
   LOG_DEBUG << "Loading all HIP kernels";
 
@@ -52,7 +52,7 @@ void HIPDeviceKernels::load_all(HIPDevice *device, hipModule_t hip_module)
   }
 }
 
-void HIPDeviceKernels::load_raytrace(HIPDevice *device, hipModule_t hip_module)
+void HIPDeviceKernels::load_raytrace(HIPDevice &device, hipModule_t hip_module)
 {
   LOG_DEBUG << "Loading ray-tracing HIP-RT kernels";
 

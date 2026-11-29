@@ -410,7 +410,7 @@ bool HIPDevice::load_kernels(const uint64_t kernel_features)
   }
 
   if (result == hipSuccess) {
-    kernels.load_all(this, hipModule);
+    kernels.load_all(*this, hipModule);
     reserve_local_memory(kernel_features);
   }
 

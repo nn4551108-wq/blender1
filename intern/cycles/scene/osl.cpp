@@ -985,8 +985,8 @@ void OSLShaderManager::osl_image_handles(Device &device,
 {
   set<OSLRenderServices *> services_shared;
   device.foreach_device([&services_shared](Device &sub_device) {
-    const OSLGlobals *og = sub_device.get_cpu_osl_memory();
-    services_shared.insert(og->services);
+    const OSLGlobals &og = *sub_device.get_cpu_osl_memory();
+    services_shared.insert(og.services);
   });
 
   for (OSLRenderServices *services : services_shared) {

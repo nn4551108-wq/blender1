@@ -25,7 +25,7 @@ CCL_NAMESPACE_BEGIN
 
 template<typename K, typename T, typename Flags = uint> class id_map {
  public:
-  id_map(Scene *scene_) : scene(scene_) {}
+  id_map(Scene &scene_) : scene(&scene_) {}
 
   ~id_map()
   {
