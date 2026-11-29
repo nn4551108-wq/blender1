@@ -254,6 +254,30 @@ class MergedCompilationDatabase : public clang::tooling::CompilationDatabase {
   }
 };
 
+/** Directory with OSL shaders, whose headers are not C++. */
+static bool is_osl_directory(const std::string &dir)
+{
+  static std::mutex mutex;
+  static std::unordered_map<std::string, bool> cache;
+  std::lock_guard<std::mutex> lock(mutex);
+  auto it = cache.find(dir);
+  if (it != cache.end()) {
+    return it->second;
+  }
+  bool osl = false;
+  std::error_code ec;
+  for (llvm::sys::fs::directory_iterator file(dir, ec), end; file != end && !ec;
+       file.increment(ec))
+  {
+    if (llvm::sys::path::extension(file->path()) == ".osl") {
+      osl = true;
+      break;
+    }
+  }
+  cache[dir] = osl;
+  return osl;
+}
+
 /** Extract facts for all translation units in the scan paths, using the cache. */
 static std::vector<std::string> extract_all(const clang::tooling::CompilationDatabase &db,
                                             const std::vector<std::string> &scan,
@@ -346,6 +370,10 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
     {
       const std::string path = rr::normalize_path(it->path());
       if (!extensions.count(llvm::sys::path::extension(path).str()) || parsed_files.count(path)) {
+        continue;
+      }
+      if (is_osl_directory(llvm::sys::path::parent_path(path).str())) {
+        /* OSL shader headers, a different language with its own functions. */
         continue;
       }
       const std::vector<std::string> file_facts = rr::extract_unparsed_file(path);

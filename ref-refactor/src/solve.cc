@@ -193,6 +193,8 @@ struct Solver::Impl {
   /** Dependent call names that can't be resolved through instantiations, with location. */
   std::unordered_map<std::string, std::string> dependent_names;
   std::vector<std::unordered_set<std::string>> skipped_regions;
+  /** Location or file of each skipped region, for reporting. */
+  std::vector<std::string> skipped_region_ids;
   std::unordered_map<std::string, std::vector<int>> skipped_name_regions;
   std::unordered_set<std::string> skipped_defines;
   /**
@@ -206,22 +208,29 @@ struct Solver::Impl {
     std::string key;
     bool ref;
     Reason reason;
-    std::string region;
+    std::string file;
     /** Offset of the variable declaration, which must be active too. */
     std::string decl;
+    std::string positions;
   };
   std::vector<RegionBlock> region_blocks;
-  /** Identifiers and macro definitions of inactive regions, with the region. */
-  std::vector<std::pair<std::string, std::string>> region_names;
-  std::vector<std::pair<std::string, std::string>> region_defines;
-  mutable std::unordered_map<std::string, bool> covered_regions;
+  /** Identifiers of inactive regions: id, names with positions and file. */
+  std::vector<std::array<std::string, 3>> region_names;
+  /** Macros defined in inactive regions: name, file and position. */
+  std::vector<std::array<std::string, 3>> region_defines;
+  /** Distinct sets of skipped content ranges per file, one per configuration. */
+  mutable std::unordered_map<std::string, std::vector<std::vector<std::pair<unsigned, unsigned>>>>
+      file_configs;
+  mutable std::unordered_map<std::string, bool> covered_positions;
+  bool positions_active(const std::string &file,
+                        const std::string &positions,
+                        const std::string &decl = "") const;
   /**
    * Slots bound to the same call argument text in different translation units,
    * and whether one is not a slot. They must agree on references.
    */
   std::unordered_map<std::string, std::pair<std::set<int>, bool>> call_sites;
   std::vector<std::vector<int>> ref_together;
-  bool region_covered(const std::string &region, const std::string &decl = "") const;
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
@@ -311,7 +320,7 @@ struct Solver::Impl {
   }
 
   void add_line(const std::string &line);
-  bool in_inactive_code(const Slot &s) const;
+  std::string in_inactive_code(const Slot &s) const;
   void prepare();
   void parse_hints();
   void parse_hints_file(const std::string &path);
@@ -480,10 +489,10 @@ void Solver::Impl::add_line(const std::string &line)
   }
   else if (type == "SKR") {
     /* Indexed in prepare(), when coverage by other inclusions is known. */
-    region_names.emplace_back(str(2), str(3));
+    region_names.push_back({str(1), str(2), str(3)});
   }
   else if (type == "SKD") {
-    region_defines.emplace_back(str(1), str(2));
+    region_defines.push_back({str(1), str(2), str(3)});
   }
   else if (type == "INC") {
     const std::string field = str(1);
@@ -508,7 +517,7 @@ void Solver::Impl::add_line(const std::string &line)
     }
   }
   else if (type == "CBR" || type == "RBR") {
-    region_blocks.push_back({str(1), type == "RBR", {str(2), str(3)}, str(4), str(5)});
+    region_blocks.push_back({str(1), type == "RBR", {str(2), str(3)}, str(4), str(5), str(6)});
   }
 }
 
@@ -517,12 +526,12 @@ void Solver::Impl::add_line(const std::string &line)
  * class name must appear in the same region, to not match every method with a
  * common name like "find".
  */
-bool Solver::Impl::in_inactive_code(const Slot &s) const
+std::string Solver::Impl::in_inactive_code(const Slot &s) const
 {
   /* Free functions can't be named as members, like "geom->is_mesh()". */
-  auto it = skipped_name_regions.find(s.fname);
   if (s.class_name.empty()) {
-    return it != skipped_name_regions.end();
+    auto it = skipped_name_regions.find(s.fname);
+    return it != skipped_name_regions.end() ? skipped_region_ids[it->second[0]] : "";
   }
   /* Methods and fields, only when the class is named in the same region. */
   for (const std::string &name : {s.fname, "." + s.fname}) {
@@ -532,56 +541,75 @@ bool Solver::Impl::in_inactive_code(const Slot &s) const
     }
     for (const int region : it->second) {
       if (skipped_regions[region].count(s.class_name)) {
+        return skipped_region_ids[region];
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * All comma separated #positions in #file are active in some configuration that
+ * also has #decl active, so code there was analyzed.
+ */
+bool Solver::Impl::positions_active(const std::string &file,
+                                    const std::string &positions,
+                                    const std::string &decl) const
+{
+  if (file.empty() || positions.empty()) {
+    return false;
+  }
+  const std::string memo_key = file + "|" + positions + "|" + decl;
+  auto memo = covered_positions.find(memo_key);
+  if (memo != covered_positions.end()) {
+    return memo->second;
+  }
+
+  auto configs_it = file_configs.find(file);
+  if (configs_it == file_configs.end()) {
+    std::set<std::vector<std::pair<unsigned, unsigned>>> unique;
+    auto it = inclusions.find(file);
+    if (it != inclusions.end()) {
+      for (const std::string &inclusion : it->second) {
+        auto ranges = skipped_content.find(file + "|" + inclusion);
+        std::vector<std::pair<unsigned, unsigned>> config;
+        if (ranges != skipped_content.end()) {
+          config = ranges->second;
+        }
+        std::sort(config.begin(), config.end());
+        unique.insert(std::move(config));
+      }
+    }
+    configs_it = file_configs.emplace(file, std::vector(unique.begin(), unique.end())).first;
+  }
+
+  auto inside = [](const std::vector<std::pair<unsigned, unsigned>> &config, const unsigned p) {
+    for (const auto &[begin, end] : config) {
+      if (begin <= p && p < end) {
         return true;
       }
     }
-  }
-  return false;
-}
-
-bool Solver::Impl::region_covered(const std::string &region, const std::string &decl) const
-{
-  if (region.empty()) {
     return false;
-  }
-  const std::string memo_key = region + "|" + decl;
-  auto memo = covered_regions.find(memo_key);
-  if (memo != covered_regions.end()) {
-    return memo->second;
-  }
-  /* "file|inclusion|begin|end" */
-  const size_t end_sep = region.rfind('|');
-  const size_t begin_sep = region.rfind('|', end_sep - 1);
-  const size_t inclusion_sep = region.rfind('|', begin_sep - 1);
-  const std::string file = region.substr(0, inclusion_sep);
-  const std::string inclusion = region.substr(inclusion_sep + 1, begin_sep - inclusion_sep - 1);
-  const unsigned begin = unsigned(std::stoul(region.substr(begin_sep + 1, end_sep - begin_sep - 1)));
-  const unsigned end = unsigned(std::stoul(region.substr(end_sep + 1)));
-  const unsigned decl_offset = decl.empty() ? 0 : unsigned(std::stoul(decl));
-
-  bool covered = false;
-  auto it = inclusions.find(file);
-  if (it != inclusions.end()) {
-    for (const std::string &other : it->second) {
-      if (other == inclusion) {
-        continue;
-      }
-      bool overlap = false;
-      auto ranges = skipped_content.find(file + "|" + other);
-      if (ranges != skipped_content.end()) {
-        for (const auto &[other_begin, other_end] : ranges->second) {
-          overlap |= other_begin < end && begin < other_end;
-          overlap |= !decl.empty() && other_begin <= decl_offset && decl_offset < other_end;
-        }
-      }
-      if (!overlap) {
-        covered = true;
+  };
+  const bool has_decl = !decl.empty();
+  const unsigned decl_offset = has_decl ? unsigned(std::stoul(decl)) : 0;
+  bool active = true;
+  std::string_view rest = positions;
+  while (active && !rest.empty()) {
+    const size_t comma = rest.find(',');
+    const unsigned p = unsigned(std::stoul(std::string(rest.substr(0, comma))));
+    rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+    bool found = false;
+    for (const auto &config : configs_it->second) {
+      if (!inside(config, p) && !(has_decl && inside(config, decl_offset))) {
+        found = true;
         break;
       }
     }
+    active = found;
   }
-  covered_regions[memo_key] = covered;
-  return covered;
+  covered_positions[memo_key] = active;
+  return active;
 }
 
 void Solver::Impl::prepare()
@@ -603,22 +631,23 @@ void Solver::Impl::prepare()
 
   /* Inactive regions that are not active in any other inclusion. */
   for (const RegionBlock &block : region_blocks) {
-    if (!region_covered(block.region, block.decl)) {
+    if (!positions_active(block.file, block.positions, block.decl)) {
       Slot &s = slots[slot(block.key)];
       (block.ref ? s.ref_blocks : s.const_blocks).push_back(block.reason);
     }
   }
-  for (const auto &[names_text, region] : region_names) {
-    if (region_covered(region)) {
-      continue;
-    }
+  for (const auto &[id, names_text, file] : region_names) {
     const int index = int(skipped_regions.size());
     skipped_regions.emplace_back();
+    skipped_region_ids.push_back(relative_path(id));
     std::string_view names = names_text;
     while (!names.empty()) {
       const size_t space = names.find(' ');
-      const std::string name(names.substr(0, space));
-      if (!name.empty()) {
+      const std::string_view item = names.substr(0, space);
+      const size_t at = item.find('@');
+      const std::string name(item.substr(0, at));
+      const std::string positions(at == std::string_view::npos ? "" : item.substr(at + 1));
+      if (!name.empty() && !positions_active(file, positions)) {
         skipped_regions.back().insert(name);
         skipped_name_regions[name].push_back(index);
       }
@@ -628,8 +657,8 @@ void Solver::Impl::prepare()
       names.remove_prefix(space + 1);
     }
   }
-  for (const auto &[name, region] : region_defines) {
-    if (!region_covered(region)) {
+  for (const auto &[name, file, position] : region_defines) {
+    if (!positions_active(file, position)) {
       skipped_defines.insert(name);
     }
   }
@@ -708,17 +737,24 @@ void Solver::Impl::prepare()
   }
   for (Slot &s : slots) {
     if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R' || s.kind == 'T')) {
-      if (in_inactive_code(s)) {
+      if (const std::string region = in_inactive_code(s); !region.empty()) {
         const Reason reason{"function name appears in inactive preprocessor code or unparsed file",
-                            relative_path(s.file) + ":" + std::to_string(s.line)};
+                            region};
         s.const_blocks.push_back(reason);
         s.ref_blocks.push_back(reason);
       }
       /* Callers outside the scanned code would need edits too. Code outside
        * can only reach the function if it also mentions its outer scope. */
-      const size_t scope_end = s.qualname.find("::");
-      const std::string scope = scope_end == std::string::npos ? "" :
-                                                                 s.qualname.substr(0, scope_end);
+      std::string scope;
+      for (const int m : members[find(int(&s - slots.data()))]) {
+        /* The same source text in a GPU kernel can be outside of the namespace,
+         * use the scope of the CPU code. */
+        const size_t scope_end = slots[m].qualname.find("::");
+        if (scope_end != std::string::npos && slots[m].file == s.file) {
+          scope = slots[m].qualname.substr(0, scope_end);
+          break;
+        }
+      }
       if (options.external_names.count(s.fname) &&
           (scope.empty() || options.external_names.count(scope)))
       {
@@ -732,7 +768,7 @@ void Solver::Impl::prepare()
     /* Fields assigned in code that is not analyzed. */
     if (s.kind == 'D' && ((options.external_names.count(s.fname) &&
                            options.external_names.count(s.class_name)) ||
-                          in_inactive_code(s)))
+                          !in_inactive_code(s).empty()))
     {
       s.flows.push_back({FlowKind::Unknown, -1, "outside analyzed code"});
     }

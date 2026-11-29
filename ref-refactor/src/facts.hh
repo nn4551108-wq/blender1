@@ -89,8 +89,11 @@ inline std::string join_fields(const std::vector<std::string> &fields)
 
 /**
  * Identifiers in source text, skipping comments, strings and characters. With
- * #mark_members, identifiers following "." or "->" are prefixed with ".".
+ * #mark_members, identifiers following "." or "->" are prefixed with ".". Offsets
+ * of the identifiers in the text are added to #r_offsets.
  */
-std::vector<std::string> lex_identifiers(std::string_view text, bool mark_members = false);
+std::vector<std::string> lex_identifiers(std::string_view text,
+                                         bool mark_members = false,
+                                         std::vector<size_t> *r_offsets = nullptr);
 
 }  // namespace rr

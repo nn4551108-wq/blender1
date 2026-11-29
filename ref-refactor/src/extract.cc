@@ -53,7 +53,9 @@ std::string normalize_path(const std::string &path)
   return std::string(abs);
 }
 
-std::vector<std::string> lex_identifiers(std::string_view text, const bool mark_members)
+std::vector<std::string> lex_identifiers(std::string_view text,
+                                         const bool mark_members,
+                                         std::vector<size_t> *r_offsets)
 {
   std::vector<std::string> result;
   size_t i = 0;
@@ -88,6 +90,9 @@ std::vector<std::string> lex_identifiers(std::string_view text, const bool mark_
       }
       result.emplace_back(std::string(member && mark_members ? "." : "") +
                           std::string(text.substr(start, i - start)));
+      if (r_offsets) {
+        r_offsets->push_back(start);
+      }
       member = false;
     }
     else if (std::isdigit((unsigned char)c)) {
@@ -112,15 +117,29 @@ std::vector<std::string> lex_identifiers(std::string_view text, const bool mark_
 }
 
 /** Macro names defined with #define in the text. */
-static std::vector<std::string> lex_defines(std::string_view text)
+static std::vector<std::string> lex_defines(std::string_view text,
+                                            std::vector<size_t> *r_offsets = nullptr)
 {
   static const std::regex define_re(R"(#\s*define\s+([A-Za-z_][A-Za-z0-9_]*))");
   std::vector<std::string> result;
   const std::string str(text);
   for (std::sregex_iterator it(str.begin(), str.end(), define_re), end; it != end; ++it) {
     result.push_back((*it)[1].str());
+    if (r_offsets) {
+      r_offsets->push_back(size_t(it->position(0)));
+    }
   }
   return result;
+}
+
+/** Comma separated offsets. */
+static std::string join_offsets(const std::vector<unsigned> &offsets)
+{
+  std::string text;
+  for (const unsigned offset : offsets) {
+    text += (text.empty() ? "" : ",") + std::to_string(offset);
+  }
+  return text;
 }
 
 /**
@@ -129,14 +148,20 @@ static std::vector<std::string> lex_defines(std::string_view text)
  */
 static std::string region_fact(const std::string &id,
                                const std::set<std::string> &names,
-                               const std::string &region = "")
+                               const std::string &file = "",
+                               const std::map<std::string, std::vector<unsigned>> *positions =
+                                   nullptr)
 {
   std::string line = "SKR\t" + id + "\t";
   for (const std::string &name : names) {
-    line += name + " ";
+    line += name;
+    if (positions) {
+      line += "@" + join_offsets(positions->at(name));
+    }
+    line += " ";
   }
-  if (!region.empty()) {
-    line += "\t" + region;
+  if (!file.empty()) {
+    line += "\t" + file;
   }
   return line;
 }
@@ -164,18 +189,19 @@ struct SkippedRange {
   FileID fid;
   unsigned begin;
   unsigned end;
-  /** Identifiers, prefixed with "." when accessed as a member. */
-  std::set<std::string> identifiers;
+  /** Identifiers, prefixed with "." when accessed as a member, and their file offsets. */
+  std::map<std::string, std::vector<unsigned>> identifiers;
   std::string loc;
   std::vector<std::string> defines;
+  std::vector<unsigned> define_offsets;
   /** Lines between the directives, empty when there are none. */
   unsigned content_begin = 0;
   unsigned content_end = 0;
   /**
-   * Fact field "file|inclusion|begin|end" identifying the content, for the
-   * solver to check if it's active in an inclusion in another translation unit.
+   * File of the range, for the solver to check if identifiers are active in an
+   * inclusion in another translation unit. Empty when the range has no content.
    */
-  std::string region;
+  std::string file;
   /**
    * Active in another inclusion of the same header, like Cycles BVH traversal
    * included once per feature set. Its code is analyzed there, for slots
@@ -209,8 +235,10 @@ class SkippedRangeCollector : public PPCallbacks {
     skipped.fid = fid;
     skipped.begin = begin_offset;
     skipped.end = end_offset;
-    for (std::string &name : lex_identifiers(text, true)) {
-      skipped.identifiers.insert(std::move(name));
+    std::vector<size_t> offsets;
+    const std::vector<std::string> names = lex_identifiers(text, true, &offsets);
+    for (size_t i = 0; i < names.size(); i++) {
+      skipped.identifiers[names[i]].push_back(begin_offset + unsigned(offsets[i]));
     }
     /* Content without the directive lines, which are shared by the ranges of
      * "#if" and "#else" branches. */
@@ -220,7 +248,11 @@ class SkippedRangeCollector : public PPCallbacks {
       skipped.content_begin = begin_offset + unsigned(first_newline) + 1;
       skipped.content_end = begin_offset + unsigned(last_newline);
     }
-    skipped.defines = lex_defines(text);
+    std::vector<size_t> define_offsets;
+    skipped.defines = lex_defines(text, &define_offsets);
+    for (const size_t offset : define_offsets) {
+      skipped.define_offsets.push_back(begin_offset + unsigned(offset));
+    }
     skipped.loc = begin.printToString(sm_);
     ranges_.push_back(std::move(skipped));
   }
@@ -268,10 +300,9 @@ class SkippedRangeCollector : public PPCallbacks {
       if (range.content_begin == range.content_end) {
         continue;
       }
-      range.region = path_of(range.fid) + "|" + inclusion_id(range.fid) + "|" +
-                     std::to_string(range.content_begin) + "|" +
-                     std::to_string(range.content_end);
-      facts.insert("SKC\t" + range.region);
+      range.file = path_of(range.fid);
+      facts.insert("SKC\t" + range.file + "|" + inclusion_id(range.fid) + "|" +
+                   std::to_string(range.content_begin) + "|" + std::to_string(range.content_end));
     }
 
     std::map<FileID, std::vector<const SkippedRange *>> by_fid;
@@ -1494,11 +1525,13 @@ void Extractor::check_skipped_use(const VarDecl *vd,
        * the name may refer to another variable there. */
       const auto [decl_fid, decl_offset] = sm_.getDecomposedLoc(
           sm_.getExpansionLoc(vd->getLocation()));
-      const std::string region = decl_fid == fid ? range.region : "";
+      const std::string file = decl_fid == fid ? range.file : "";
       const std::string decl = std::to_string(decl_offset);
-      fact({"CBR", key, "used in inactive preprocessor block", range.loc, region, decl});
+      const std::string positions = join_offsets(range.identifiers.at(name));
+      fact({"CBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
       if (ref_too) {
-        fact({"RBR", key, "used in inactive preprocessor block", range.loc, region, decl});
+        fact(
+            {"RBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
       }
     }
   }
@@ -4650,9 +4683,16 @@ class ExtractConsumer : public ASTConsumer {
       if (range.covered) {
         continue;
       }
-      facts.insert(region_fact(range.loc, range.identifiers, range.region));
-      for (const std::string &name : range.defines) {
-        facts.insert(join_fields({"SKD", name, range.region}));
+      std::set<std::string> names;
+      for (const auto &[name, offsets] : range.identifiers) {
+        names.insert(name);
+      }
+      facts.insert(region_fact(range.loc, names, range.file, &range.identifiers));
+      for (size_t i = 0; i < range.defines.size(); i++) {
+        facts.insert(join_fields({"SKD",
+                                  range.defines[i],
+                                  range.file,
+                                  std::to_string(range.define_offsets[i])}));
       }
     }
 
