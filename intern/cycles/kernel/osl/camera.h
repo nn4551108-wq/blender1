@@ -11,7 +11,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device_inline void cameradata_to_shaderglobals(ccl_private ShaderData *sd,
+ccl_device_inline void cameradata_to_shaderglobals(ccl_private ShaderData &sd,
                                                    const packed_float3 sensor,
                                                    const packed_float3 dSdx,
                                                    const packed_float3 dSdy,
@@ -24,14 +24,14 @@ ccl_device_inline void cameradata_to_shaderglobals(ccl_private ShaderData *sd,
   globals.dPdx = dSdx;
   globals.dPdy = dSdy;
   globals.N = make_float3(rand_lens);
-  globals.sd = sd;
+  globals.sd = &sd;
   globals.raytype = OSL_RAYTYPE_PACK(PATH_RAY_VISIBILITY_CAMERA, PATH_RAY_FLAG_NONE);
 }
 
 #ifndef __KERNEL_GPU__
 
 packed_float3 osl_eval_camera(KernelGlobals kg,
-                              ccl_private ShaderData *sd,
+                              ccl_private ShaderData &sd,
                               const packed_float3 sensor,
                               const packed_float3 dSdx,
                               const packed_float3 dSdy,
@@ -46,7 +46,7 @@ packed_float3 osl_eval_camera(KernelGlobals kg,
 #else
 
 ccl_device_inline packed_float3 osl_eval_camera(KernelGlobals kg,
-                                                ccl_private ShaderData *sd,
+                                                ccl_private ShaderData &sd,
                                                 const packed_float3 sensor,
                                                 const packed_float3 dSdx,
                                                 const packed_float3 dSdy,

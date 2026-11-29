@@ -303,10 +303,10 @@ ccl_device void volume_voxel_get(KernelGlobals kg, ccl_private OctreeTracing &oc
  * Randomly sample a few points on the ray to estimate the extrema. */
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device_noinline Extrema<float> volume_estimate_extrema(KernelGlobals kg,
-                                                           const ccl_private Ray *ccl_restrict ray,
-                                                           ccl_private ShaderData *ccl_restrict sd,
+                                                           const ccl_private Ray &ccl_restrict ray,
+                                                           ccl_private ShaderData &ccl_restrict sd,
                                                            const IntegratorGenericState state,
-                                                           const ccl_private RNGState *rng_state,
+                                                           const ccl_private RNGState &rng_state,
                                                            const PathRayVisibility path_visibility,
                                                            const uint32_t path_flag,
 /* Work around apparent HIP compiler bug. */
@@ -326,25 +326,25 @@ ccl_device_noinline Extrema<float> volume_estimate_extrema(KernelGlobals kg,
   const int samples = homogeneous ? 1 : 4;
   const float shade_offset = homogeneous ?
                                  0.5f :
-                                 path_state_rng_2D(kg, *rng_state, PRNG_VOLUME_SHADE_OFFSET).y;
+                                 path_state_rng_2D(kg, rng_state, PRNG_VOLUME_SHADE_OFFSET).y;
   const float step_size = t.length() / float(samples);
 
   /* Do not allocate closures. */
-  sd->num_closure_left = 0;
+  sd.num_closure_left = 0;
 
   Extrema<float> extrema = {FLT_MAX, -FLT_MAX};
   for (int i = 0; i < samples; i++) {
     const float shade_t = t.min + (shade_offset + i) * step_size;
-    sd->P = ray->P + ray->D * shade_t;
+    sd.P = ray.P + ray.D * shade_t;
 
-    sd->closure_transparent_extinction = zero_float3();
-    sd->closure_emission_background = zero_float3();
+    sd.closure_transparent_extinction = zero_float3();
+    sd.closure_emission_background = zero_float3();
 
     volume_shader_eval_entry<shadow, KERNEL_FEATURE_NODE_MASK_VOLUME>(
-        kg, state, *sd, entry, path_visibility, path_flag);
+        kg, state, sd, entry, path_visibility, path_flag);
 
-    const float sigma = reduce_max(sd->closure_transparent_extinction);
-    const float emission = reduce_max(sd->closure_emission_background);
+    const float sigma = reduce_max(sd.closure_transparent_extinction);
+    const float emission = reduce_max(sd.closure_emission_background);
 
     extrema = merge(extrema, fmaxf(sigma, emission));
   }
@@ -362,11 +362,11 @@ ccl_device_noinline Extrema<float> volume_estimate_extrema(KernelGlobals kg,
  * a light path node, we need to evaluate the densities on the fly. */
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device_inline Extrema<float> volume_object_get_extrema(KernelGlobals kg,
-                                                           const ccl_private Ray *ccl_restrict ray,
-                                                           ccl_private ShaderData *ccl_restrict sd,
+                                                           const ccl_private Ray &ccl_restrict ray,
+                                                           ccl_private ShaderData &ccl_restrict sd,
                                                            const IntegratorGenericState state,
                                                            const ccl_private OctreeTracing &octree,
-                                                           const ccl_private RNGState *rng_state,
+                                                           const ccl_private RNGState &rng_state,
                                                            const PathRayVisibility path_visibility,
                                                            const uint32_t path_flag)
 {
@@ -402,9 +402,9 @@ ccl_device_inline const ccl_global KernelOctreeRoot &volume_find_octree_root(
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device bool volume_octree_setup_single(KernelGlobals kg,
                                            const ccl_private Ray &ccl_restrict ray,
-                                           ccl_private ShaderData *ccl_restrict sd,
+                                           ccl_private ShaderData &ccl_restrict sd,
                                            const IntegratorGenericState state,
-                                           const ccl_private RNGState *rng_state,
+                                           const ccl_private RNGState &rng_state,
                                            const PathRayVisibility path_visibility,
                                            const uint32_t path_flag,
                                            ccl_private OctreeTracing &local,
@@ -446,7 +446,7 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
   }
 
   local.sigma = volume_object_get_extrema<shadow>(
-      kg, &ray, sd, state, local, rng_state, path_visibility, path_flag);
+      kg, ray, sd, state, local, rng_state, path_visibility, path_flag);
   return true;
 }
 
@@ -457,9 +457,9 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device bool volume_octree_setup(KernelGlobals kg,
                                     const ccl_private Ray &ccl_restrict ray,
-                                    ccl_private ShaderData *ccl_restrict sd,
+                                    ccl_private ShaderData &ccl_restrict sd,
                                     const IntegratorGenericState state,
-                                    const ccl_private RNGState *rng_state,
+                                    const ccl_private RNGState &rng_state,
                                     const PathRayVisibility path_visibility,
                                     const uint32_t path_flag,
                                     ccl_private OctreeTracing &global)
@@ -500,9 +500,9 @@ ccl_device bool volume_octree_setup(KernelGlobals kg,
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
                                              const ccl_private Ray &ccl_restrict ray,
-                                             ccl_private ShaderData *ccl_restrict sd,
+                                             ccl_private ShaderData &ccl_restrict sd,
                                              const IntegratorGenericState state,
-                                             const ccl_private RNGState *rng_state,
+                                             const ccl_private RNGState &rng_state,
                                              const PathRayVisibility path_visibility,
                                              const uint32_t path_flag,
                                              ccl_private OctreeTracing &octree)
@@ -542,7 +542,7 @@ ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
   }
 
   octree.sigma = volume_object_get_extrema<shadow>(
-      kg, &ray, sd, state, octree, rng_state, path_visibility, path_flag);
+      kg, ray, sd, state, octree, rng_state, path_visibility, path_flag);
   return volume_octree_setup<shadow>(
       kg, ray, sd, state, rng_state, path_visibility, path_flag, octree);
 }
@@ -559,7 +559,7 @@ ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
  * segment helps to take less samples. */
 ccl_device_inline bool volume_octree_advance_shadow(KernelGlobals kg,
                                                     const ccl_private Ray &ccl_restrict ray,
-                                                    ccl_private ShaderData *ccl_restrict sd,
+                                                    ccl_private ShaderData &ccl_restrict sd,
                                                     const IntegratorShadowState state,
                                                     ccl_private RNGState &rng_state,
                                                     const PathRayVisibility path_visibility,
@@ -574,7 +574,7 @@ ccl_device_inline bool volume_octree_advance_shadow(KernelGlobals kg,
 
   while (octree.t.is_empty() || sigma.range() * octree.t.length() < 1.0f) {
     if (!volume_octree_advance<true>(
-            kg, ray, sd, state, &rng_state, path_visibility, path_flag, octree))
+            kg, ray, sd, state, rng_state, path_visibility, path_flag, octree))
     {
       return !octree.t.is_empty();
     }
@@ -718,13 +718,13 @@ ccl_device void volume_shadow_null_scattering(KernelGlobals kg,
   const PathRayVisibility path_visibility = PATH_RAY_VISIBILITY_SHADOW;
   const uint32_t path_flag = PATH_RAY_FLAG_NONE;
   if (!volume_octree_setup<true>(
-          kg, ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
+          kg, ray, sd, state, rng_state, path_visibility, path_flag, octree))
   {
     return;
   }
 
   while (volume_octree_advance_shadow(
-      kg, ray, &sd, state, rng_state, path_visibility, path_flag, octree))
+      kg, ray, sd, state, rng_state, path_visibility, path_flag, octree))
   {
     const float sigma = octree.sigma.range();
     throughput *= volume_transmittance<true>(
@@ -992,7 +992,7 @@ ccl_device_inline bool volume_integrate_advance(KernelGlobals kg,
   {
     /* Advance to the next voxel if the sampled distance is beyond the current voxel. */
     if (!volume_octree_advance<false>(
-            kg, ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
+            kg, ray, sd, state, rng_state, path_visibility, path_flag, octree))
     {
       return false;
     }
@@ -1864,7 +1864,7 @@ ccl_device_forceinline void volume_integrate_heterogeneous(
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
   if (!volume_octree_setup<false>(
-          kg, ray, &sd, state, &rng_state, path_visibility, path_flag, octree))
+          kg, ray, sd, state, rng_state, path_visibility, path_flag, octree))
   {
     return;
   }

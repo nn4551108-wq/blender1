@@ -330,7 +330,7 @@ ccl_device_inline Spectrum camera_sample_custom(KernelGlobals kg,
   packed_float3 P, dPdx, dPdy, D, dDdx, dDdy, throughput;
   r_cache_miss = false;
   throughput = osl_eval_camera(
-      kg, &sd, sensor, dSdx, dSdy, rand_lens, P, dPdx, dPdy, D, dDdx, dDdy);
+      kg, sd, sensor, dSdx, dSdy, rand_lens, P, dPdx, dPdy, D, dDdx, dDdy);
   if (sd.runtime_flag & SR_CACHE_MISS) {
     r_cache_miss = true;
     return zero_spectrum();

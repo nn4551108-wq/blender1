@@ -392,7 +392,7 @@ void osl_eval_nodes<SHADER_TYPE_DISPLACEMENT, IntegratorBakeState>(
 /* Camera */
 
 packed_float3 osl_eval_camera(const ThreadKernelGlobalsCPU *kg,
-                              ccl_private ShaderData *sd,
+                              ccl_private ShaderData &sd,
                               const packed_float3 sensor,
                               const packed_float3 dSdx,
                               const packed_float3 dSdy,
