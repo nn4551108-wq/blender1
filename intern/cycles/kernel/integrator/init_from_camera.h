@@ -114,7 +114,7 @@ ccl_device bool integrator_init_from_camera(KernelGlobals kg,
   }
 
   /* Write camera ray to state. */
-  integrator_state_write_ray(state, &ray);
+  integrator_state_write_ray(state, ray);
 
   /* (Re-)initialize path state for path integration. */
   path_state_init_integrator(kg, state, sample, rng_pixel, T);

@@ -298,25 +298,25 @@ ccl_device_noinline
 #  endif
     void svm_node_bevel(KernelGlobals kg,
                         ConstIntegratorGenericState state,
-                        ccl_private ShaderData *sd,
+                        ccl_private ShaderData &sd,
                         ccl_private float *ccl_restrict stack,
                         const ccl_global SVMNodeBevel &ccl_restrict node)
 {
-  float3 bevel_N = sd->N;
+  float3 bevel_N = sd.N;
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     float radius = stack_load(stack, node.radius);
 
 #  ifdef __KERNEL_OPTIX__
-    bevel_N = optixDirectCall<float3>(1, kg, state, sd, radius, node.num_samples);
+    bevel_N = optixDirectCall<float3>(1, kg, state, &sd, radius, node.num_samples);
 #  else
-    bevel_N = svm_bevel(kg, state, *sd, radius, node.num_samples);
+    bevel_N = svm_bevel(kg, state, sd, radius, node.num_samples);
 #  endif
 
     if (stack_valid(node.normal_offset)) {
       /* Preserve input normal. */
       const float3 ref_N = stack_load_float3(stack, node.normal_offset);
-      bevel_N = normalize(ref_N + (bevel_N - sd->N));
+      bevel_N = normalize(ref_N + (bevel_N - sd.N));
     }
   }
 

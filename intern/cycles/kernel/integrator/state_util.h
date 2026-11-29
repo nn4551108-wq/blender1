@@ -23,49 +23,49 @@ CCL_NAMESPACE_BEGIN
 /* Ray */
 
 ccl_device_forceinline void integrator_state_write_ray(IntegratorState state,
-                                                       const ccl_private Ray *ccl_restrict ray)
+                                                       const ccl_private Ray &ccl_restrict ray)
 {
 #if defined(__INTEGRATOR_GPU_PACKED_STATE__) && defined(__KERNEL_GPU__)
   packed_ray packed;
-  packed.P = ray->P;
-  packed.dP = ray->dP;
-  packed.D = ray->D;
-  packed.dD = ray->dD;
-  packed.tmin = ray->tmin;
-  packed.tmax = ray->tmax;
-  packed.time = ray->time;
-  INTEGRATOR_STATE_WRITE(state, ray, packed) = packed;
+  packed.P = ray.P;
+  packed.dP = ray.dP;
+  packed.D = ray.D;
+  packed.dD = ray.dD;
+  packed.tmin = ray.tmin;
+  packed.tmax = ray.tmax;
+  packed.time = ray.time;
+  INTEGRATOR_STATE_WRITE(state, &ray, packed) = packed;
 #else
-  INTEGRATOR_STATE_WRITE(state, ray, P) = ray->P;
-  INTEGRATOR_STATE_WRITE(state, ray, D) = ray->D;
-  INTEGRATOR_STATE_WRITE(state, ray, tmin) = ray->tmin;
-  INTEGRATOR_STATE_WRITE(state, ray, tmax) = ray->tmax;
-  INTEGRATOR_STATE_WRITE(state, ray, time) = ray->time;
-  INTEGRATOR_STATE_WRITE(state, ray, dP) = ray->dP;
-  INTEGRATOR_STATE_WRITE(state, ray, dD) = ray->dD;
+  INTEGRATOR_STATE_WRITE(state, ray, P) = ray.P;
+  INTEGRATOR_STATE_WRITE(state, ray, D) = ray.D;
+  INTEGRATOR_STATE_WRITE(state, ray, tmin) = ray.tmin;
+  INTEGRATOR_STATE_WRITE(state, ray, tmax) = ray.tmax;
+  INTEGRATOR_STATE_WRITE(state, ray, time) = ray.time;
+  INTEGRATOR_STATE_WRITE(state, ray, dP) = ray.dP;
+  INTEGRATOR_STATE_WRITE(state, ray, dD) = ray.dD;
 #endif
 }
 
 ccl_device_forceinline void integrator_state_read_ray(ConstIntegratorState state,
-                                                      ccl_private Ray *ccl_restrict ray)
+                                                      ccl_private Ray &ccl_restrict ray)
 {
 #if defined(__INTEGRATOR_GPU_PACKED_STATE__) && defined(__KERNEL_GPU__)
-  const packed_ray packed = INTEGRATOR_STATE(state, ray, packed);
-  ray->P = packed.P;
-  ray->dP = packed.dP;
-  ray->D = packed.D;
-  ray->dD = packed.dD;
-  ray->tmin = packed.tmin;
-  ray->tmax = packed.tmax;
-  ray->time = packed.time;
+  const packed_ray packed = INTEGRATOR_STATE(state, &ray, packed);
+  ray.P = packed.P;
+  ray.dP = packed.dP;
+  ray.D = packed.D;
+  ray.dD = packed.dD;
+  ray.tmin = packed.tmin;
+  ray.tmax = packed.tmax;
+  ray.time = packed.time;
 #else
-  ray->P = INTEGRATOR_STATE(state, ray, P);
-  ray->D = INTEGRATOR_STATE(state, ray, D);
-  ray->tmin = INTEGRATOR_STATE(state, ray, tmin);
-  ray->tmax = INTEGRATOR_STATE(state, ray, tmax);
-  ray->time = INTEGRATOR_STATE(state, ray, time);
-  ray->dP = INTEGRATOR_STATE(state, ray, dP);
-  ray->dD = INTEGRATOR_STATE(state, ray, dD);
+  ray.P = INTEGRATOR_STATE(state, ray, P);
+  ray.D = INTEGRATOR_STATE(state, ray, D);
+  ray.tmin = INTEGRATOR_STATE(state, ray, tmin);
+  ray.tmax = INTEGRATOR_STATE(state, ray, tmax);
+  ray.time = INTEGRATOR_STATE(state, ray, time);
+  ray.dP = INTEGRATOR_STATE(state, ray, dP);
+  ray.dD = INTEGRATOR_STATE(state, ray, dD);
 #endif
 }
 

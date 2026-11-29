@@ -23,7 +23,7 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device void kernel_displace_evaluate(KernelGlobals kg,
                                          const ccl_global KernelShaderEvalInput *input,
-                                         ccl_global float *output,
+                                         ccl_global float output[],
                                          ccl_global uint *cache_miss,
                                          const int offset)
 {
@@ -61,7 +61,7 @@ ccl_device void kernel_displace_evaluate(KernelGlobals kg,
 
 ccl_device void kernel_background_evaluate(KernelGlobals kg,
                                            const ccl_global KernelShaderEvalInput *input,
-                                           ccl_global float *output,
+                                           ccl_global float output[],
                                            ccl_global uint *cache_miss,
                                            const int offset)
 {
@@ -116,7 +116,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
 ccl_device void kernel_curve_shadow_transparency_evaluate(
     KernelGlobals kg,
     const ccl_global KernelShaderEvalInput *input,
-    ccl_global float *output,
+    ccl_global float output[],
     ccl_global uint *cache_miss,
     const int offset)
 {
@@ -143,7 +143,7 @@ ccl_device void kernel_curve_shadow_transparency_evaluate(
 }
 
 ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
-                                               ccl_global const KernelShaderEvalInput *input,
+                                               ccl_global const KernelShaderEvalInput input[],
                                                ccl_global float *output,
                                                ccl_global uint *cache_miss,
                                                const int offset)

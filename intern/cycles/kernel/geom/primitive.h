@@ -61,24 +61,24 @@ ccl_device_forceinline T primitive_surface_attribute(KernelGlobals kg,
  * normal attribute. For flat shading, compute the geometric face normal from undisplaced
  * triangle positions. */
 ccl_device void primitive_normal_set_undisplaced(KernelGlobals kg,
-                                                 ccl_private ShaderData *sd,
+                                                 ccl_private ShaderData &sd,
                                                  const int position_undisplaced_offset)
 {
   float3 N;
 
-  if (sd->shader & SHADER_SMOOTH_NORMAL) {
-    const AttributeDescriptor ndesc = find_attribute(kg, sd, ATTR_STD_NORMAL_UNDISPLACED);
+  if (sd.shader & SHADER_SMOOTH_NORMAL) {
+    const AttributeDescriptor ndesc = find_attribute(kg, &sd, ATTR_STD_NORMAL_UNDISPLACED);
     if (!is_attribute_found(ndesc)) {
       return;
     }
-    N = safe_normalize(primitive_surface_attribute<float3>(kg, *sd, ndesc));
+    N = safe_normalize(primitive_surface_attribute<float3>(kg, sd, ndesc));
   }
   else {
-    N = triangle_face_normal_undisplaced(kg, *sd, position_undisplaced_offset);
+    N = triangle_face_normal_undisplaced(kg, sd, position_undisplaced_offset);
   }
 
-  object_normal_transform(kg, *sd, N);
-  sd->N = (sd->runtime_flag & SR_BACKFACING) ? -N : N;
+  object_normal_transform(kg, sd, N);
+  sd.N = (sd.runtime_flag & SR_BACKFACING) ? -N : N;
 }
 
 #ifdef __VOLUME__
@@ -235,7 +235,7 @@ ccl_device_forceinline void primitive_motion_data_without_camera(KernelGlobals k
     }
 
     if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, sd, &motion_center);
+      object_position_transform(kg, sd, motion_center);
     }
   }
   else

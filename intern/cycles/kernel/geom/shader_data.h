@@ -188,7 +188,7 @@ ccl_device_inline void shader_setup_from_sample(KernelGlobals kg,
 
     /* transform into world space */
     if (object_space) {
-      object_position_transform(kg, sd, &sd.P);
+      object_position_transform(kg, sd, sd.P);
       object_normal_transform(kg, sd, sd.Ng);
       sd.N = sd.Ng;
       object_dir_transform(kg, sd, sd.wi);
@@ -360,7 +360,7 @@ ccl_device void shader_setup_from_curve(KernelGlobals kg,
 
   /* Transform into world space */
   if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_position_transform(kg, sd, &sd.P);
+    object_position_transform(kg, sd, sd.P);
 #  ifdef __DPDU__
     object_dir_transform(kg, sd, sd.dPdu);
 #  endif

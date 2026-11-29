@@ -34,7 +34,7 @@ ccl_device_forceinline void integrate_surface_shader_setup(KernelGlobals kg,
   integrator_state_read_isect(state, &isect);
 
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
 
   shader_setup_from_ray(kg, sd, ray, isect);
 

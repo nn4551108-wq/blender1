@@ -94,7 +94,7 @@ ccl_device_noinline void svm_node_vector_transform(
         object_dir_transform(kg, sd, in);
       }
       else {
-        object_position_transform(kg, sd, &in);
+        object_position_transform(kg, sd, in);
       }
     }
     if (to == NODE_VECTOR_TRANSFORM_CONVERT_SPACE_CAMERA) {

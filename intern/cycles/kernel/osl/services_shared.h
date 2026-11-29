@@ -233,12 +233,12 @@ ccl_device_forceinline void copy_matrix(ccl_private float *res, const Projection
 /* Matrix */
 
 ccl_device_inline bool osl_shared_get_object_matrix(KernelGlobals kg,
-                                                    ccl_private const ShaderData *sd,
+                                                    ccl_private const ShaderData &sd,
                                                     ccl_private float *res)
 {
-  const int object = sd->object;
+  const int object = sd.object;
   if (object != OBJECT_NONE) {
-    const Transform tfm = object_get_transform(kg, *sd);
+    const Transform tfm = object_get_transform(kg, sd);
     copy_matrix(res, tfm);
     return true;
   }
@@ -246,22 +246,22 @@ ccl_device_inline bool osl_shared_get_object_matrix(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_matrix_motion(KernelGlobals kg,
-                                                           ccl_private const ShaderData *sd,
+                                                           ccl_private const ShaderData &sd,
                                                            ccl_private float *res,
                                                            float time)
 {
-  const int object = sd->object;
+  const int object = sd.object;
   if (object != OBJECT_NONE) {
 #ifdef __OBJECT_MOTION__
     Transform tfm;
-    if (time == sd->time) {
-      tfm = object_get_transform(kg, *sd);
+    if (time == sd.time) {
+      tfm = object_get_transform(kg, sd);
     }
     else {
       tfm = object_fetch_transform_motion_test(kg, object, time, nullptr);
     }
 #else
-    const Transform tfm = object_get_transform(kg, *sd);
+    const Transform tfm = object_get_transform(kg, sd);
 #endif
     copy_matrix(res, tfm);
     return true;
@@ -270,12 +270,12 @@ ccl_device_inline bool osl_shared_get_object_matrix_motion(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_inverse_matrix(KernelGlobals kg,
-                                                            ccl_private const ShaderData *sd,
+                                                            ccl_private const ShaderData &sd,
                                                             ccl_private float *res)
 {
-  const int object = sd->object;
+  const int object = sd.object;
   if (object != OBJECT_NONE) {
-    const Transform tfm = object_get_inverse_transform(kg, *sd);
+    const Transform tfm = object_get_inverse_transform(kg, sd);
     copy_matrix(res, tfm);
     return true;
   }
@@ -283,20 +283,20 @@ ccl_device_inline bool osl_shared_get_object_inverse_matrix(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_inverse_matrix_motion(
-    KernelGlobals kg, ccl_private const ShaderData *sd, ccl_private float *res, float time)
+    KernelGlobals kg, ccl_private const ShaderData &sd, ccl_private float *res, float time)
 {
-  const int object = sd->object;
+  const int object = sd.object;
   if (object != OBJECT_NONE) {
 #ifdef __OBJECT_MOTION__
     Transform itfm;
-    if (time == sd->time) {
-      itfm = object_get_inverse_transform(kg, *sd);
+    if (time == sd.time) {
+      itfm = object_get_inverse_transform(kg, sd);
     }
     else {
       object_fetch_transform_motion_test(kg, object, time, &itfm);
     }
 #else
-    const Transform itfm = object_get_inverse_transform(kg, *sd);
+    const Transform itfm = object_get_inverse_transform(kg, sd);
 #endif
     copy_matrix(res, itfm);
     return true;
@@ -657,7 +657,7 @@ ccl_device_forceinline void missingcolor_to_nchannels(const float *missingcolor,
 }
 
 ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
-                                            ccl_private void *texture_handle,
+                                            ccl_private const void *texture_handle,
                                             const float2 uv,
                                             const bool use_uv,
                                             DeviceString dataname,
@@ -769,9 +769,9 @@ ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
 }
 
 ccl_device bool osl_shared_texture(KernelGlobals kg,
-                                   ccl_private ShaderGlobals *sg,
-                                   ccl_private void *texture_handle,
-                                   ccl_private OSLTextureOptions *opt,
+                                   ccl_private ShaderGlobals &sg,
+                                   ccl_private const void *texture_handle,
+                                   ccl_private const OSLTextureOptions *opt,
                                    float s,
                                    float t,
                                    float dsdx,
@@ -784,7 +784,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   const OSLTextureHandleType type = OSL_TEXTURE_HANDLE_TYPE(texture_handle);
   const int image_texture_or_udim_id = OSL_TEXTURE_HANDLE_ID(texture_handle);
 
-  ccl_private ShaderData *sd = sg->sd;
+  ccl_private ShaderData *sd = sg.sd;
   bool status = false;
 
   switch (type) {
@@ -808,7 +808,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
     case OSLTextureHandleType::BEVEL: {
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* Bevel shader hack. */
-      ConstIntegratorState state = sg->path_state;
+      ConstIntegratorState state = sg.path_state;
       if (nchannels >= 3 && state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
@@ -831,7 +831,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
     case OSLTextureHandleType::AO: {
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* AO shader hack. */
-      ConstIntegratorState state = sg->path_state;
+      ConstIntegratorState state = sg.path_state;
       if (state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
@@ -871,7 +871,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
 
 ccl_device bool osl_shared_texture3d(KernelGlobals kg,
                                      ccl_private ShaderGlobals *sg,
-                                     ccl_private void *texture_handle,
+                                     ccl_private const void *texture_handle,
                                      float3 P,
                                      float3 /*dPdx*/,
                                      float3 /*dPdy*/,
@@ -906,8 +906,8 @@ ccl_device bool osl_shared_texture3d(KernelGlobals kg,
 
 ccl_device bool osl_shared_environment(KernelGlobals kg,
                                        ccl_private ShaderGlobals *sg,
-                                       ccl_private void *texture_handle,
-                                       ccl_private OSLTextureOptions *opt,
+                                       ccl_private const void *texture_handle,
+                                       ccl_private const OSLTextureOptions *opt,
                                        float3 R,
                                        float3 dRdx,
                                        float3 dRdy,
@@ -1226,9 +1226,9 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     }
 
     if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, *sd, &P[0]);
-      object_position_transform(kg, *sd, &P[1]);
-      object_position_transform(kg, *sd, &P[2]);
+      object_position_transform(kg, *sd, P[0]);
+      object_position_transform(kg, *sd, P[1]);
+      object_position_transform(kg, *sd, P[2]);
     }
 
     return set_attribute_float3_3(P, type, derivatives, val);
@@ -1313,7 +1313,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
 /* Camera Attributes */
 
 ccl_device_inline bool osl_shared_get_camera_attribute(KernelGlobals kg,
-                                                       ccl_private ShaderGlobals *sg,
+                                                       ccl_private const ShaderGlobals *sg,
                                                        DeviceString name,
                                                        const TypeDesc type,
                                                        bool derivatives,

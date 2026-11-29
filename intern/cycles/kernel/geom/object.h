@@ -133,17 +133,17 @@ ccl_device_inline Transform lamp_get_inverse_transform(KernelGlobals kg,
 template<class T>
 ccl_device_inline void object_position_transform(KernelGlobals kg,
                                                  const ccl_private ShaderData &sd,
-                                                 ccl_private T *P)
+                                                 ccl_private T &P)
 {
 #ifdef __OBJECT_MOTION__
   if (sd.object_flag & SD_OBJECT_MOTION) {
-    *P = transform_point_auto(&sd.ob_tfm_motion, *P);
+    P = transform_point_auto(&sd.ob_tfm_motion, P);
     return;
   }
 #endif
 
   const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
-  *P = transform_point(&tfm, *P);
+  P = transform_point(&tfm, P);
 }
 
 /* Transform position from world to object space */

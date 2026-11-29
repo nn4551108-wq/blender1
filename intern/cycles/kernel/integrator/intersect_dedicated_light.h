@@ -185,7 +185,7 @@ ccl_device bool shadow_linking_intersect(KernelGlobals kg, IntegratorState state
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
 
   ray.self.prim = INTEGRATOR_STATE(state, isect, prim);
   ray.self.object = INTEGRATOR_STATE(state, isect, object);

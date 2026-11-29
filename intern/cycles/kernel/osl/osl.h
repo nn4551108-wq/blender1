@@ -24,50 +24,50 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device_inline void shaderdata_to_shaderglobals(ccl_private ShaderData *sd,
+ccl_device_inline void shaderdata_to_shaderglobals(ccl_private ShaderData &sd,
                                                    const PathRayVisibility path_visibility,
                                                    const uint32_t path_flag,
-                                                   ccl_private ShaderGlobals *globals)
+                                                   ccl_private ShaderGlobals &globals)
 {
-  const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
-  const differential3 dI = differential_from_compact(sd->wi, sd->dI);
+  const differential3 dP = differential_from_compact(sd.Ng, sd.dP);
+  const differential3 dI = differential_from_compact(sd.wi, sd.dI);
 
   /* copy from shader data to shader globals */
-  globals->P = sd->P;
-  globals->dPdx = dP.dx;
-  globals->dPdy = dP.dy;
-  globals->I = sd->wi;
-  globals->dIdx = dI.dx;
-  globals->dIdy = dI.dy;
-  globals->N = sd->N;
-  globals->Ng = sd->Ng;
-  globals->u = sd->u;
-  globals->dudx = sd->du.dx;
-  globals->dudy = sd->du.dy;
-  globals->v = sd->v;
-  globals->dvdx = sd->dv.dx;
-  globals->dvdy = sd->dv.dy;
-  globals->dPdu = sd->dPdu;
-  globals->dPdv = sd->dPdv;
-  globals->time = sd->time;
-  globals->dtime = 1.0f;
-  globals->surfacearea = 1.0f;
-  globals->raytype = OSL_RAYTYPE_PACK(path_visibility, path_flag);
-  globals->flipHandedness = 0;
-  globals->backfacing = (sd->runtime_flag & SR_BACKFACING);
+  globals.P = sd.P;
+  globals.dPdx = dP.dx;
+  globals.dPdy = dP.dy;
+  globals.I = sd.wi;
+  globals.dIdx = dI.dx;
+  globals.dIdy = dI.dy;
+  globals.N = sd.N;
+  globals.Ng = sd.Ng;
+  globals.u = sd.u;
+  globals.dudx = sd.du.dx;
+  globals.dudy = sd.du.dy;
+  globals.v = sd.v;
+  globals.dvdx = sd.dv.dx;
+  globals.dvdy = sd.dv.dy;
+  globals.dPdu = sd.dPdu;
+  globals.dPdv = sd.dPdv;
+  globals.time = sd.time;
+  globals.dtime = 1.0f;
+  globals.surfacearea = 1.0f;
+  globals.raytype = OSL_RAYTYPE_PACK(path_visibility, path_flag);
+  globals.flipHandedness = 0;
+  globals.backfacing = (sd.runtime_flag & SR_BACKFACING);
 
   /* shader data to be used in services callbacks */
-  globals->sd = sd;
-  globals->shadingStateUniform = nullptr;
-  globals->thread_index = 0;
-  globals->shade_index = 0;
+  globals.sd = &sd;
+  globals.shadingStateUniform = nullptr;
+  globals.thread_index = 0;
+  globals.shade_index = 0;
 
   /* hacky, we leave it to services to fetch actual object matrix */
-  globals->shader2common = sd;
-  globals->object2common = sd;
+  globals.shader2common = &sd;
+  globals.object2common = &sd;
 
   /* must be set to nullptr before execute */
-  globals->Ci = nullptr;
+  globals.Ci = nullptr;
 }
 
 ccl_device void flatten_closure_tree(KernelGlobals kg,
@@ -194,7 +194,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
                                       const uint32_t path_flag)
 {
   ShaderGlobals globals;
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &globals);
+  shaderdata_to_shaderglobals(*sd, path_visibility, path_flag, globals);
 
   const int shader = sd->shader & SHADER_MASK;
 
@@ -229,7 +229,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
 
         dual3 P = primitive_surface_attribute<dual3>(kg, *sd, desc);
 
-        object_position_transform(kg, *sd, &P);
+        object_position_transform(kg, *sd, P);
 
         sd->P = P.val;
         sd->dP = differential_make_compact(P);
@@ -239,7 +239,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
         globals.dPdy = P.dy;
 
         /* Set normal as if undisplaced. */
-        primitive_normal_set_undisplaced(kg, sd, desc.offset);
+        primitive_normal_set_undisplaced(kg, *sd, desc.offset);
         globals.N = sd->N;
       }
 

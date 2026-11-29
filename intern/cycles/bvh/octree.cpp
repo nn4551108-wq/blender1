@@ -209,12 +209,12 @@ void Octree::evaluate_volume_density(Device &device,
 #ifdef WITH_OPENVDB
                                      openvdb::BoolGrid::ConstPtr &interior_mask,
 #endif
-                                     const Object *object,
-                                     const Shader *shader)
+                                     const Object &object,
+                                     const Shader &shader)
 {
   /* For heterogeneous volume, the grid resolution is 2^max_depth in each 3D dimension;
    * for homogeneous volume, only one grid is needed. */
-  resolution_ = VolumeManager::is_homogeneous_volume(*object, *shader) ?
+  resolution_ = VolumeManager::is_homogeneous_volume(object, shader) ?
                     1 :
                     power_of_2(VOLUME_OCTREE_MAX_DEPTH);
   index_to_position_scale_ = root_->bbox.size() / float(resolution_);
@@ -240,9 +240,9 @@ void Octree::evaluate_volume_density(Device &device,
       num_channels,
       [&](device_vector<KernelShaderEvalInput> &d_input) {
 #ifdef WITH_OPENVDB
-        fill_shader_input(d_input, this, object, shader, interior_mask, resolution_);
+        fill_shader_input(d_input, this, &object, &shader, interior_mask, resolution_);
 #else
-        fill_shader_input(d_input, this, object, shader, resolution_);
+        fill_shader_input(d_input, this, &object, &shader, resolution_);
 #endif
         return size;
       },
@@ -349,21 +349,21 @@ bool Octree::is_flattened() const
   return is_flattened_;
 }
 
-void Octree::build(Device *device,
+void Octree::build(Device &device,
                    Progress &progress,
 #ifdef WITH_OPENVDB
                    openvdb::BoolGrid::ConstPtr &interior_mask,
 #endif
-                   const Object *object,
-                   const Shader *shader)
+                   const Object &object,
+                   const Shader &shader)
 {
-  const char *name = object->get_asset_name().c_str();
+  const char *name = object.get_asset_name().c_str();
   progress.set_substatus(string_printf("Evaluating density for %s", name));
 
 #ifdef WITH_OPENVDB
-  evaluate_volume_density(*device, progress, interior_mask, object, shader);
+  evaluate_volume_density(device, progress, interior_mask, object, shader);
 #else
-  evaluate_volume_density(device, progress, object, shader);
+  evaluate_volume_density(&device, progress, &object, &shader);
 #endif
   if (progress.get_cancel()) {
     return;
@@ -371,7 +371,7 @@ void Octree::build(Device *device,
 
   progress.set_substatus(string_printf("Building octree for %s", name));
 
-  scale_ = volume_scale(*object);
+  scale_ = volume_scale(object);
   recursive_build(root_);
 
   task_pool_.wait_work();

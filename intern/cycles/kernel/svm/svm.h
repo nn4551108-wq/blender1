@@ -621,11 +621,11 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
 #ifdef __SHADER_RAYTRACE__
       SVM_CASE(NODE_BEVEL)
       svm_node_bevel<node_feature_mask>(
-          kg, state, &sd, stack, svm_node_get<SVMNodeBevel>(kg, offset));
+          kg, state, sd, stack, svm_node_get<SVMNodeBevel>(kg, offset));
       break;
       SVM_CASE(NODE_AMBIENT_OCCLUSION)
       svm_node_ao<node_feature_mask>(
-          kg, state, &sd, stack, svm_node_get<SVMNodeAmbientOcclusion>(kg, offset));
+          kg, state, sd, stack, svm_node_get<SVMNodeAmbientOcclusion>(kg, offset));
       break;
       SVM_CASE(NODE_RAYCAST)
       {

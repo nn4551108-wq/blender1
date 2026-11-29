@@ -356,7 +356,7 @@ ccl_device void integrator_intersect_closest(KernelGlobals kg,
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
   kernel_assert(ray.tmax != 0.0f);
 
   const uint visibility = path_state_ray_visibility(state);

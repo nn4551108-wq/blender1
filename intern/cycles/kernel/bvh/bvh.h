@@ -309,7 +309,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   {
     if (kernel_data.device_bvh) {
       return kernel_embree_intersect_local(
-          kg, &ray, local_isect, local_object, lcg_state, max_hits);
+          kg, ray, local_isect, local_object, lcg_state, max_hits);
     }
   }
 #    endif

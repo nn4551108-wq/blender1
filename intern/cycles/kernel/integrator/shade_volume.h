@@ -2953,7 +2953,7 @@ ccl_device_inline void integrator_shade_volume_setup(KernelGlobals kg,
   PROFILING_INIT(kg, PROFILING_SHADE_VOLUME_SETUP);
 
   /* Setup shader data. */
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
   integrator_state_read_isect(state, &isect);
 
   /* Set ray length to current segment. */

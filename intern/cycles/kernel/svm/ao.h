@@ -103,7 +103,7 @@ ccl_device_noinline
 #  endif
     void svm_node_ao(KernelGlobals kg,
                      ConstIntegratorGenericState state,
-                     ccl_private ShaderData *sd,
+                     ccl_private ShaderData &sd,
                      ccl_private float *ccl_restrict stack,
                      const ccl_global SVMNodeAmbientOcclusion &ccl_restrict node)
 {
@@ -111,13 +111,13 @@ ccl_device_noinline
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     float dist = stack_load(stack, node.dist);
-    float3 normal = stack_load_float3_default(stack, node.normal_offset, sd->N);
+    float3 normal = stack_load_float3_default(stack, node.normal_offset, sd.N);
     normal = safe_normalize(normal);
 
 #  ifdef __KERNEL_OPTIX__
-    ao = optixDirectCall<float>(0, kg, state, sd, normal, dist, node.samples, node.flags);
+    ao = optixDirectCall<float>(0, kg, state, &sd, normal, dist, node.samples, node.flags);
 #  else
-    ao = svm_ao(kg, state, *sd, normal, dist, node.samples, node.flags);
+    ao = svm_ao(kg, state, sd, normal, dist, node.samples, node.flags);
 #  endif
   }
 

@@ -209,7 +209,7 @@ ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState stat
   ray.D = -ray.D;
 
   integrator_state_write_isect(state, &ss_isect.hits[0]);
-  integrator_state_write_ray(state, &ray);
+  integrator_state_write_ray(state, ray);
 
   /* Advance random number offset for bounce. */
   INTEGRATOR_STATE_WRITE(state, path, rng_offset) += PRNG_BOUNCE_NUM;

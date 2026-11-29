@@ -62,7 +62,7 @@ bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
     return false;
   }
   return osl_shared_get_object_matrix_motion(
-      globals->kg, globals->sd, reinterpret_cast<float *>(&result), time);
+      globals->kg, *globals->sd, reinterpret_cast<float *>(&result), time);
 }
 
 bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
@@ -75,7 +75,7 @@ bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
     return false;
   }
   return osl_shared_get_object_inverse_matrix_motion(
-      globals->kg, globals->sd, reinterpret_cast<float *>(&result), time);
+      globals->kg, *globals->sd, reinterpret_cast<float *>(&result), time);
 }
 
 bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
@@ -105,7 +105,7 @@ bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
     return false;
   }
   return osl_shared_get_object_matrix(
-      globals->kg, globals->sd, reinterpret_cast<float *>(&result));
+      globals->kg, *globals->sd, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
@@ -117,7 +117,7 @@ bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
     return false;
   }
   return osl_shared_get_object_inverse_matrix(
-      globals->kg, globals->sd, reinterpret_cast<float *>(&result));
+      globals->kg, *globals->sd, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
@@ -159,7 +159,7 @@ bool OSLRenderServices::get_object_standard_attribute(ShaderGlobals &globals,
 }
 
 bool OSLRenderServices::get_camera_attribute(
-    ShaderGlobals &globals, OSLUStringHash name, TypeDesc type, bool derivatives, void *val)
+    const ShaderGlobals &globals, OSLUStringHash name, TypeDesc type, bool derivatives, void *val)
 {
   return osl_shared_get_camera_attribute(globals.kg, &globals, name, type, derivatives, val);
 }
@@ -331,7 +331,7 @@ bool OSLRenderServices::texture(OSLUStringHash filename,
   ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
 
   return osl_shared_texture(globals->kg,
-                            globals,
+                            *globals,
                             texture_handle,
                             reinterpret_cast<OSLTextureOptions *>(&options),
                             s,

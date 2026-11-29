@@ -148,7 +148,7 @@ ccl_device void shadow_linking_shade(KernelGlobals kg, IntegratorState state)
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
 
   float light_weight = 0.0f;
   float mis_weight = 1.0f;

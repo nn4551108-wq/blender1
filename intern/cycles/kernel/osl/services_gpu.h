@@ -192,7 +192,7 @@ ccl_device_extern bool osl_get_matrix(ccl_private ShaderGlobals *sg,
     return true;
   }
   if (from == DeviceStrings::u_shader || from == DeviceStrings::u_object) {
-    return osl_shared_get_object_matrix(kg, sg->sd, res);
+    return osl_shared_get_object_matrix(kg, *sg->sd, res);
   }
   return osl_shared_get_named_matrix(kg, from, res);
 }
@@ -208,7 +208,7 @@ ccl_device_extern bool osl_get_inverse_matrix(ccl_private ShaderGlobals *sg,
     return true;
   }
   if (to == DeviceStrings::u_shader || to == DeviceStrings::u_object) {
-    return osl_shared_get_object_inverse_matrix(kg, sg->sd, res);
+    return osl_shared_get_object_inverse_matrix(kg, *sg->sd, res);
   }
   return osl_shared_get_named_inverse_matrix(kg, to, res);
 }
@@ -299,7 +299,7 @@ ccl_device_extern bool rs_texture(ccl_private ShaderGlobals *sg,
                                   ccl_private void * /*errormessage*/)
 {
   return osl_shared_texture(
-      nullptr, sg, texture_handle, opt, s, t, dsdx, dtdx, dsdy, dtdy, nchannels, result);
+      nullptr, *sg, texture_handle, opt, s, t, dsdx, dtdx, dsdy, dtdy, nchannels, result);
 }
 
 ccl_device_extern bool rs_texture3d(ccl_private ShaderGlobals *sg,

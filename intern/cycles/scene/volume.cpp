@@ -1079,7 +1079,7 @@ void VolumeManager::build_octree(Device *device, Progress &progress)
     const Shader *shader = it.first.second;
 #ifdef WITH_OPENVDB
     openvdb::BoolGrid::ConstPtr interior_mask = get_vdb(*object->get_geometry(), shader);
-    it.second->build(device, progress, interior_mask, object, shader);
+    it.second->build(*device, progress, interior_mask, *object, *shader);
 #else
     it.second->build(device, progress, object, shader);
 #endif

@@ -16,16 +16,16 @@ ccl_device_inline void cameradata_to_shaderglobals(ccl_private ShaderData *sd,
                                                    const packed_float3 dSdx,
                                                    const packed_float3 dSdy,
                                                    const float2 rand_lens,
-                                                   ccl_private ShaderGlobals *globals)
+                                                   ccl_private ShaderGlobals &globals)
 {
-  memset(globals, 0, sizeof(ShaderGlobals));
+  memset(&globals, 0, sizeof(ShaderGlobals));
 
-  globals->P = sensor;
-  globals->dPdx = dSdx;
-  globals->dPdy = dSdy;
-  globals->N = make_float3(rand_lens);
-  globals->sd = sd;
-  globals->raytype = OSL_RAYTYPE_PACK(PATH_RAY_VISIBILITY_CAMERA, PATH_RAY_FLAG_NONE);
+  globals.P = sensor;
+  globals.dPdx = dSdx;
+  globals.dPdy = dSdy;
+  globals.N = make_float3(rand_lens);
+  globals.sd = sd;
+  globals.raytype = OSL_RAYTYPE_PACK(PATH_RAY_VISIBILITY_CAMERA, PATH_RAY_FLAG_NONE);
 }
 
 #ifndef __KERNEL_GPU__
@@ -59,7 +59,7 @@ ccl_device_inline packed_float3 osl_eval_camera(KernelGlobals kg,
                                                 packed_float3 &dDdy)
 {
   ShaderGlobals globals;
-  cameradata_to_shaderglobals(sd, sensor, dSdx, dSdy, rand_lens, &globals);
+  cameradata_to_shaderglobals(sd, sensor, dSdx, dSdy, rand_lens, globals);
 
   float output[21] = {0.0f};
 #  ifdef __KERNEL_OPTIX__

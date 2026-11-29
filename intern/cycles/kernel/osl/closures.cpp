@@ -87,7 +87,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
                             const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(*sd, path_visibility, path_flag, kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -140,7 +140,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
         kernel_assert(is_attribute_found(desc));
 
         dual3 P = primitive_surface_attribute<dual3>(kg, *sd, desc);
-        object_position_transform(kg, *sd, &P);
+        object_position_transform(kg, *sd, P);
 
         sd->P = P.val;
         sd->dP = differential_make_compact(P);
@@ -150,7 +150,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
         globals.dPdy = TO_VEC3(P.dy);
 
         /* Set normal as if undisplaced. */
-        primitive_normal_set_undisplaced(kg, sd, desc.offset);
+        primitive_normal_set_undisplaced(kg, *sd, desc.offset);
         globals.N = TO_VEC3(sd->N);
       }
 
@@ -235,7 +235,7 @@ void osl_eval_nodes_volume(const ThreadKernelGlobalsCPU *kg,
                            const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(*sd, path_visibility, path_flag, kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -319,7 +319,7 @@ void osl_eval_nodes_displacement(const ThreadKernelGlobalsCPU *kg,
                                  const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(*sd, path_visibility, path_flag, kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -409,7 +409,7 @@ packed_float3 osl_eval_camera(const ThreadKernelGlobalsCPU *kg,
   }
 
   /* Setup shader globals from the sensor position. */
-  cameradata_to_shaderglobals(sd, sensor, dSdx, dSdy, rand_lens, &kg->osl.shader_globals);
+  cameradata_to_shaderglobals(sd, sensor, dSdx, dSdy, rand_lens, kg->osl.shader_globals);
 
   /* Clear trace data. */
   kg->osl.tracedata.init = false;

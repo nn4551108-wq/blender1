@@ -660,7 +660,7 @@ ccl_device_intersect bool kernel_embree_intersect(KernelGlobals kg,
 
 #ifdef __BVH_LOCAL__
 ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
-                                                        const ccl_private Ray *ray,
+                                                        const ccl_private Ray &ray,
                                                         ccl_private LocalIntersection *local_isect,
                                                         const int local_object,
                                                         ccl_private uint *lcg_state,
@@ -674,14 +674,14 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
   ctx.is_sss = has_bvh;
   ctx.lcg_state = lcg_state;
   ctx.max_hits = max_hits;
-  ctx.ray = ray;
+  ctx.ray = &ray;
   ctx.local_isect = local_isect;
   if (local_isect) {
     local_isect->num_hits = 0;
   }
   ctx.local_object_id = local_object;
   RTCRay rtc_ray;
-  kernel_embree_setup_ray(*ray, rtc_ray, PATH_RAY_VISIBILITY_OBJECT_ALL);
+  kernel_embree_setup_ray(ray, rtc_ray, PATH_RAY_VISIBILITY_OBJECT_ALL);
 
   RTCOccludedArguments args;
   rtcInitOccludedArguments(&args);
@@ -692,13 +692,13 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
 
   /* If this object has its own BVH, use it. */
   if (has_bvh) {
-    float3 P = ray->P;
-    float3 dir = ray->D;
-    float3 idir = ray->D;
+    float3 P = ray.P;
+    float3 dir = ray.D;
+    float3 idir = ray.D;
 #  ifdef __OBJECT_MOTION__
-    bvh_instance_motion_push(kg, local_object, *ray, P, dir, idir);
+    bvh_instance_motion_push(kg, local_object, ray, P, dir, idir);
 #  else
-    bvh_instance_push(kg, local_object, *ray, P, dir, idir);
+    bvh_instance_push(kg, local_object, ray, P, dir, idir);
 #  endif
 
     rtc_ray.org_x = P.x;
@@ -707,8 +707,8 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
     rtc_ray.dir_x = dir.x;
     rtc_ray.dir_y = dir.y;
     rtc_ray.dir_z = dir.z;
-    rtc_ray.tnear = ray->tmin;
-    rtc_ray.tfar = ray->tmax;
+    rtc_ray.tnear = ray.tmin;
+    rtc_ray.tfar = ray.tmax;
     RTCTraversable scene = (RTCTraversable)rtcGetGeometryUserDataFromTraversable(
         kernel_data.device_bvh, local_object * 2);
     kernel_assert(scene);

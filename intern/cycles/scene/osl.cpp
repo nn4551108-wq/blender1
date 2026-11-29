@@ -173,22 +173,22 @@ class OSLThreadInfoPool {
 };
 
 static void optimize_group(OSLThreadInfoPool &thread_infos,
-                           OSL::ShadingSystem *ss,
+                           OSL::ShadingSystem &ss,
                            ImageManager *image_manager,
                            OSL::ShaderGroup *group)
 {
   /* Shading context for this group only, as it can't be shared between threads. It
    * identifies the image manager in #OSLRenderServices::get_texture_handle(). */
-  OSLRenderServices *services = static_cast<OSLRenderServices *>(ss->renderer());
-  OSL::PerThreadInfo *thread_info = thread_infos.acquire(*ss);
-  OSL::ShadingContext *context = ss->get_context(thread_info);
+  OSLRenderServices *services = static_cast<OSLRenderServices *>(ss.renderer());
+  OSL::PerThreadInfo *thread_info = thread_infos.acquire(ss);
+  OSL::ShadingContext *context = ss.get_context(thread_info);
   services->image_manager_add(context, image_manager);
 
-  ss->optimize_group(group, context, true);
+  ss.optimize_group(group, context, true);
 
   services->image_manager_remove(context);
-  ss->release_context(context);
-  thread_infos.release(ss, thread_info);
+  ss.release_context(context);
+  thread_infos.release(&ss, thread_info);
 }
 
 static void optimize_group(TaskPool &pool,
@@ -211,10 +211,10 @@ static void optimize_group(TaskPool &pool,
   OSL::ShaderGroup *group = group_ref.get();
 #  if defined(_WIN32) || defined(__APPLE__)
   pool.push([&thread_infos, ss, image_manager, group]() {
-    optimize_group(thread_infos, ss, image_manager, group);
+    optimize_group(thread_infos, *ss, image_manager, group);
   });
 #  else
-  optimize_group(thread_infos, ss, image_manager, group);
+  optimize_group(thread_infos, *ss, image_manager, group);
   (void)pool;
 #  endif
 }
