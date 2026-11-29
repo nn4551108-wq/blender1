@@ -47,6 +47,10 @@ static cl::list<std::string> scan_paths(
     "scan",
     cl::desc("Path whose translation units are analyzed (repeatable, default: targets)"),
     cl::cat(category));
+static cl::list<std::string> array_paths(
+    "arrays",
+    cl::desc("Path whose pointer parameters used as arrays get array syntax (repeatable)"),
+    cl::cat(category));
 static cl::list<std::string> extra_commands(
     "extra-commands",
     cl::desc("Additional compile_commands.json, e.g. for GPU kernels (repeatable)"),
@@ -504,6 +508,9 @@ int main(int argc, const char **argv)
   rr::SolveOptions options;
   for (const std::string &target : targets) {
     options.targets.push_back(rr::normalize_path(target));
+  }
+  for (const std::string &path : array_paths) {
+    options.arrays.push_back(rr::normalize_path(path));
   }
   std::vector<std::string> scan;
   for (const std::string &path : (scan_paths.empty() ? targets : scan_paths)) {

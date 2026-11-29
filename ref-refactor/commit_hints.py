@@ -42,6 +42,8 @@ def regenerate(args, tool):
             cmd += ["--target", target]
         for extra in args.extra_commands:
             cmd += ["--extra-commands", extra]
+        for path in args.arrays:
+            cmd += ["--arrays", path]
         result = run(cmd, check=False, capture=True)
         if result.returncode != 0:
             print(result.stdout)
@@ -72,6 +74,8 @@ def main():
     parser.add_argument("--passes", type=int, default=2, help="Maximum apply passes")
     parser.add_argument("--extra-commands", action="append", default=[],
                         help="Additional compile_commands.json, see cuda/commands.py")
+    parser.add_argument("--arrays", action="append", default=[],
+                        help="Path whose pointer parameters used as arrays get array syntax")
     args = parser.parse_args()
 
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "ref_refactor")

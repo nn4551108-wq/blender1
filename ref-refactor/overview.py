@@ -19,7 +19,7 @@ import os
 import subprocess
 
 CATEGORIES = [
-    ("array", "array or buffer", ("array subscript", "receives array", "pointer arithmetic",
+    ("array", "array or buffer", ("array subscript", "receives array", "pointer arithmetic", "pointer modified",
                                   "return value subscripted",
                                   "return value used in pointer arithmetic")),
     ("nullable", "genuinely nullable", ("null passed", "null check", "return value null-checked",

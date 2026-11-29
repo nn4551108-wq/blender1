@@ -55,6 +55,7 @@ bool is_hard_reason(const std::string &text)
       "skipped by hint",
       "null passed",
       "pointer arithmetic",
+      "pointer modified",
       "pointer comparison",
       "array subscript",
       "receives array",
@@ -89,7 +90,7 @@ struct Dep {
 };
 
 struct Lit {
-  char var; /* 'C', 'R' or 'D'. */
+  char var; /* 'C', 'R', 'D', or 'A' and 'F' for unsized and fixed size arrays. */
   bool neg;
   int slot;
 };
@@ -130,6 +131,15 @@ struct Slot {
   bool direct_use = false;
   /* Passed to these parameters, which also count as a use if they become references. */
   std::vector<int> pass_to;
+
+  /* Arrays: subscripted, sizes and texts of arrays passed in, pointer parameters
+   * passed in, other values passed in, and impossible array edits. */
+  bool subscripted = false;
+  std::vector<std::pair<std::string, std::string>> array_sizes;
+  std::vector<int> array_from;
+  bool array_other = false;
+  bool array_edit_blocked = false;
+  bool fixed_edit_blocked = false;
 
   std::vector<Reason> const_blocks;
   std::vector<Reason> ref_blocks;
@@ -240,6 +250,12 @@ struct Solver::Impl {
   std::vector<char> is_const;
   std::vector<char> is_ref;
   std::vector<char> is_nonnull;
+  /* Per group root: array syntax, and the size text for fixed size arrays. */
+  std::vector<char> is_array;
+  std::vector<char> is_fixed;
+  std::vector<std::string> fixed_size;
+  void compute_arrays();
+  bool in_array_paths(const Slot &s) const;
   std::vector<std::vector<Reason>> const_edit_reasons;
   std::vector<std::vector<Reason>> ref_edit_reasons;
   std::vector<std::vector<int>> members;
@@ -456,6 +472,19 @@ void Solver::Impl::add_line(const std::string &line)
       e.lits.push_back(l);
     }
     edits.push_back(std::move(e));
+  }
+  else if (type == "AS") {
+    slots[slot(str(1))].subscripted = true;
+  }
+  else if (type == "AF") {
+    slots[slot(str(1))].array_sizes.emplace_back(str(2), str(3));
+  }
+  else if (type == "AP") {
+    const int from = slot(str(2));
+    slots[slot(str(1))].array_from.push_back(from);
+  }
+  else if (type == "AX") {
+    slots[slot(str(1))].array_other = true;
   }
   else if (type == "MU") {
     slots[slot(str(1))].macros.push_back(str(2));
@@ -803,7 +832,15 @@ void Solver::Impl::prepare()
     if (!e.editable && e.lits.size() == 1 && !e.lits[0].neg) {
       Slot &s = slots[e.lits[0].slot];
       const Reason reason{"edit not possible: " + e.why, e.loc};
-      (e.lits[0].var == 'C' ? s.const_blocks : s.ref_blocks).push_back(reason);
+      if (e.lits[0].var == 'A') {
+        s.array_edit_blocked = true;
+      }
+      else if (e.lits[0].var == 'F') {
+        s.fixed_edit_blocked = true;
+      }
+      else {
+        (e.lits[0].var == 'C' ? s.const_blocks : s.ref_blocks).push_back(reason);
+      }
     }
   }
 
@@ -937,7 +974,21 @@ bool Solver::Impl::lit_true(const Lit &lit) const
     return lit.neg ? !value : value;
   }
   const int root = find(lit.slot);
-  const bool value = lit.var == 'C' ? is_const[root] : is_ref[root];
+  bool value;
+  switch (lit.var) {
+    case 'C':
+      value = is_const[root];
+      break;
+    case 'A':
+      value = is_array[root] && !is_fixed[root];
+      break;
+    case 'F':
+      value = is_fixed[root];
+      break;
+    default:
+      value = is_ref[root];
+      break;
+  }
   return lit.neg ? !value : value;
 }
 
@@ -961,6 +1012,14 @@ void Solver::Impl::falsify(const EditFact &e, const std::string &reason)
     if (lit.var == 'C') {
       is_const[root] = false;
       const_edit_reasons[root].push_back({reason, e.loc});
+    }
+    else if (lit.var == 'A') {
+      slots[lit.slot].array_edit_blocked = true;
+      is_array[root] = false;
+    }
+    else if (lit.var == 'F') {
+      slots[lit.slot].fixed_edit_blocked = true;
+      is_fixed[root] = false;
     }
     else {
       is_ref[root] = false;
@@ -1013,6 +1072,9 @@ void Solver::Impl::run()
   const size_t n = slots.size();
   is_const.assign(n, 1);
   is_ref.assign(n, 1);
+  is_array.assign(n, 0);
+  is_fixed.assign(n, 0);
+  fixed_size.assign(n, "");
   is_nonnull.assign(n, 1);
   const_edit_reasons.assign(n, {});
   ref_edit_reasons.assign(n, {});
@@ -1122,8 +1184,180 @@ void Solver::Impl::run()
         }
       }
     }
+    compute_arrays();
     if (!check_conflicts()) {
       break;
+    }
+  }
+}
+
+bool Solver::Impl::in_array_paths(const Slot &s) const
+{
+  for (const std::string &path : options.arrays) {
+    if (s.file.compare(0, path.size(), path) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Pointer parameters used as arrays: "T a[]" when non-null and not modified,
+ * "T (&a)[N]" when also all incoming values are arrays of size N. The latter
+ * changes the type, so it needs everything references need except for array
+ * uses.
+ */
+void Solver::Impl::compute_arrays()
+{
+  const size_t n = slots.size();
+  is_array.assign(n, 0);
+  is_fixed.assign(n, 0);
+  fixed_size.assign(n, "");
+  if (options.arrays.empty()) {
+    return;
+  }
+
+  auto has_reason = [](const Slot &s, std::initializer_list<const char *> prefixes) {
+    for (const Reason &r : s.ref_blocks) {
+      for (const char *prefix : prefixes) {
+        if (r.text.compare(0, strlen(prefix), prefix) == 0) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  auto only_array_reasons = [](const Slot &s) {
+    for (const Reason &r : s.ref_blocks) {
+      if (r.text.compare(0, 15, "array subscript") != 0 &&
+          r.text.compare(0, 14, "receives array") != 0 &&
+          r.text.compare(0, 18, "pointer arithmetic") != 0)
+      {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /* Candidates per group, and whether the group itself subscripts. */
+  std::vector<char> candidate(n, 1), fixed_candidate(n, 1), used(n, 0), any_body(n, 0);
+  for (size_t i = 0; i < n; i++) {
+    const Slot &s = slots[i];
+    const int root = find(int(i));
+    const bool ok = s.kind == 'P' && s.known && s.ref_candidate && in_array_paths(s) &&
+                    !is_ref[root] && is_nonnull[root] && !s.array_edit_blocked &&
+                    !has_reason(s,
+                                {"reassigned",
+                                 "pointer modified",
+                                 "null check",
+                                 "address of pointer taken",
+                                 "bound to reference to pointer",
+                                 "passed by reference to pointer",
+                                 "parameter pack"});
+    candidate[root] &= ok;
+    fixed_candidate[root] &= ok && !s.fixed_edit_blocked && only_array_reasons(s) &&
+                             !s.array_other && (s.has_body || s.pure_virtual);
+    used[root] |= s.subscripted;
+    any_body[root] |= s.has_body;
+  }
+
+  /* Passed on to parameters used as arrays. */
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (size_t i = 0; i < n; i++) {
+      const int root = find(int(i));
+      if (used[root] || !candidate[root]) {
+        continue;
+      }
+      for (const int to : slots[i].pass_to) {
+        if (find(to) != root && used[find(to)] && candidate[find(to)]) {
+          used[root] = 1;
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    is_array[root] = candidate[root] && used[root] && any_body[root];
+  }
+
+  /* Fixed size: all incoming arrays of the same size, greatest fixpoint over
+   * pointer parameters passed on. */
+  std::vector<std::string> size_value(n), size_text(n);
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    fixed_candidate[root] &= is_array[root];
+  }
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    for (const auto &[value, text] : slots[i].array_sizes) {
+      if (size_value[root].empty()) {
+        size_value[root] = value;
+      }
+      else if (size_value[root] != value) {
+        fixed_candidate[root] = 0;
+      }
+      /* Prefer a named constant over a number. */
+      const bool numeric = !text.empty() && std::isdigit((unsigned char)text[0]);
+      const bool current_numeric = !size_text[root].empty() &&
+                                   std::isdigit((unsigned char)size_text[root][0]);
+      if (size_text[root].empty() || (current_numeric && !numeric) ||
+          (current_numeric == numeric && text < size_text[root]))
+      {
+        size_text[root] = text;
+      }
+    }
+  }
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (size_t i = 0; i < n; i++) {
+      const int root = find(int(i));
+      if (!fixed_candidate[root]) {
+        continue;
+      }
+      for (const int from : slots[i].array_from) {
+        const int from_root = find(from);
+        if (!fixed_candidate[from_root] || size_value[from_root].empty()) {
+          fixed_candidate[root] = 0;
+          changed = true;
+          break;
+        }
+        if (size_value[root].empty()) {
+          size_value[root] = size_value[from_root];
+          size_text[root] = size_text[from_root];
+          changed = true;
+        }
+        else if (size_value[root] != size_value[from_root]) {
+          fixed_candidate[root] = 0;
+          changed = true;
+          break;
+        }
+      }
+    }
+    /* The same call text in other translation units. */
+    for (const std::vector<int> &together : ref_together) {
+      bool all = true;
+      for (const int i : together) {
+        all &= bool(fixed_candidate[find(i)]);
+      }
+      if (all) {
+        continue;
+      }
+      for (const int i : together) {
+        if (fixed_candidate[find(i)]) {
+          fixed_candidate[find(i)] = 0;
+          changed = true;
+        }
+      }
+    }
+  }
+  for (size_t i = 0; i < n; i++) {
+    const int root = find(int(i));
+    if (fixed_candidate[root] && !size_value[root].empty()) {
+      is_fixed[root] = 1;
+      fixed_size[root] = size_text[root];
     }
   }
 }
@@ -1360,6 +1594,13 @@ void Solver::Impl::explain_slot(int i, std::ostringstream &out) const
       print_reasons(ref_reasons(i));
     }
   }
+  if (s.kind == 'P' && in_array_paths(s)) {
+    out << "  array: "
+        << (is_fixed[root] ? "fixed size [" + fixed_size[root] + "]" :
+            is_array[root] ? "unsized []" :
+                             "no")
+        << "\n";
+  }
 }
 
 /* -------------------------------------------------------------------- */
@@ -1397,6 +1638,16 @@ std::vector<Edit> Solver::edits() const
   for (const EditFact &e : impl_->edits) {
     if (e.editable && impl_->edit_active(e)) {
       result.push_back(e.edit);
+      /* Size of a fixed size array. */
+      const size_t size_pos = result.back().text.find("$N");
+      if (size_pos != std::string::npos) {
+        for (const Lit &lit : e.lits) {
+          if (lit.var == 'F' && !lit.neg) {
+            result.back().text.replace(size_pos, 2, impl_->fixed_size[impl_->find(lit.slot)]);
+            break;
+          }
+        }
+      }
     }
   }
   std::sort(result.begin(), result.end(), [](const Edit &a, const Edit &b) {

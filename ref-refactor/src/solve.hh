@@ -15,6 +15,11 @@ struct SolveOptions {
   std::vector<std::string> only;
   bool enable_const = true;
   bool enable_ref = true;
+  /**
+   * Path prefixes where pointer parameters used as arrays get array syntax:
+   * "T (&a)[N]" when all callers pass arrays of size N, otherwise "T a[]".
+   */
+  std::vector<std::string> arrays;
   /** Only convert pointers to these types, all when empty. */
   std::vector<std::string> types;
   /**

@@ -583,6 +583,10 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void declare_function(const FunctionDecl *fd);
   void declare_redecl(const FunctionDecl *fd);
   void declare_pointee_const_edit(TypeLoc tl, const std::string &key, SourceLocation fallback);
+  void pointer_to_array_edits(TypeLoc tl,
+                              QualType type,
+                              const ParmVarDecl *pvd,
+                              const std::string &key);
   void pointer_to_reference_edit(TypeLoc tl,
                                  QualType type,
                                  SourceLocation fallback,
@@ -603,6 +607,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void call_return_use(const CallExpr *ce, const std::string &ret_key);
   void null_check(const DeclRefExpr *dre, const VarInfo &vi, const Expr *check);
   bool is_delegated_to_sink(const Expr *e);
+  void array_source(const Expr *arg, const std::string &slot);
   void sink(const Expr *arg,
             const std::string &slot,
             const Expr *callee_expr = nullptr,
@@ -1204,6 +1209,36 @@ bool Extractor::is_ref_candidate_local(const VarDecl *vd)
   return block && (isa<CompoundStmt>(block) || isa<SwitchCase>(block) || isa<LabelStmt>(block));
 }
 
+/**
+ * Edits to declare a pointer parameter with array syntax: "T a[]" for A:, and
+ * "T (&a)[N]" for F: with "$N" replaced by the size of the arrays passed in.
+ */
+void Extractor::pointer_to_array_edits(TypeLoc tl,
+                                       const QualType type,
+                                       const ParmVarDecl *pvd,
+                                       const std::string &key)
+{
+  const std::string a = "A:" + key;
+  const std::string f = "F:" + key;
+  auto ptl = skip_type_sugar(tl).getAs<PointerTypeLoc>();
+  /* Qualifiers of the pointer itself ("* const", "* ccl_restrict") can't be expressed. */
+  if (ptl.isNull() || type.hasLocalQualifiers() || ptl.getSigilLoc().isMacroID()) {
+    fact({"E", "", "0", "0", "[]", loc_str(pvd->getLocation()), a});
+    fact({"E", "", "0", "0", "[]", loc_str(pvd->getLocation()), f});
+    return;
+  }
+  const SourceLocation sigil = ptl.getSigilLoc();
+  SourceLocation after = Lexer::getLocForEndOfToken(
+      pvd->getName().empty() ? sigil : pvd->getLocation(), 0, sm_, ctx_.getLangOpts());
+  if (!pvd->getName().empty() && pvd->getLocation().isMacroID()) {
+    after = SourceLocation();
+  }
+  edit(sigil, 1, "", {a});
+  edit(after, 0, "[]", {a});
+  edit(sigil, 1, "(&", {f});
+  edit(after, 0, ")[$N]", {f});
+}
+
 /** Edit to turn a pointer TypeLoc into a reference. */
 void Extractor::pointer_to_reference_edit(TypeLoc tl,
                                           const QualType type,
@@ -1440,6 +1475,7 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
     }
     if (ref_cand) {
       pointer_to_reference_edit(tl, type, pvd->getLocation(), {"R:" + key});
+      pointer_to_array_edits(tl, type, pvd, key);
     }
     if (ref_cand) {
       /* GCC rejects nonnull attributes on references. */
@@ -3988,6 +4024,63 @@ void Extractor::flow(const std::string &slot, const Expr *value, SourceLocation 
   }
 }
 
+/**
+ * Array passed to a pointer parameter: its size, for the parameter to become a
+ * reference to a fixed size array. "AF slot size text" for an array variable
+ * or member, "AP slot var" for a pointer variable, "AX slot" for anything else.
+ */
+void Extractor::array_source(const Expr *arg, const std::string &slot)
+{
+  /* Skip conversions like "float *" to "const float *" to find the array decay. */
+  const Expr *e = arg->IgnoreParens();
+  while (const auto *ice = dyn_cast<ImplicitCastExpr>(e)) {
+    if (ice->getCastKind() != CK_NoOp) {
+      break;
+    }
+    e = ice->getSubExpr()->IgnoreParens();
+  }
+  if (const auto *ice = dyn_cast<ImplicitCastExpr>(e)) {
+    if (ice->getCastKind() == CK_ArrayToPointerDecay) {
+      const Expr *array = ice->getSubExpr()->IgnoreParens();
+      const DeclaratorDecl *decl = nullptr;
+      if (const auto *dre = dyn_cast<DeclRefExpr>(array)) {
+        decl = dyn_cast<VarDecl>(dre->getDecl());
+      }
+      else if (const auto *me = dyn_cast<MemberExpr>(array)) {
+        decl = dyn_cast<FieldDecl>(me->getMemberDecl());
+      }
+      const auto *cat = decl ? ctx_.getAsConstantArrayType(decl->getType()) : nullptr;
+      const QualType param_pointee = arg->getType()->getPointeeType();
+      if (cat && decl->getTypeSourceInfo() &&
+          ctx_.hasSameUnqualifiedType(cat->getElementType(), param_pointee))
+      {
+        auto atl = skip_type_sugar(decl->getTypeSourceInfo()->getTypeLoc())
+                       .getAs<ConstantArrayTypeLoc>();
+        std::string text;
+        if (!atl.isNull() && atl.getSizeExpr()) {
+          const CharSourceRange range = sm_.getExpansionRange(
+              atl.getSizeExpr()->getSourceRange());
+          text = std::string(Lexer::getSourceText(range, sm_, ctx_.getLangOpts()));
+        }
+        if (!text.empty()) {
+          fact({"AF", slot, std::to_string(cat->getSize().getZExtValue()), text});
+          return;
+        }
+      }
+    }
+  }
+  if (const auto *dre = dyn_cast<DeclRefExpr>(e->IgnoreParenImpCasts())) {
+    if (const auto *vd = dyn_cast<VarDecl>(dre->getDecl())) {
+      const VarInfo &vi = var_info(vd);
+      if (vi.tracked && vi.is_param) {
+        fact({"AP", slot, vi.key});
+        return;
+      }
+    }
+  }
+  fact({"AX", slot});
+}
+
 /** Value passed into a parameter or returned: flows and edits for the expression. */
 void Extractor::sink(const Expr *arg,
                      const std::string &slot,
@@ -3999,6 +4092,7 @@ void Extractor::sink(const Expr *arg,
     /* Default arguments are blocked at the declaration. */
     return;
   }
+  array_source(arg, slot);
   if (args && dereferenced_in_call(arg, callee_expr, args, num_args)) {
     fact({"F", slot, "nonnull", loc_str(arg->getExprLoc())});
   }
@@ -4437,7 +4531,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
       case UO_PreDec:
       case UO_PostInc:
       case UO_PostDec:
-        block_ref(vi.key, "pointer arithmetic", uo->getOperatorLoc());
+        block_ref(vi.key, "pointer modified", uo->getOperatorLoc());
         return;
       default:
         block_ref(vi.key, "used in unary operator", uo->getOperatorLoc());
@@ -4476,7 +4570,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
   if (const auto *bo = dyn_cast<BinaryOperator>(p)) {
     const Expr *other = bo->getLHS() == cur ? bo->getRHS() : bo->getLHS();
     if (bo->isAssignmentOp() && bo->getLHS() == cur) {
-      block_ref(vi.key, bo->isCompoundAssignmentOp() ? "pointer arithmetic" : "reassigned",
+      block_ref(vi.key, bo->isCompoundAssignmentOp() ? "pointer modified" : "reassigned",
                 bo->getOperatorLoc());
       return;
     }
@@ -4510,8 +4604,12 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
     insert_before(dre, "&", {r});
     return;
   }
-  if (isa<ArraySubscriptExpr>(p)) {
+  if (const auto *ase = dyn_cast<ArraySubscriptExpr>(p)) {
     block_ref(vi.key, "array subscript", loc);
+    if (ase->getBase() == cur) {
+      /* May use array syntax instead. */
+      fact({"AS", vi.key});
+    }
     return;
   }
   if (isa<UnaryExprOrTypeTraitExpr>(p)) {
