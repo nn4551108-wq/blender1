@@ -187,8 +187,8 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
       bool attribute_recalc = false;
 
       for (Node *node : geom->get_used_shaders()) {
-        const Shader *shader = static_cast<Shader *>(node);
-        if (shader->need_update_geometry()) {
+        const Shader &shader = *static_cast<Shader *>(node);
+        if (shader.need_update_geometry()) {
           attribute_recalc = true;
         }
       }

@@ -250,8 +250,8 @@ void Object::tag_update(Scene &scene)
     }
 
     for (Node *node : geometry->get_used_shaders()) {
-      const Shader *shader = static_cast<Shader *>(node);
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      const Shader &shader = *static_cast<Shader *>(node);
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
       }
     }
@@ -310,9 +310,9 @@ float Object::compute_volume_step_size(Progress &progress) const
     /* World volume. */
     assert(static_cast<const Light *>(geometry)->is_background_light());
     for (const Node *node : geometry->get_used_shaders()) {
-      const Shader *shader = static_cast<const Shader *>(node);
-      if (shader->has_volume) {
-        return shader->get_volume_step_rate();
+      const Shader &shader = *static_cast<const Shader *>(node);
+      if (shader.has_volume) {
+        return shader.get_volume_step_rate();
       }
     }
     assert(false);
@@ -323,20 +323,20 @@ float Object::compute_volume_step_size(Progress &progress) const
     return FLT_MAX;
   }
 
-  const Mesh *mesh = static_cast<Mesh *>(geometry);
+  const Mesh &mesh = *static_cast<Mesh *>(geometry);
 
-  if (!mesh->has_volume) {
+  if (!mesh.has_volume) {
     return FLT_MAX;
   }
 
   /* Compute step rate from shaders. */
   float step_rate = FLT_MAX;
 
-  for (Node *node : mesh->get_used_shaders()) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->has_volume) {
-      if (shader->has_volume_spatial_varying || shader->has_volume_attribute_dependency) {
-        step_rate = fminf(shader->get_volume_step_rate(), step_rate);
+  for (Node *node : mesh.get_used_shaders()) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.has_volume) {
+      if (shader.has_volume_spatial_varying || shader.has_volume_attribute_dependency) {
+        step_rate = fminf(shader.get_volume_step_rate(), step_rate);
       }
     }
   }
@@ -349,9 +349,9 @@ float Object::compute_volume_step_size(Progress &progress) const
   float step_size = FLT_MAX;
 
   if (geometry->is_volume()) {
-    Volume *volume = static_cast<Volume *>(geometry);
+    Volume &volume = *static_cast<Volume *>(geometry);
 
-    for (Attribute &attr : volume->attributes.attributes) {
+    for (Attribute &attr : volume.attributes.attributes) {
       if (attr.element == ATTR_ELEMENT_VOXEL) {
         ImageHandle &handle = attr.data_voxel_for_write();
         const ImageMetaData &metadata = handle.metadata(progress);
@@ -360,7 +360,7 @@ float Object::compute_volume_step_size(Progress &progress) const
         }
 
         /* User specified step size. */
-        float voxel_step_size = volume->get_step_size();
+        float voxel_step_size = volume.get_step_size();
 
         if (voxel_step_size == 0.0f) {
           /* Auto detect step size.
@@ -371,7 +371,7 @@ float Object::compute_volume_step_size(Progress &progress) const
           }
           voxel_step_size = reduce_min(fabs(transform_direction(&voxel_tfm, one_float3())));
         }
-        else if (volume->get_object_space()) {
+        else if (volume.get_object_space()) {
           /* User specified step size in object space. */
           const float3 size = make_float3(voxel_step_size, voxel_step_size, voxel_step_size);
           voxel_step_size = reduce_min(fabs(transform_direction(&tfm, size)));
@@ -422,8 +422,8 @@ bool Object::usable_as_light() const
    * triangle area.
    */
   for (Node *node : geom.get_used_shaders()) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
       return true;
     }
   }
@@ -963,8 +963,8 @@ void ObjectManager::device_update(const Device &device,
         continue;
       }
 
-      const Light *light = static_cast<const Light *>(object->get_geometry());
-      if (light->is_background_light()) {
+      const Light &light = *static_cast<const Light *>(object->get_geometry());
+      if (light.is_background_light()) {
         dscene.data.background.object_index = object->index;
       }
     }

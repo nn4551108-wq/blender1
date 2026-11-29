@@ -1618,10 +1618,10 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
 
   for (ShaderNode *node : graph.nodes) {
     if (node->is_a(AttributeNode::get_node_type())) {
-      AttributeNode *attr_node = static_cast<AttributeNode *>(node);
+      AttributeNode &attr_node = *static_cast<AttributeNode *>(node);
 
       std::string real_name;
-      const int type = blender_attribute_name_split_type(attr_node->get_attribute(), real_name);
+      const int type = blender_attribute_name_split_type(attr_node.get_attribute(), real_name);
 
       if (type == blender::SHD_ATTRIBUTE_VIEW_LAYER) {
         /* Look up the value. */
@@ -1662,7 +1662,7 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
         }
 
         /* Clear the attribute name to avoid further attempts to look up. */
-        attr_node->set_attribute(ustring());
+        attr_node.set_attribute(ustring());
         updated = true;
       }
     }

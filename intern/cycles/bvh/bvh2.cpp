@@ -371,17 +371,17 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
       /* Primitives. */
       if (pack.prim_type[prim] & PRIMITIVE_CURVE) {
         /* Curves. */
-        const Hair *hair = static_cast<const Hair *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? hair->prim_offset : 0;
-        const Hair::Curve curve = hair->get_curve(pidx - prim_offset);
+        const Hair &hair = *static_cast<const Hair *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? hair.prim_offset : 0;
+        const Hair::Curve curve = hair.get_curve(pidx - prim_offset);
         const int k = PRIMITIVE_UNPACK_SEGMENT(pack.prim_type[prim]);
 
-        curve.bounds_grow(k, hair->get_position(), hair->get_radius(), bbox);
+        curve.bounds_grow(k, hair.get_position(), hair.get_radius(), bbox);
 
         /* Motion curves. */
-        if (hair->get_use_motion_blur()) {
-          const Attribute &attr_P = *hair->attributes.find(ATTR_STD_POSITION);
-          const Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
+        if (hair.get_use_motion_blur()) {
+          const Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
+          const Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
 
           if (attr_P.has_motion()) {
             for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
@@ -395,20 +395,20 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
       }
       else if (pack.prim_type[prim] & PRIMITIVE_ANY_POINT) {
         /* Points. */
-        const PointCloud *pointcloud = static_cast<const PointCloud *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? pointcloud->prim_offset : 0;
-        const span<const packed_float3> points = pointcloud->get_position();
-        const span<const float> radius = pointcloud->get_radius();
-        const PointCloud::Point point = pointcloud->get_point(pidx - prim_offset);
+        const PointCloud &pointcloud = *static_cast<const PointCloud *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? pointcloud.prim_offset : 0;
+        const span<const packed_float3> points = pointcloud.get_position();
+        const span<const float> radius = pointcloud.get_radius();
+        const PointCloud::Point point = pointcloud.get_point(pidx - prim_offset);
 
         point.bounds_grow(points, radius, bbox);
 
         /* Motion points. */
-        if (pointcloud->get_use_motion_blur()) {
-          const Attribute &attr_P = *pointcloud->attributes.find(ATTR_STD_POSITION);
+        if (pointcloud.get_use_motion_blur()) {
+          const Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
 
           if (attr_P.has_motion()) {
-            const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
+            const Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
             for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
               const float3 P = attr_P.data<packed_float3>(attr_step)[point.index];
               const float r = attr_R->data<float>(attr_step)[point.index];
@@ -421,16 +421,16 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
         assert(pack.prim_type[prim] & PRIMITIVE_TRIANGLE);
 
         /* Triangles. */
-        const Mesh *mesh = static_cast<const Mesh *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? mesh->prim_offset : 0;
-        const Mesh::Triangle triangle = mesh->get_triangle(pidx - prim_offset);
-        const span<const packed_float3> vpos = mesh->get_position();
+        const Mesh &mesh = *static_cast<const Mesh *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? mesh.prim_offset : 0;
+        const Mesh::Triangle triangle = mesh.get_triangle(pidx - prim_offset);
+        const span<const packed_float3> vpos = mesh.get_position();
 
         triangle.bounds_grow(vpos, bbox);
 
         /* Motion triangles. */
-        if (mesh->use_motion_blur) {
-          const Attribute &attr_P = *mesh->attributes.find(ATTR_STD_POSITION);
+        if (mesh.use_motion_blur) {
+          const Attribute &attr_P = *mesh.attributes.find(ATTR_STD_POSITION);
 
           if (attr_P.has_motion()) {
             for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
@@ -551,14 +551,14 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       continue;
     }
 
-    BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
+    BVH2 &bvh = *static_cast<BVH2 *>(geom->bvh.get());
 
     const int noffset = nodes_offset;
     const int noffset_leaf = nodes_leaf_offset;
     const int geom_prim_offset = geom->prim_offset;
 
     /* fill in node indexes for instances */
-    if (bvh->pack.root_index == -1) {
+    if (bvh.pack.root_index == -1) {
       pack.object_node[object_offset++] = -noffset_leaf - 1;
     }
     else {
@@ -568,13 +568,13 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
     geometry_map[geom] = pack.object_node[object_offset - 1];
 
     /* merge primitive, object and triangle indexes */
-    if (bvh->pack.prim_index.size()) {
-      const size_t bvh_prim_index_size = bvh->pack.prim_index.size();
-      const int *bvh_prim_index = bvh->pack.prim_index.data();
-      const int *bvh_prim_type = bvh->pack.prim_type.data();
-      const uint *bvh_prim_visibility = bvh->pack.prim_visibility.data();
-      const float2 *bvh_prim_time = bvh->pack.prim_time.size() ? bvh->pack.prim_time.data() :
-                                                                 nullptr;
+    if (bvh.pack.prim_index.size()) {
+      const size_t bvh_prim_index_size = bvh.pack.prim_index.size();
+      const int *bvh_prim_index = bvh.pack.prim_index.data();
+      const int *bvh_prim_type = bvh.pack.prim_type.data();
+      const uint *bvh_prim_visibility = bvh.pack.prim_visibility.data();
+      const float2 *bvh_prim_time = bvh.pack.prim_time.size() ? bvh.pack.prim_time.data() :
+                                                                nullptr;
 
       for (size_t i = 0; i < bvh_prim_index_size; i++) {
         pack_prim_index[pack_prim_index_offset] = bvh_prim_index[i] + geom_prim_offset;
@@ -589,9 +589,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
     }
 
     /* merge nodes */
-    if (bvh->pack.leaf_nodes.size()) {
-      const int4 *leaf_nodes_offset = bvh->pack.leaf_nodes.data();
-      const size_t leaf_nodes_offset_size = bvh->pack.leaf_nodes.size();
+    if (bvh.pack.leaf_nodes.size()) {
+      const int4 *leaf_nodes_offset = bvh.pack.leaf_nodes.data();
+      const size_t leaf_nodes_offset_size = bvh.pack.leaf_nodes.size();
       for (size_t i = 0; i < leaf_nodes_offset_size; i += BVH_NODE_LEAF_SIZE) {
         int4 data = leaf_nodes_offset[i];
         data.x += prim_offset;
@@ -604,9 +604,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       }
     }
 
-    if (bvh->pack.nodes.size()) {
-      int4 *bvh_nodes = bvh->pack.nodes.data();
-      const size_t bvh_nodes_size = bvh->pack.nodes.size();
+    if (bvh.pack.nodes.size()) {
+      int4 *bvh_nodes = bvh.pack.nodes.data();
+      const size_t bvh_nodes_size = bvh.pack.nodes.size();
 
       for (size_t i = 0; i < bvh_nodes_size;) {
         size_t nsize;
@@ -640,9 +640,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       }
     }
 
-    nodes_offset += bvh->pack.nodes.size();
-    nodes_leaf_offset += bvh->pack.leaf_nodes.size();
-    prim_offset += bvh->pack.prim_index.size();
+    nodes_offset += bvh.pack.nodes.size();
+    nodes_leaf_offset += bvh.pack.leaf_nodes.size();
+    prim_offset += bvh.pack.prim_index.size();
   }
 }
 

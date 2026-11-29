@@ -104,8 +104,8 @@ bool ImageHandle::empty() const
 int ImageHandle::num_tiles() const
 {
   if (image_texture && image_texture->type == ImageTexture::UDIM) {
-    const ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-    return udim->tiles.size();
+    const ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+    return udim.tiles.size();
   }
 
   return 0;
@@ -115,14 +115,14 @@ ImageMetaData ImageHandle::metadata(Progress &progress)
 {
   if (image_texture) {
     if (image_texture->type == ImageTexture::SINGLE) {
-      ImageSingle *img = static_cast<ImageSingle *>(image_texture);
-      manager->load_image_metadata(*img, progress);
-      const thread_scoped_lock image_lock(img->mutex);
-      return img->metadata;
+      ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
+      manager->load_image_metadata(img, progress);
+      const thread_scoped_lock image_lock(img.mutex);
+      return img.metadata;
     }
     if (image_texture->type == ImageTexture::UDIM) {
-      ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-      return udim->tiles[0].second.metadata(progress);
+      ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+      return udim.tiles[0].second.metadata(progress);
     }
   }
 
@@ -132,8 +132,8 @@ ImageMetaData ImageHandle::metadata(Progress &progress)
 bool ImageHandle::all_udim_tiled(Progress &progress)
 {
   if (image_texture && image_texture->type == ImageTexture::UDIM) {
-    ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-    for (auto &tile : udim->tiles) {
+    ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+    for (auto &tile : udim.tiles) {
       if (!tile.second.metadata(progress).has_tiles_and_mipmaps) {
         return false;
       }
@@ -160,8 +160,8 @@ device_image *ImageHandle::vdb_image_memory() const
     return nullptr;
   }
 
-  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
-  return img->vdb_memory;
+  ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
+  return img.vdb_memory;
 }
 
 VDBImageLoader *ImageHandle::vdb_loader() const
@@ -170,8 +170,8 @@ VDBImageLoader *ImageHandle::vdb_loader() const
     return nullptr;
   }
 
-  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
-  ImageLoader *loader = img->loader.get();
+  ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
+  ImageLoader *loader = img.loader.get();
   if (loader == nullptr) {
     return nullptr;
   }

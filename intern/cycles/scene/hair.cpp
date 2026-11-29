@@ -511,8 +511,8 @@ bool Hair::need_shadow_transparency() const
   }
 
   for (const Node *node : used_shaders) {
-    const Shader *shader = static_cast<const Shader *>(node);
-    if (shader->has_surface_transparent && shader->get_use_transparent_shadow()) {
+    const Shader &shader = *static_cast<const Shader *>(node);
+    if (shader.has_surface_transparent && shader.get_use_transparent_shadow()) {
       return true;
     }
   }
@@ -527,8 +527,8 @@ bool Hair::need_update_shadow_transparency() const
   }
 
   for (const Node *node : used_shaders) {
-    const Shader *shader = static_cast<const Shader *>(node);
-    if (shader->need_update_shadow_transparency) {
+    const Shader &shader = *static_cast<const Shader *>(node);
+    if (shader.need_update_shadow_transparency) {
       return true;
     }
   }

@@ -184,8 +184,8 @@ bool Geometry::is_instanced() const
 bool Geometry::has_true_displacement() const
 {
   for (Node *node : used_shaders) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->has_displacement && shader->get_displacement_method() != DISPLACE_BUMP) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.has_displacement && shader.get_displacement_method() != DISPLACE_BUMP) {
       return true;
     }
   }
@@ -210,8 +210,8 @@ void Geometry::tag_update(Scene &scene, bool rebuild)
   }
   else {
     for (Node *node : used_shaders) {
-      const Shader *shader = static_cast<Shader *>(node);
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      const Shader &shader = *static_cast<Shader *>(node);
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
         break;
       }
@@ -391,44 +391,44 @@ void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
     bool prim_offset_changed = false;
 
     if (geom->is_mesh() || geom->is_volume()) {
-      Mesh *mesh = static_cast<Mesh *>(geom);
+      Mesh &mesh = *static_cast<Mesh *>(geom);
 
-      prim_offset_changed = (mesh->prim_offset != tri_size);
+      prim_offset_changed = (mesh.prim_offset != tri_size);
 
-      mesh->prim_offset = tri_size;
+      mesh.prim_offset = tri_size;
 
-      mesh->face_offset = face_size;
-      mesh->corner_offset = corner_size;
+      mesh.face_offset = face_size;
+      mesh.corner_offset = corner_size;
 
-      tri_size += mesh->num_triangles();
+      tri_size += mesh.num_triangles();
 
-      face_size += mesh->get_num_subd_faces();
-      corner_size += mesh->subd_face_corners.size();
+      face_size += mesh.get_num_subd_faces();
+      corner_size += mesh.subd_face_corners.size();
     }
     else if (geom->is_hair()) {
-      Hair *hair = static_cast<Hair *>(geom);
+      Hair &hair = *static_cast<Hair *>(geom);
 
-      prim_offset_changed = (hair->curve_segment_offset != curve_segment_size);
-      hair->curve_segment_offset = curve_segment_size;
-      hair->prim_offset = curve_size;
+      prim_offset_changed = (hair.curve_segment_offset != curve_segment_size);
+      hair.curve_segment_offset = curve_segment_size;
+      hair.prim_offset = curve_size;
 
-      curve_size += hair->num_curves();
-      curve_segment_size += hair->num_segments();
+      curve_size += hair.num_curves();
+      curve_segment_size += hair.num_segments();
     }
     else if (geom->is_pointcloud()) {
-      PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+      PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
 
-      prim_offset_changed = (pointcloud->prim_offset != point_size);
+      prim_offset_changed = (pointcloud.prim_offset != point_size);
 
       /* Changing Render As on point cloud is likely to change its underlying BVH type (i.e. Render
        * As Points uses hardware-accelerated point primitives, and Render As GSplats uses custom
        * primitives). */
-      if (pointcloud->render_as_is_modified()) {
+      if (pointcloud.render_as_is_modified()) {
         geom->need_update_rebuild = true;
       }
 
-      pointcloud->prim_offset = point_size;
-      point_size += pointcloud->num_points();
+      pointcloud.prim_offset = point_size;
+      point_size += pointcloud.num_points();
     }
 
     if (prim_offset_changed) {
@@ -473,62 +473,62 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
     update_attribute_realloc_flags(device_update_flags, geom->attributes);
 
     if (geom->is_mesh()) {
-      const Mesh *mesh = static_cast<Mesh *>(geom);
-      update_attribute_realloc_flags(device_update_flags, mesh->subd_attributes);
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
+      update_attribute_realloc_flags(device_update_flags, mesh.subd_attributes);
     }
 
     for (Node *node : geom->get_used_shaders()) {
-      const Shader *shader = static_cast<Shader *>(node);
-      if (shader->has_volume) {
+      const Shader &shader = *static_cast<Shader *>(node);
+      if (shader.has_volume) {
         geom->has_volume = true;
       }
 
-      if (shader->has_surface_bssrdf) {
+      if (shader.has_surface_bssrdf) {
         geom->has_surface_bssrdf = true;
       }
 
-      if (shader->need_update_uvs) {
+      if (shader.need_update_uvs) {
         device_update_flags |= ATTR_FLOAT2_NEEDS_REALLOC;
 
         /* Attributes might need to be tessellated if added. */
         if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
-          if (mesh->need_tessellation()) {
-            mesh->tag_modified();
+          Mesh &mesh = *static_cast<Mesh *>(geom);
+          if (mesh.need_tessellation()) {
+            mesh.tag_modified();
           }
         }
       }
 
-      if (shader->need_update_attribute) {
+      if (shader.need_update_attribute) {
         device_update_flags |= ATTRS_NEED_REALLOC;
 
         /* Attributes might need to be tessellated if added. */
         if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
-          if (mesh->need_tessellation()) {
-            mesh->tag_modified();
+          Mesh &mesh = *static_cast<Mesh *>(geom);
+          if (mesh.need_tessellation()) {
+            mesh.tag_modified();
           }
         }
       }
 
-      if (shader->need_update_displacement) {
+      if (shader.need_update_displacement) {
         /* tag displacement related sockets as modified */
         if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
-          mesh->tag_position_modified();
-          mesh->tag_subd_dicing_rate_modified();
-          mesh->tag_subd_max_level_modified();
-          mesh->tag_subd_objecttoworld_modified();
+          Mesh &mesh = *static_cast<Mesh *>(geom);
+          mesh.tag_position_modified();
+          mesh.tag_subd_dicing_rate_modified();
+          mesh.tag_subd_max_level_modified();
+          mesh.tag_subd_objecttoworld_modified();
 
           device_update_flags |= ATTRS_NEED_REALLOC;
         }
       }
 
       if (geom->is_hair()) {
-        if (shader->shadow_transparency_needs_realloc) {
+        if (shader.shadow_transparency_needs_realloc) {
           device_update_flags |= ATTR_FLOAT_NEEDS_REALLOC;
         }
-        if (shader->need_update_shadow_transparency) {
+        if (shader.need_update_shadow_transparency) {
           Attribute *attr = geom->attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
           if (attr) {
             attr->modified = true;
@@ -555,8 +555,8 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
         volume_images_updated = true;
       }
 
-      Volume *volume = static_cast<Volume *>(geom);
-      create_volume_mesh(scene, *volume, progress);
+      Volume &volume = *static_cast<Volume *>(geom);
+      create_volume_mesh(scene, volume, progress);
 
       /* always reallocate when we have a volume, as we need to rebuild the BVH */
       device_update_flags |= DEVICE_MESH_DATA_NEEDS_REALLOC;
@@ -580,34 +580,34 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
     }
 
     if (geom->is_hair()) {
-      const Hair *hair = static_cast<Hair *>(geom);
+      const Hair &hair = *static_cast<Hair *>(geom);
 
-      if (hair->need_update_rebuild) {
+      if (hair.need_update_rebuild) {
         device_update_flags |= DEVICE_CURVE_DATA_NEEDS_REALLOC;
       }
-      else if (hair->is_modified()) {
+      else if (hair.is_modified()) {
         device_update_flags |= DEVICE_CURVE_DATA_MODIFIED;
       }
     }
 
     if (geom->is_mesh()) {
-      const Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
 
-      if (mesh->need_update_rebuild) {
+      if (mesh.need_update_rebuild) {
         device_update_flags |= DEVICE_MESH_DATA_NEEDS_REALLOC;
       }
-      else if (mesh->is_modified()) {
+      else if (mesh.is_modified()) {
         device_update_flags |= DEVICE_MESH_DATA_MODIFIED;
       }
     }
 
     if (geom->is_pointcloud()) {
-      const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+      const PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
 
-      if (pointcloud->need_update_rebuild) {
+      if (pointcloud.need_update_rebuild) {
         device_update_flags |= DEVICE_POINT_DATA_NEEDS_REALLOC;
       }
-      else if (pointcloud->is_modified()) {
+      else if (pointcloud.is_modified()) {
         device_update_flags |= DEVICE_POINT_DATA_MODIFIED;
       }
     }
@@ -763,18 +763,18 @@ void GeometryManager::device_update_displacement_images(Device &device,
        * possible non-loaded images. */
       bool need_shadow_transparency = false;
       if (geom->is_hair()) {
-        const Hair *hair = static_cast<Hair *>(geom);
-        need_shadow_transparency = hair->need_shadow_transparency();
+        const Hair &hair = *static_cast<Hair *>(geom);
+        need_shadow_transparency = hair.need_shadow_transparency();
       }
 
       for (Node *node : geom->get_used_shaders()) {
-        Shader *shader = static_cast<Shader *>(node);
-        const bool is_true_displacement = (shader->has_displacement &&
-                                           shader->get_displacement_method() != DISPLACE_BUMP);
+        Shader &shader = *static_cast<Shader *>(node);
+        const bool is_true_displacement = (shader.has_displacement &&
+                                           shader.get_displacement_method() != DISPLACE_BUMP);
         if (!is_true_displacement && !need_shadow_transparency) {
           continue;
         }
-        for (ShaderNode *node : shader->graph->nodes) {
+        for (ShaderNode *node : shader.graph->nodes) {
 #ifdef WITH_OSL
           if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
             has_osl_node = true;
@@ -784,9 +784,9 @@ void GeometryManager::device_update_displacement_images(Device &device,
             continue;
           }
 
-          const ImageSlotTextureNode *image_node = static_cast<ImageSlotTextureNode *>(node);
-          if (!image_node->handle.empty()) {
-            image_node->handle.add_to_set(bump_images);
+          const ImageSlotTextureNode &image_node = *static_cast<ImageSlotTextureNode *>(node);
+          if (!image_node.handle.empty()) {
+            image_node.handle.add_to_set(bump_images);
           }
         }
       }
@@ -858,33 +858,33 @@ void GeometryManager::device_update(Device &device,
     for (Geometry *geom : scene.geometry) {
       if (geom->is_modified()) {
         if (geom->is_mesh() || geom->is_volume()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
+          Mesh &mesh = *static_cast<Mesh *>(geom);
 
           /* Test if we need tessellation and setup normals if required. */
-          if (mesh->need_tessellation()) {
+          if (mesh.need_tessellation()) {
             num_tessellation++;
             /* OPENSUBDIV Catmull-Clark does not make use of input normals and will overwrite them.
              */
 #ifdef WITH_OPENSUBDIV
-            if (mesh->get_subdivision_type() != Mesh::SUBDIVISION_CATMULL_CLARK)
+            if (mesh.get_subdivision_type() != Mesh::SUBDIVISION_CATMULL_CLARK)
 #endif
             {
-              mesh->add_vertex_normals();
+              mesh.add_vertex_normals();
             }
           }
           else {
-            mesh->add_vertex_normals();
+            mesh.add_vertex_normals();
           }
 
           /* Test if we need displacement. */
-          if (mesh->has_true_displacement()) {
+          if (mesh.has_true_displacement()) {
             true_displacement_used = true;
           }
         }
         else if (geom->is_pointcloud()) {
           /* Precompute gsplat bounding sphere for faster access to its bounds. */
-          PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-          pointcloud->update_gsplat_radii();
+          PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+          pointcloud.update_gsplat_radii();
         }
       }
 
@@ -895,9 +895,9 @@ void GeometryManager::device_update(Device &device,
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_hair()) {
-        const Hair *hair = static_cast<Hair *>(geom);
-        if (hair->need_shadow_transparency() &&
-            (geom->is_modified() || hair->need_update_shadow_transparency()))
+        const Hair &hair = *static_cast<Hair *>(geom);
+        if (hair.need_shadow_transparency() &&
+            (geom->is_modified() || hair.need_update_shadow_transparency()))
         {
           curve_need_update_shadow_transparency = true;
           break;
@@ -1066,8 +1066,8 @@ void GeometryManager::device_update(Device &device,
     for (Geometry *geom : scene.geometry) {
       if (geom->is_modified()) {
         if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
-          if (displace(device, scene, *mesh, progress)) {
+          Mesh &mesh = *static_cast<Mesh *>(geom);
+          if (displace(device, scene, mesh, progress)) {
             displacement_done = true;
             need_flags_update = true;
           }
@@ -1096,8 +1096,8 @@ void GeometryManager::device_update(Device &device,
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_hair()) {
-        Hair *hair = static_cast<Hair *>(geom);
-        if (hair->update_shadow_transparency(device, scene, progress)) {
+        Hair &hair = *static_cast<Hair *>(geom);
+        if (hair.update_shadow_transparency(device, scene, progress)) {
           curve_shadow_transparency_done = true;
         }
       }
@@ -1237,8 +1237,8 @@ void GeometryManager::device_update(Device &device,
     geom->attributes.clear_modified();
 
     if (geom->is_mesh()) {
-      Mesh *mesh = static_cast<Mesh *>(geom);
-      mesh->subd_attributes.clear_modified();
+      Mesh &mesh = *static_cast<Mesh *>(geom);
+      mesh.subd_attributes.clear_modified();
     }
   }
 

@@ -413,8 +413,8 @@ bool GeometryManager::displace(Device &device,
    * as bump mapping in the shader will already alter the vertex normal, so we start
    * from the non-displaced vertex normals to avoid applying the perturbation twice. */
   for (Node *node : mesh.get_used_shaders()) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->has_displacement && shader->get_displacement_method() == DISPLACE_TRUE) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.has_displacement && shader.get_displacement_method() == DISPLACE_TRUE) {
       need_recompute_vertex_normals = true;
       break;
     }

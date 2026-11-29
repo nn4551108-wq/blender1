@@ -278,8 +278,8 @@ OSL::TextureSystem::TextureHandle *OSLRenderServices::get_texture_handle(
   if (inserted) {
     /* Add new texture to image manager. */
     const ImageHandle handle = image_manager->add_image(filename.string(), ImageParams());
-    OSLTextureHandle *texture_handle = const_cast<OSLTextureHandle *>(&it->second);
-    *texture_handle = OSLTextureHandle(handle);
+    OSLTextureHandle &texture_handle = *const_cast<OSLTextureHandle *>(&it->second);
+    texture_handle = OSLTextureHandle(handle);
   }
 
   /* Construct texture handle. We encode this as a packed integer cast to a pointer,

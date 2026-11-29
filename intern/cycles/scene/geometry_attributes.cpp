@@ -35,8 +35,8 @@ bool Geometry::need_attribute(const Scene &scene, AttributeStandard std) const
   }
 
   for (Node *node : used_shaders) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->attributes.find(std)) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.attributes.find(std)) {
       return true;
     }
   }
@@ -57,8 +57,8 @@ bool Geometry::need_attribute(const Scene &scene, ustring name) const
   }
 
   for (Node *node : used_shaders) {
-    const Shader *shader = static_cast<Shader *>(node);
-    if (shader->attributes.find(name)) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.attributes.find(name)) {
       return true;
     }
   }
@@ -71,8 +71,8 @@ AttributeRequestSet Geometry::needed_attributes() const
   AttributeRequestSet result;
 
   for (Node *node : used_shaders) {
-    const Shader *shader = static_cast<Shader *>(node);
-    result.add(shader->attributes);
+    const Shader &shader = *static_cast<Shader *>(node);
+    result.add(shader.attributes);
   }
 
   return result;
@@ -601,8 +601,8 @@ void GeometryManager::device_update_attributes(Device &device,
     geom_attributes[i].add(global_attributes);
 
     for (Node *node : geom.get_used_shaders()) {
-      const Shader *shader = static_cast<Shader *>(node);
-      geom_attributes[i].add(shader->attributes);
+      const Shader &shader = *static_cast<Shader *>(node);
+      geom_attributes[i].add(shader.attributes);
     }
 
     for (const Attribute &attr : geom.attributes.attributes) {

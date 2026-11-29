@@ -619,18 +619,18 @@ void GeometryManager::create_volume_mesh(const Scene &scene, Volume &volume, Pro
   int pad_size = 0;
 
   for (Node *node : volume.get_used_shaders()) {
-    Shader *shader = static_cast<Shader *>(node);
+    Shader &shader = *static_cast<Shader *>(node);
 
-    if (!shader->has_volume) {
+    if (!shader.has_volume) {
       continue;
     }
 
-    volume_shader = shader;
+    volume_shader = &shader;
 
-    if (shader->get_volume_interpolation_method() == VOLUME_INTERPOLATION_LINEAR) {
+    if (shader.get_volume_interpolation_method() == VOLUME_INTERPOLATION_LINEAR) {
       pad_size = max(1, pad_size);
     }
-    else if (shader->get_volume_interpolation_method() == VOLUME_INTERPOLATION_CUBIC) {
+    else if (shader.get_volume_interpolation_method() == VOLUME_INTERPOLATION_CUBIC) {
       pad_size = max(2, pad_size);
     }
 
@@ -754,11 +754,11 @@ void VolumeManager::tag_update(const set<Object *> &objects, uint32_t flag)
     volume_object_updated = true;
 
     for (const Node *node : object->get_geometry()->get_used_shaders()) {
-      const Shader *shader = static_cast<const Shader *>(node);
-      if (shader->has_volume_spatial_varying || (flag & ObjectManager::OBJECT_REMOVED)) {
+      const Shader &shader = *static_cast<const Shader *>(node);
+      if (shader.has_volume_spatial_varying || (flag & ObjectManager::OBJECT_REMOVED)) {
         /* TODO(weizhen): no need to update if the spatial variation is not in world space. */
         tag_update();
-        object_octrees_.erase({object, shader});
+        object_octrees_.erase({object, &shader});
       }
     }
   }
@@ -980,54 +980,54 @@ void VolumeManager::initialize_octree(const Scene &scene, Progress &progress)
 
     /* Create Octree. */
     for (const Node *node : geom.get_used_shaders()) {
-      const Shader *shader = static_cast<const Shader *>(node);
-      if (!shader->has_volume) {
+      const Shader &shader = *static_cast<const Shader *>(node);
+      if (!shader.has_volume) {
         continue;
       }
 
-      if (!object_octrees_.contains({object, shader})) {
+      if (!object_octrees_.contains({object, &shader})) {
         if (geom.is_light()) {
           const Light &light = static_cast<const Light &>(geom);
           if (light.is_background_light()) {
             /* World volume is unbounded, use some practical large number instead. */
             const float3 size = make_float3(10000.0f);
-            object_octrees_[{object, shader}] = std::make_shared<Octree>(BoundBox(-size, size));
+            object_octrees_[{object, &shader}] = std::make_shared<Octree>(BoundBox(-size, size));
           }
         }
         else {
           if (is_zero(geom.bounds.size())) {
             continue;
           }
-          if (!shader->has_volume_spatial_varying) {
+          if (!shader.has_volume_spatial_varying) {
             /* TODO(weizhen): check object attribute. */
-            if (auto it = geometry_octrees.find({&geom, shader}); it != geometry_octrees.end()) {
+            if (auto it = geometry_octrees.find({&geom, &shader}); it != geometry_octrees.end()) {
               /* Share octree with other instances. */
-              object_octrees_[{object, shader}] = it->second;
+              object_octrees_[{object, &shader}] = it->second;
             }
             else {
               auto octree = std::make_shared<Octree>(geom.bounds);
-              geometry_octrees[{&geom, shader}] = octree;
-              object_octrees_[{object, shader}] = octree;
+              geometry_octrees[{&geom, &shader}] = octree;
+              object_octrees_[{object, &shader}] = octree;
             }
           }
           else {
             /* TODO(weizhen): we can still share the octree if the spatial variation is in object
              * space, but that might be tricky to determine. */
-            object_octrees_[{object, shader}] = std::make_shared<Octree>(geom.bounds);
+            object_octrees_[{object, &shader}] = std::make_shared<Octree>(geom.bounds);
           }
         }
       }
 
 #ifdef WITH_OPENVDB
-      if (geom.is_mesh() && !VolumeManager::is_homogeneous_volume(*object, *shader) &&
-          !vdb_map_.contains({&geom, shader}))
+      if (geom.is_mesh() && !VolumeManager::is_homogeneous_volume(*object, shader) &&
+          !vdb_map_.contains({&geom, &shader}))
       {
         const Mesh &mesh = static_cast<const Mesh &>(geom);
         const float3 dim = mesh.bounds.size();
         if (dim.x > 0.0f && dim.y > 0.0f && dim.z > 0.0f) {
           const char *name = object->get_asset_name().c_str();
           progress.set_substatus(string_printf("Creating SDF grid for %s", name));
-          vdb_map_[{&geom, shader}] = mesh_to_sdf_grid(mesh, shader, 1.0f);
+          vdb_map_[{&geom, &shader}] = mesh_to_sdf_grid(mesh, &shader, 1.0f);
         }
       }
 #else

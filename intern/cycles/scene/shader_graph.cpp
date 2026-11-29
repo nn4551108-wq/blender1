@@ -489,13 +489,13 @@ void ShaderGraph::remove_proxy_nodes()
 
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_PROXY) {
-      ConvertNode *proxy = static_cast<ConvertNode *>(node);
-      ShaderInput &input = *proxy->inputs[0];
-      const ShaderOutput *output = proxy->outputs[0];
+      ConvertNode &proxy = *static_cast<ConvertNode *>(node);
+      ShaderInput &input = *proxy.inputs[0];
+      const ShaderOutput *output = proxy.outputs[0];
 
       /* bypass the proxy node */
       if (input.link) {
-        relink(*proxy, *output, input.link);
+        relink(proxy, *output, input.link);
       }
       else {
         /* Copy because disconnect modifies this list */
@@ -527,11 +527,11 @@ void ShaderGraph::remove_proxy_nodes()
           disconnect(to);
 
           /* transfer the default input value to the target socket */
-          tonode.copy_value(to->socket_type, *proxy, input.socket_type);
+          tonode.copy_value(to->socket_type, proxy, input.socket_type);
         }
       }
 
-      removed[proxy->id] = true;
+      removed[proxy.id] = true;
       any_node_removed = true;
     }
   }
@@ -816,8 +816,8 @@ void ShaderGraph::compute_displacement_hash()
     if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
       /* Hash takes into account socket values, to detect changes
        * in the code of the node we need an exception. */
-      const OSLNode *oslnode = static_cast<OSLNode *>(node);
-      md5.append(oslnode->bytecode_hash);
+      const OSLNode &oslnode = *static_cast<OSLNode *>(node);
+      md5.append(oslnode.bytecode_hash);
     }
   }
 

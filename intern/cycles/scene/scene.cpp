@@ -597,8 +597,8 @@ void Scene::update_kernel_features()
                                   static_cast<Mesh *>(&geom)->num_triangles());
     }
     else if (geom.is_light()) {
-      const Light *light = static_cast<const Light *>(object->get_geometry());
-      if (light->get_use_caustics()) {
+      const Light &light = *static_cast<const Light *>(object->get_geometry());
+      if (light.get_use_caustics()) {
         has_caustics_light = true;
       }
     }
@@ -863,8 +863,8 @@ bool Scene::use_light_mis() const
       continue;
     }
 
-    const Light *light = static_cast<const Light *>(object->get_geometry());
-    if (light->get_is_enabled() && light->get_use_mis() && light->is_traceable()) {
+    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    if (light.get_is_enabled() && light.get_use_mis() && light.is_traceable()) {
       return true;
     }
   }

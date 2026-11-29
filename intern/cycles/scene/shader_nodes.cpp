@@ -368,8 +368,8 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
    * Additionally, building a graph-to-meshes list once could help. */
   for (Geometry *geom : scene.geometry) {
     for (Node *node : geom->get_used_shaders()) {
-      const Shader *shader = static_cast<Shader *>(node);
-      if (shader->graph.get() == graph) {
+      const Shader &shader = *static_cast<Shader *>(node);
+      if (shader.graph.get() == graph) {
         geom->get_uv_tiles(attribute, used_tiles);
       }
     }

@@ -148,8 +148,8 @@ void HdCyclesFileReader::read(Session *session, const char *filepath, const bool
       if (prim.IsA<UsdGeomCamera>()) {
         HdSprim *sprim = render_index->GetSprim(HdPrimTypeTokens->camera, prim.GetPath());
         if (sprim) {
-          const HdCyclesCamera *camera = dynamic_cast<HdCyclesCamera *>(sprim);
-          camera->ApplyCameraSettings(render_delegate.GetRenderParam(), *session->scene->camera);
+          const HdCyclesCamera &camera = *dynamic_cast<HdCyclesCamera *>(sprim);
+          camera.ApplyCameraSettings(render_delegate.GetRenderParam(), *session->scene->camera);
           break;
         }
       }

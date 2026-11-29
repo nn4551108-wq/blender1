@@ -1151,9 +1151,9 @@ unique_ptr<BVHNode> BVHBuild::create_leaf_node(const BVHRange &range,
    * index.
    */
   for (int i = 0; i < num_leaves; ++i) {
-    LeafNode *leaf = (LeafNode *)leaves[i].get();
-    leaf->lo += start_index;
-    leaf->hi += start_index;
+    LeafNode &leaf = *(LeafNode *)leaves[i].get();
+    leaf.lo += start_index;
+    leaf.hi += start_index;
   }
 
   /* Create leaf node for object. */
@@ -1253,12 +1253,12 @@ void BVHBuild::rotate(BVHNode &node, const int max_depth) const
       continue;
     }
 
-    const InnerNode *child = (InnerNode *)parent.children[c].get();
+    const InnerNode &child = *(InnerNode *)parent.children[c].get();
     const BoundBox &other = (c == 0) ? bounds1 : bounds0;
 
     /* transpose child bounds */
-    const BoundBox target0 = child->children[0]->bounds;
-    const BoundBox target1 = child->children[1]->bounds;
+    const BoundBox target0 = child.children[0]->bounds;
+    const BoundBox target1 = child.children[1]->bounds;
 
     /* compute cost for both possible swaps */
     const float cost0 = merge(other, target1).half_area() - child_area[c];
@@ -1288,10 +1288,10 @@ void BVHBuild::rotate(BVHNode &node, const int max_depth) const
   assert(best_target != -1);
 
   /* perform the best found tree rotation */
-  InnerNode *child = (InnerNode *)parent.children[best_child].get();
+  InnerNode &child = *(InnerNode *)parent.children[best_child].get();
 
-  swap(parent.children[best_other], child->children[best_target]);
-  child->bounds = merge(child->children[0]->bounds, child->children[1]->bounds);
+  swap(parent.children[best_other], child.children[best_target]);
+  child.bounds = merge(child.children[0]->bounds, child.children[1]->bounds);
 }
 
 CCL_NAMESPACE_END

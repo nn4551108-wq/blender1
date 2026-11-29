@@ -58,10 +58,10 @@ bool BVHUnaligned::compute_aligned_space(const BVHReference &ref, Transform &ali
   if ((type & PRIMITIVE_CURVE) && !(type & PRIMITIVE_MOTION)) {
     const int curve_index = ref.prim_index();
     const int segment = PRIMITIVE_UNPACK_SEGMENT(packed_type);
-    const Hair *hair = static_cast<const Hair *>(object->get_geometry());
-    const Hair::Curve &curve = hair->get_curve(curve_index);
+    const Hair &hair = *static_cast<const Hair *>(object->get_geometry());
+    const Hair::Curve &curve = hair.get_curve(curve_index);
     const int key = curve.first_key + segment;
-    const span<const packed_float3> curve_keys = hair->get_position();
+    const span<const packed_float3> curve_keys = hair.get_position();
     const float3 v1 = curve_keys[key];
     const float3 v2 = curve_keys[key + 1];
     float length;
@@ -86,9 +86,9 @@ BoundBox BVHUnaligned::compute_aligned_prim_boundbox(const BVHReference &prim,
   if ((type & PRIMITIVE_CURVE) && !(type & PRIMITIVE_MOTION)) {
     const int curve_index = prim.prim_index();
     const int segment = PRIMITIVE_UNPACK_SEGMENT(packed_type);
-    const Hair *hair = static_cast<const Hair *>(object->get_geometry());
-    const Hair::Curve &curve = hair->get_curve(curve_index);
-    curve.bounds_grow(segment, hair->get_position(), hair->get_radius(), aligned_space, bounds);
+    const Hair &hair = *static_cast<const Hair *>(object->get_geometry());
+    const Hair::Curve &curve = hair.get_curve(curve_index);
+    curve.bounds_grow(segment, hair.get_position(), hair.get_radius(), aligned_space, bounds);
   }
   else {
     bounds = prim.bounds().transformed(&aligned_space);

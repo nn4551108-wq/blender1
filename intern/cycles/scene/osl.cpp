@@ -179,14 +179,14 @@ static void optimize_group(OSLThreadInfoPool &thread_infos,
 {
   /* Shading context for this group only, as it can't be shared between threads. It
    * identifies the image manager in #OSLRenderServices::get_texture_handle(). */
-  OSLRenderServices *services = static_cast<OSLRenderServices *>(ss.renderer());
+  OSLRenderServices &services = *static_cast<OSLRenderServices *>(ss.renderer());
   OSL::PerThreadInfo *thread_info = thread_infos.acquire(ss);
   OSL::ShadingContext *context = ss.get_context(thread_info);
-  services->image_manager_add(context, image_manager);
+  services.image_manager_add(context, image_manager);
 
   ss.optimize_group(group, context, true);
 
-  services->image_manager_remove(context);
+  services.image_manager_remove(context);
   ss.release_context(context);
   thread_infos.release(&ss, thread_info);
 }

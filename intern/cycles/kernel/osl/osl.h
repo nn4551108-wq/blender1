@@ -107,25 +107,25 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
       case OSL_CLOSURE_LAYER_ID: {
         const ccl_private OSLClosureComponent *comp =
             static_cast<const ccl_private OSLClosureComponent *>(closure);
-        const ccl_private LayerClosure *layer = reinterpret_cast<const ccl_private LayerClosure *>(
-            comp + 1);
+        const ccl_private LayerClosure &layer =
+            *reinterpret_cast<const ccl_private LayerClosure *>(comp + 1);
 
         /* Layer closures may not appear in the top layer subtree of another layer closure. */
         kernel_assert(layer_stack_level == -1);
 
-        if (layer->top != nullptr) {
+        if (layer.top != nullptr) {
           /* Push base layer onto the stack, will be handled after the top layers */
           weight_stack[stack_size] = weight;
-          closure_stack[stack_size] = layer->base;
+          closure_stack[stack_size] = layer.base;
           /* Start accumulating albedo of the top layers */
           layer_stack_level = stack_size++;
           layer_albedo = zero_float3();
           /* Continue with the top layers */
-          closure = layer->top;
+          closure = layer.top;
         }
         else {
           /* No top layer, just continue with base. */
-          closure = layer->base;
+          closure = layer.base;
         }
         continue;
       }

@@ -35,12 +35,12 @@ HdCyclesRenderPass::HdCyclesRenderPass(HdRenderIndex *index,
 
   session.set_output_driver(make_unique<HdCyclesOutputDriver>(renderParam));
 
-  const auto *const renderDelegate = static_cast<const HdCyclesDelegate *>(
+  const auto &renderDelegate = *static_cast<const HdCyclesDelegate *>(
       GetRenderIndex()->GetRenderDelegate());
-  if (renderDelegate->IsDisplaySupported()) {
+  if (renderDelegate.IsDisplaySupported()) {
 #ifdef WITH_HYDRA_DISPLAY_DRIVER
     session.set_display_driver(
-        make_unique<HdCyclesDisplayDriver>(renderParam, renderDelegate->GetHgi()));
+        make_unique<HdCyclesDisplayDriver>(renderParam, renderDelegate.GetHgi()));
 #endif
   }
 }
@@ -82,10 +82,10 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
   }
 
   if (scene->mutex.try_lock()) {
-    const auto *const renderDelegate = static_cast<HdCyclesDelegate *>(
+    const auto &renderDelegate = *static_cast<HdCyclesDelegate *>(
         GetRenderIndex()->GetRenderDelegate());
 
-    const unsigned int settingsVersion = renderDelegate->GetRenderSettingsVersion();
+    const unsigned int settingsVersion = renderDelegate.GetRenderSettingsVersion();
 
     // Update requested AOV bindings
     const HdRenderPassAovBindingVector &aovBindings = renderPassState->GetAovBindings();
@@ -95,7 +95,7 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
     {
       _renderParam->SyncAovBindings(aovBindings);
 
-      if (renderDelegate->IsDisplaySupported()) {
+      if (renderDelegate.IsDisplaySupported()) {
         // Update display pass to the first requested color AOV
         const HdRenderPassAovBinding displayAovBinding = !aovBindings.empty() ?
                                                              aovBindings.front() :

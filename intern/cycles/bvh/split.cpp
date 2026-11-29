@@ -537,16 +537,16 @@ void BVHSpatialSplit::split_reference(const BVHBuild &builder,
   const Object *ob = builder.objects[ref.prim_object()];
 
   if (ref.prim_type() & PRIMITIVE_TRIANGLE) {
-    const Mesh *mesh = static_cast<Mesh *>(ob->get_geometry());
-    split_triangle_reference(ref, *mesh, dim, pos, left_bounds, right_bounds);
+    const Mesh &mesh = *static_cast<Mesh *>(ob->get_geometry());
+    split_triangle_reference(ref, mesh, dim, pos, left_bounds, right_bounds);
   }
   else if (ref.prim_type() & PRIMITIVE_CURVE) {
-    const Hair *hair = static_cast<Hair *>(ob->get_geometry());
-    split_curve_reference(ref, *hair, dim, pos, left_bounds, right_bounds);
+    const Hair &hair = *static_cast<Hair *>(ob->get_geometry());
+    split_curve_reference(ref, hair, dim, pos, left_bounds, right_bounds);
   }
   else if (ref.prim_type() & PRIMITIVE_ANY_POINT) {
-    const PointCloud *pointcloud = static_cast<PointCloud *>(ob->get_geometry());
-    split_point_reference(ref, *pointcloud, dim, pos, left_bounds, right_bounds);
+    const PointCloud &pointcloud = *static_cast<PointCloud *>(ob->get_geometry());
+    split_point_reference(ref, pointcloud, dim, pos, left_bounds, right_bounds);
   }
   else {
     split_object_reference(*ob, dim, pos, left_bounds, right_bounds);

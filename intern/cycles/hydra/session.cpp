@@ -108,9 +108,9 @@ void HdCyclesSession::UpdateScene()
 
       have_lights = true;
 
-      const Light *light = static_cast<Light *>(object->get_geometry());
-      if (light->is_background_light()) {
-        background_light = light;
+      const Light &light = *static_cast<Light *>(object->get_geometry());
+      if (light.is_background_light()) {
+        background_light = &light;
         break;
       }
     }
@@ -123,8 +123,8 @@ void HdCyclesSession::UpdateScene()
        * lights in the scene, to match behavior of other renderers. */
       for (ShaderNode *node : scene.default_background->graph->nodes) {
         if (node->is_a(BackgroundNode::get_node_type())) {
-          BackgroundNode *bgNode = static_cast<BackgroundNode *>(node);
-          bgNode->set_color((have_lights) ? zero_float3() : make_float3(0.5f));
+          BackgroundNode &bgNode = *static_cast<BackgroundNode *>(node);
+          bgNode.set_color((have_lights) ? zero_float3() : make_float3(0.5f));
         }
       }
     }

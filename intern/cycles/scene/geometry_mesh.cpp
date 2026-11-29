@@ -38,19 +38,19 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
   for (Geometry *geom : scene.geometry) {
     if (geom->is_mesh() || geom->is_volume()) {
-      const Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
 
-      tri_size += mesh->num_triangles();
+      tri_size += mesh.num_triangles();
     }
     else if (geom->is_hair()) {
-      const Hair *hair = static_cast<Hair *>(geom);
+      const Hair &hair = *static_cast<Hair *>(geom);
 
-      curve_size += hair->num_curves();
-      curve_segment_size += hair->num_segments();
+      curve_size += hair.num_curves();
+      curve_segment_size += hair.num_segments();
     }
     else if (geom->is_pointcloud()) {
-      const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-      point_size += pointcloud->num_points();
+      const PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+      point_size += pointcloud.num_points();
     }
   }
 
@@ -66,16 +66,16 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_mesh() || geom->is_volume()) {
-        Mesh *mesh = static_cast<Mesh *>(geom);
+        Mesh &mesh = *static_cast<Mesh *>(geom);
 
-        if (mesh->shader_is_modified() || mesh->smooth_is_modified() ||
-            mesh->triangles_is_modified() || copy_all_data)
+        if (mesh.shader_is_modified() || mesh.smooth_is_modified() ||
+            mesh.triangles_is_modified() || copy_all_data)
         {
-          mesh->pack_shaders(scene, tri_shader.subspan(mesh->prim_offset, mesh->num_triangles()));
+          mesh.pack_shaders(scene, tri_shader.subspan(mesh.prim_offset, mesh.num_triangles()));
         }
 
-        if (mesh->triangles_is_modified() || copy_all_data) {
-          mesh->pack_triangles(tri_vindex.subspan(mesh->prim_offset, mesh->num_triangles()));
+        if (mesh.triangles_is_modified() || copy_all_data) {
+          mesh.pack_triangles(tri_vindex.subspan(mesh.prim_offset, mesh.num_triangles()));
         }
 
         if (progress.get_cancel()) {
@@ -103,19 +103,18 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_hair()) {
-        Hair *hair = static_cast<Hair *>(geom);
+        Hair &hair = *static_cast<Hair *>(geom);
 
-        const bool curve_data_modified = hair->curve_shader_is_modified() ||
-                                         hair->curve_first_key_is_modified();
+        const bool curve_data_modified = hair.curve_shader_is_modified() ||
+                                         hair.curve_first_key_is_modified();
 
         if (!curve_data_modified && !copy_all_data) {
           continue;
         }
 
-        hair->pack_curves(
-            scene,
-            curves.subspan(hair->prim_offset, hair->num_curves()),
-            curve_segments.subspan(hair->curve_segment_offset, hair->num_segments()));
+        hair.pack_curves(scene,
+                         curves.subspan(hair.prim_offset, hair.num_curves()),
+                         curve_segments.subspan(hair.curve_segment_offset, hair.num_segments()));
         if (progress.get_cancel()) {
           return;
         }
@@ -133,9 +132,9 @@ void GeometryManager::device_update_mesh(const Device & /*unused*/,
 
     for (Geometry *geom : scene.geometry) {
       if (geom->is_pointcloud()) {
-        PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-        pointcloud->pack(scene,
-                         points_shader.subspan(pointcloud->prim_offset, pointcloud->num_points()));
+        PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+        pointcloud.pack(scene,
+                        points_shader.subspan(pointcloud.prim_offset, pointcloud.num_points()));
         if (progress.get_cancel()) {
           return;
         }

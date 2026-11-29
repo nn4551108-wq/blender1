@@ -266,8 +266,8 @@ void Shader::estimate_emission()
     float scale = 1.0f;
     const ShaderOutput *output = surf.link;
     if (output && output->parent->is_node_type(EmissionNode::get_node_type())) {
-      const EmissionNode *emission_node = static_cast<const EmissionNode *>(output->parent);
-      if (emission_node->from_auto_conversion) {
+      const EmissionNode &emission_node = *static_cast<const EmissionNode *>(output->parent);
+      if (emission_node.from_auto_conversion) {
         scale = 0.1f;
       }
     }
@@ -877,8 +877,8 @@ uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph &graph) const
   for (ShaderNode *node : graph.nodes) {
     kernel_features |= node->get_feature();
     if (node->special_type == SHADER_SPECIAL_TYPE_CLOSURE) {
-      const BsdfBaseNode *bsdf_node = static_cast<BsdfBaseNode *>(node);
-      if (CLOSURE_IS_VOLUME(bsdf_node->get_closure_type())) {
+      const BsdfBaseNode &bsdf_node = *static_cast<BsdfBaseNode *>(node);
+      if (CLOSURE_IS_VOLUME(bsdf_node.get_closure_type())) {
         kernel_features |= KERNEL_FEATURE_NODE_VOLUME;
       }
     }

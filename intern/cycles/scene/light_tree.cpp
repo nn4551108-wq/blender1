@@ -93,18 +93,18 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
 
   if (is_triangle()) {
     float3 vertices[3];
-    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
-    const Mesh::Triangle triangle = mesh->get_triangle(prim_id);
+    Mesh &mesh = *static_cast<Mesh *>(object->get_geometry());
+    const Mesh::Triangle triangle = mesh.get_triangle(prim_id);
     const Shader *shader = static_cast<Shader *>(
-        mesh->get_used_shaders()[mesh->get_shader()[prim_id]]);
+        mesh.get_used_shaders()[mesh.get_shader()[prim_id]]);
 
-    const span<const packed_float3> mesh_positions = mesh->get_position();
+    const span<const packed_float3> mesh_positions = mesh.get_position();
     for (int i = 0; i < 3; i++) {
       vertices[i] = mesh_positions[triangle.v[i]];
     }
 
     if (need_transformation) {
-      assert(!mesh->transform_applied);
+      assert(!mesh.transform_applied);
       const Transform &tfm = object->get_tfm();
       for (int i = 0; i < 3; i++) {
         vertices[i] = transform_point(&tfm, vertices[i]);
@@ -130,7 +130,7 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
       if (is_back_only) {
         measure.bcone.axis = -measure.bcone.axis;
       }
-      if ((need_transformation || mesh->transform_applied) &&
+      if ((need_transformation || mesh.transform_applied) &&
           transform_negative_scale(object->get_tfm()))
       {
         measure.bcone.axis = -measure.bcone.axis;
@@ -152,18 +152,18 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
   }
   else {
     assert(is_light());
-    Light *lamp = static_cast<Light *>(object->get_geometry());
-    float3 strength = lamp->get_strength();
+    Light &lamp = *static_cast<Light *>(object->get_geometry());
+    float3 strength = lamp.get_strength();
 
-    if (!lamp->get_normalize()) {
-      strength *= lamp->area(object->get_tfm());
+    if (!lamp.get_normalize()) {
+      strength *= lamp.area(object->get_tfm());
     }
 
     centroid = transform_get_column(object->get_tfm(), 3);
     measure.bcone.axis = -safe_normalize(transform_get_column(object->get_tfm(), 2));
 
-    if (lamp->is_area_light()) {
-      const AreaLight &light = *static_cast<const AreaLight *>(lamp);
+    if (lamp.is_area_light()) {
+      const AreaLight &light = static_cast<const AreaLight &>(lamp);
       measure.bcone.theta_o = 0;
       measure.bcone.theta_e = light.get_spread() * 0.5f;
 
@@ -182,14 +182,14 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
       /* Convert irradiance to radiance. */
       strength *= M_1_PI_F;
     }
-    else if (lamp->is_point_light()) {
+    else if (lamp.is_point_light()) {
       measure.bcone.theta_o = M_PI_F;
       measure.bcone.theta_e = M_PI_2_F;
     }
-    else if (lamp->is_spot_light()) {
+    else if (lamp.is_spot_light()) {
       measure.bcone.theta_o = 0;
 
-      float theta_e = min(static_cast<const SpotLight *>(lamp)->get_angle() * 0.5f, M_PI_2_F);
+      float theta_e = min(static_cast<const SpotLight *>(&lamp)->get_angle() * 0.5f, M_PI_2_F);
       const float len_u = len(transform_get_column(object->get_tfm(), 0));
       const float len_v = len(transform_get_column(object->get_tfm(), 1));
       const float len_w = len(transform_get_column(object->get_tfm(), 2));
@@ -208,7 +208,7 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
       }
       measure.bcone.theta_e = theta_e;
     }
-    else if (lamp->is_background_light()) {
+    else if (lamp.is_background_light()) {
       /* Set an arbitrary direction for the background light. */
       measure.bcone.axis = make_float3(0.0f, 0.0f, 1.0f);
       /* TODO: this may depend on portal lights as well. */
@@ -216,14 +216,14 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
       measure.bcone.theta_e = 0;
 
       /* integrate over cosine-weighted hemisphere */
-      strength *= static_cast<const BackgroundLight *>(lamp)->get_average_radiance() * M_PI_F;
+      strength *= static_cast<const BackgroundLight *>(&lamp)->get_average_radiance() * M_PI_F;
     }
-    else if (lamp->is_sun_light()) {
+    else if (lamp.is_sun_light()) {
       measure.bcone.theta_o = 0;
-      measure.bcone.theta_e = 0.5f * static_cast<const SunLight *>(lamp)->get_angle();
+      measure.bcone.theta_e = 0.5f * static_cast<const SunLight *>(&lamp)->get_angle();
     }
 
-    if (const PointLight *point_light = dynamic_cast<PointLight *>(lamp)) {
+    if (const PointLight *point_light = dynamic_cast<PointLight *>(&lamp)) {
       /* Point and spot lights can emit light from any point within its radius. */
       const float3 radius = make_float3(point_light->get_radius());
       measure.bbox.grow(centroid - radius);
@@ -232,8 +232,8 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
       strength *= 0.25f * M_1_PI_F; /* eval_fac scaling in `spot.h` and `point.h` */
     }
 
-    if (lamp->get_shader()) {
-      strength *= lamp->get_shader()->emission_estimate;
+    if (lamp.get_shader()) {
+      strength *= lamp.get_shader()->emission_estimate;
     }
 
     /* Use absolute value of energy so lights with negative strength are properly supported in the
@@ -260,8 +260,8 @@ bool LightTree::triangle_usable_as_light(Mesh &mesh, const int prim_id) const
 {
   const int shader_index = mesh.get_shader()[prim_id];
   if (shader_index < mesh.get_used_shaders().size()) {
-    const Shader *shader = static_cast<Shader *>(mesh.get_used_shaders()[shader_index]);
-    if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+    const Shader &shader = *static_cast<Shader *>(mesh.get_used_shaders()[shader_index]);
+    if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
       return true;
     }
   }
@@ -300,9 +300,9 @@ LightTree::LightTree(const Scene &scene,
 
     if (object->get_geometry()->is_light()) {
       /* Regular lights. */
-      const Light *light = static_cast<Light *>(object->get_geometry());
-      if (light->is_enabled) {
-        if (light->is_distant_light()) {
+      const Light &light = *static_cast<Light *>(object->get_geometry());
+      if (light.is_enabled) {
+        if (light.is_distant_light()) {
           distant_lights_.emplace_back(&scene, ~device_light_index, object->index);
         }
         else {
