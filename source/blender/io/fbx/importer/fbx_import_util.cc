@@ -332,7 +332,7 @@ static void read_ufbx_property(const ufbx_prop &prop, IDProperty *idgroup, bool 
         dst[0] = prop.value_vec4.x;
         dst[1] = prop.value_vec4.y;
         dst[2] = prop.value_vec4.z;
-        dst[3] = prop.value_vec4.z;
+        dst[3] = prop.value_vec4.w;
       }
       break;
     default:
