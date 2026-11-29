@@ -824,14 +824,21 @@ void Solver::Impl::resolve_lexical_calls()
     std::vector<int> params;
     bool resolved = !candidates.empty();
     for (size_t c = 0; c < candidates.size() && resolved; c++) {
-      if (find_slot(candidates[c] + "#this") != -1) {
+      /* Methods need an object, constructors are called by the class name. */
+      bool constructor = false;
+      for (size_t i = 0; i < args.size(); i++) {
+        const int slot = find_slot(candidates[c] + "#" + std::to_string(i));
+        constructor |= slot != -1 && !slots[slot].class_name.empty() &&
+                       slots[slot].fname == slots[slot].class_name;
+      }
+      if (!constructor && find_slot(candidates[c] + "#this") != -1) {
         resolved = false;
         break;
       }
       std::vector<int> roots;
       for (size_t i = 0; i < args.size(); i++) {
         const int slot = find_slot(candidates[c] + "#" + std::to_string(i));
-        if (slot != -1 && !slots[slot].class_name.empty()) {
+        if (slot != -1 && !constructor && !slots[slot].class_name.empty()) {
           resolved = false;
         }
         roots.push_back(slot == -1 ? -1 : find(slot));

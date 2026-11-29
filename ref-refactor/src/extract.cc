@@ -279,17 +279,36 @@ std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
       continue;
     }
     /* Not a declaration, member or qualified name. Metal kernel functions are
-     * members of the kernel context, "context.f()" calls them. */
-    if (t > 0) {
+     * members of the kernel context, "context.f()" calls them. A variable
+     * declared with constructor arguments, like "Scope scope(this)", calls the
+     * constructor of its type. */
+    size_t name_token = t;
+    bool variable = false;
+    const bool make = (tokens[t].text == "make_unique" || tokens[t].text == "make_shared") &&
+                      t + 3 < tokens.size() && tokens[t + 1].text == "<" &&
+                      tokens[t + 2].kind == LexToken::Ident && tokens[t + 3].text == ">";
+    if (t > 0 && !make) {
       const LexToken &prev = tokens[t - 1];
       const bool kernel_context = (prev.text == "." || prev.text == "->") && t > 1 &&
                                   tokens[t - 2].text == "context";
-      if (!kernel_context &&
-          ((prev.kind == LexToken::Ident && !keywords.count(prev.text)) || prev.text == "." ||
-           prev.text == "->" || prev.text == "::" || prev.text == "~"))
+      if (prev.kind == LexToken::Ident && !keywords.count(prev.text) &&
+          !(t > 1 && (tokens[t - 2].text == "::" || tokens[t - 2].text == "." ||
+                      tokens[t - 2].text == "->")))
+      {
+        name_token = t - 1;
+        variable = true;
+      }
+      else if (!kernel_context &&
+               ((prev.kind == LexToken::Ident && !keywords.count(prev.text)) ||
+                prev.text == "." || prev.text == "->" ||
+                prev.text == "::" || prev.text == "~"))
       {
         continue;
       }
+    }
+    /* "make_unique<T>(...)" constructs T. */
+    if (make) {
+      name_token = t + 2;
     }
     size_t open = t + 1;
     if (open < tokens.size() && tokens[open].text == "<") {
@@ -307,9 +326,12 @@ std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
       continue;
     }
     /* Arguments, split at commas outside of brackets. */
+    if (variable && open != t + 1) {
+      continue;
+    }
     LexicalCall call;
-    call.name = std::string(tokens[t].text);
-    call.offset = base + tokens[t].offset;
+    call.name = std::string(tokens[name_token].text);
+    call.offset = base + tokens[name_token].offset;
     std::vector<std::pair<size_t, size_t>> ranges;
     int depth = 0;
     size_t arg_begin = open + 1;
@@ -336,6 +358,24 @@ std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
     }
     if (close == open) {
       continue;
+    }
+    if (variable) {
+      /* Parameters like "Type name" or "Type *" make it a function declaration. */
+      bool parameters = ranges.empty();
+      for (const auto &[a, b] : ranges) {
+        for (size_t k = a; k + 1 < b + 1 && k < b; k++) {
+          const bool ident = tokens[k].kind == LexToken::Ident;
+          const bool next_ident = k + 1 < b && tokens[k + 1].kind == LexToken::Ident;
+          const bool next_sigil = k + 1 < b &&
+                                  (tokens[k + 1].text == "*" || tokens[k + 1].text == "&");
+          parameters |= ident && (next_ident || (next_sigil && (k + 2 == b ||
+                                                                 tokens[k + 2].kind ==
+                                                                     LexToken::Ident)));
+        }
+      }
+      if (parameters) {
+        continue;
+      }
     }
     for (const auto &[a, b] : ranges) {
       LexicalArg arg;
