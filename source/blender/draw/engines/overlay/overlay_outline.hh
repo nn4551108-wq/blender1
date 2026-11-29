@@ -59,6 +59,7 @@ class Outline : Overlay {
     const float outline_width = ui::theme::get_value_f(TH_OUTLINE_WIDTH);
     const bool do_smooth_lines = (U.gpu_flag & USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE) != 0;
     const bool do_expand = (U.pixelsize > 1.0) || (outline_width > 2.0f);
+    const bool is_thin_outline = (outline_width <= 1.0f);
     const bool is_transform = (G.moving & G_TRANSFORM_OBJ) != 0;
 
     {
@@ -122,7 +123,7 @@ class Outline : Overlay {
       pass.push_constant("alpha_occlu", state.xray_enabled ? 1.0f : 0.35f);
       pass.push_constant("do_thick_outlines", do_expand);
       pass.push_constant("do_anti_aliasing", do_smooth_lines);
-      pass.push_constant("is_xray_wires", state.xray_enabled_and_not_wire);
+      pass.push_constant("is_xray_wires", state.xray_enabled_and_not_wire || is_thin_outline);
       pass.bind_texture("outline_id_tx", &object_id_tx_);
       pass.bind_texture("scene_depth_tx", &res.depth_tx);
       pass.bind_texture("outline_depth_tx", &tmp_depth_tx_);
