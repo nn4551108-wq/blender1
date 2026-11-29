@@ -264,7 +264,7 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
 
     if (network && !_nodes.empty() && !dirtyResource) {
       UpdateParameters(network);
-      _shader->tag_update(*lock.scene);
+      _shader->tag_update(lock.scene);
     }
     else {
       unique_ptr<ShaderGraph> graph;
@@ -288,11 +288,11 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
       AddInstanceIdAOV(*graph.get());
 
       if (!_shader) {
-        _shader = lock.scene->create_node<Shader>();
+        _shader = lock.scene.create_node<Shader>();
       }
 
       _shader->set_graph(std::move(graph));
-      _shader->tag_update(*lock.scene);
+      _shader->tag_update(lock.scene);
     }
   }
 
@@ -631,7 +631,7 @@ void HdCyclesMaterial::Finalize(HdRenderParam *renderParam)
   _nodes.clear();
 
   if (!keep_nodes) {
-    lock.scene->delete_node(_shader);
+    lock.scene.delete_node(_shader);
   }
   _shader = nullptr;
 }

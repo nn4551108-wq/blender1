@@ -182,7 +182,7 @@ void HdCyclesLight::Sync(HdSceneDelegate *sceneDelegate,
   }
 
   if (_light->is_modified()) {
-    _light->tag_update(*lock.scene);
+    _light->tag_update(lock.scene);
   }
 
   *dirtyBits = DirtyBits::Clean;
@@ -352,8 +352,8 @@ void HdCyclesLight::Finalize(HdRenderParam *renderParam)
 
   if (!keep_nodes) {
     /* Delete the object before the light, since the object references the light. */
-    lock.scene->delete_node(_object);
-    lock.scene->delete_node(_light);
+    lock.scene.delete_node(_object);
+    lock.scene.delete_node(_light);
   }
 
   _light = nullptr;
@@ -368,27 +368,27 @@ void HdCyclesLight::Initialize(const HdRenderParam *renderParam)
 
   const SceneLock lock(renderParam);
 
-  _object = lock.scene->create_node<Object>();
+  _object = lock.scene.create_node<Object>();
   _object->name = GetId().GetString();
 
   if (_lightType == HdPrimTypeTokens->domeLight) {
-    _light = lock.scene->create_node<BackgroundLight>();
+    _light = lock.scene.create_node<BackgroundLight>();
   }
   else if (_lightType == HdPrimTypeTokens->distantLight) {
-    _light = lock.scene->create_node<SunLight>();
+    _light = lock.scene.create_node<SunLight>();
   }
   else if (_lightType == HdPrimTypeTokens->diskLight) {
-    _light = lock.scene->create_node<AreaLight>();
+    _light = lock.scene.create_node<AreaLight>();
     static_cast<AreaLight *>(_light)->set_ellipse(true);
   }
   else if (_lightType == HdPrimTypeTokens->rectLight) {
-    _light = lock.scene->create_node<AreaLight>();
+    _light = lock.scene.create_node<AreaLight>();
     static_cast<AreaLight *>(_light)->set_ellipse(false);
   }
   else if (_lightType == HdPrimTypeTokens->sphereLight) {
     /* We can't know in advance if this is spot light or point light, so we set to derived class
      * SpotLight and change the type later. */
-    _light = lock.scene->create_node<SpotLight>();
+    _light = lock.scene.create_node<SpotLight>();
   }
 
   _light->set_use_mis(true);
@@ -398,7 +398,7 @@ void HdCyclesLight::Initialize(const HdRenderParam *renderParam)
   _object->set_random_id(hash_uint2(hash_string(_light->name.c_str()), 0));
   _object->set_visibility(PATH_RAY_VISIBILITY_ALL & ~PATH_RAY_VISIBILITY_CAMERA);
 
-  Shader *const shader = lock.scene->create_node<Shader>();
+  Shader *const shader = lock.scene.create_node<Shader>();
   array<Node *> used_shaders;
   used_shaders.push_back_slow(shader);
   _light->set_used_shaders(used_shaders);

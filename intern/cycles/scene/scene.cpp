@@ -405,7 +405,7 @@ void Scene::device_update(Device &device_, Progress &progress)
     device->const_copy_to("data", &dscene.data, sizeof(dscene.data));
   }
 
-  device->optimize_for_scene(this);
+  device->optimize_for_scene(*this);
 
   if (need_motion() == MOTION_PASS_INTERACTIVE) {
     /* Swap current camera/object/vertex positions to previous positions for next frame. */

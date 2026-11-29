@@ -947,11 +947,11 @@ bool MetalDevice::set_bvh_limits(size_t instance_count, size_t max_prim_count)
   return using_metalrt_extended_limits_before != use_metalrt_extended_limits;
 }
 
-void MetalDevice::optimize_for_scene(Scene *scene)
+void MetalDevice::optimize_for_scene(Scene &scene)
 {
   MetalPipelineType specialization_level = kernel_specialization_level;
 
-  if (!scene->params.background) {
+  if (!scene.params.background) {
     /* In live viewport, don't specialize beyond intersection kernels for responsiveness. */
     specialization_level = (MetalPipelineType)min(specialization_level, PSO_SPECIALIZED_INTERSECT);
   }

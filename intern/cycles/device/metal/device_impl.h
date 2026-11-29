@@ -161,7 +161,7 @@ class MetalDevice : public Device {
 
   bool set_bvh_limits(size_t instance_count, size_t max_prim_count) override;
 
-  void optimize_for_scene(Scene *scene) override;
+  void optimize_for_scene(Scene &scene) override;
 
   static void compile_and_load(const int device_id, MetalPipelineType pso_type);
 

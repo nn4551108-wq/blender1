@@ -16,7 +16,7 @@ struct SceneLock {
   SceneLock(const PXR_NS::HdRenderParam *renderParam);
   ~SceneLock();
 
-  CCL_NS::Scene *scene;
+  CCL_NS::Scene &scene;
 
  private:
   CCL_NS::thread_scoped_lock sceneLock;

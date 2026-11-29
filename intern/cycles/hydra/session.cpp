@@ -29,8 +29,8 @@ const std::unordered_map<TfToken, PassType, TfToken::HashFunctor> kAovToPass = {
 }  // namespace
 
 SceneLock::SceneLock(const HdRenderParam *renderParam)
-    : scene(static_cast<const HdCyclesSession *>(renderParam)->session->scene.get()),
-      sceneLock(scene->mutex)
+    : scene(*static_cast<const HdCyclesSession *>(renderParam)->session->scene),
+      sceneLock(scene.mutex)
 {
 }
 

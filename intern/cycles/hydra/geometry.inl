@@ -94,11 +94,11 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
       usedShaders[0] = material->GetCyclesShader();
     }
     else {
-      usedShaders[0] = lock.scene->default_surface;
+      usedShaders[0] = lock.scene.default_surface;
     }
 
     for (Node *shader : usedShaders) {
-      static_cast<Shader *>(shader)->tag_used(*lock.scene);
+      static_cast<Shader *>(shader)->tag_used(lock.scene);
     }
 
     _geom->set_used_shaders(usedShaders);
@@ -142,11 +142,11 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
 
     // Resize instance list
     for (size_t i = newSize; i < oldSize; ++i) {
-      lock.scene->delete_node(_instances[i]);
+      lock.scene.delete_node(_instances[i]);
     }
     _instances.resize(newSize);
     for (size_t i = oldSize; i < newSize; ++i) {
-      _instances[i] = lock.scene->create_node<Object>();
+      _instances[i] = lock.scene.create_node<Object>();
       InitializeInstance(static_cast<int>(i));
     }
 
@@ -173,11 +173,11 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   Populate(sceneDelegate, *dirtyBits, rebuild);
 
   if (_geom->is_modified() || rebuild) {
-    _geom->tag_update(*lock.scene, rebuild);
+    _geom->tag_update(lock.scene, rebuild);
   }
 
   for (Object *instance : _instances) {
-    instance->tag_update(*lock.scene);
+    instance->tag_update(lock.scene);
   }
 
   *dirtyBits = HdChangeTracker::Clean;
@@ -195,13 +195,13 @@ void HdCyclesGeometry<Base, CyclesBase>::Finalize(HdRenderParam *renderParam)
 
   /* Delete the instances before the geometry, since the objects reference the geometry. */
   if (!keep_nodes) {
-    lock.scene->delete_nodes(set<Object *>(_instances.begin(), _instances.end()));
+    lock.scene.delete_nodes(set<Object *>(_instances.begin(), _instances.end()));
   }
   _instances.clear();
   _instances.shrink_to_fit();
 
   if (!keep_nodes) {
-    lock.scene->delete_node(_geom);
+    lock.scene.delete_node(_geom);
   }
   _geom = nullptr;
 }
@@ -216,11 +216,11 @@ void HdCyclesGeometry<Base, CyclesBase>::Initialize(HdRenderParam *renderParam)
   const SceneLock lock(renderParam);
 
   // Create geometry
-  _geom = lock.scene->create_node<CyclesBase>();
+  _geom = lock.scene.create_node<CyclesBase>();
   _geom->name = Base::GetId().GetString();
 
   // Create default instance
-  _instances.push_back(lock.scene->create_node<Object>());
+  _instances.push_back(lock.scene.create_node<Object>());
   InitializeInstance(0);
 }
 

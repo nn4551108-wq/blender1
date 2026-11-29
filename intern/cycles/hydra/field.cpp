@@ -94,7 +94,7 @@ void HdCyclesField::Sync(HdSceneDelegate *sceneDelegate,
         ImageParams params;
         params.frame = 0.0f;
 
-        _handle = lock.scene->image_manager->add_image(std::move(loader), params, false);
+        _handle = lock.scene.image_manager->add_image(std::move(loader), params, false);
       }
     }
   }
