@@ -180,7 +180,7 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
 template<ShaderType type, typename ConstIntegratorGenericState>
 void osl_eval_nodes(const ThreadKernelGlobalsCPU *kg,
                     ConstIntegratorGenericState state,
-                    ShaderData *sd,
+                    ShaderData &sd,
                     PathRayVisibility path_visibility,
                     uint32_t path_flag);
 
@@ -189,14 +189,14 @@ void osl_eval_nodes(const ThreadKernelGlobalsCPU *kg,
 template<ShaderType type, typename ConstIntegratorGenericState>
 ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
                                       ConstIntegratorGenericState state,
-                                      ccl_private ShaderData *sd,
+                                      ccl_private ShaderData &sd,
                                       const PathRayVisibility path_visibility,
                                       const uint32_t path_flag)
 {
   ShaderGlobals globals;
-  shaderdata_to_shaderglobals(*sd, path_visibility, path_flag, globals);
+  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, globals);
 
-  const int shader = sd->shader & SHADER_MASK;
+  const int shader = sd.shader & SHADER_MASK;
 
 #  ifdef __KERNEL_OPTIX__
   uint8_t closure_pool[1024];
@@ -215,32 +215,32 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
   /* For surface shaders, we might have an automatic bump shader that needs to be executed before
    * the main shader to update globals.N. */
   if constexpr (type == SHADER_TYPE_SURFACE) {
-    if (sd->shader_flag & SD_HAS_BUMP_FROM_DISPLACEMENT) {
+    if (sd.shader_flag & SD_HAS_BUMP_FROM_DISPLACEMENT) {
       /* Save state. */
-      const float3 P = sd->P;
-      const float dP = sd->dP;
+      const float3 P = sd.P;
+      const float dP = sd.dP;
       const packed_float3 dPdx = globals.dPdx;
       const packed_float3 dPdy = globals.dPdy;
 
       /* Set position state as if undisplaced. */
-      if (sd->shader_flag & SD_HAS_DISPLACEMENT) {
-        const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POSITION_UNDISPLACED);
+      if (sd.shader_flag & SD_HAS_DISPLACEMENT) {
+        const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_POSITION_UNDISPLACED);
         kernel_assert(is_attribute_found(desc));
 
-        dual3 P = primitive_surface_attribute<dual3>(kg, *sd, desc);
+        dual3 P = primitive_surface_attribute<dual3>(kg, sd, desc);
 
-        object_position_transform(kg, *sd, P);
+        object_position_transform(kg, sd, P);
 
-        sd->P = P.val;
-        sd->dP = differential_make_compact(P);
+        sd.P = P.val;
+        sd.dP = differential_make_compact(P);
 
-        globals.P = sd->P;
+        globals.P = sd.P;
         globals.dPdx = P.dx;
         globals.dPdy = P.dy;
 
         /* Set normal as if undisplaced. */
-        primitive_normal_set_undisplaced(kg, *sd, desc.offset);
-        globals.N = sd->N;
+        primitive_normal_set_undisplaced(kg, sd, desc.offset);
+        globals.N = sd.N;
       }
 
       /* Execute bump shader. */
@@ -255,11 +255,11 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
                             /* interactive_params_ptr */ (void *)nullptr);
 
       /* Reset state. */
-      sd->P = P;
-      sd->dP = dP;
+      sd.P = P;
+      sd.dP = dP;
 
-      /* Apply bump output to sd->N since it's used for shadow terminator logic, for example. */
-      sd->N = globals.N;
+      /* Apply bump output to sd.N since it's used for shadow terminator logic, for example. */
+      sd.N = globals.N;
 
       globals.P = P;
       globals.dPdx = dPdx;
@@ -279,10 +279,10 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
 #  endif
 
   if constexpr (type == SHADER_TYPE_DISPLACEMENT) {
-    sd->P = globals.P;
+    sd.P = globals.P;
   }
   else if (globals.Ci) {
-    flatten_closure_tree(kg, sd, path_visibility, path_flag, globals.Ci);
+    flatten_closure_tree(kg, &sd, path_visibility, path_flag, globals.Ci);
   }
 }
 

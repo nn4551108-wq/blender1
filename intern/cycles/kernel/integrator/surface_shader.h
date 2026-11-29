@@ -1281,7 +1281,7 @@ ccl_device void surface_shader_eval(KernelGlobals kg,
 
 #ifdef __OSL__
   if (kernel_data.kernel_features & KERNEL_FEATURE_OSL_SHADING) {
-    osl_eval_nodes<SHADER_TYPE_SURFACE>(kg, state, sd, path_visibility, path_flag);
+    osl_eval_nodes<SHADER_TYPE_SURFACE>(kg, state, *sd, path_visibility, path_flag);
   }
   else
 #endif
