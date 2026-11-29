@@ -307,22 +307,22 @@ void Camera::update(Scene &scene)
     full_dy = transform_perspective_direction(full_rastertocamera, make_float3(0, 1, 0));
   }
   else if (camera_type == CAMERA_PERSPECTIVE) {
-    dx = transform_perspective(&rastertocamera, make_float3(1, 0, 0)) -
-         transform_perspective(&rastertocamera, make_float3(0, 0, 0));
-    dy = transform_perspective(&rastertocamera, make_float3(0, 1, 0)) -
-         transform_perspective(&rastertocamera, make_float3(0, 0, 0));
-    full_dx = transform_perspective(&full_rastertocamera, make_float3(1, 0, 0)) -
-              transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
-    full_dy = transform_perspective(&full_rastertocamera, make_float3(0, 1, 0)) -
-              transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
+    dx = transform_perspective(rastertocamera, make_float3(1, 0, 0)) -
+         transform_perspective(rastertocamera, make_float3(0, 0, 0));
+    dy = transform_perspective(rastertocamera, make_float3(0, 1, 0)) -
+         transform_perspective(rastertocamera, make_float3(0, 0, 0));
+    full_dx = transform_perspective(full_rastertocamera, make_float3(1, 0, 0)) -
+              transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
+    full_dy = transform_perspective(full_rastertocamera, make_float3(0, 1, 0)) -
+              transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
   }
   else {
 #ifdef FIX_CUSTOM_CAMERA_CRASH
     if (camera_type == CAMERA_CUSTOM) {
-      full_dx = transform_perspective(&full_rastertocamera, make_float3(1, 0, 0)) -
-                transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
-      full_dy = transform_perspective(&full_rastertocamera, make_float3(0, 1, 0)) -
-                transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
+      full_dx = transform_perspective(full_rastertocamera, make_float3(1, 0, 0)) -
+                transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
+      full_dy = transform_perspective(full_rastertocamera, make_float3(0, 1, 0)) -
+                transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
     }
 #endif
     dx = zero_float3();
@@ -339,12 +339,12 @@ void Camera::update(Scene &scene)
 #else
   if (camera_type == CAMERA_PERSPECTIVE) {
 #endif
-    float3 v = transform_perspective(&full_rastertocamera,
+    float3 v = transform_perspective(full_rastertocamera,
                                      make_float3(full_width, full_height, 0.0f));
     frustum_right_normal = normalize(make_float3(v.z, 0.0f, -v.x));
     frustum_top_normal = normalize(make_float3(0.0f, v.z, -v.y));
 
-    v = transform_perspective(&full_rastertocamera, make_float3(0.0f, 0.0f, 0.0f));
+    v = transform_perspective(full_rastertocamera, make_float3(0.0f, 0.0f, 0.0f));
     frustum_left_normal = normalize(make_float3(-v.z, 0.0f, v.x));
     frustum_bottom_normal = normalize(make_float3(0.0f, -v.z, v.y));
   }
@@ -658,7 +658,7 @@ float3 Camera::transform_full_raster_to_world(const float raster_x, const float 
   float3 D;
   float3 P;
   if (camera_type == CAMERA_PERSPECTIVE) {
-    D = transform_perspective(&full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
+    D = transform_perspective(full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
     const float3 Pclip = normalize(D);
     P = zero_float3();
     /* TODO(sergey): Aperture support? */
@@ -673,7 +673,7 @@ float3 Camera::transform_full_raster_to_world(const float raster_x, const float 
   else if (camera_type == CAMERA_ORTHOGRAPHIC) {
     D = make_float3(0.0f, 0.0f, 1.0f);
     /* TODO(sergey): Aperture support? */
-    P = transform_perspective(&full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
+    P = transform_perspective(full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
     P = transform_point(&cameratoworld, P);
     D = normalize(transform_direction(&cameratoworld, D));
   }
@@ -767,9 +767,9 @@ float Camera::world_to_raster_size(const float3 P)
 
     if (offscreen_dicing_scale > 1.0f) {
       const float3 p = transform_point(&worldtocamera, P);
-      const float3 v1 = transform_perspective(&full_rastertocamera,
+      const float3 v1 = transform_perspective(full_rastertocamera,
                                               make_float3(full_width, full_height, 0.0f));
-      const float3 v2 = transform_perspective(&full_rastertocamera, zero_float3());
+      const float3 v2 = transform_perspective(full_rastertocamera, zero_float3());
 
       /* Create point clamped to frustum */
       float3 c;
@@ -795,7 +795,7 @@ float Camera::world_to_raster_size(const float3 P)
 #endif
     /* Calculate as if point is directly ahead of the camera. */
     const float3 raster = make_float3(0.5f * full_width, 0.5f * full_height, 0.0f);
-    const float3 Pcamera = transform_perspective(&full_rastertocamera, raster);
+    const float3 Pcamera = transform_perspective(full_rastertocamera, raster);
 
     /* dDdx */
     const float3 Ddiff = transform_direction(&cameratoworld, Pcamera);
@@ -889,28 +889,11 @@ float Camera::world_to_raster_size(const float3 P)
                            cache_miss);
     }
     else {
-#if 0
-      float2 dir = direction_to_panorama(&kernel_camera, kernel_camera_motion.data(), normalize(D));
-      float3 raster = transform_perspective(&full_cameratoraster, make_float3(dir.x, dir.y, 0.0f));
-
-      ray.t = 1.0f;
-      camera_sample_panorama(
-          &kernel_camera, kernel_camera_motion.data(), raster.x, raster.y, 0.0f, 0.0f, &ray);
-      if (ray.t == 0.0f) {
-        /* No differentials, just use from directly ahead. */
-        camera_sample_panorama(&kernel_camera,
-                              kernel_camera_motion.data(),
-                              0.5f * make_float2(full_width, full_height),
-                              zero_float2(),
-                              &ray);
-      }
-#else
-      camera_sample_panorama(&kernel_camera,
+      camera_sample_panorama(kernel_camera,
                              kernel_camera_motion.data(),
                              0.5f * make_float2(full_width, full_height),
                              zero_float2(),
-                             &ray);
-#endif
+                             ray);
     }
 
     /* TODO: would it help to use more accurate differentials here? */

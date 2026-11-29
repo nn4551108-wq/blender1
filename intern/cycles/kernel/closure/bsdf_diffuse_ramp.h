@@ -46,11 +46,6 @@ ccl_device int bsdf_diffuse_ramp_setup(DiffuseRampBsdf &bsdf)
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
-ccl_device void bsdf_diffuse_ramp_blur(ccl_private const ShaderClosure * /*sc*/,
-                                       const float /*roughness*/)
-{
-}
-
 ccl_device Spectrum bsdf_diffuse_ramp_eval(const ccl_private ShaderClosure &sc,
                                            const float3 /*wi*/,
                                            const float3 wo,

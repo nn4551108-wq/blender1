@@ -282,12 +282,6 @@ class OSLRenderServices : public OSL::RendererServices {
                             OSLUStringHash name,
                             void *val);
 
-  static bool get_background_attribute(ShaderGlobals &globals,
-                                       const ShaderData *sd,
-                                       OSLUStringHash name,
-                                       TypeDesc type,
-                                       bool derivatives,
-                                       void *val);
   static bool get_camera_attribute(
       ShaderGlobals &globals, OSLUStringHash name, TypeDesc type, bool derivatives, void *val);
   static bool get_object_standard_attribute(ShaderGlobals &globals,

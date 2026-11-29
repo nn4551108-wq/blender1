@@ -67,12 +67,12 @@ CCL_NAMESPACE_BEGIN
 
 /* Functions */
 
-ccl_device_inline float3 transform_perspective(const ccl_private ProjectionTransform *t,
+ccl_device_inline float3 transform_perspective(const ccl_private ProjectionTransform &t,
                                                const float3 a)
 {
   const float4 b = make_float4(a.x, a.y, a.z, 1.0f);
-  const float3 c = make_float3(dot(t->x, b), dot(t->y, b), dot(t->z, b));
-  const float w = dot(t->w, b);
+  const float3 c = make_float3(dot(t.x, b), dot(t.y, b), dot(t.z, b));
+  const float w = dot(t.w, b);
 
   return (w != 0.0f) ? c / w : zero_float3();
 }

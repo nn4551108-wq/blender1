@@ -158,17 +158,6 @@ bool OSLRenderServices::get_object_standard_attribute(ShaderGlobals &globals,
       globals.kg, &globals, sd, name, type, derivatives, val);
 }
 
-bool OSLRenderServices::get_background_attribute(ShaderGlobals &globals,
-                                                 const ShaderData *sd,
-                                                 OSLUStringHash name,
-                                                 const TypeDesc type,
-                                                 bool derivatives,
-                                                 void *val)
-{
-  return osl_shared_get_background_attribute(
-      globals.kg, &globals, sd, name, type, derivatives, val);
-}
-
 bool OSLRenderServices::get_camera_attribute(
     ShaderGlobals &globals, OSLUStringHash name, TypeDesc type, bool derivatives, void *val)
 {

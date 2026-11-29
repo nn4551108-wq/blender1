@@ -312,29 +312,29 @@ ccl_device_inline float3 panorama_to_direction(ccl_constant KernelCamera &cam,
   }
 }
 
-ccl_device_inline float2 direction_to_panorama(ccl_constant KernelCamera *cam, const float3 dir)
+ccl_device_inline float2 direction_to_panorama(ccl_constant KernelCamera &cam, const float3 dir)
 {
-  switch (cam->panorama_type) {
+  switch (cam.panorama_type) {
     case PANORAMA_EQUIRECTANGULAR:
-      return direction_to_equirectangular_range(dir, cam->equirectangular_range);
+      return direction_to_equirectangular_range(dir, cam.equirectangular_range);
     case PANORAMA_EQUIANGULAR_CUBEMAP_FACE:
       return direction_to_equiangular_cubemap_face(dir);
     case PANORAMA_MIRRORBALL:
       return direction_to_mirrorball(dir);
     case PANORAMA_FISHEYE_EQUIDISTANT:
-      return direction_to_fisheye_equidistant(dir, cam->fisheye_fov);
+      return direction_to_fisheye_equidistant(dir, cam.fisheye_fov);
     case PANORAMA_FISHEYE_LENS_POLYNOMIAL:
       return direction_to_fisheye_lens_polynomial(dir,
-                                                  cam->fisheye_lens_polynomial_bias,
-                                                  cam->fisheye_lens_polynomial_coefficients,
-                                                  cam->sensorwidth,
-                                                  cam->sensorheight);
+                                                  cam.fisheye_lens_polynomial_bias,
+                                                  cam.fisheye_lens_polynomial_coefficients,
+                                                  cam.sensorwidth,
+                                                  cam.sensorheight);
     case PANORAMA_CENTRAL_CYLINDRICAL:
-      return direction_to_central_cylindrical(dir, cam->central_cylindrical_range);
+      return direction_to_central_cylindrical(dir, cam.central_cylindrical_range);
     case PANORAMA_FISHEYE_EQUISOLID:
     default:
       return direction_to_fisheye_equisolid(
-          dir, cam->fisheye_lens, cam->sensorwidth, cam->sensorheight);
+          dir, cam.fisheye_lens, cam.sensorwidth, cam.sensorheight);
   }
 }
 

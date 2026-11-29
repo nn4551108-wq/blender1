@@ -54,7 +54,7 @@ float3 EdgeDice::eval_projected(const SubPatch &sub, const float2 uv) const
 
   sub.patch->eval(&P, nullptr, nullptr, nullptr, uv.x, uv.y);
   if (params.camera) {
-    P = transform_perspective(&params.camera->worldtoraster, P);
+    P = transform_perspective(params.camera->worldtoraster, P);
   }
 
   return P;

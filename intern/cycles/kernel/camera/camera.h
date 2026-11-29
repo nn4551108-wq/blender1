@@ -48,7 +48,7 @@ ccl_device Spectrum camera_sample_perspective(KernelGlobals kg,
   /* create ray form raster position */
   const ProjectionTransform rastertocamera = kernel_data.cam.rastertocamera;
   const float3 raster = make_float3(raster_xy);
-  float3 Pcamera = transform_perspective(&rastertocamera, raster);
+  float3 Pcamera = transform_perspective(rastertocamera, raster);
 
   if (kernel_data.cam.have_perspective_motion) {
     /* TODO(sergey): Currently we interpolate projected coordinate which
@@ -58,12 +58,12 @@ ccl_device Spectrum camera_sample_perspective(KernelGlobals kg,
      */
     if (ray.time < 0.5f) {
       const ProjectionTransform rastertocamera_pre = kernel_data.cam.perspective_pre;
-      const float3 Pcamera_pre = transform_perspective(&rastertocamera_pre, raster);
+      const float3 Pcamera_pre = transform_perspective(rastertocamera_pre, raster);
       Pcamera = interp(Pcamera_pre, Pcamera, ray.time * 2.0f);
     }
     else {
       const ProjectionTransform rastertocamera_post = kernel_data.cam.perspective_post;
-      const float3 Pcamera_post = transform_perspective(&rastertocamera_post, raster);
+      const float3 Pcamera_post = transform_perspective(rastertocamera_post, raster);
       Pcamera = interp(Pcamera, Pcamera_post, (ray.time - 0.5f) * 2.0f);
     }
   }
@@ -137,7 +137,7 @@ ccl_device Spectrum camera_sample_perspective(KernelGlobals kg,
     spherical_stereo_transform(kernel_data.cam, Pcenter, Dcenter);
 
     float3 Px = Pnostereo;
-    float3 Dx = transform_perspective(&rastertocamera,
+    float3 Dx = transform_perspective(rastertocamera,
                                       make_float3(raster.x + 1.0f, raster.y, 0.0f));
     Dx = normalize(transform_direction(&cameratoworld, Dx));
     spherical_stereo_transform(kernel_data.cam, Px, Dx);
@@ -149,7 +149,7 @@ ccl_device Spectrum camera_sample_perspective(KernelGlobals kg,
     dD.dx = Dx - Dcenter;
 
     float3 Py = Pnostereo;
-    float3 Dy = transform_perspective(&rastertocamera,
+    float3 Dy = transform_perspective(rastertocamera,
                                       make_float3(raster.x, raster.y + 1.0f, 0.0f));
     Dy = normalize(transform_direction(&cameratoworld, Dy));
     spherical_stereo_transform(kernel_data.cam, Py, Dy);
@@ -180,7 +180,7 @@ ccl_device Spectrum camera_sample_orthographic(KernelGlobals kg,
 {
   /* create ray form raster position */
   const ProjectionTransform rastertocamera = kernel_data.cam.rastertocamera;
-  const float3 Pcamera = transform_perspective(&rastertocamera, make_float3(raster_xy));
+  const float3 Pcamera = transform_perspective(rastertocamera, make_float3(raster_xy));
 
   float3 P;
   float3 D = make_float3(0.0f, 0.0f, 1.0f);
@@ -313,7 +313,7 @@ ccl_device_inline Spectrum camera_sample_custom(KernelGlobals kg,
 #ifdef WITH_OSL
   /* Transform raster position to camera space. */
   const ProjectionTransform rastertocamera = cam.rastertocamera;
-  float3 sensor = transform_perspective(&rastertocamera, make_float3(raster.x, raster.y, 0.0f));
+  float3 sensor = transform_perspective(rastertocamera, make_float3(raster.x, raster.y, 0.0f));
   float3 dSdx = transform_perspective_direction(rastertocamera, make_float3(1.0f, 0.0f, 0.0f));
   float3 dSdy = transform_perspective_direction(rastertocamera, make_float3(0.0f, 1.0f, 0.0f));
 
@@ -374,19 +374,19 @@ ccl_device_inline float3 camera_panorama_direction(ccl_constant KernelCamera &ca
                                                    const float y)
 {
   const ProjectionTransform rastertocamera = cam.rastertocamera;
-  const float3 Pcamera = transform_perspective(&rastertocamera, make_float3(x, y, 0.0f));
+  const float3 Pcamera = transform_perspective(rastertocamera, make_float3(x, y, 0.0f));
   return panorama_to_direction(cam, Pcamera.x, Pcamera.y);
 }
 
-ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera *cam,
+ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera &cam,
                                                   const ccl_global DecomposedTransform *cam_motion,
                                                   const float2 raster,
                                                   const float2 rand_lens,
-                                                  ccl_private Ray *ray)
+                                                  ccl_private Ray &ray)
 {
   /* Create ray from raster position. */
   float3 P = zero_float3();
-  float3 D = camera_panorama_direction(*cam, raster.x, raster.y);
+  float3 D = camera_panorama_direction(cam, raster.x, raster.y);
 
 #ifdef __RAY_DIFFERENTIALS__
   /* Ray differentials, computed from scratch using the raster coordinates
@@ -394,8 +394,8 @@ ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera *cam
    * ray origin and direction for the center and two neighboring pixels
    * and simply take their differences. */
   float3 Dcenter = D;
-  float3 Dx = camera_panorama_direction(*cam, raster.x + 1.0f, raster.y);
-  float3 Dy = camera_panorama_direction(*cam, raster.x, raster.y + 1.0f);
+  float3 Dx = camera_panorama_direction(cam, raster.x + 1.0f, raster.y);
+  float3 Dy = camera_panorama_direction(cam, raster.x, raster.y + 1.0f);
 #endif
 
   /* Here, zero indicates failed sampling, e.g. when the raster position is outside
@@ -405,15 +405,15 @@ ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera *cam
   }
 
   /* Perform depth-of-field sampling. */
-  const float aperturesize = cam->aperturesize;
+  const float aperturesize = cam.aperturesize;
 
   if (aperturesize > 0.0f) {
     /* Sample a point on the aperture. */
-    const float2 lens_uv = camera_sample_aperture(*cam, rand_lens) * aperturesize;
+    const float2 lens_uv = camera_sample_aperture(cam, rand_lens) * aperturesize;
 
     /* Compute the intersection of the original ray with the focal plane. */
     const float3 Dfocus = normalize(D);
-    const float3 Pfocus = Dfocus * cam->focaldistance;
+    const float3 Pfocus = Dfocus * cam.focaldistance;
 
     /* Calculate orthonormal coordinate system perpendicular to Dfocus. */
     const float3 U = normalize(make_float3(1.0f, 0.0f, 0.0f) - Dfocus.x * Dfocus);
@@ -425,7 +425,7 @@ ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera *cam
     D = normalize(Pfocus - P);
   }
 
-  camera_sample_to_ray(*cam,
+  camera_sample_to_ray(cam,
                        cam_motion,
                        P,
                        D,
@@ -437,7 +437,7 @@ ccl_device_inline Spectrum camera_sample_panorama(ccl_constant KernelCamera *cam
                        zero_float3(),
                        Dy,
 #endif
-                       *ray);
+                       ray);
 
   return one_spectrum();
 }
@@ -515,7 +515,7 @@ ccl_device_inline Spectrum camera_sample(KernelGlobals kg,
   }
   if (kernel_data.cam.type == CAMERA_PANORAMA) {
     const ccl_global DecomposedTransform *cam_motion = kernel_data_array(camera_motion);
-    return camera_sample_panorama(&kernel_data.cam, cam_motion, raster, lens_uv, &ray);
+    return camera_sample_panorama(kernel_data.cam, cam_motion, raster, lens_uv, ray);
   }
   if (kernel_data.cam.type == CAMERA_CUSTOM) {
     const ccl_global DecomposedTransform *cam_motion = kernel_data_array(camera_motion);
@@ -580,7 +580,7 @@ ccl_device_inline float3 camera_world_to_ndc(KernelGlobals kg,
     }
 
     const ProjectionTransform tfm = kernel_data.cam.worldtondc;
-    return transform_perspective(&tfm, P);
+    return transform_perspective(tfm, P);
   }
   /* panorama or custom */
   const Transform tfm = kernel_data.cam.worldtocamera;
@@ -593,7 +593,7 @@ ccl_device_inline float3 camera_world_to_ndc(KernelGlobals kg,
   }
 
   if (kernel_data.cam.type == CAMERA_PANORAMA) {
-    return make_float3(direction_to_panorama(&kernel_data.cam, P));
+    return make_float3(direction_to_panorama(kernel_data.cam, P));
   }
   /* TODO: Fall back to camera coordinates until we have inverse mappings for custom cameras. */
   return P;
@@ -626,31 +626,31 @@ ccl_device_forceinline float4 camera_motion_vector(KernelGlobals kg,
   else if (kernel_data.cam.type != CAMERA_PANORAMA) {
     /* Perspective and orthographics camera use the world-to-raster matrix. */
     ProjectionTransform projection = kernel_data.cam.worldtoraster;
-    motion_center = transform_perspective(&projection, motion_center);
+    motion_center = transform_perspective(projection, motion_center);
 
     projection = kernel_data.cam.perspective_pre;
-    motion_pre = transform_perspective(&projection, motion_pre);
+    motion_pre = transform_perspective(projection, motion_pre);
 
     projection = kernel_data.cam.perspective_post;
-    motion_post = transform_perspective(&projection, motion_post);
+    motion_post = transform_perspective(projection, motion_post);
   }
   else {
     /* Panorama cameras have their own inverse mappings. */
     tfm = kernel_data.cam.worldtocamera;
     motion_center = normalize(transform_point(&tfm, motion_center));
-    motion_center = make_float3(direction_to_panorama(&kernel_data.cam, motion_center));
+    motion_center = make_float3(direction_to_panorama(kernel_data.cam, motion_center));
     motion_center.x *= kernel_data.cam.width;
     motion_center.y *= kernel_data.cam.height;
 
     tfm = kernel_data.cam.motion_pass_pre;
     motion_pre = normalize(transform_point(&tfm, motion_pre));
-    motion_pre = make_float3(direction_to_panorama(&kernel_data.cam, motion_pre));
+    motion_pre = make_float3(direction_to_panorama(kernel_data.cam, motion_pre));
     motion_pre.x *= kernel_data.cam.width;
     motion_pre.y *= kernel_data.cam.height;
 
     tfm = kernel_data.cam.motion_pass_post;
     motion_post = normalize(transform_point(&tfm, motion_post));
-    motion_post = make_float3(direction_to_panorama(&kernel_data.cam, motion_post));
+    motion_post = make_float3(direction_to_panorama(kernel_data.cam, motion_post));
     motion_post.x *= kernel_data.cam.width;
     motion_post.y *= kernel_data.cam.height;
   }
@@ -695,13 +695,13 @@ ccl_device_forceinline float4 camera_motion_vector_direction(KernelGlobals kg,
     float3 point_far = P + D * 1e4f;
 
     ProjectionTransform projection = kernel_data.cam.worldtoraster;
-    motion_center = transform_perspective(&projection, point_far);
+    motion_center = transform_perspective(projection, point_far);
 
     projection = kernel_data.cam.perspective_pre;
-    motion_pre = transform_perspective(&projection, point_far);
+    motion_pre = transform_perspective(projection, point_far);
 
     projection = kernel_data.cam.perspective_post;
-    motion_post = transform_perspective(&projection, point_far);
+    motion_post = transform_perspective(projection, point_far);
   }
   else if (kernel_data.cam.type != CAMERA_PANORAMA) {
     /* Perspective and orthographics camera use the world-to-raster matrix. */
@@ -718,19 +718,19 @@ ccl_device_forceinline float4 camera_motion_vector_direction(KernelGlobals kg,
     /* Panorama cameras have their own inverse mappings. */
     tfm = kernel_data.cam.worldtocamera;
     motion_center = normalize(transform_direction(&tfm, D));
-    motion_center = make_float3(direction_to_panorama(&kernel_data.cam, motion_center));
+    motion_center = make_float3(direction_to_panorama(kernel_data.cam, motion_center));
     motion_center.x *= kernel_data.cam.width;
     motion_center.y *= kernel_data.cam.height;
 
     tfm = kernel_data.cam.motion_pass_pre;
     motion_pre = normalize(transform_direction(&tfm, D));
-    motion_pre = make_float3(direction_to_panorama(&kernel_data.cam, motion_pre));
+    motion_pre = make_float3(direction_to_panorama(kernel_data.cam, motion_pre));
     motion_pre.x *= kernel_data.cam.width;
     motion_pre.y *= kernel_data.cam.height;
 
     tfm = kernel_data.cam.motion_pass_post;
     motion_post = normalize(transform_direction(&tfm, D));
-    motion_post = make_float3(direction_to_panorama(&kernel_data.cam, motion_post));
+    motion_post = make_float3(direction_to_panorama(kernel_data.cam, motion_post));
     motion_post.x *= kernel_data.cam.width;
     motion_post.y *= kernel_data.cam.height;
   }
