@@ -251,6 +251,10 @@ struct Solver::Impl {
     std::vector<std::string> args;
   };
   std::vector<LexCall> lexical_calls;
+  /** Function definitions and declarations found by lexing, args are the parameters. */
+  std::vector<LexCall> lexical_definitions;
+  /** Functions by qualified name, with their number of parameters. */
+  std::vector<std::tuple<std::string, std::string, int>> functions_by_qualname;
   /** Functions by unqualified name, with their number of parameters. */
   std::unordered_map<std::string, std::vector<std::pair<std::string, int>>> functions_by_name;
   /** Lexical calls resolved to a function, which no longer block it by name. */
@@ -524,9 +528,18 @@ void Solver::Impl::add_line(const std::string &line)
     functions_by_name[fname].emplace_back(
         str(3), int(std::count(signature.begin(), signature.end(), ';')));
     function_arity[str(3)] = int(std::count(signature.begin(), signature.end(), ';'));
+    functions_by_qualname.emplace_back(qualname, str(3), function_arity[str(3)]);
   }
   else if (type == "FS") {
     config_signatures.insert(str(1));
+  }
+  else if (type == "LD") {
+    /* The offset of ")" is kept as the first argument. */
+    LexCall call{str(1), str(2), unsigned(std::stoul(str(3))), {}};
+    for (size_t i = 5; i < f.size(); i++) {
+      call.args.emplace_back(f[i]);
+    }
+    lexical_definitions.push_back(std::move(call));
   }
   else if (type == "LC") {
     LexCall call{str(1), str(2), unsigned(std::stoul(str(3))), {}};
@@ -881,6 +894,83 @@ void Solver::Impl::resolve_lexical_calls()
     else {
       unresolved_calls[{call.file, call.offset}] = int(args.size());
     }
+  }
+
+  /* Definitions and declarations, like stubs for a disabled feature: edit the
+   * parameter types along with the parsed declaration. */
+  for (const LexCall &def : lexical_definitions) {
+    if (def.args.empty() || positions_active(def.file, std::to_string(def.offset))) {
+      continue;
+    }
+    const unsigned rparen = unsigned(std::stoul(def.args[0]));
+    const int argc = int(def.args.size()) - 1;
+    std::vector<std::string> candidates;
+    for (const auto &[qualname, fkey, arity] : functions_by_qualname) {
+      const bool match = qualname == def.name ||
+                         (qualname.size() > def.name.size() &&
+                          qualname.compare(qualname.size() - def.name.size(), def.name.size(),
+                                           def.name) == 0 &&
+                          qualname.compare(qualname.size() - def.name.size() - 2, 2, "::") == 0);
+      if (match && arity == argc &&
+          std::find(candidates.begin(), candidates.end(), fkey) == candidates.end())
+      {
+        candidates.push_back(fkey);
+      }
+    }
+    if (candidates.empty()) {
+      continue;
+    }
+    /* All candidates must be the same function, decided together. */
+    std::vector<int> roots;
+    bool unique = true;
+    for (size_t c = 0; c < candidates.size(); c++) {
+      std::vector<int> r;
+      for (int i = 0; i <= argc; i++) {
+        const int slot = find_slot(candidates[c] + (i == argc ? std::string("#this") :
+                                                                "#" + std::to_string(i)));
+        r.push_back(slot == -1 ? -1 : find(slot));
+      }
+      if (c == 0) {
+        roots = r;
+      }
+      else if (r != roots) {
+        unique = false;
+      }
+    }
+    if (!unique) {
+      continue;
+    }
+    for (int i = 0; i < argc; i++) {
+      const int slot = roots[i];
+      if (slot == -1) {
+        continue;
+      }
+      const std::string &arg = def.args[i + 1];
+      const size_t bar1 = arg.find('|');
+      const size_t bar2 = arg.find('|', bar1 + 1);
+      const size_t bar3 = arg.find('|', bar2 + 1);
+      const std::string sigil = arg.substr(0, bar1);
+      const unsigned sigil_offset = unsigned(std::stoul(arg.substr(bar1 + 1, bar2 - bar1 - 1)));
+      const unsigned begin = unsigned(std::stoul(arg.substr(bar2 + 1, bar3 - bar2 - 1)));
+      const bool used = arg.substr(bar3 + 1) == "1";
+      Slot &s = slots[slot];
+      const std::string loc = relative_path(def.file) + " (lexical definition)";
+      if (s.const_candidate) {
+        add_edit(def.file, begin, 0, "const ", {{'C', false, slot}});
+      }
+      if (s.ref_candidate) {
+        if (sigil == "*" && !used) {
+          add_edit(def.file, sigil_offset, 1, "&", {{'R', false, slot}});
+        }
+        else {
+          s.ref_blocks.push_back({"definition in code that is not parsed uses the pointer", loc});
+        }
+      }
+    }
+    if (roots[argc] != -1) {
+      add_edit(def.file, rparen + 1, 0, " const", {{'C', false, roots[argc]}});
+    }
+    resolved_calls.insert({def.file, def.offset});
   }
 }
 

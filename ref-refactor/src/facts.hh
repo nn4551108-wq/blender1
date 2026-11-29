@@ -121,6 +121,15 @@ struct LexicalCall {
 std::vector<LexicalCall> lex_calls(std::string_view text, unsigned base);
 
 /**
+ * Facts "LD qualname file offset argc rparen param..." for function definitions
+ * and declarations in code that is not parsed, each parameter as
+ * "sigil|sigil_offset|begin|used" where sigil is "*", "&" or "-".
+ */
+std::vector<std::string> lexical_definition_facts(std::string_view text,
+                                                  unsigned base,
+                                                  const std::string &file);
+
+/**
  * Fact "LC name file offset argc arg..." with each argument as
  * "kind|begin|end|amp|var", var being the slot of a variable passed directly,
  * looked up in #vars by argument offset.

@@ -372,6 +372,128 @@ std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
   return calls;
 }
 
+std::vector<std::string> lexical_definition_facts(std::string_view text,
+                                                  const unsigned base,
+                                                  const std::string &file)
+{
+  static const std::set<std::string_view> not_types = {
+      "return", "else", "case", "do", "throw", "new", "delete", "co_return", "sizeof"};
+  const std::vector<LexToken> tokens = lex_tokens(text);
+  std::vector<std::string> facts;
+  for (size_t t = 0; t < tokens.size(); t++) {
+    if (tokens[t].text != "(" || t == 0 || tokens[t - 1].kind != LexToken::Ident) {
+      continue;
+    }
+    /* Qualified name before the parenthesis, and a type before that. */
+    size_t q = t - 1;
+    while (q >= 2 && tokens[q - 1].text == "::" && tokens[q - 2].kind == LexToken::Ident) {
+      q -= 2;
+    }
+    if (q == 0) {
+      continue;
+    }
+    const LexToken &before = tokens[q - 1];
+    if (!((before.kind == LexToken::Ident && !not_types.count(before.text)) ||
+          before.text == "*" || before.text == "&" || before.text == ">"))
+    {
+      continue;
+    }
+    std::string qualname;
+    for (size_t k = q; k < t; k++) {
+      qualname += tokens[k].text;
+    }
+    /* Parameters, split at commas outside of brackets. */
+    int depth = 0;
+    size_t close = t;
+    std::vector<std::pair<size_t, size_t>> params;
+    size_t begin = t + 1;
+    for (size_t k = t; k < tokens.size(); k++) {
+      const std::string_view tok = tokens[k].text;
+      if (tok == "(" || tok == "[" || tok == "{" || tok == "<") {
+        depth++;
+      }
+      else if (tok == ")" || tok == "]" || tok == "}" || tok == ">") {
+        depth--;
+        if (depth == 0) {
+          if (k > begin) {
+            params.emplace_back(begin, k);
+          }
+          close = k;
+          break;
+        }
+      }
+      else if (tok == "," && depth == 1) {
+        params.emplace_back(begin, k);
+        begin = k + 1;
+      }
+    }
+    if (close == t) {
+      continue;
+    }
+    /* A definition with a body, or a declaration. */
+    size_t after = close + 1;
+    while (after < tokens.size() &&
+           (tokens[after].text == "const" || tokens[after].text == "override" ||
+            tokens[after].text == "final" || tokens[after].text == "noexcept"))
+    {
+      after++;
+    }
+    if (after >= tokens.size() || (tokens[after].text != "{" && tokens[after].text != ";")) {
+      continue;
+    }
+    std::set<std::string_view> body_names;
+    if (tokens[after].text == "{") {
+      int body_depth = 0;
+      for (size_t k = after; k < tokens.size(); k++) {
+        body_depth += (tokens[k].text == "{") - (tokens[k].text == "}");
+        if (tokens[k].kind == LexToken::Ident) {
+          body_names.insert(tokens[k].text);
+        }
+        if (body_depth == 0) {
+          break;
+        }
+      }
+    }
+    std::vector<std::string> fields = {"LD",
+                                       qualname,
+                                       file,
+                                       std::to_string(base + tokens[t - 1].offset),
+                                       std::to_string(params.size()),
+                                       std::to_string(base + tokens[close].offset)};
+    if (params.size() == 1 && params[0].second - params[0].first == 1 &&
+        tokens[params[0].first].text == "void")
+    {
+      fields[4] = "0";
+      params.clear();
+    }
+    for (const auto &[a, b] : params) {
+      /* The pointer of the parameter type, and whether its name is used. */
+      size_t star = 0;
+      size_t name_end = b;
+      int pdepth = 0;
+      for (size_t k = a; k < b; k++) {
+        const std::string_view tok = tokens[k].text;
+        pdepth += (tok == "<" || tok == "(") - (tok == ">" || tok == ")");
+        if (tok == "=") {
+          name_end = k;
+          break;
+        }
+        if (pdepth == 0 && star == 0 && (tok == "*" || tok == "&")) {
+          star = k;
+        }
+      }
+      const LexToken &last = tokens[name_end - 1];
+      const bool named = star != 0 && name_end - 1 > star && last.kind == LexToken::Ident;
+      const bool used = named && body_names.count(last.text);
+      fields.push_back(std::string(star ? tokens[star].text : "-") + "|" +
+                       std::to_string(star ? base + tokens[star].offset : 0) + "|" +
+                       std::to_string(base + tokens[a].offset) + "|" + (used ? "1" : "0"));
+    }
+    facts.push_back(join_fields(fields));
+  }
+  return facts;
+}
+
 std::string lexical_call_fact(const LexicalCall &call,
                               const std::string &file,
                               const std::map<unsigned, std::string> &vars)
@@ -404,6 +526,9 @@ std::vector<std::string> extract_unparsed_file(const std::string &path)
   facts.insert(region_fact(path, std::set<std::string>(names.begin(), names.end()), path, &positions));
   for (const LexicalCall &call : lex_calls(text, 0)) {
     facts.insert(lexical_call_fact(call, path, {}));
+  }
+  for (std::string &fact : lexical_definition_facts(text, 0, path)) {
+    facts.insert(std::move(fact));
   }
   for (const std::string &name : lex_defines(text)) {
     facts.insert("SKD\t" + name);
@@ -1911,6 +2036,11 @@ void Extractor::remaining_lexical_calls()
          lex_calls(buffer.substr(range.begin, range.end - range.begin), range.begin))
     {
       fact_line(lexical_call_fact(call, file, {}));
+    }
+    for (std::string &fact :
+         lexical_definition_facts(buffer.substr(range.begin, range.end - range.begin), range.begin, file))
+    {
+      fact_line(std::move(fact));
     }
   }
 }
