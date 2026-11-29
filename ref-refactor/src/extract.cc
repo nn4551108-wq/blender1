@@ -2037,9 +2037,34 @@ void Extractor::analyze_body(const FunctionDecl *fd)
     }
   }
 
-  /* Unconditional dereference: a block that post-dominates the entry
-   * dereferences the parameter, so it can never be null. */
-  if (deref_candidates.empty() || fd->isDependentContext()) {
+  /* Locals that may become references, dereferenced unconditionally after
+   * their declaration. */
+  struct LocalFinder : public RecursiveASTVisitor<LocalFinder> {
+    Extractor &extractor;
+    const FunctionDecl *fd;
+    std::vector<std::pair<const VarDecl *, std::string>> locals;
+    bool TraverseLambdaExpr(LambdaExpr * /*le*/)
+    {
+      return true;
+    }
+    bool VisitVarDecl(VarDecl *vd)
+    {
+      if (!isa<ParmVarDecl>(vd) && vd->getParentFunctionOrMethod() == fd) {
+        const VarInfo &vi = extractor.var_info(vd);
+        if (vi.tracked && vi.ref_candidate) {
+          locals.emplace_back(vd, vi.key);
+        }
+      }
+      return true;
+    }
+  } local_finder{{}, *this, fd, {}};
+  if (fd->hasBody()) {
+    local_finder.TraverseStmt(fd->getBody());
+  }
+
+  /* Unconditional dereference: a block that post-dominates the entry, or the
+   * declaration of a local, dereferences the variable, so it can never be null. */
+  if ((deref_candidates.empty() && local_finder.locals.empty()) || fd->isDependentContext()) {
     return;
   }
   CFG::BuildOptions options;
@@ -2053,23 +2078,49 @@ void Extractor::analyze_body(const FunctionDecl *fd)
   pdt.buildDominatorTree(cfg.get());
   CFGBlock *entry = &cfg->getEntry();
 
-  auto is_param_ref = [](const Expr *e, const ParmVarDecl *pvd) {
+  auto is_param_ref = [](const Expr *e, const VarDecl *vd) {
     const auto *dre = dyn_cast<DeclRefExpr>(e->IgnoreParenImpCasts());
-    return dre && dre->getDecl() == pvd;
+    return dre && dre->getDecl() == vd;
   };
 
-  std::set<const ParmVarDecl *> found;
+  /* Variables with the block they are known from: the entry for parameters,
+   * the declaration for locals. */
+  struct Candidate {
+    const VarDecl *vd;
+    std::string key;
+    const CFGBlock *origin;
+  };
+  std::vector<Candidate> candidates;
+  for (const auto &[pvd, key] : deref_candidates) {
+    candidates.push_back({pvd, key, entry});
+  }
   for (const CFGBlock *block : *cfg) {
-    if (!pdt.dominates(block, entry)) {
-      continue;
+    for (const CFGElement &element : *block) {
+      const auto cs = element.getAs<CFGStmt>();
+      const auto *ds = cs ? dyn_cast<DeclStmt>(cs->getStmt()) : nullptr;
+      if (ds == nullptr || !ds->isSingleDecl()) {
+        continue;
+      }
+      for (const auto &[vd, key] : local_finder.locals) {
+        if (ds->getSingleDecl() == vd) {
+          candidates.push_back({vd, key, block});
+        }
+      }
     }
+  }
+
+  std::set<const VarDecl *> found;
+  for (const CFGBlock *block : *cfg) {
     for (const CFGElement &element : *block) {
       const auto cs = element.getAs<CFGStmt>();
       if (!cs) {
         continue;
       }
       const Stmt *s = cs->getStmt();
-      for (const auto &[pvd, key] : deref_candidates) {
+      for (const auto &[pvd, key, origin] : candidates) {
+        if (!pdt.dominates(block, origin)) {
+          continue;
+        }
         bool deref = false;
         if (const auto *uo = dyn_cast<UnaryOperator>(s)) {
           deref = uo->getOpcode() == UO_Deref && is_param_ref(uo->getSubExpr(), pvd);
@@ -2185,7 +2236,8 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
     if (const auto *fe = dyn_cast<FullExpr>(init)) {
       init = fe->getSubExpr();
     }
-    /* Memory reinterpreted as an object, like "(T *)buffer", stays a pointer. */
+    /* Memory reinterpreted as an object, like "(T *)buffer", stays a pointer. A
+     * cast from "void *" becomes "*(T *)p" when the local is never null. */
     if (const auto *ece = dyn_cast<ExplicitCastExpr>(init->IgnoreParenImpCasts())) {
       const Expr *operand = ece->getSubExprAsWritten()->IgnoreParenImpCasts();
       const auto *uo = dyn_cast<UnaryOperator>(operand);
@@ -2193,7 +2245,11 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
       const auto *vd = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
       const auto *ce = dyn_cast<CallExpr>(operand);
       const bool in_macro = ece->getBeginLoc().isMacroID();
-      const bool handled = reference_cast(ece) &&
+      /* A type erased object, like callback data, as opposed to raw memory. */
+      const QualType operand_type = ece->getSubExprAsWritten()->getType();
+      const bool from_void = operand_type->isPointerType() &&
+                             operand_type->getPointeeType()->isVoidType();
+      const bool handled = from_void || reference_cast(ece) &&
                            ((uo && uo->getOpcode() == UO_AddrOf) ||
                             (!in_macro && vd && var_info(vd).ref_candidate) ||
                             (!in_macro && ce && !return_slot(callee_of(ce)).empty()));

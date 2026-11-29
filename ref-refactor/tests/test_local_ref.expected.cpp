@@ -23,8 +23,8 @@ static float bsdf_eval(const Closure &sc)
 
 static float bsdf_eval_static(const Closure *sc)
 {
-  const Bsdf *bsdf = static_cast<const Bsdf *>(static_cast<const void *>(sc));
-  return bsdf->roughness;
+  const Bsdf &bsdf = *static_cast<const Bsdf *>(static_cast<const void *>(sc));
+  return bsdf.roughness;
 }
 
 static float bsdf_roughness(const Bsdf &bsdf)

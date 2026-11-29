@@ -30,8 +30,8 @@ int read(const Scene &scene)
 /* Pointer member copied to a local that only reads: both const. */
 int read_local(const Scene &scene)
 {
-  const Film *film = scene.film;
-  return film->exposure;
+  const Film &film = *scene.film;
+  return film.exposure;
 }
 
 /* Pointer member returned as non-const: not const. */
