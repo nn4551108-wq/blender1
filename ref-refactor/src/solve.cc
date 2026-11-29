@@ -1254,11 +1254,14 @@ void Solver::Impl::compute_arrays()
                                  "bound to reference to pointer",
                                  "passed by reference to pointer",
                                  "parameter pack",
-                                 /* Null checks or callers there are not seen. */
-                                 "used in inactive preprocessor block",
-                                 "function name appears in inactive",
-                                 "name referenced outside scanned code",
-                                 "call binds to a pointer that is not converted"});
+                                 /* Null checks there are not seen. */
+                                 "used in inactive preprocessor block"}) &&
+                    /* Callers passing null are not seen, unless a hint says they don't. */
+                    (s.assume_nonnull ||
+                     !has_reason(s,
+                                 {"function name appears in inactive",
+                                  "name referenced outside scanned code",
+                                  "call binds to a pointer that is not converted"}));
     candidate[root] &= ok;
     fixed_candidate[root] &= ok && !s.fixed_edit_blocked && only_array_reasons(s) &&
                              !s.array_other && (s.has_body || s.pure_virtual);

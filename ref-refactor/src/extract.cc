@@ -1221,8 +1221,15 @@ void Extractor::pointer_to_array_edits(TypeLoc tl,
   const std::string a = "A:" + key;
   const std::string f = "F:" + key;
   auto ptl = skip_type_sugar(tl).getAs<PointerTypeLoc>();
-  /* Qualifiers of the pointer itself ("* const", "* ccl_restrict") can't be expressed. */
-  if (ptl.isNull() || type.hasLocalQualifiers() || ptl.getSigilLoc().isMacroID()) {
+  /* Qualifiers of the pointer itself ("* const", "* ccl_restrict") can't be expressed.
+   * Cycles global memory buffers should be restrict pointers instead. */
+  const StringRef text = Lexer::getSourceText(
+      CharSourceRange::getTokenRange(sm_.getExpansionRange(pvd->getSourceRange()).getAsRange()),
+      sm_,
+      ctx_.getLangOpts());
+  if (ptl.isNull() || type.hasLocalQualifiers() || ptl.getSigilLoc().isMacroID() ||
+      text.contains("ccl_global"))
+  {
     fact({"E", "", "0", "0", "[]", loc_str(pvd->getLocation()), a});
     fact({"E", "", "0", "0", "[]", loc_str(pvd->getLocation()), f});
     return;
