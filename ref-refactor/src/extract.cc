@@ -454,6 +454,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   }
   const FunctionDecl *enclosing_function(const Stmt *s);
   bool in_callee_position(const Expr *e);
+  SourceLocation arrow_loc(const MemberExpr *me);
 
   /* Const helpers. */
   struct ConstResult {
@@ -1564,6 +1565,31 @@ bool Extractor::in_callee_position(const Expr *e)
     return false;
   }
   return false;
+}
+
+/**
+ * Location of the "->" token of a member access. For a member of an anonymous
+ * union or struct, like "p->light.id", the implicit access to the anonymous
+ * member has no operator location, the token follows the base expression.
+ */
+SourceLocation Extractor::arrow_loc(const MemberExpr *me)
+{
+  if (me->getOperatorLoc().isValid()) {
+    return me->getOperatorLoc();
+  }
+  const auto *field = dyn_cast<FieldDecl>(me->getMemberDecl());
+  if (field == nullptr || !field->isAnonymousStructOrUnion()) {
+    return me->getOperatorLoc();
+  }
+  const SourceLocation end = me->getBase()->getEndLoc();
+  if (end.isMacroID()) {
+    return SourceLocation();
+  }
+  const std::optional<Token> token = Lexer::findNextToken(end, sm_, ctx_.getLangOpts());
+  if (!token || !token->is(tok::arrow)) {
+    return SourceLocation();
+  }
+  return token->getLocation();
 }
 
 /* -------------------------------------------------------------------- */
@@ -4070,7 +4096,7 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
   }
   if (const auto *me = dyn_cast<MemberExpr>(p)) {
     if (me->isArrow() && me->getBase() == cur) {
-      edit(me->getOperatorLoc(), 2, ".", {r});
+      edit(arrow_loc(me), 2, ".", {r});
       fact({"RU", vi.key});
       return;
     }
@@ -4238,7 +4264,7 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
   }
   if (const auto *me = dyn_cast<MemberExpr>(p)) {
     if (me->isArrow() && me->getBase() == cur) {
-      edit(me->getOperatorLoc(), 2, ".", {r});
+      edit(arrow_loc(me), 2, ".", {r});
       return;
     }
   }
