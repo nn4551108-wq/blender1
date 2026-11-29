@@ -88,7 +88,21 @@ std::vector<std::string> lex_identifiers(std::string_view text,
       while (i < n && is_ident(text[i])) {
         i++;
       }
-      result.emplace_back(std::string(member && mark_members ? "." : "") +
+      /* Followed by "*", "&", "::" and the like it names a type, not a call. */
+      bool type_use = false;
+      if (mark_members && !member) {
+        size_t j = i;
+        while (j < n && (text[j] == ' ' || text[j] == '\t' || text[j] == '\n')) {
+          j++;
+        }
+        if (j < n) {
+          const char next = text[j];
+          type_use = next == '*' || next == '&' || next == ',' || next == ')' || next == ';' ||
+                     (next == ':' && j + 1 < n && text[j + 1] == ':') ||
+                     (next == '>' && !(j + 1 < n && text[j + 1] == '('));
+        }
+      }
+      result.emplace_back(std::string(member && mark_members ? "." : type_use ? "~" : "") +
                           std::string(text.substr(start, i - start)));
       if (r_offsets) {
         r_offsets->push_back(start);
@@ -545,6 +559,8 @@ struct SkippedRange {
   unsigned end;
   /** Identifiers, prefixed with "." when accessed as a member, and their file offsets. */
   std::map<std::string, std::vector<unsigned>> identifiers;
+  /** Offsets of identifiers used as a type, like "Class *", which can't be calls. */
+  std::set<unsigned> type_uses;
   std::string loc;
   std::vector<std::string> defines;
   std::vector<unsigned> define_offsets;
@@ -592,7 +608,13 @@ class SkippedRangeCollector : public PPCallbacks {
     std::vector<size_t> offsets;
     const std::vector<std::string> names = lex_identifiers(text, true, &offsets);
     for (size_t i = 0; i < names.size(); i++) {
-      skipped.identifiers[names[i]].push_back(begin_offset + unsigned(offsets[i]));
+      /* Type uses are only marked in region facts, variables are found by name. */
+      const bool type_use = names[i][0] == '~';
+      const unsigned offset = begin_offset + unsigned(offsets[i]);
+      skipped.identifiers[type_use ? names[i].substr(1) : names[i]].push_back(offset);
+      if (type_use) {
+        skipped.type_uses.insert(offset);
+      }
     }
     /* Content without the directive lines, which are shared by the ranges of
      * "#if" and "#else" branches. */
@@ -5442,11 +5464,17 @@ class ExtractConsumer : public ASTConsumer {
       if (range.covered) {
         continue;
       }
-      std::set<std::string> names;
+      std::map<std::string, std::vector<unsigned>> positions;
       for (const auto &[name, offsets] : range.identifiers) {
+        for (const unsigned offset : offsets) {
+          positions[range.type_uses.count(offset) ? "~" + name : name].push_back(offset);
+        }
+      }
+      std::set<std::string> names;
+      for (const auto &[name, offsets] : positions) {
         names.insert(name);
       }
-      facts.insert(region_fact(range.loc, names, range.file, &range.identifiers));
+      facts.insert(region_fact(range.loc, names, range.file, &positions));
       for (size_t i = 0; i < range.defines.size(); i++) {
         facts.insert(join_fields({"SKD",
                                   range.defines[i],

@@ -612,9 +612,11 @@ std::string Solver::Impl::in_inactive_code(const Slot &s) const
 {
   /* Free functions can't be named as members, like "geom->is_mesh()". */
   if (s.class_name.empty()) {
-    auto it = skipped_name_regions.find(s.fname);
-    if (it != skipped_name_regions.end()) {
-      return skipped_region_ids[it->second[0]];
+    for (const std::string &name : {s.fname, "~" + s.fname}) {
+      auto it = skipped_name_regions.find(name);
+      if (it != skipped_name_regions.end()) {
+        return skipped_region_ids[it->second[0]];
+      }
     }
     /* Calls that could not be resolved, with as many arguments as parameters. */
     auto calls = unresolved_call_regions.find(s.fname);
@@ -632,14 +634,21 @@ std::string Solver::Impl::in_inactive_code(const Slot &s) const
     }
     return "";
   }
-  /* Methods and fields, only when the class is named in the same region. */
-  for (const std::string &name : {s.fname, "." + s.fname}) {
+  /* Methods and fields, only when the class is named in the same region.
+   * Constructors are not called by a type use, like "Class *". */
+  const bool constructor = s.fname == s.class_name;
+  for (const std::string &name : {s.fname, "." + s.fname, "~" + s.fname}) {
+    if (constructor && name[0] != s.fname[0]) {
+      continue;
+    }
     auto it = skipped_name_regions.find(name);
     if (it == skipped_name_regions.end()) {
       continue;
     }
     for (const int region : it->second) {
-      if (skipped_regions[region].count(s.class_name)) {
+      if (skipped_regions[region].count(s.class_name) ||
+          skipped_regions[region].count("~" + s.class_name))
+      {
         return skipped_region_ids[region];
       }
     }
