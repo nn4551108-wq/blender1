@@ -144,6 +144,12 @@ struct SkippedRange {
   unsigned end;
   std::set<std::string> identifiers;
   std::string loc;
+  /**
+   * Active in another inclusion of the same header, like Cycles BVH traversal
+   * included once per feature set. Its code is analyzed there, for slots
+   * shared through the declaration location.
+   */
+  bool covered = false;
 };
 
 class SkippedRangeCollector : public PPCallbacks {
@@ -181,11 +187,54 @@ class SkippedRangeCollector : public PPCallbacks {
     ranges_.push_back(std::move(skipped));
   }
 
+  void FileChanged(SourceLocation loc,
+                   FileChangeReason reason,
+                   SrcMgr::CharacteristicKind /*file_type*/,
+                   FileID /*prev_fid*/) override
+  {
+    if (reason != EnterFile) {
+      return;
+    }
+    const FileID fid = sm_.getFileID(loc);
+    if (OptionalFileEntryRef entry = sm_.getFileEntryRefForID(fid)) {
+      inclusions_[&entry->getFileEntry()].push_back(fid);
+    }
+  }
+
+  /** Mark ranges active in another inclusion of the same file. */
+  void mark_covered()
+  {
+    std::map<FileID, std::vector<const SkippedRange *>> by_fid;
+    for (const SkippedRange &range : ranges_) {
+      by_fid[range.fid].push_back(&range);
+    }
+    for (SkippedRange &range : ranges_) {
+      OptionalFileEntryRef entry = sm_.getFileEntryRefForID(range.fid);
+      if (!entry) {
+        continue;
+      }
+      for (const FileID other : inclusions_[&entry->getFileEntry()]) {
+        if (other == range.fid) {
+          continue;
+        }
+        bool overlap = false;
+        for (const SkippedRange *o : by_fid[other]) {
+          overlap |= o->begin < range.end && range.begin < o->end;
+        }
+        if (!overlap) {
+          range.covered = true;
+          break;
+        }
+      }
+    }
+  }
+
   std::set<std::string> defines;
 
  private:
   SourceManager &sm_;
   std::vector<SkippedRange> &ranges_;
+  std::map<const FileEntry *, std::vector<FileID>> inclusions_;
 };
 
 /* -------------------------------------------------------------------- */
@@ -1296,7 +1345,9 @@ void Extractor::check_skipped_use(const std::string &key,
   const auto [fid, begin_offset] = sm_.getDecomposedLoc(begin);
   const auto [end_fid, end_offset] = sm_.getDecomposedLoc(end);
   for (const SkippedRange &range : skipped_) {
-    if (range.fid != fid || range.end < begin_offset || range.begin > end_offset) {
+    if (range.fid != fid || range.end < begin_offset || range.begin > end_offset ||
+        range.covered)
+    {
       continue;
     }
     if (range.identifiers.count(name)) {
@@ -1368,7 +1419,7 @@ void Extractor::analyze_body(const FunctionDecl *fd)
     const unsigned end_offset = sm_.getDecomposedLoc(end).second;
     for (const SkippedRange &range : skipped_) {
       if (range.fid == fid && range.begin >= begin_offset && range.end <= end_offset &&
-          !range.identifiers.empty())
+          !range.identifiers.empty() && !range.covered)
       {
         block_const(this_key, "inactive preprocessor block in method", fd->getLocation());
         break;
@@ -4321,13 +4372,16 @@ class ExtractConsumer : public ASTConsumer {
   void HandleTranslationUnit(ASTContext &ctx) override
   {
     std::set<std::string> facts;
+    collector_->mark_covered();
     Extractor extractor(ctx, skipped_, facts);
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
 
     for (const SkippedRange &range : skipped_) {
-      facts.insert(region_fact(range.loc, range.identifiers));
+      if (!range.covered) {
+        facts.insert(region_fact(range.loc, range.identifiers));
+      }
     }
     for (const std::string &name : collector_->defines) {
       facts.insert("SKD\t" + name);
