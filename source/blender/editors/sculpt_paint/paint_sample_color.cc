@@ -123,7 +123,7 @@ static float2 imapaint_pick_uv(const Mesh *mesh_eval,
 
 /* returns 0 if not found, otherwise 1 */
 static bool imapaint_pick_face(ViewContext *vc,
-                               const int mval[2],
+                               const float mval[2],
                                int *r_tri_index,
                                int *r_face_index,
                                float3 *r_bary_coord,
@@ -160,8 +160,18 @@ static bool imapaint_pick_face(ViewContext *vc,
   return true;
 }
 
+static void refresh_all_material_slots(const Depsgraph &depsgraph, Scene &scene, Object &object)
+{
+  Object *ob_eval = DEG_get_evaluated(&depsgraph, &object);
+
+  for (const int i : IndexRange(BKE_object_material_count_eval(ob_eval))) {
+    Material *ma = BKE_object_material_get(ob_eval, i + 1);
+    BKE_texpaint_slot_refresh_cache(&scene, ma, &object);
+  }
+}
+
 static std::optional<float3> sample_texture_paint_color(
-    const Depsgraph &depsgraph, Scene &scene, ViewContext &vc, Object *object, const int2 mval)
+    const Depsgraph &depsgraph, Scene &scene, ViewContext &vc, Object *object, const float2 mval)
 {
   if (!object) {
     return std::nullopt;
@@ -198,9 +208,6 @@ static std::optional<float3> sample_texture_paint_color(
   if (use_material) {
     /* Image and texture interpolation from material. */
     Material *ma = BKE_object_material_get(ob_eval, material_indices[face_index] + 1);
-
-    /* Force refresh since paint slots are not updated when changing interpolation. */
-    BKE_texpaint_slot_refresh_cache(&scene, ma, object);
 
     if (ma && ma->texpaintslot) {
       image = ma->texpaintslot[ma->paint_active_slot].ima;
@@ -264,7 +271,7 @@ static std::optional<float3> sample_texture_paint_color(
 
 static std::optional<float3> sample_mesh_attribute_color(ViewContext &vc,
                                                          Object &object,
-                                                         int2 mval)
+                                                         float2 mval)
 {
   const Mesh &mesh = *id_cast<const Mesh *>(object.data);
   const OffsetIndices<int> faces = mesh.faces();
@@ -319,7 +326,7 @@ static void apply_sampled_color(Main &bMain,
 
 static float3 paint_sample_color(bContext *C,
                                  ARegion *region,
-                                 const int2 mval,
+                                 const float2 mval,
                                  const bool use_merged_texture)
 {
   const Main *bmain = CTX_data_main(C);
@@ -340,6 +347,7 @@ static float3 paint_sample_color(bContext *C,
     if (mode == PaintMode::Texture3D) {
       /* Attempt to sample from the mesh & active texture */
 
+      refresh_all_material_slots(*depsgraph, *scene, *ob);
       sampled_color = sample_texture_paint_color(*depsgraph, *scene, vc, ob, mval);
     }
     else if (ELEM(mode, PaintMode::Sculpt, PaintMode::Vertex)) {
@@ -352,7 +360,7 @@ static float3 paint_sample_color(bContext *C,
      * Linear Scene Reference Space. */
     float3 rgba_f;
     bool is_data;
-    if (ED_space_image_color_sample(sima, region, mval, rgba_f, &is_data)) {
+    if (ED_space_image_color_sample(sima, region, int2(mval), rgba_f, &is_data)) {
       sampled_color = rgba_f;
     }
   }
@@ -444,7 +452,7 @@ static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
 
   const bool use_palette = RNA_boolean_get(op->ptr, "palette");
 
-  const float3 sampled_color = paint_sample_color(C, region, location, use_merged_texture);
+  const float3 sampled_color = paint_sample_color(C, region, float2(location), use_merged_texture);
   const float3 average_color = sample_average_color(data, sampled_color);
   apply_sampled_color(*CTX_data_main(C), *paint, average_color, use_palette);
 
@@ -498,7 +506,7 @@ static wmOperatorStatus sample_color_invoke(bContext *C, wmOperator *op, const w
 
   int2 mval(std::clamp(event->mval[0], 0, int(region->winx)),
             std::clamp(event->mval[1], 0, int(region->winy)));
-  const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
+  const float3 sampled_color = paint_sample_color(C, region, float2(mval), use_merged_texture);
   const float3 average_color = sample_average_color(data, sampled_color);
   /* On initial invoke, we never sample to the palette. */
   apply_sampled_color(*CTX_data_main(C), *paint, average_color, false);
@@ -543,7 +551,7 @@ static wmOperatorStatus sample_color_modal(bContext *C, wmOperator *op, const wm
   switch (event->type) {
     case MOUSEMOVE: {
       RNA_int_set_array(op->ptr, "location", event->mval);
-      const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
+      const float3 sampled_color = paint_sample_color(C, region, float2(mval), use_merged_texture);
       const float3 average_color = sample_average_color(data, sampled_color);
       apply_sampled_color(bmain, *paint, average_color, false);
       WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
@@ -553,7 +561,7 @@ static wmOperatorStatus sample_color_modal(bContext *C, wmOperator *op, const wm
     case LEFTMOUSE:
       if (event->val == KM_PRESS) {
         RNA_int_set_array(op->ptr, "location", event->mval);
-        const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
+        const float3 sampled_color = paint_sample_color(C, region, float2(mval), use_merged_texture);
         const float3 average_color = sample_average_color(data, sampled_color);
         apply_sampled_color(bmain, *paint, average_color, true);
         if (!data->sample_palette) {
@@ -632,31 +640,51 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   /* Assumes square texture */
   ImageUser default_user;
   ImBuf *imbuf = BKE_image_acquire_ibuf(&dest, &default_user, nullptr);
+  BLI_SCOPED_DEFER([&]() { BKE_image_release_ibuf(&dest, imbuf, nullptr); });
+
+  if (!BKE_image_buffer_format_writable(imbuf)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  refresh_all_material_slots(depsgraph, scene, object);
 
   const int width = imbuf->x;
   const int height = imbuf->y;
 
   BLI_assert(width == height);
 
-  const float dx = width / float(sample_width);
-  const float dy = height / float(sample_width);
+  const float dx = float(sample_width) / width;
+  const float dy = float(sample_width) / height;
+
+  const float2 max_sample = sample_region.min + float2(width * dx, height * dy);
+  BLI_assert(math::is_equal(max_sample, sample_region.max));
 
   MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()), IMB_get_pixel_count(imbuf));
+  threading::parallel_for(IndexRange(height), 1, [&](const IndexRange y_range)
+  {
+    for (const int y : y_range) {
+      threading::parallel_for(IndexRange(width), 256, [&](const IndexRange x_range) {
+        for (const int x : x_range) {
+          const float2 sample_position = sample_region.min + float2(x * dx, y * dy);
+          const std::optional<float3> sampled_color = sample_texture_paint_color(
+              depsgraph, scene, vc, &object, sample_position);
+          if (sampled_color) {
+            float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
+          }
+          else {
+            float_buffer[y * width + x] = float4(0.0f);
+          }
+        }
+      });
+    }
+  });
+
   int sampled_count = 0;
-  for (const int y : IndexRange(height)) {
-    for (const int x : IndexRange(width)) {
-      const float2 sample_position = float2(x * dx, y * dy) + sample_region.min;
-      const std::optional<float3> sampled_color = sample_texture_paint_color(depsgraph, scene, vc, &object, int2(sample_position));
-      if (sampled_color) {
-        float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
-        sampled_count++;
-      }
-      else {
-        float_buffer[y * width + x] = float4(0.0f);
-      }
+  for (const int i : IndexRange(IMB_get_pixel_count(imbuf))) {
+    if (!math::is_equal(float_buffer[i], float4(0.0f))) {
+      sampled_count++;
     }
   }
-
   printf("Sampled %d of %d pixels\n", sampled_count, height * width);
 
   IMB_partial_update_mark_full(imbuf);
@@ -664,8 +692,7 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, &dest);
 
   DEG_id_tag_update(&dest.id, ID_RECALC_SYNC_TO_EVAL);
-  BKE_image_release_ibuf(&dest, imbuf, nullptr);
-  return OPERATOR_CANCELLED;
+  return OPERATOR_FINISHED;
 }
 
 static bool sample_to_texture_poll(bContext *C)
@@ -675,7 +702,13 @@ static bool sample_to_texture_poll(bContext *C)
     return false;
   }
 
-  /* Check for image existing and writable */
+  const Scene &scene = *CTX_data_scene(C);
+  const ImagePaintSettings &image_paint_settings = scene.toolsettings->imapaint;
+  Image *dest_image = image_paint_settings.target_sample_texture;
+
+  if (!dest_image) {
+    return false;
+  }
 
   return image_paint_poll_ignore_tool(C);
 }
