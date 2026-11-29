@@ -923,7 +923,7 @@ void Solver::Impl::resolve_lexical_calls()
     std::vector<std::string> candidates;
     for (const auto &[qualname, fkey, arity] : functions_by_qualname) {
       const bool match = qualname == def.name ||
-                         (qualname.size() > def.name.size() &&
+                         (qualname.size() > def.name.size() + 2 &&
                           qualname.compare(qualname.size() - def.name.size(), def.name.size(),
                                            def.name) == 0 &&
                           qualname.compare(qualname.size() - def.name.size() - 2, 2, "::") == 0);
