@@ -1839,6 +1839,8 @@ class CYCLES_LIGHT_PT_beam_shape(CyclesButtonsPanel, Panel):
             col.prop(light, "spot_size", text="Angle")
             col.prop(light, "spot_blend", text="Blend", slider=True)
             col.prop(light, "show_cone")
+            # if cscene.use_restir: # TODO(Tri): name 'cscene' is not defined
+            col.prop(light, "volume_distance_guide", )
         elif light.type == 'AREA':
             col.prop(light, "spread", text="Spread")
 

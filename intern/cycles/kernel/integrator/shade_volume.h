@@ -63,7 +63,7 @@ struct VolumeIntegrateResult {
   Spectrum direct_sigma_t;
   Spectrum direct_sigma_s;
 
-  float seg_tmin; 
+  float seg_tmin;
   float seg_tmax;
 };
 
@@ -1843,6 +1843,154 @@ volume_scatter_probability_homogeneous(KernelGlobals kg,
   return mix(attenuation, guided_scatter_prob, 0.75f);
 }
 
+// MARK: - Segmented Spotlight Cone
+
+/* TODO(Tri): Candidate distances can be steered towards the spot-light cones. Light tree scenes
+ * are not handled, the guide set would need the tree's per-segment importance for each light. */
+#  define RESTIR_VOLUME_MAX_CONE_SEGMENTS 4
+// TODO(Tri): expose in the UI?
+/* Probability of drawing the distance from a spot cone rather than from the full segment.
+ * Must stay below 1, so the full segment always keeps non-zero density (keeps the estimator
+ * unbiased even if a cone is useless). */
+#  define RESTIR_VOLUME_CONE_MIX 0.5f
+
+/* Collects the parts of the ray that spot lights can illuminate, relative to ray->tmin and
+ * clipped to the integration interval (absolute ray distances). Returns how many were found. */
+ccl_device_inline int restir_volume_cone_segments(KernelGlobals kg,
+                                                  const ccl_private Ray *ccl_restrict ray,
+                                                  const Interval<float> interval,
+                                                  ccl_private Interval<float> *segments,
+                                                  const bool debug)
+{
+  if (kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE) {
+    return 0;
+  }
+
+  int count = 0;
+  int num_flagged = 0; // !!!: DEBUG ONLY
+  for (int lamp = 0; lamp < kernel_data.integrator.num_lights &&
+                     count < RESTIR_VOLUME_MAX_CONE_SEGMENTS;
+       lamp++)
+  {
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
+    if ((LightType)klight->type != LIGHT_SPOT || !klight->spot.volume_distance_guide ||
+        (klight->shader_id & SHADER_EXCLUDE_SCATTER))
+    {
+      continue;
+    }
+
+num_flagged++;
+
+    /* Narrows `segment` to the cone, so it also stays inside the interval. */
+    Interval<float> segment = interval;
+    if (!spot_light_valid_ray_segment(kg, klight, ray->P, ray->D, &segment) ||
+        segment.is_empty())
+    {
+      continue;
+    }
+
+    segments[count++] = {
+        segment.min - ray->tmin,
+        segment.max - ray->tmin
+    };
+  }
+
+  if (debug) {
+    ccl_debug_printf("restir_volume_cone_segments(): num_lights=%d flagged=%d valid=%d interval=[%f,%f]\n",
+                     kernel_data.integrator.num_lights, num_flagged, count,
+                     (double)interval.min, (double)interval.max);
+  }
+  return count;
+}
+
+/* Draws a distance from the mixture: the full range with probability 1 - m, otherwise one of
+ * the cone segments with equal probability. The random number is remapped, never reused. */
+ccl_device_inline float restir_volume_mixture_sample(const float rand,
+                                                     const float sigma,
+                                                     const Interval<float> full,
+                                                     const ccl_private Interval<float> *segments,
+                                                     const int count)
+{
+  if (count == 0) {
+    return sample_exponential_distribution(rand, sigma, full);
+  }
+
+  const float p_full = 1.0f - RESTIR_VOLUME_CONE_MIX;
+  if (rand < p_full) {
+    return sample_exponential_distribution(rand / p_full, sigma, full);
+  }
+
+  const float v = (rand - p_full) / RESTIR_VOLUME_CONE_MIX * (float)count;
+  const int k = min((int)v, count - 1);
+  return sample_exponential_distribution(v - (float)k, sigma, segments[k]);
+}
+
+/* Per channel density of the same mixture at `dt`. */
+ccl_device_inline Spectrum restir_volume_mixture_pdf(const Spectrum sigma_t,
+                                                     const float dt,
+                                                     const Interval<float> full,
+                                                     const ccl_private Interval<float> *segments,
+                                                     const int count)
+{
+  if (count == 0) {
+    return pdf_exponential_distribution(dt, sigma_t, full);
+  }
+
+  Spectrum pdf = pdf_exponential_distribution(dt, sigma_t, full) *
+                 (1.0f - RESTIR_VOLUME_CONE_MIX);
+  for (int k = 0; k < count; k++) {
+    /* A segment has zero density outside itself. */
+    if (dt >= segments[k].min && dt <= segments[k].max) {
+      pdf += pdf_exponential_distribution(dt, sigma_t, segments[k]) *
+             (RESTIR_VOLUME_CONE_MIX / (float)count);
+    }
+  }
+  return pdf;
+}
+
+ccl_device_inline bool restir_volume_stack_fits(IntegratorState state)
+{
+  for (int i = 0; i < 4; i++) {
+    if (integrator_state_read_volume_stack(state, i).shader == SHADER_NONE) {
+      return true;
+    }
+  }
+
+  return false; /* 4+ entries are not supported. */
+}
+
+/* Pixels that can take the ReSTIR volume slot. Phase closures are only known after shader
+ * evaluation, so that check stays in integrate_volume_direct_light(). */
+ccl_device_inline bool restir_volume_slot_available(KernelGlobals kg,
+                                                    const IntegratorState state,
+                                                    ccl_global float *ccl_restrict render_buffer)
+{
+#  if RESTIR_VOLUME_DI
+  if (!kernel_data.integrator.use_restir || !render_buffer ||
+      kernel_data.integrator.volume_ray_marching ||
+      INTEGRATOR_STATE(state, path, bounce) != 0 ||
+      kernel_data.film.pass_restir_volume_record == PASS_UNUSED ||
+      kernel_data.film.pass_restir_volume_reservoir == PASS_UNUSED)
+  {
+    return false;
+  }
+
+  const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
+  if (!(path_flag & PATH_RAY_TRANSPARENT_BACKGROUND) || (path_flag & PATH_RAY_SHADOW_CATCHER_PASS) ||
+      (path_flag & PATH_RAY_TERMINATE) || !volume_is_homogeneous<false>(kg, state) ||
+      !restir_volume_stack_fits(state))
+  {
+    return false;
+  }
+
+  /* One scatter point per pixel and sample. A second volume segment falls back to legacy. */
+  return film_pass_pixel_render_buffer(kg, state, render_buffer)
+             [kernel_data.film.pass_restir_volume_record] == 0.0f;
+#  else
+  return false;
+#  endif
+}
+
 /* Homogeneous volume distance sampling, using analytic solution to avoid drawing multiple samples
  * with the reservoir.
  * Decide the indirect scatter probability, and sample an indirect scatter position inside the
@@ -1940,11 +2088,39 @@ ccl_device_forceinline void volume_integrate_homogeneous(KernelGlobals kg,
 
   if (vstate.direct_sample_method == VOLUME_SAMPLE_DISTANCE) {
     const float sigma = volume_channel_get(coeff.sigma_t, channel);
-    const float dt = sample_exponential_distribution(vstate.rscatter, sigma, t_range);
+
+    const uint32_t cone_px = INTEGRATOR_STATE(state, path, render_pixel_index);
+    const bool cone_debug = (cone_px % 61) == 0; // !!!: DEBUG ONLY
+
+    /* Draw the distance from a mixture of the full segment and the cones of guide spot lights (ReSTIR candidates only).
+     * `vstate.distance_pdf` is the mixture density at the drawn distance, so the estimator
+     * below stays unbiased. */
+    Interval<float> cone_segments[RESTIR_VOLUME_MAX_CONE_SEGMENTS];
+    int num_cone_segments = 0;
+    if (!vstate.use_mis && restir_volume_slot_available(kg, state, render_buffer)) {
+      // num_cone_segments = restir_volume_cone_segments(kg, ray, interval, cone_segments);
+      num_cone_segments = restir_volume_cone_segments(kg, ray, interval, cone_segments, cone_debug);
+    }
+
+    const float dt = restir_volume_mixture_sample(
+        vstate.rscatter, sigma, t_range, cone_segments, num_cone_segments);
     result.direct_t = ray->tmin + dt;
 
-    const Spectrum distance_pdf = pdf_exponential_distribution(dt, coeff.sigma_t, t_range);
+    const Spectrum distance_pdf = restir_volume_mixture_pdf(
+        coeff.sigma_t, dt, t_range, cone_segments, num_cone_segments);
     vstate.distance_pdf = dot(distance_pdf, channel_pdf);
+
+    if (cone_debug) {
+      // !!!: pdf_full is the old sampler's choice. If K>0 the mix should differ..
+      const float pdf_full = dot(pdf_exponential_distribution(dt, coeff.sigma_t, t_range),
+                                 channel_pdf);
+      ccl_debug_printf("CONE MIX px=%u K=%d dt=%f t_range=[%f,%f] pdf_full=%f pdf_mix=%f in_cone=%d\n",
+                       cone_px, num_cone_segments, (double)dt, (double)t_range.min,
+                       (double)t_range.max, (double)pdf_full, (double)vstate.distance_pdf,
+                       (int)(num_cone_segments > 0 && dt >= cone_segments[0].min &&
+                             dt <= cone_segments[0].max));
+    }
+
     const Spectrum transmittance = volume_color_transmittance(coeff.sigma_t, dt);
     result.direct_throughput *= safe_divide(coeff.sigma_s * transmittance, vstate.distance_pdf);
 
@@ -2060,50 +2236,6 @@ ccl_device_forceinline bool integrate_volume_sample_direct_light(
   equiangular_coeffs->P = ls->P;
 
   return volume_valid_direct_ray_segment(kg, ray->P, ray->D, &equiangular_coeffs->t_range, ls);
-}
-
-// TODO(Tri): Move elsewhere?
-ccl_device_inline bool restir_volume_stack_fits(IntegratorState state)
-{
-  for (int i = 0; i < 4; i++) {
-    if (integrator_state_read_volume_stack(state, i).shader == SHADER_NONE) {
-      return true;
-    }
-  }
-
-  return false; /* 4+ entries are not supported. */
-}
-
-/* Pixels that can take the ReSTIR volume slot. Phase closures are only known after shader
- * evaluation, so that check stays in integrate_volume_direct_light(). */
-ccl_device_inline bool restir_volume_slot_available(KernelGlobals kg,
-                                                    const IntegratorState state,
-                                                    ccl_global float *ccl_restrict render_buffer)
-{
-#  if RESTIR_VOLUME_DI
-  if (!kernel_data.integrator.use_restir || !render_buffer ||
-      kernel_data.integrator.volume_ray_marching ||
-      INTEGRATOR_STATE(state, path, bounce) != 0 ||
-      kernel_data.film.pass_restir_volume_record == PASS_UNUSED ||
-      kernel_data.film.pass_restir_volume_reservoir == PASS_UNUSED)
-  {
-    return false;
-  }
-
-  const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
-  if (!(path_flag & PATH_RAY_TRANSPARENT_BACKGROUND) || (path_flag & PATH_RAY_SHADOW_CATCHER_PASS) ||
-      (path_flag & PATH_RAY_TERMINATE) || !volume_is_homogeneous<false>(kg, state) ||
-      !restir_volume_stack_fits(state))
-  {
-    return false;
-  }
-
-  /* One scatter point per pixel and sample. A second volume segment falls back to legacy. */
-  return film_pass_pixel_render_buffer(kg, state, render_buffer)
-             [kernel_data.film.pass_restir_volume_record] == 0.0f;
-#  else
-  return false;
-#  endif
 }
 
 /* Determine the method to sample direct light, based on the volume property and settings. */
@@ -2627,7 +2759,7 @@ ccl_device_forceinline void integrate_volume_create_shadow_path(
 #  if defined(__PATH_GUIDING__)
     , const Spectrum unlit_throughput
 #  endif
-  ) {
+  ) { // TODO: restore the path-guiding block
   /* Create shadow ray. */
   Ray ray ccl_optional_struct_init;
   light_sample_to_volume_shadow_ray(sd, &ls, P, &ray);

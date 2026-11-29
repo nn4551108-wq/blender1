@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light)
+void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light) 
 {
   blender::Light &b_light = *blender::id_cast<blender::Light *>(b_ob_info.object_data);
 
@@ -43,6 +43,8 @@ void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light *light)
   if (SpotLight *spot_light = dynamic_cast<SpotLight *>(light)) {
     spot_light->set_angle(b_light.spotsize);
     spot_light->set_smooth(b_light.spotblend);
+    // spot_light->set_volume_distance_guide(b_light.volume_distance_guide); // !!!: blender::Light lacks it
+    spot_light->set_volume_distance_guide((b_light.mode & blender::LA_VOLUME_DISTANCE_GUIDE) != 0);
   }
 
   blender::PointerRNA light_rna_ptr = RNA_id_pointer_create(&b_light.id);

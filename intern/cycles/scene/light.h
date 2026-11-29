@@ -117,6 +117,7 @@ class SpotLight : public PointLight {
 
   NODE_SOCKET_API(float, angle)
   NODE_SOCKET_API(float, smooth)
+  NODE_SOCKET_API(bool, volume_distance_guide)
 };
 
 class AreaLight : public Light {

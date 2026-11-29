@@ -572,6 +572,14 @@ static void rna_def_spot_light(BlenderRNA *brna)
       "Apply falloff to avoid sharp edges when the light geometry intersects with other objects");
   RNA_def_property_update(prop, 0, "rna_Light_draw_update");
 
+  prop = RNA_def_property(srna, "volume_distance_guide", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "mode", LA_VOLUME_DISTANCE_GUIDE);
+  RNA_def_property_ui_text(
+      prop,
+      "Volume Distance Guide",
+      "Steers ReSTIR volume scatter distances into the light's cone");
+  RNA_def_property_update(prop, 0, "rna_Light_draw_update");
+
   RNA_define_lib_overridable(false);
 }
 

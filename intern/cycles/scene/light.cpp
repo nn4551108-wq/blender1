@@ -163,6 +163,7 @@ NODE_DEFINE(SpotLight)
 
   SOCKET_FLOAT(angle, "Angle", M_PI_4_F);
   SOCKET_FLOAT(smooth, "Smooth", 0.0f);
+  SOCKET_BOOLEAN(volume_distance_guide, "Volume Distance Guide", true);
 
   return type;
 }
@@ -188,12 +189,14 @@ void SpotLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Ob
   klight->spot.cos_half_spot_angle = cos_half_spot_angle;
   klight->spot.half_cot_half_spot_angle = 0.5f / tan_half_spot_angle;
   klight->spot.spot_smooth = spot_smooth;
+  klight->spot.volume_distance_guide = volume_distance_guide;
   /* Choose the angle which spans a larger cone. */
   klight->spot.cos_half_larger_spread = inversesqrtf(1.0f + tan_sq * fmaxf(len_u_sq, len_v_sq) /
                                                                 len_w_sq);
   /* radius / sin(half_angle_small) */
   klight->spot.ray_segment_dp = radius *
                                 sqrtf(1.0f + len_w_sq / (tan_sq * fminf(len_u_sq, len_v_sq)));
+
   PointLight::copy_to_kernel(klight, scene, object);
 }
 
