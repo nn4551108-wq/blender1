@@ -754,7 +754,9 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
 
 /* Arguments for functions to convert the light tree to the kernel representation. */
 struct LightTreeFlatten {
-  const Scene *scene;
+  explicit LightTreeFlatten(const Scene &scene) : scene(scene) {}
+
+  const Scene &scene;
   span<const LightTreeEmitter> emitters;
   const uint *object_lookup_offset;
   uint *light_array;
@@ -818,7 +820,7 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
     if (emitter.is_triangle()) {
       /* Triangle. */
-      const Object &object = flatten.scene->objects[emitter.object_id];
+      const Object &object = flatten.scene.objects[emitter.object_id];
       Mesh &mesh = *static_cast<Mesh *>(object.get_geometry());
       const Shader &shader = *static_cast<Shader *>(
           mesh.get_used_shaders()[mesh.get_shader()[emitter.prim_id]]);
@@ -1077,8 +1079,7 @@ void LightManager::device_update_tree(const Device & /*unused*/,
   }
 
   /* Create arguments for recursive tree flatten. */
-  LightTreeFlatten flatten;
-  flatten.scene = &scene;
+  LightTreeFlatten flatten(scene);
   flatten.emitters = light_tree.get_emitters();
   flatten.object_lookup_offset = dscene.object_lookup_offset.data();
   /* We want to create separate arrays corresponding to triangles and lights,

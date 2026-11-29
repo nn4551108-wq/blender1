@@ -83,13 +83,13 @@ LightTreeEmitter::LightTreeEmitter(const Object *object, const int object_id)
   light_set_membership = object->get_light_set_membership();
 }
 
-LightTreeEmitter::LightTreeEmitter(const Scene *scene,
+LightTreeEmitter::LightTreeEmitter(const Scene &scene,
                                    const int prim_id,
                                    const int object_id,
                                    bool need_transformation)
     : prim_id(prim_id), object_id(object_id)
 {
-  const Object &object = scene->objects[object_id];
+  const Object &object = scene.objects[object_id];
 
   if (is_triangle()) {
     float3 vertices[3];
@@ -268,7 +268,7 @@ bool LightTree::triangle_usable_as_light(Mesh &mesh, const int prim_id) const
   return false;
 }
 
-void LightTree::add_mesh(const Scene *scene, Mesh &mesh, const int object_id)
+void LightTree::add_mesh(const Scene &scene, Mesh &mesh, const int object_id)
 {
   const size_t mesh_num_triangles = mesh.num_triangles();
   for (size_t i = 0; i < mesh_num_triangles; i++) {
@@ -303,10 +303,10 @@ LightTree::LightTree(const Scene &scene,
       const Light &light = *static_cast<Light *>(object.get_geometry());
       if (light.is_enabled) {
         if (light.is_distant_light()) {
-          distant_lights_.emplace_back(&scene, ~device_light_index, object.index);
+          distant_lights_.emplace_back(scene, ~device_light_index, object.index);
         }
         else {
-          local_lights_.emplace_back(&scene, ~device_light_index, object.index);
+          local_lights_.emplace_back(scene, ~device_light_index, object.index);
         }
 
         device_light_index++;
@@ -355,7 +355,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
     auto map_it = unique_mesh.find(mesh);
     if (map_it == unique_mesh.end()) {
       const int start = emitters_.size();
-      add_mesh(&scene, *mesh, emitter.object_id);
+      add_mesh(scene, *mesh, emitter.object_id);
       const int end = emitters_.size();
 
       unique_mesh[mesh] = std::make_tuple(emitter.root.get(), start, end);
@@ -397,7 +397,7 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
       size_t const mesh_num_triangles = mesh->num_triangles();
       for (size_t i = 0; i < mesh_num_triangles; i++) {
         if (triangle_usable_as_light(*mesh, i)) {
-          emitter.measure.add(LightTreeEmitter(&scene, i, emitter.object_id, true).measure);
+          emitter.measure.add(LightTreeEmitter(scene, i, emitter.object_id, true).measure);
         }
       }
     }

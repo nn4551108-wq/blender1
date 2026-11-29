@@ -174,7 +174,7 @@ class ObjectManager {
                      Scene &scene,
                      Progress &progress) const;
   void device_update_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress) const;
-  void device_update_prim_offsets(const Device &device, DeviceScene &dscene, Scene &scene);
+  void device_update_prim_offsets(Device &device, DeviceScene &dscene, Scene &scene);
 
   void device_update_flags(const Device &device,
                            DeviceScene &dscene,

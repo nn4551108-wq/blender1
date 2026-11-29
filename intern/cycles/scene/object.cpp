@@ -39,6 +39,8 @@ struct UpdateObjectTransformState {
    * Common for both threaded and non-threaded update.
    */
 
+  explicit UpdateObjectTransformState(Scene &scene) : scene(scene) {}
+
   /* Type of the motion required by the scene settings. */
   Scene::MotionType need_motion;
 
@@ -64,7 +66,7 @@ struct UpdateObjectTransformState {
   bool have_volumes;
 
   /* ** Scheduling queue. ** */
-  Scene *scene;
+  Scene &scene;
 
   /* First unused object index in the queue. */
   int queue_start_object;
@@ -771,7 +773,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   }
 }
 
-void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
+void ObjectManager::device_update_prim_offsets(Device & /*device*/,
                                                DeviceScene &dscene,
                                                Scene &scene)
 {
@@ -780,7 +782,7 @@ void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
    * becomes tricky and fragile. */
 #if 0
   if (!scene.integrator->get_use_light_tree()) {
-    const BVHLayoutMask layout_mask = device->get_bvh_layout_mask(dscene.data.kernel_features);
+    const BVHLayoutMask layout_mask = device.get_bvh_layout_mask(dscene.data.kernel_features);
     if (layout_mask != BVH_LAYOUT_METAL && layout_mask != BVH_LAYOUT_MULTI_METAL &&
         layout_mask != BVH_LAYOUT_MULTI_METAL_EMBREE && layout_mask != BVH_LAYOUT_HIPRT &&
         layout_mask != BVH_LAYOUT_MULTI_HIPRT && layout_mask != BVH_LAYOUT_MULTI_HIPRT_EMBREE)
@@ -815,13 +817,12 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
                                              Scene &scene,
                                              const Progress &progress) const
 {
-  UpdateObjectTransformState state;
+  UpdateObjectTransformState state(scene);
   state.need_motion = scene.need_motion();
   state.have_motion = false;
   state.have_curves = false;
   state.have_points = false;
   state.have_volumes = false;
-  state.scene = &scene;
   state.queue_start_object = 0;
 
   state.objects = dscene.objects.alloc(scene.objects.size());
@@ -870,7 +871,7 @@ void ObjectManager::device_update_transforms(DeviceScene &dscene,
   parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
-                   Object &ob = state.scene->objects[i];
+                   Object &ob = state.scene.objects[i];
                    device_update_object_transform(state, ob, update_all, scene);
                  }
                });
