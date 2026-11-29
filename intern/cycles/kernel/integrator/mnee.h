@@ -119,7 +119,7 @@ ccl_device_inline float mat22_inverse(const float4 m, ccl_private float4 &m_inve
 /* Manifold vertex setup from ray and intersection data */
 ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
                                                   ccl_private ManifoldVertex &vtx,
-                                                  ccl_private ShaderClosure *bsdf,
+                                                  ccl_private ShaderClosure &bsdf,
                                                   const float eta,
                                                   const float2 n_offset,
                                                   const ccl_private Ray &ray,
@@ -227,7 +227,7 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   vtx.n_offset = n_offset;
 
   /* Closure information. */
-  vtx.bsdf = bsdf;
+  vtx.bsdf = &bsdf;
   vtx.eta = eta;
 
   /* Geometric information. */
@@ -520,7 +520,7 @@ ccl_device_inline bool mnee_newton_solver(
 
       /* Setup corrected manifold vertex. */
       mnee_setup_manifold_vertex(
-          kg, tv, mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
+          kg, tv, *mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
 
       /* Fail newton solve if we are not making progress, probably stuck trying to move off the
        * edge of the mesh. */
@@ -622,31 +622,31 @@ ccl_device_inline float2 mnee_sample_bsdf_dh(ClosureType type,
  * the one calculation when sampling the microfacet normals from the
  * specular chain above: this allows us to simplify the bsdf weight */
 ccl_device_inline Spectrum mnee_eval_bsdf_contribution(KernelGlobals kg,
-                                                       ccl_private ShaderClosure *closure,
+                                                       ccl_private ShaderClosure &closure,
                                                        const float3 wi,
                                                        const float3 wo)
 {
-  ccl_private const MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)closure;
+  ccl_private const MicrofacetBsdf &bsdf = (ccl_private MicrofacetBsdf &)closure;
 
-  const float cosNI = dot(bsdf->N, wi);
-  const float cosNO = dot(bsdf->N, wo);
+  const float cosNI = dot(bsdf.N, wi);
+  const float cosNO = dot(bsdf.N, wo);
 
-  const float3 Ht = normalize(-(bsdf->ior * wo + wi));
+  const float3 Ht = normalize(-(bsdf.ior * wo + wi));
   const float cosHI = dot(Ht, wi);
 
-  const float alpha2 = bsdf->alpha_x * bsdf->alpha_y;
-  const float cosThetaM = dot(bsdf->N, Ht);
+  const float alpha2 = bsdf.alpha_x * bsdf.alpha_y;
+  const float cosThetaM = dot(bsdf.N, Ht);
 
   /* Now calculate G1(i, m) and G1(o, m). */
   float G;
-  if (bsdf->type == CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID) {
+  if (bsdf.type == CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID) {
     G = bsdf_G<MicrofacetType::BECKMANN>(alpha2, cosNI, cosNO);
   }
   else { /* bsdf->type == CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID assumed */
     G = bsdf_G<MicrofacetType::GGX>(alpha2, cosNI, cosNO);
   }
 
-  const FresnelCoeff fresnel = microfacet_fresnel(kg, *bsdf, cosHI, nullptr);
+  const FresnelCoeff fresnel = microfacet_fresnel(kg, bsdf, cosHI, nullptr);
 
   /*
    * bsdf_do = (1 - F) * D_do * G * |h.wi| / (n.wi * n.wo)
@@ -657,7 +657,7 @@ ccl_device_inline Spectrum mnee_eval_bsdf_contribution(KernelGlobals kg,
    *              = (1 - F) * G * |h.wi / (n.wi * n.h^2)|
    */
   /* TODO: energy compensation for multi-GGX. */
-  return bsdf->weight * fresnel.transmittance * G * fabsf(cosHI / (cosNI * sqr(cosThetaM)));
+  return bsdf.weight * fresnel.transmittance * G * fabsf(cosHI / (cosNI * sqr(cosThetaM)));
 }
 
 /* Compute transfer matrix determinant |T1| = |dx1/dxn| (and |dh/dx| in the process) */
@@ -934,7 +934,7 @@ mnee_path_contribution(KernelGlobals kg,
     /* Evaluate product term inside eq.6 at solution interface. vi
      * divided by corresponding sampled pdf:
      * fr(vi)_do / pdf_dh(vi) x |do/dh| x |n.wo / n.h| */
-    const Spectrum bsdf_contribution = mnee_eval_bsdf_contribution(kg, v.bsdf, wi, wo);
+    const Spectrum bsdf_contribution = mnee_eval_bsdf_contribution(kg, *v.bsdf, wi, wo);
     throughput *= bsdf_contribution;
   }
 
@@ -1070,7 +1070,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
           }
 
           /* Setup differential geometry on vertex. */
-          mnee_setup_manifold_vertex(kg, mv, &bsdf, eta, h, probe_ray, probe_isect, sd_mnee);
+          mnee_setup_manifold_vertex(kg, mv, bsdf, eta, h, probe_ray, probe_isect, sd_mnee);
           break;
         }
       }

@@ -516,7 +516,7 @@ ccl_device
             }
 
             /* setup bsdf */
-            sd.runtime_flag |= bssrdf_setup(&sd, *bssrdf, path_flag, subsurface_method);
+            sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, subsurface_method);
           }
         }
       }
@@ -713,7 +713,7 @@ ccl_device
             bssrdf->anisotropy = subsurface.anisotropy;
 
             /* setup bsdf */
-            sd.runtime_flag |= bssrdf_setup(&sd, *bssrdf, path_flag, subsurface_method);
+            sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, subsurface_method);
           }
         }
       }
@@ -1352,7 +1352,7 @@ ccl_device
         bssrdf->alpha = saturatef(stack_load(stack, bsdf_data.roughness));
         bssrdf->anisotropy = stack_load(stack, bsdf_data.anisotropy);
 
-        sd.runtime_flag |= bssrdf_setup(&sd, *bssrdf, path_flag, type);
+        sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, type);
       }
 #else
       (void)bsdf_data;

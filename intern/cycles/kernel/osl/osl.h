@@ -135,7 +135,7 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
         static_cast<ccl_private const OSLClosureComponent *>(closure); \
     float3 albedo = one_float3(); \
     osl_closure_##lower##_setup(kg, \
-                                sd, \
+                                *sd, \
                                 ray_visibility, \
                                 path_flag, \
                                 weight * comp->weight, \

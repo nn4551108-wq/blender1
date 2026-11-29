@@ -266,7 +266,7 @@ ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData &sd, S
   return bssrdf;
 }
 
-ccl_device int bssrdf_setup(ccl_private ShaderData *sd,
+ccl_device int bssrdf_setup(ccl_private ShaderData &sd,
                             ccl_private Bssrdf &bssrdf,
                             const uint32_t path_flag,
                             ClosureType type)
@@ -313,7 +313,7 @@ ccl_device int bssrdf_setup(ccl_private ShaderData *sd,
 
   if (bssrdf_channels < SPECTRUM_CHANNELS) {
     /* Add diffuse BSDF if any radius too small. */
-    bsdf_diffuse_setup(*sd, bssrdf.N, diffuse_weight);
+    bsdf_diffuse_setup(sd, bssrdf.N, diffuse_weight);
   }
 
   /* Setup BSSRDF if radius is large enough. */
