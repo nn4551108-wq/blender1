@@ -139,7 +139,7 @@ void Scene::free_memory(bool final)
    * device data. */
   if (device) {
     object_manager->device_free(*device, dscene, true);
-    geometry_manager->device_free(device, dscene, true);
+    geometry_manager->device_free(*device, dscene, true);
     shader_manager->device_free(*device, dscene, *this);
     osl_manager->device_free(device, &dscene, this);
     light_manager->device_free(*device, dscene);

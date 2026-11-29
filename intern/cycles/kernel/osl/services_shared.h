@@ -784,14 +784,14 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   const OSLTextureHandleType type = OSL_TEXTURE_HANDLE_TYPE(texture_handle);
   const int image_texture_or_udim_id = OSL_TEXTURE_HANDLE_ID(texture_handle);
 
-  ccl_private ShaderData *sd = sg.sd;
+  ccl_private ShaderData &sd = *sg.sd;
   bool status = false;
 
   switch (type) {
     case OSLTextureHandleType::IMAGE: {
       const dual2 uv({s, t}, {dsdx, dtdx}, {dsdy, dtdy});
       const float4 rgba = kernel_image_interp_with_udim(
-          kg, *sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
+          kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
 
       rgba_to_nchannels(rgba, nchannels, result);
 
@@ -812,7 +812,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       if (nchannels >= 3 && state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
-        const float3 N = svm_bevel(kg, state, *sd, radius, num_samples);
+        const float3 N = svm_bevel(kg, state, sd, radius, num_samples);
         result[0] = N.x;
         result[1] = N.y;
         result[2] = N.z;
@@ -820,9 +820,9 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       }
 #else
       if (nchannels >= 3) {
-        result[0] = sd->N.x;
-        result[1] = sd->N.y;
-        result[2] = sd->N.z;
+        result[0] = sd.N.x;
+        result[1] = sd.N.y;
+        result[2] = sd.N.z;
         status = true;
       }
 #endif
@@ -846,7 +846,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         if (opt->tblur) {
           flags |= NODE_AO_GLOBAL_RADIUS;
         }
-        result[0] = svm_ao(kg, state, *sd, N, radius, num_samples, flags);
+        result[0] = svm_ao(kg, state, sd, N, radius, num_samples, flags);
         status = true;
       }
 #else

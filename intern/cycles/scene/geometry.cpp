@@ -271,10 +271,10 @@ void GeometryManager::update_interactive_motion(Scene &scene)
   }
 }
 
-void GeometryManager::update_osl_globals(Device *device, Scene *scene)
+void GeometryManager::update_osl_globals(Device &device, Scene &scene)
 {
 #ifdef WITH_OSL
-  OSLGlobals *og = device->get_cpu_osl_memory();
+  OSLGlobals *og = device.get_cpu_osl_memory();
   if (og == nullptr) {
     /* Can happen when rendering with multiple GPUs, but no CPU (in which case the name maps filled
      * below are not used anyway) */
@@ -284,9 +284,9 @@ void GeometryManager::update_osl_globals(Device *device, Scene *scene)
   og->object_name_map.clear();
   og->object_names.clear();
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
+  for (size_t i = 0; i < scene.objects.size(); i++) {
     /* set object name to object index map */
-    const Object &object = *scene->objects[i];
+    const Object &object = *scene.objects[i];
     og->object_name_map[object.name] = i;
     og->object_names.push_back(object.name);
   }
@@ -556,7 +556,7 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
       }
 
       Volume *volume = static_cast<Volume *>(geom);
-      create_volume_mesh(&scene, *volume, progress);
+      create_volume_mesh(scene, *volume, progress);
 
       /* always reallocate when we have a volume, as we need to rebuild the BVH */
       device_update_flags |= DEVICE_MESH_DATA_NEEDS_REALLOC;
@@ -997,7 +997,7 @@ void GeometryManager::device_update(Device &device,
   }
 
   /* Device update. */
-  device_free(&device, dscene, false);
+  device_free(device, dscene, false);
 
   const BVHLayout bvh_layout = BVHParams::best_bvh_layout(
       scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
@@ -1117,7 +1117,7 @@ void GeometryManager::device_update(Device &device,
    * data below. Freeing the attribute buffers uploaded earlier also keeps them from
    * overlapping with the temporary BVH building buffers, lowering peak memory usage. */
   if (displacement_done || curve_shadow_transparency_done) {
-    device_free(&device, dscene, false);
+    device_free(device, dscene, false);
   }
 
   /* Update the BVH even when there is no geometry so the kernel's BVH data is still valid,
@@ -1271,7 +1271,7 @@ void GeometryManager::device_update(Device &device,
   dscene.attributes_spherical_harmonics_rest.clear_modified();
 }
 
-void GeometryManager::device_free(Device *device, DeviceScene &dscene, bool force_free)
+void GeometryManager::device_free(Device &device, DeviceScene &dscene, bool force_free)
 {
   dscene.bvh_nodes.free_if_need_realloc(force_free);
   dscene.bvh_leaf_nodes.free_if_need_realloc(force_free);
@@ -1303,7 +1303,7 @@ void GeometryManager::device_free(Device *device, DeviceScene &dscene, bool forc
   dscene.data.bvh.bvh_layout = BVH_LAYOUT_NONE;
 
 #ifdef WITH_OSL
-  OSLGlobals *og = device->get_cpu_osl_memory();
+  OSLGlobals *og = device.get_cpu_osl_memory();
 
   if (og) {
     og->object_name_map.clear();

@@ -859,7 +859,7 @@ ccl_device int integrate_surface(KernelGlobals kg,
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 4
     if (kernel_data.kernel_features & KERNEL_FEATURE_PATH_GUIDING) {
       surface_shader_prepare_guiding(kg, state, sd, rng_state);
-      guiding_write_debug_passes(kg, state, &sd, render_buffer);
+      guiding_write_debug_passes(kg, state, sd, render_buffer);
     }
 #endif
     /* Direct light. */

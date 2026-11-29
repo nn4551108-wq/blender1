@@ -420,7 +420,7 @@ void BlenderSync::sync_volume(BObjectInfo &b_ob_info, Volume &volume)
     }
   }
 
-  volume.merge_grids(scene);
+  volume.merge_grids(*scene);
 
   /* Tag update. */
   volume.tag_update(*scene, true);

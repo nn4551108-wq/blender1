@@ -609,7 +609,7 @@ static void merge_scalar_grids_for_velocity(const Scene &scene, Volume &volume)
 
 /* ************************************************************************** */
 
-void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress)
+void GeometryManager::create_volume_mesh(const Scene &scene, Volume &volume, Progress &progress)
 {
   const string msg = string_printf("Computing Volume Mesh %s", volume.name.c_str());
   progress.set_status("Updating Mesh", msg);
@@ -676,7 +676,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
         nanovdb::HostBuffer::createFull(image->memory_size(), image->host_pointer));
 
     /* Add padding based on the maximum velocity vector. */
-    if (attr.std == ATTR_STD_VOLUME_VELOCITY && scene->need_motion() != Scene::MOTION_NONE) {
+    if (attr.std == ATTR_STD_VOLUME_VELOCITY && scene.need_motion() != Scene::MOTION_NONE) {
       pad_size = max(pad_size,
                      estimate_required_velocity_padding(grid, volume.get_velocity_scale()));
     }
@@ -695,7 +695,7 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
   /* Create mesh. */
   vector<float3> vertices;
   vector<int> indices;
-  const bool ray_marching = scene->integrator->get_volume_ray_marching();
+  const bool ray_marching = scene.integrator->get_volume_ray_marching();
   builder.create_mesh(vertices, indices, ray_marching);
 
   volume.resize_mesh(vertices.size(), indices.size() / 3);
@@ -717,10 +717,10 @@ void GeometryManager::create_volume_mesh(const Scene *scene, Volume &volume, Pro
 #endif /* defined(WITH_OPENVDB) && defined(WITH_NANOVDB) */
 }
 
-void Volume::merge_grids(const Scene *scene)
+void Volume::merge_grids(const Scene &scene)
 {
 #ifdef WITH_OPENVDB
-  merge_scalar_grids_for_velocity(*scene, *this);
+  merge_scalar_grids_for_velocity(scene, *this);
 #else
   (void)scene;
 #endif

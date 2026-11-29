@@ -938,7 +938,7 @@ int Camera::motion_step(const float time) const
   return -1;
 }
 
-void Camera::set_osl_camera(Scene *scene,
+void Camera::set_osl_camera(Scene &scene,
                             OSLCameraParamQuery &params,
                             const std::string &filepath,
                             const std::string &bytecode_hash,
@@ -946,18 +946,18 @@ void Camera::set_osl_camera(Scene *scene,
 {
 #ifdef WITH_OSL
   /* Ensure shading system exists before we try to load a shader. */
-  scene->osl_manager->shading_system_init(scene->shader_manager->get_scene_linear_interop_id());
+  scene.osl_manager->shading_system_init(scene.shader_manager->get_scene_linear_interop_id());
 
   /* Load the shader. */
   const char *hash;
 
   if (!filepath.empty()) {
-    hash = scene->osl_manager->shader_load_filepath(filepath);
+    hash = scene.osl_manager->shader_load_filepath(filepath);
   }
   else {
-    hash = scene->osl_manager->shader_test_loaded(bytecode_hash);
+    hash = scene.osl_manager->shader_test_loaded(bytecode_hash);
     if (!hash) {
-      hash = scene->osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
+      hash = scene.osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
     }
   }
 
@@ -972,7 +972,7 @@ void Camera::set_osl_camera(Scene *scene,
     changed = (script_name != hash);
     script_name = hash;
 
-    const OSLShaderInfo &info = *scene->osl_manager->shader_loaded_info(hash);
+    const OSLShaderInfo &info = *scene.osl_manager->shader_loaded_info(hash);
 
     /* Fetch parameter values. */
     std::set<ustring> used_params;
@@ -1044,7 +1044,7 @@ void Camera::set_osl_camera(Scene *scene,
 
   if (changed) {
     tag_modified();
-    scene->osl_manager->tag_update();
+    scene.osl_manager->tag_update();
   }
 #else
   (void)scene;
@@ -1055,7 +1055,7 @@ void Camera::set_osl_camera(Scene *scene,
 #endif
 }
 
-void Camera::clear_osl_camera(Scene *scene)
+void Camera::clear_osl_camera(Scene &scene)
 {
 #ifdef WITH_OSL
   if (script_name == "") {
@@ -1065,7 +1065,7 @@ void Camera::clear_osl_camera(Scene *scene)
   script_name = "";
   script_params.clear();
 
-  scene->osl_manager->tag_update();
+  scene.osl_manager->tag_update();
 #else
   (void)scene;
 #endif

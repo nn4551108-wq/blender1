@@ -618,7 +618,7 @@ ccl_device_forceinline void guiding_record_continuation_probability(
 ccl_device_forceinline void guiding_write_debug_passes(
     ccl_attr_maybe_unused KernelGlobals kg,
     ccl_attr_maybe_unused IntegratorState state,
-    ccl_attr_maybe_unused const ccl_private ShaderData *sd,
+    ccl_attr_maybe_unused const ccl_private ShaderData &sd,
     ccl_attr_maybe_unused ccl_global float *ccl_restrict render_buffer)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 4
@@ -641,8 +641,8 @@ ccl_device_forceinline void guiding_write_debug_passes(
   if (kernel_data.film.pass_guiding_avg_roughness != PASS_UNUSED) {
     float avg_roughness = 0.0f;
     float sum_sample_weight = 0.0f;
-    for (int i = 0; i < sd->num_closure; i++) {
-      const ccl_private ShaderClosure &sc = sd->closure[i];
+    for (int i = 0; i < sd.num_closure; i++) {
+      const ccl_private ShaderClosure &sc = sd.closure[i];
 
       if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
         continue;

@@ -634,10 +634,10 @@ static void blender_camera_sync(Camera &cam,
     if (bcam.type == CAMERA_CUSTOM) {
       BlenderCameraParamQuery params(bcam.custom_props);
       cam.set_osl_camera(
-          scene, params, bcam.custom_filepath, bcam.custom_bytecode_hash, bcam.custom_bytecode);
+          *scene, params, bcam.custom_filepath, bcam.custom_bytecode_hash, bcam.custom_bytecode);
     }
     else {
-      cam.clear_osl_camera(scene);
+      cam.clear_osl_camera(*scene);
     }
   }
 

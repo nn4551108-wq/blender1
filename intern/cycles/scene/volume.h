@@ -28,7 +28,7 @@ class Volume : public Mesh {
   NODE_SOCKET_API(float, velocity_scale)
 
   /* Merge attributes for efficiency, call right after creating them. */
-  void merge_grids(const Scene *scene);
+  void merge_grids(const Scene &scene);
 
   void clear(bool preserve_shaders = false) override;
 };

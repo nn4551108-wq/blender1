@@ -786,7 +786,7 @@ void GeometryManager::device_update_attributes(Device &device,
 
   /* create attribute lookup maps */
   if (scene.shader_manager->use_osl()) {
-    update_osl_globals(&device, &scene);
+    update_osl_globals(device, scene);
   }
 
   update_svm_attributes(device, dscene, scene, geom_attributes, object_attributes);

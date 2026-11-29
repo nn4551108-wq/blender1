@@ -286,19 +286,19 @@ void CPUDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
       bvh->params.bvh_layout == BVH_LAYOUT_MULTI_HIPRT_EMBREE ||
       bvh->params.bvh_layout == BVH_LAYOUT_MULTI_EMBREEGPU_EMBREE)
   {
-    BVHEmbree *const bvh_embree = static_cast<BVHEmbree *>(bvh);
+    BVHEmbree &bvh_embree = *static_cast<BVHEmbree *>(bvh);
     if (refit) {
-      bvh_embree->refit(progress);
+      bvh_embree.refit(progress);
     }
     else {
-      bvh_embree->build(progress, &stats, embree_device);
+      bvh_embree.build(progress, &stats, embree_device);
     }
 
     if (bvh->params.top_level) {
 #  if RTC_VERSION >= 40400
-      embree_traversable = rtcGetSceneTraversable(bvh_embree->scene);
+      embree_traversable = rtcGetSceneTraversable(bvh_embree.scene);
 #  else
-      embree_traversable = bvh_embree->scene;
+      embree_traversable = bvh_embree.scene;
 #  endif
     }
   }

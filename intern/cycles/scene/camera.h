@@ -242,12 +242,12 @@ class Camera : public Node {
 
   bool set_screen_size(int width, int height);
 
-  void set_osl_camera(Scene *scene,
+  void set_osl_camera(Scene &scene,
                       OSLCameraParamQuery &params,
                       const std::string &filepath,
                       const std::string &bytecode_hash = "",
                       const std::string &bytecode = "");
-  void clear_osl_camera(Scene *scene);
+  void clear_osl_camera(Scene &scene);
 
  private:
   /* Private utility functions. */

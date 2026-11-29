@@ -275,7 +275,7 @@ class GeometryManager {
   /* Device Updates */
   void device_update_preprocess(Device &device, Scene &scene, Progress &progress);
   void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
-  void device_free(Device *device, DeviceScene &dscene, bool force_free);
+  void device_free(Device &device, DeviceScene &dscene, bool force_free);
 
   /* Updates */
   void tag_update(Scene &scene, const uint32_t flag);
@@ -288,10 +288,10 @@ class GeometryManager {
  protected:
   bool displace(Device &device, const Scene &scene, Mesh &mesh, Progress &progress) const;
 
-  void create_volume_mesh(const Scene *scene, Volume &volume, Progress &progress);
+  void create_volume_mesh(const Scene &scene, Volume &volume, Progress &progress);
 
   /* Attributes */
-  void update_osl_globals(Device *device, Scene *scene);
+  void update_osl_globals(Device &device, Scene &scene);
   void update_svm_attributes(const Device &device,
                              DeviceScene &dscene,
                              Scene &scene,

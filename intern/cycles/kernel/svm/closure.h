@@ -413,7 +413,7 @@ ccl_device
                   stack_load(stack, data.transmission_dispersion_abbe_number), CLOSURE_EPS);
               const float inv_abbe = dispersion_scale / abbe_number;
               bsdf->ior = backfacing ? 1.0f / ior : ior;
-              bsdf->ior = bsdf_glass_ior(&sd, bsdf->ior, inv_abbe);
+              bsdf->ior = bsdf_glass_ior(sd, bsdf->ior, inv_abbe);
               *fresnel = generalized_schlick_setup(ior,
                                                    reflective_caustics,
                                                    refractive_caustics,
@@ -637,7 +637,7 @@ ccl_device
               const float abbe_number = fmaxf(
                   stack_load(stack, data.transmission_dispersion_abbe_number), CLOSURE_EPS);
               const float inv_abbe = dispersion_scale / abbe_number;
-              bsdf->ior = bsdf_glass_ior(&sd, specular.ior, inv_abbe);
+              bsdf->ior = bsdf_glass_ior(sd, specular.ior, inv_abbe);
               bsdf->T = geometry_tangent;
               bsdf->alpha_x = specular_alpha.x;
               bsdf->alpha_y = specular_alpha.y;

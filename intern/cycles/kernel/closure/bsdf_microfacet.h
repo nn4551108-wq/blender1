@@ -349,16 +349,16 @@ ccl_device_forceinline float3 microfacet_ggx_sample_vndf(const float3 wi,
 
 /* Calculate ior of potentially dispersive materials, using Cauchy empirical formula. Input ior is
  * the ior at the Fraunhofer d spectral line, after applying backface flipping. */
-ccl_device_inline float bsdf_glass_ior(ccl_private ShaderData *sd, float ior, const float inv_abbe)
+ccl_device_inline float bsdf_glass_ior(ccl_private ShaderData &sd, float ior, const float inv_abbe)
 {
 #ifdef __SPECTRAL__
-  if (!(sd->shader_flag & SD_REQUIRES_WAVELENGTH) || (inv_abbe == 0.0f)) {
+  if (!(sd.shader_flag & SD_REQUIRES_WAVELENGTH) || (inv_abbe == 0.0f)) {
     return ior;
   }
 
-  const bool backfacing = sd->runtime_flag & SR_BACKFACING;
+  const bool backfacing = sd.runtime_flag & SR_BACKFACING;
 
-  sd->runtime_flag |= SR_BSDF_HAS_DISPERSION;
+  sd.runtime_flag |= SR_BSDF_HAS_DISPERSION;
   ior = backfacing ? 1.0f / ior : ior;
 
   /* Wavelengths of the Fraunhofer spectral lines in um. */
@@ -373,7 +373,7 @@ ccl_device_inline float bsdf_glass_ior(ccl_private ShaderData *sd, float ior, co
   const float B = (ior - 1.0f) * inv_abbe * fac;
   const float A = ior - B * inv_lambda_d_sq;
 
-  const float wavelength = sample_wavelength(sd->rand_wavelength);
+  const float wavelength = sample_wavelength(sd.rand_wavelength);
 
   /* OpenPBR Surface specification v1.1, Eq. (55). */
   ior = A + B / sqr(wavelength);
