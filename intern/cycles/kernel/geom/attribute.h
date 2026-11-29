@@ -39,7 +39,7 @@ ccl_device_inline uint object_attribute_map_offset(KernelGlobals kg, const int o
   return kernel_data_fetch(objects, object).attribute_map_offset;
 }
 
-ccl_device bool find_attr_offset(const ccl_global AttributeMap attributes_map[],
+ccl_device bool find_attr_offset(const ccl_global AttributeMap *attributes_map,
                                  ccl_private uint &attr_offset,
                                  const uint64_t id)
 {
