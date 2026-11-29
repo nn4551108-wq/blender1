@@ -40,19 +40,17 @@ ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData &sd)
     }
 
     for (int j = i + 1; j < sd.num_closure; j++) {
-      ccl_private ShaderClosure *scj = &sd.closure[j];
-      if (!volume_phase_equal(sci, *scj)) {
+      ccl_private const ShaderClosure &scj = sd.closure[j];
+      if (!volume_phase_equal(sci, scj)) {
         continue;
       }
 
-      sci.weight += scj->weight;
-      sci.sample_weight += scj->sample_weight;
+      sci.weight += scj.weight;
+      sci.sample_weight += scj.sample_weight;
 
-      const int size = sd.num_closure - (j + 1);
-      if (size > 0) {
-        for (int k = 0; k < size; k++) {
-          scj[k] = scj[k + 1];
-        }
+      /* Remove the merged closure, shifting the remaining ones. */
+      for (int k = j; k < sd.num_closure - 1; k++) {
+        sd.closure[k] = sd.closure[k + 1];
       }
 
       sd.num_closure--;
