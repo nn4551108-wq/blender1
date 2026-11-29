@@ -13,7 +13,9 @@
 #include "solve.hh"
 
 #include "clang/Tooling/JSONCompilationDatabase.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -92,7 +94,7 @@ static cl::opt<bool> allow_errors("allow-errors",
                                   cl::cat(category));
 
 /** Bump when the fact format or extraction changes. */
-static const char *fact_version = "rr-facts-1";
+static const char *fact_version = "rr-facts-2";
 
 static bool starts_with_path(const std::string &file, const std::string &prefix)
 {
@@ -168,12 +170,35 @@ static std::string file_hash(const std::string &path)
   return hash;
 }
 
-static bool read_cache(const std::string &path, const std::string &stamp, CacheEntry &r_entry)
+/* Cache files are zstd compressed, preceded by the uncompressed size. Facts are
+ * highly repetitive, uncompressed they take tens of gigabytes for all of Blender. */
+static bool read_compressed(const std::string &path, std::string &r_text)
 {
-  std::ifstream in(path);
-  if (!in) {
+  auto buffer = llvm::MemoryBuffer::getFile(path);
+  if (!buffer || (*buffer)->getBufferSize() < sizeof(uint64_t)) {
     return false;
   }
+  const llvm::StringRef data = (*buffer)->getBuffer();
+  uint64_t size = 0;
+  memcpy(&size, data.data(), sizeof(size));
+  llvm::SmallVector<uint8_t, 0> text;
+  if (llvm::Error error = llvm::compression::zstd::decompress(
+          llvm::arrayRefFromStringRef(data.drop_front(sizeof(size))), text, size))
+  {
+    llvm::consumeError(std::move(error));
+    return false;
+  }
+  r_text.assign(text.begin(), text.end());
+  return true;
+}
+
+static bool read_cache(const std::string &path, const std::string &stamp, CacheEntry &r_entry)
+{
+  std::string text;
+  if (!read_compressed(path, text)) {
+    return false;
+  }
+  std::istringstream in(text);
   std::string line;
   if (!std::getline(in, line) || (line != stamp && !stale_cache)) {
     return false;
@@ -203,7 +228,7 @@ static void write_cache(const std::string &path, const std::string &stamp, const
 {
   const std::string tmp = path + ".tmp";
   {
-    std::ofstream out(tmp);
+    std::ostringstream out;
     out << stamp << "\n";
     for (const std::string &dep : entry.dependencies) {
       out << dep << "\t" << file_stamp(dep) << "\t" << file_hash(dep) << "\n";
@@ -212,6 +237,14 @@ static void write_cache(const std::string &path, const std::string &stamp, const
     for (const std::string &fact : entry.facts) {
       out << fact << "\n";
     }
+
+    const std::string text = out.str();
+    llvm::SmallVector<uint8_t, 0> compressed;
+    llvm::compression::zstd::compress(llvm::arrayRefFromStringRef(text), compressed, 3);
+    const uint64_t size = text.size();
+    std::ofstream file(tmp, std::ios::binary);
+    file.write(reinterpret_cast<const char *>(&size), sizeof(size));
+    file.write(reinterpret_cast<const char *>(compressed.data()), compressed.size());
   }
   llvm::sys::fs::rename(tmp, path);
 }
@@ -282,11 +315,15 @@ static bool is_osl_directory(const std::string &dir)
   return osl;
 }
 
-/** Extract facts for all translation units in the scan paths, using the cache. */
-static std::vector<std::string> extract_all(const clang::tooling::CompilationDatabase &db,
-                                            const std::vector<std::string> &scan,
-                                            const std::string &stamp,
-                                            int &r_failed)
+/**
+ * Extract facts for all translation units in the scan paths, using the cache,
+ * and add them to the solver.
+ */
+static void extract_all(const clang::tooling::CompilationDatabase &db,
+                        const std::vector<std::string> &scan,
+                        const std::string &stamp,
+                        rr::Solver &solver,
+                        int &r_failed)
 {
   std::vector<std::string> files;
   for (const std::string &file : db.getAllFiles()) {
@@ -306,7 +343,9 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
     extra_args.push_back("-resource-dir=" + resource_dir);
   }
 
-  std::vector<CacheEntry> entries(files.size());
+  /* Cache file of each successful translation unit. */
+  std::vector<std::string> cache_paths(files.size());
+  std::set<std::string> parsed_files;
   std::atomic<int> extracted(0), cached(0), failed(0);
   std::mutex output_mutex;
 
@@ -324,11 +363,16 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
       const std::string key = sha1_hex(file + "\n" + command_text);
       const std::string cache_path = cache_dir + "/" + key + ".facts";
 
-      if (read_cache(cache_path, stamp, entries[i])) {
+      /* Facts are not kept in memory, with duplicates they don't fit. */
+      CacheEntry entry;
+      if (read_cache(cache_path, stamp, entry)) {
         cached++;
+        cache_paths[i] = cache_path;
+        std::lock_guard<std::mutex> lock(output_mutex);
+        parsed_files.insert(entry.dependencies.begin(), entry.dependencies.end());
         return;
       }
-      entries[i] = {};
+      entry = {};
       rr::TUResult result = rr::extract_translation_unit(db, file, extra_args);
       if (!result.parsed || !result.errors.empty()) {
         /* Facts would be incomplete, which is unsafe. Not cached so the
@@ -341,9 +385,14 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
         }
         return;
       }
-      entries[i].facts = std::move(result.facts);
-      entries[i].dependencies = std::move(result.dependencies);
-      write_cache(cache_path, stamp, entries[i]);
+      entry.facts = std::move(result.facts);
+      entry.dependencies = std::move(result.dependencies);
+      write_cache(cache_path, stamp, entry);
+      cache_paths[i] = cache_path;
+      {
+        std::lock_guard<std::mutex> lock(output_mutex);
+        parsed_files.insert(entry.dependencies.begin(), entry.dependencies.end());
+      }
       const int done = ++extracted;
       if (verbose || done % 20 == 0) {
         std::lock_guard<std::mutex> lock(output_mutex);
@@ -355,11 +404,25 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
   llvm::errs() << "Translation units: " << files.size() << " (" << extracted << " extracted, "
                << cached << " cached, " << failed << " failed)\n";
 
-  std::vector<std::string> facts;
-  std::set<std::string> parsed_files;
-  for (CacheEntry &entry : entries) {
-    facts.insert(facts.end(), entry.facts.begin(), entry.facts.end());
-    parsed_files.insert(entry.dependencies.begin(), entry.dependencies.end());
+  /* In file order, so results don't depend on thread timing. */
+  for (const std::string &cache_path : cache_paths) {
+    if (cache_path.empty()) {
+      continue;
+    }
+    std::string text;
+    if (!read_compressed(cache_path, text)) {
+      llvm::report_fatal_error(llvm::Twine("Failed to read ") + cache_path);
+    }
+    /* The facts follow the stamp and dependencies. */
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line) && line != "---") {
+    }
+    std::vector<std::string> facts;
+    while (std::getline(in, line)) {
+      facts.push_back(line);
+    }
+    solver.add_facts(facts);
   }
 
   /* Source files that no translation unit includes: GPU kernels, other
@@ -380,8 +443,7 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
         /* OSL shader headers, a different language with its own functions. */
         continue;
       }
-      const std::vector<std::string> file_facts = rr::extract_unparsed_file(path);
-      facts.insert(facts.end(), file_facts.begin(), file_facts.end());
+      solver.add_facts(rr::extract_unparsed_file(path));
       unparsed++;
       if (verbose) {
         llvm::errs() << "Unparsed: " << path << "\n";
@@ -390,7 +452,6 @@ static std::vector<std::string> extract_all(const clang::tooling::CompilationDat
   }
   llvm::errs() << "Unparsed source files: " << unparsed << "\n";
   r_failed = failed;
-  return facts;
 }
 
 /**
@@ -553,8 +614,9 @@ int main(int argc, const char **argv)
   options.enable_const = mode.find("const") != std::string::npos;
   options.enable_ref = mode.find("ref") != std::string::npos;
 
+  rr::Solver solver(options);
   int failed = 0;
-  const std::vector<std::string> facts = extract_all(*db, scan, tool_stamp(argv[0]), failed);
+  extract_all(*db, scan, tool_stamp(argv[0]), solver, failed);
   if (stale_cache && command == "apply") {
     llvm::errs() << "Not applying edits from stale facts\n";
     return 1;
@@ -565,8 +627,6 @@ int main(int argc, const char **argv)
     return 1;
   }
 
-  rr::Solver solver(options);
-  solver.add_facts(facts);
   solver.solve();
 
   if (command == "explain") {
