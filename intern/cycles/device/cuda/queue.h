@@ -19,7 +19,7 @@ class device_memory;
 /* Base class for CUDA queues. */
 class CUDADeviceQueue : public DeviceQueue {
  public:
-  CUDADeviceQueue(CUDADevice *device);
+  CUDADeviceQueue(CUDADevice &device);
   ~CUDADeviceQueue() override;
 
   int num_sort_partitions(int max_num_paths, uint max_scene_shaders) const override;

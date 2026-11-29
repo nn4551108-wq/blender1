@@ -19,7 +19,7 @@ class device_memory;
 /* Base class for HIP queues. */
 class HIPDeviceQueue : public DeviceQueue {
  public:
-  HIPDeviceQueue(HIPDevice *device);
+  HIPDeviceQueue(HIPDevice &device);
   ~HIPDeviceQueue() override;
 
   void init_execution() override;

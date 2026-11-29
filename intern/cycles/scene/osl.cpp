@@ -45,7 +45,7 @@ std::atomic<int> OSLCompiler::texture_shared_unique_id = 0;
 
 /* Shader Manager */
 
-OSLManager::OSLManager(Device *device) : device_(device), need_update_(true) {}
+OSLManager::OSLManager(Device &device) : device_(&device), need_update_(true) {}
 
 OSLManager::~OSLManager()
 {
@@ -1681,7 +1681,7 @@ void OSLCompiler::parameter_texture_ies(const char *name, const int svm_slot)
 
 #else
 
-OSLManager::OSLManager(Device * /*device*/) {}
+OSLManager::OSLManager(Device & /*device*/) {}
 OSLManager::~OSLManager() {}
 
 void OSLManager::free_memory() {}

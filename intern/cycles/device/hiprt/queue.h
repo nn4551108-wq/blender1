@@ -17,7 +17,7 @@ class HIPRTDevice;
 
 class HIPRTDeviceQueue : public HIPDeviceQueue {
  public:
-  HIPRTDeviceQueue(HIPRTDevice *device);
+  HIPRTDeviceQueue(HIPRTDevice &device);
   ~HIPRTDeviceQueue() override = default;
 
   int num_concurrent_states(const size_t state_size) const override;

@@ -20,8 +20,8 @@ struct KernelExecutionInfo {
 
 /* OneapiDeviceQueue */
 
-OneapiDeviceQueue::OneapiDeviceQueue(OneapiDevice *device)
-    : DeviceQueue(device), oneapi_device_(device)
+OneapiDeviceQueue::OneapiDeviceQueue(OneapiDevice &device)
+    : DeviceQueue(device), oneapi_device_(&device)
 {
 }
 

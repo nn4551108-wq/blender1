@@ -18,13 +18,13 @@ HIPDeviceGraphicsInterop::HIPDeviceGraphicsInterop(HIPDeviceQueue *queue)
 
 HIPDeviceGraphicsInterop::~HIPDeviceGraphicsInterop()
 {
-  HIPContextScope scope(device_);
+  HIPContextScope scope(*device_);
   free();
 }
 
 void HIPDeviceGraphicsInterop::set_buffer(GraphicsInteropBuffer &interop_buffer)
 {
-  HIPContextScope scope(device_);
+  HIPContextScope scope(*device_);
 
   if (interop_buffer.is_empty()) {
     free();
@@ -66,7 +66,7 @@ device_ptr HIPDeviceGraphicsInterop::map()
   hipDeviceptr_t hip_buffer = 0;
 
   if (hip_graphics_resource_) {
-    HIPContextScope scope(device_);
+    HIPContextScope scope(*device_);
     size_t bytes;
 
     hip_device_assert(device_,
@@ -91,7 +91,7 @@ device_ptr HIPDeviceGraphicsInterop::map()
 void HIPDeviceGraphicsInterop::unmap()
 {
   if (hip_graphics_resource_) {
-    HIPContextScope scope(device_);
+    HIPContextScope scope(*device_);
 
     hip_device_assert(device_,
                       hipGraphicsUnmapResources(1, &hip_graphics_resource_, queue_->stream()));

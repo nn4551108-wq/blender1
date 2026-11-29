@@ -173,7 +173,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
 
   // Enable peer access in both directions
   {
-    const HIPContextScope scope(this);
+    const HIPContextScope scope(*this);
     hipError_t result = hipCtxEnablePeerAccess(peer_device_hip.hipContext, 0);
     if (result != hipSuccess) {
       set_error(string_printf("Failed to enable peer access on HIP context (%s)",
@@ -182,7 +182,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
     }
   }
   {
-    const HIPContextScope scope(&peer_device_hip);
+    const HIPContextScope scope(peer_device_hip);
     hipError_t result = hipCtxEnablePeerAccess(hipContext, 0);
     if (result != hipSuccess) {
       set_error(string_printf("Failed to enable peer access on HIP context (%s)",
@@ -392,7 +392,7 @@ bool HIPDevice::load_kernels(const uint64_t kernel_features)
   }
 
   /* open module */
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   string fatbin_data;
   hipError_t result;
@@ -425,7 +425,7 @@ void HIPDevice::reserve_local_memory(const uint64_t kernel_features)
   size_t total = 0, free_before = 0, free_after = 0;
 
   {
-    HIPContextScope scope(this);
+    HIPContextScope scope(*this);
     hipMemGetInfo(&free_before, &total);
   }
 
@@ -451,7 +451,7 @@ void HIPDevice::reserve_local_memory(const uint64_t kernel_features)
   }
 
   {
-    HIPContextScope scope(this);
+    HIPContextScope scope(*this);
     hipMemGetInfo(&free_after, &total);
   }
 
@@ -472,14 +472,14 @@ void HIPDevice::reserve_local_memory(const uint64_t kernel_features)
 
 void HIPDevice::get_device_memory_info(size_t &total, size_t &free)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hipMemGetInfo(&free, &total);
 }
 
 bool HIPDevice::alloc_device(void *&device_pointer, const size_t size)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hipError_t mem_alloc_result = hipMalloc((hipDeviceptr_t *)&device_pointer, size);
   return mem_alloc_result == hipSuccess;
@@ -487,14 +487,14 @@ bool HIPDevice::alloc_device(void *&device_pointer, const size_t size)
 
 void HIPDevice::free_device(void *device_pointer)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hip_assert(hipFree((hipDeviceptr_t)device_pointer));
 }
 
 bool HIPDevice::shared_alloc(void *&shared_pointer, const size_t size)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hipError_t mem_alloc_result = hipHostMalloc(
       &shared_pointer, size, hipHostMallocMapped | hipHostMallocWriteCombined);
@@ -504,14 +504,14 @@ bool HIPDevice::shared_alloc(void *&shared_pointer, const size_t size)
 
 void HIPDevice::shared_free(void *shared_pointer, const size_t /*size*/)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hipHostFree(shared_pointer);
 }
 
 void *HIPDevice::shared_to_device_pointer(const void *shared_pointer)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   void *device_pointer = nullptr;
   hip_assert(
       hipHostGetDevicePointer((hipDeviceptr_t *)&device_pointer, (void *)shared_pointer, 0));
@@ -520,7 +520,7 @@ void *HIPDevice::shared_to_device_pointer(const void *shared_pointer)
 
 void HIPDevice::copy_host_to_device(void *device_pointer, void *host_pointer, const size_t size)
 {
-  const HIPContextScope scope(this);
+  const HIPContextScope scope(*this);
 
   hip_assert(hipMemcpyHtoD((hipDeviceptr_t)device_pointer, host_pointer, size));
 }
@@ -583,7 +583,7 @@ void HIPDevice::mem_copy_from(
     const size_t offset = elem * y * w;
 
     if (mem.device_pointer) {
-      const HIPContextScope scope(this);
+      const HIPContextScope scope(*this);
       hip_assert(hipMemcpyDtoH(
           (char *)mem.host_pointer + offset, (hipDeviceptr_t)mem.device_pointer + offset, size));
     }
@@ -603,7 +603,7 @@ void HIPDevice::mem_zero(device_memory &mem)
   }
 
   if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
-    const HIPContextScope scope(this);
+    const HIPContextScope scope(*this);
     hip_assert(hipMemsetD8((hipDeviceptr_t)mem.device_pointer, 0, mem.memory_size()));
   }
   else if (mem.host_pointer) {
@@ -631,7 +631,7 @@ device_ptr HIPDevice::mem_alloc_sub_ptr(device_memory &mem, const size_t offset,
 
 void HIPDevice::const_copy_to(const char *name, void *host, const size_t size)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   hipDeviceptr_t mem;
   size_t bytes;
 
@@ -707,7 +707,7 @@ static hip_Memcpy2D tex_2d_copy_param(const device_image &mem, const int pitch_a
 
 void HIPDevice::image_alloc(device_image &mem)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   hipTextureAddressMode address_mode = hipAddressModeWrap;
   switch (mem.info.extension) {
@@ -867,7 +867,7 @@ void HIPDevice::image_copy_to(device_image &mem)
   else {
     /* Resident and fully allocated, only copy. */
     if (mem.data_height > 0) {
-      HIPContextScope scope(this);
+      HIPContextScope scope(*this);
       const hip_Memcpy2D param = tex_2d_copy_param(mem, pitch_alignment);
       hip_assert(hipDrvMemcpy2DUnaligned(&param));
     }
@@ -879,7 +879,7 @@ void HIPDevice::image_copy_to(device_image &mem)
 
 void HIPDevice::image_free(device_image &mem)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   thread_scoped_lock lock(device_mem_map_mutex);
 
   /* Check if the memory was allocated for this device. */
@@ -922,7 +922,7 @@ void HIPDevice::image_free(device_image &mem)
 
 unique_ptr<DeviceQueue> HIPDevice::gpu_queue_create()
 {
-  return make_unique<HIPDeviceQueue>(this);
+  return make_unique<HIPDeviceQueue>(*this);
 }
 
 bool HIPDevice::should_use_graphics_interop(const GraphicsInteropDevice &interop_device,
@@ -934,7 +934,7 @@ bool HIPDevice::should_use_graphics_interop(const GraphicsInteropDevice &interop
     return false;
   }
 
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   switch (interop_device.type) {
     case GraphicsInteropDevice::OPENGL: {
@@ -999,7 +999,7 @@ int HIPDevice::get_max_num_threads_per_multiprocessor()
 
 bool HIPDevice::get_device_attribute(hipDeviceAttribute_t attribute, int *value)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   return hipDeviceGetAttribute(value, attribute, hipDevice) == hipSuccess;
 }

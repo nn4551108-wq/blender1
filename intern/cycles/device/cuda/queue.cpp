@@ -17,16 +17,16 @@ CCL_NAMESPACE_BEGIN
 
 /* CUDADeviceQueue */
 
-CUDADeviceQueue::CUDADeviceQueue(CUDADevice *device)
-    : DeviceQueue(device), cuda_device_(device), cuda_stream_(nullptr)
+CUDADeviceQueue::CUDADeviceQueue(CUDADevice &device)
+    : DeviceQueue(device), cuda_device_(&device), cuda_stream_(nullptr)
 {
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   cuda_device_assert(cuda_device_, cuStreamCreate(&cuda_stream_, CU_STREAM_NON_BLOCKING));
 }
 
 CUDADeviceQueue::~CUDADeviceQueue()
 {
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   cuStreamDestroy(cuda_stream_);
 }
 
@@ -72,7 +72,7 @@ void CUDADeviceQueue::init_execution()
   /* Synchronize all textures and memory copies before executing task.
    * Use default stream (nullptr) since that's what we will synchronize
    * here to ensure all scene data is copied. */
-  CUDAContextScope scope(cuda_device_);
+  CUDAContextScope scope(*cuda_device_);
   cuda_device_->load_image_info(nullptr);
   cuda_device_assert(cuda_device_, cuCtxSynchronize());
 
@@ -81,7 +81,7 @@ void CUDADeviceQueue::init_execution()
 
 void CUDADeviceQueue::load_image_info()
 {
-  CUDAContextScope scope(cuda_device_);
+  CUDAContextScope scope(*cuda_device_);
   cuda_device_->load_image_info(this);
 }
 
@@ -95,7 +95,7 @@ bool CUDADeviceQueue::enqueue(DeviceKernel kernel,
 
   debug_enqueue_begin(kernel, work_size);
 
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
 
   /* Update image info in case integrator memory alloc caused texture to move to host. */
   if (cuda_device_->load_image_info(nullptr)) {
@@ -161,7 +161,7 @@ bool CUDADeviceQueue::synchronize()
     return false;
   }
 
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   assert_success(cuStreamSynchronize(cuda_stream_), "synchronize");
 
   debug_synchronize();
@@ -191,7 +191,7 @@ void CUDADeviceQueue::zero_to_device(device_memory &mem)
   device_ptr d_ptr = mem.device->mem_device_ptr(mem, cuda_device_);
   assert(d_ptr != 0);
 
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   assert_success(cuMemsetD8Async((CUdeviceptr)d_ptr, 0, mem.memory_size(), cuda_stream_),
                  "zero_to_device");
 }
@@ -223,7 +223,7 @@ void CUDADeviceQueue::copy_to_device(device_memory &mem)
   }
 
   /* Copy memory to device. */
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   assert_success(
       cuMemcpyHtoDAsync((CUdeviceptr)d_ptr, mem.host_pointer, mem.memory_size(), cuda_stream_),
       "copy_to_device");
@@ -245,7 +245,7 @@ void CUDADeviceQueue::copy_from_device(device_memory &mem)
   }
 
   /* Copy memory from device. */
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   assert_success(
       cuMemcpyDtoHAsync(
           mem.host_pointer, (CUdeviceptr)mem.device_pointer, mem.memory_size(), cuda_stream_),
@@ -263,7 +263,7 @@ void *CUDADeviceQueue::copy_from_device_synchronized(device_memory &mem, vector<
   device_ptr d_ptr = mem.device->mem_device_ptr(mem, cuda_device_);
   assert(d_ptr != 0);
 
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
   assert_success(
       cuMemcpyDtoHAsync(storage.data(), (CUdeviceptr)d_ptr, mem.memory_size(), cuda_stream_),
       "copy_from_device_synchronized");

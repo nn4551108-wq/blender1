@@ -56,7 +56,7 @@ Scene ::Scene(const SceneParams &params_, Device &device)
 {
   memset((void *)&dscene.data, 0, sizeof(dscene.data));
 
-  osl_manager = make_unique<OSLManager>(&device);
+  osl_manager = make_unique<OSLManager>(device);
   shader_manager = ShaderManager::create(device.info.has_osl ? params.shadingsystem :
                                                                SHADINGSYSTEM_SVM);
 

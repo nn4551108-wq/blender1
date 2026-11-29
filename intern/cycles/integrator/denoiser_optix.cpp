@@ -45,7 +45,7 @@ bool OptiXDenoiser::denoise_buffer(const BufferParams &buffer_params,
                                    const float2 pixel_jitter)
 {
   OptiXDevice *const optix_device = static_cast<OptiXDevice *>(denoiser_device_);
-  const CUDAContextScope scope(optix_device);
+  const CUDAContextScope scope(*optix_device);
 
   return DenoiserGPU::denoise_buffer(buffer_params,
                                      denoised_buffer_params,

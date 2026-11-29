@@ -123,7 +123,7 @@ HIPRTDevice::HIPRTDevice(const DeviceInfo &info,
       hiprt_blas_ptr(*this, "hiprt_blas_ptr", MEM_READ_WRITE),
       blas_ptr(*this, "blas_ptr", MEM_GLOBAL)
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   global_stack_buffer = {0};
   hiprtContextCreationInput hiprt_context_input = {nullptr};
   hiprt_context_input.ctxt = hipContext;
@@ -154,7 +154,7 @@ HIPRTDevice::HIPRTDevice(const DeviceInfo &info,
 
 HIPRTDevice::~HIPRTDevice()
 {
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   free_bvh_memory_delayed();
   user_instance_id.free();
   prim_visibility.free();
@@ -176,7 +176,7 @@ HIPRTDevice::~HIPRTDevice()
 
 unique_ptr<DeviceQueue> HIPRTDevice::gpu_queue_create()
 {
-  return make_unique<HIPRTDeviceQueue>(this);
+  return make_unique<HIPRTDeviceQueue>(*this);
 }
 
 string HIPRTDevice::compile_kernel_get_common_cflags(const uint64_t kernel_features)
@@ -334,7 +334,7 @@ bool HIPRTDevice::load_kernels(const uint64_t kernel_features)
   }
 
   /* open module */
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   string fatbin_data;
   hipError_t result;
@@ -365,7 +365,7 @@ void HIPRTDevice::const_copy_to(const char *name, void *host, const size_t size)
   /* Set constant memory for HIP module. */
   HIPDevice::const_copy_to(name, host, size);
 
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
   hipDeviceptr_t mem;
   size_t bytes;
 
@@ -916,7 +916,7 @@ void HIPRTDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
   progress.set_substatus("Building HIPRT acceleration structure");
 
   BVHHIPRT *bvh_rt = static_cast<BVHHIPRT *>(bvh);
-  HIPContextScope scope(this);
+  HIPContextScope scope(*this);
 
   if (!bvh_rt->is_tlas()) {
     const vector<Geometry *> &geometry = bvh_rt->geometry;

@@ -9,9 +9,9 @@
 
 CCL_NAMESPACE_BEGIN
 
-HIPContextScope::HIPContextScope(HIPDevice *device) : device(device)
+HIPContextScope::HIPContextScope(HIPDevice &device) : device(&device)
 {
-  hip_device_assert(device, hipCtxPushCurrent(device->hipContext));
+  hip_device_assert(this->device, hipCtxPushCurrent(device.hipContext));
 }
 
 HIPContextScope::~HIPContextScope()

@@ -16,9 +16,8 @@
 
 CCL_NAMESPACE_BEGIN
 
-DeviceQueue::DeviceQueue(Device *device) : device(device)
+DeviceQueue::DeviceQueue(Device &device) : device(&device)
 {
-  DCHECK_NE(device, nullptr);
   is_per_kernel_performance_ = getenv("CYCLES_DEBUG_PER_KERNEL_PERFORMANCE");
 }
 

@@ -57,7 +57,7 @@ struct OSLShaderInfo {
 
 class OSLManager {
  public:
-  OSLManager(Device *device);
+  OSLManager(Device &device);
   ~OSLManager();
 
   static void free_memory();

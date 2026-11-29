@@ -1329,7 +1329,7 @@ void MetalDevice::image_free(device_image &mem)
 
 unique_ptr<DeviceQueue> MetalDevice::gpu_queue_create()
 {
-  return make_unique<MetalDeviceQueue>(this);
+  return make_unique<MetalDeviceQueue>(*this);
 }
 
 bool MetalDevice::should_use_graphics_interop(const GraphicsInteropDevice &interop_device,

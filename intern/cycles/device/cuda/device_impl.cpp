@@ -195,7 +195,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
 
   // Enable peer access in both directions
   {
-    const CUDAContextScope scope(this);
+    const CUDAContextScope scope(*this);
     CUresult result = cuCtxEnablePeerAccess(peer_device_cuda.cuContext, 0);
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED) {
       set_error(string_printf("Failed to enable peer access on CUDA context (%s)",
@@ -204,7 +204,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
     }
   }
   {
-    const CUDAContextScope scope(&peer_device_cuda);
+    const CUDAContextScope scope(peer_device_cuda);
     CUresult result = cuCtxEnablePeerAccess(cuContext, 0);
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED) {
       set_error(string_printf("Failed to enable peer access on CUDA context (%s)",
@@ -459,7 +459,7 @@ bool CUDADevice::load_kernels(const uint64_t kernel_features)
   }
 
   /* open module */
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   string cubin_data;
   CUresult result;
@@ -492,7 +492,7 @@ void CUDADevice::reserve_local_memory(const uint64_t kernel_features)
   size_t total = 0, free_before = 0, free_after = 0;
 
   {
-    CUDAContextScope scope(this);
+    CUDAContextScope scope(*this);
     cuMemGetInfo(&free_before, &total);
   }
 
@@ -505,7 +505,7 @@ void CUDADevice::reserve_local_memory(const uint64_t kernel_features)
     /* Launch kernel, using just 1 block appears sufficient to reserve memory for all
      * multiprocessors. It would be good to do this in parallel for the multi GPU case
      * still to make it faster. */
-    CUDADeviceQueue queue(this);
+    CUDADeviceQueue queue(*this);
 
     device_ptr d_path_index = 0;
     device_ptr d_render_buffer = 0;
@@ -518,7 +518,7 @@ void CUDADevice::reserve_local_memory(const uint64_t kernel_features)
   }
 
   {
-    CUDAContextScope scope(this);
+    CUDAContextScope scope(*this);
     cuMemGetInfo(&free_after, &total);
   }
 
@@ -558,14 +558,14 @@ GPUDevice::Mem *CUDADevice::generic_alloc(device_memory &mem, const size_t pitch
 
 void CUDADevice::get_device_memory_info(size_t &total, size_t &free)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   cuMemGetInfo(&free, &total);
 }
 
 bool CUDADevice::alloc_device(void *&device_pointer, const size_t size)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   CUresult mem_alloc_result = cuMemAlloc((CUdeviceptr *)&device_pointer, size);
   return mem_alloc_result == CUDA_SUCCESS;
@@ -573,14 +573,14 @@ bool CUDADevice::alloc_device(void *&device_pointer, const size_t size)
 
 void CUDADevice::free_device(void *device_pointer)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   cuda_assert(cuMemFree((CUdeviceptr)device_pointer));
 }
 
 bool CUDADevice::shared_alloc(void *&shared_pointer, const size_t size)
 {
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
 #  if 1
   /* Register memory aligned to large page boundaries, since on integrated GPUs that is currently
@@ -605,7 +605,7 @@ bool CUDADevice::shared_alloc(void *&shared_pointer, const size_t size)
 
 void CUDADevice::shared_free(void *shared_pointer, const size_t size)
 {
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
 #  if 1
   cuMemHostUnregister(shared_pointer);
@@ -617,7 +617,7 @@ void CUDADevice::shared_free(void *shared_pointer, const size_t size)
 
 void *CUDADevice::shared_to_device_pointer(const void *shared_pointer)
 {
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   void *device_pointer = nullptr;
   cuda_assert(
@@ -627,7 +627,7 @@ void *CUDADevice::shared_to_device_pointer(const void *shared_pointer)
 
 void CUDADevice::copy_host_to_device(void *device_pointer, void *host_pointer, const size_t size)
 {
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   cuda_assert(cuMemcpyHtoD((CUdeviceptr)device_pointer, host_pointer, size));
 }
@@ -702,7 +702,7 @@ void CUDADevice::mem_copy_from(
     return;
   }
 
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   cuda_assert(cuMemcpyDtoH(
       (char *)mem.host_pointer + offset, (CUdeviceptr)mem.device_pointer + offset, size));
@@ -722,7 +722,7 @@ void CUDADevice::mem_zero(device_memory &mem)
     return;
   }
 
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   cuda_assert(cuMemsetD8((CUdeviceptr)mem.device_pointer, 0, mem.memory_size()));
 }
@@ -747,7 +747,7 @@ device_ptr CUDADevice::mem_alloc_sub_ptr(device_memory &mem, const size_t offset
 
 void CUDADevice::const_copy_to(const char *name, void *host, const size_t size)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
   CUdeviceptr mem;
   size_t bytes;
 
@@ -829,7 +829,7 @@ static CUDA_MEMCPY2D tex_2d_copy_param(const device_image &mem, const int pitch_
 
 void CUDADevice::image_alloc(device_image &mem)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   CUaddress_mode address_mode = CU_TR_ADDRESS_MODE_WRAP;
   switch (mem.info.extension) {
@@ -995,7 +995,7 @@ void CUDADevice::image_copy_to(device_image &mem)
   else if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
     /* Resident and fully allocated, only copy. */
     if (mem.data_height > 0) {
-      CUDAContextScope scope(this);
+      CUDAContextScope scope(*this);
       const CUDA_MEMCPY2D param = tex_2d_copy_param(mem, pitch_alignment);
       cuda_assert(cuMemcpy2DUnaligned(&param));
     }
@@ -1007,7 +1007,7 @@ void CUDADevice::image_copy_to(device_image &mem)
 
 void CUDADevice::image_free(device_image &mem)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
   thread_scoped_lock lock(device_mem_map_mutex);
 
   /* Check if the memory was allocated for this device. */
@@ -1050,7 +1050,7 @@ void CUDADevice::image_free(device_image &mem)
 
 unique_ptr<DeviceQueue> CUDADevice::gpu_queue_create()
 {
-  return make_unique<CUDADeviceQueue>(this);
+  return make_unique<CUDADeviceQueue>(*this);
 }
 
 bool CUDADevice::should_use_graphics_interop(const GraphicsInteropDevice &interop_device,
@@ -1063,7 +1063,7 @@ bool CUDADevice::should_use_graphics_interop(const GraphicsInteropDevice &intero
     return false;
   }
 
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   switch (interop_device.type) {
     case GraphicsInteropDevice::OPENGL: {
@@ -1146,7 +1146,7 @@ int CUDADevice::get_max_num_threads_per_multiprocessor()
 
 bool CUDADevice::get_device_attribute(CUdevice_attribute attribute, int *value)
 {
-  CUDAContextScope scope(this);
+  CUDAContextScope scope(*this);
 
   return cuDeviceGetAttribute(value, attribute, cuDevice) == CUDA_SUCCESS;
 }

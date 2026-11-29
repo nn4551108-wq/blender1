@@ -16,8 +16,8 @@
 
 CCL_NAMESPACE_BEGIN
 
-HIPRTDeviceQueue::HIPRTDeviceQueue(HIPRTDevice *device)
-    : HIPDeviceQueue((HIPDevice *)device), hiprt_device_(device)
+HIPRTDeviceQueue::HIPRTDeviceQueue(HIPRTDevice &device)
+    : HIPDeviceQueue(device), hiprt_device_(&device)
 {
 }
 
@@ -39,7 +39,7 @@ bool HIPRTDeviceQueue::enqueue(DeviceKernel kernel,
     return HIPDeviceQueue::enqueue(kernel, work_size, args);
   }
 
-  const HIPContextScope scope(hiprt_device_);
+  const HIPContextScope scope(*hiprt_device_);
   const HIPDeviceKernel &hip_kernel = hiprt_device_->kernels.get(kernel);
 
   /* Compute kernel launch parameters. */

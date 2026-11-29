@@ -14,7 +14,7 @@ CCL_NAMESPACE_BEGIN
 
 /* CUDADeviceQueue */
 
-OptiXDeviceQueue::OptiXDeviceQueue(OptiXDevice *device) : CUDADeviceQueue(device) {}
+OptiXDeviceQueue::OptiXDeviceQueue(OptiXDevice &device) : CUDADeviceQueue(device) {}
 
 void OptiXDeviceQueue::init_execution()
 {
@@ -64,7 +64,7 @@ bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
 
   debug_enqueue_begin(kernel, work_size);
 
-  const CUDAContextScope scope(cuda_device_);
+  const CUDAContextScope scope(*cuda_device_);
 
   const device_ptr sbt_data_ptr = optix_device->sbt_data.device_pointer;
   const device_ptr launch_params_ptr = optix_device->launch_params.device_pointer;

@@ -26,13 +26,13 @@ CUDADeviceGraphicsInterop::CUDADeviceGraphicsInterop(CUDADeviceQueue *queue)
 
 CUDADeviceGraphicsInterop::~CUDADeviceGraphicsInterop()
 {
-  CUDAContextScope scope(device_);
+  CUDAContextScope scope(*device_);
   free();
 }
 
 void CUDADeviceGraphicsInterop::set_buffer(GraphicsInteropBuffer &interop_buffer)
 {
-  CUDAContextScope scope(device_);
+  CUDAContextScope scope(*device_);
 
   if (interop_buffer.is_empty()) {
     free();
@@ -120,7 +120,7 @@ device_ptr CUDADeviceGraphicsInterop::map()
 
   if (cu_graphics_resource_) {
     /* OpenGL buffer needs mapping. */
-    CUDAContextScope scope(device_);
+    CUDAContextScope scope(*device_);
     size_t bytes;
 
     cuda_device_assert(device_,
@@ -145,7 +145,7 @@ device_ptr CUDADeviceGraphicsInterop::map()
 void CUDADeviceGraphicsInterop::unmap()
 {
   if (cu_graphics_resource_) {
-    CUDAContextScope scope(device_);
+    CUDAContextScope scope(*device_);
 
     cuda_device_assert(device_,
                        cuGraphicsUnmapResources(1, &cu_graphics_resource_, queue_->stream()));

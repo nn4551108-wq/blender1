@@ -76,7 +76,7 @@ DLSSDenoiser::DLSSDenoiser(Device *denoiser_device, const DenoiseParams &params)
     : DenoiserGPU(*denoiser_device, params)
 {
   CUDADevice *const cuda_device = static_cast<CUDADevice *>(denoiser_device_);
-  const CUDAContextScope scope(cuda_device);
+  const CUDAContextScope scope(*cuda_device);
 
   /* Path to optionally search for features, in addition to the executable directory and driver. */
   const wstring app_path = string_to_wstring(path_get());
@@ -126,7 +126,7 @@ DLSSDenoiser::DLSSDenoiser(Device *denoiser_device, const DenoiseParams &params)
 DLSSDenoiser::~DLSSDenoiser()
 {
   CUDADevice *const cuda_device = static_cast<CUDADevice *>(denoiser_device_);
-  const CUDAContextScope scope(cuda_device);
+  const CUDAContextScope scope(*cuda_device);
 
   tex_color_.destroy();
   tex_depth_.destroy();
@@ -205,7 +205,7 @@ bool DLSSDenoiser::denoise_create_if_needed(DenoiseContext &context)
   }
 
   CUDADevice *const cuda_device = static_cast<CUDADevice *>(denoiser_device_);
-  const CUDAContextScope scope(cuda_device);
+  const CUDAContextScope scope(*cuda_device);
 
   if (handle_ != nullptr) {
     denoiser_queue_->synchronize();
@@ -454,7 +454,7 @@ bool DLSSDenoiser::denoise_run(const DenoiseContext &context, const DenoisePass 
   }
 
   CUDADevice *const cuda_device = static_cast<CUDADevice *>(denoiser_device_);
-  const CUDAContextScope scope(cuda_device);
+  const CUDAContextScope scope(*cuda_device);
 
   params->Set(NVSDK_NGX_Parameter_Reset, 0);
 

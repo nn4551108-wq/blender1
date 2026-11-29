@@ -15,7 +15,7 @@ class OptiXDevice;
 /* Base class for CUDA queues. */
 class OptiXDeviceQueue : public CUDADeviceQueue {
  public:
-  OptiXDeviceQueue(OptiXDevice *device);
+  OptiXDeviceQueue(OptiXDevice &device);
 
   void init_execution() override;
 

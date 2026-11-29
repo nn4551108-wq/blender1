@@ -61,7 +61,7 @@ OptiXDevice::OptiXDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
     /* Do not initialize if CUDA context creation failed already. */
     return;
   }
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   /* Create OptiX context for this device. */
   OptixDeviceContextOptions options = {};
@@ -107,7 +107,7 @@ OptiXDevice::OptiXDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
 OptiXDevice::~OptiXDevice()
 {
   /* Make CUDA context current. */
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   free_bvh_memory_delayed();
 
@@ -172,7 +172,7 @@ OptiXDevice::~OptiXDevice()
 
 unique_ptr<DeviceQueue> OptiXDevice::gpu_queue_create()
 {
-  return make_unique<OptiXDeviceQueue>(this);
+  return make_unique<OptiXDeviceQueue>(*this);
 }
 
 BVHLayoutMask OptiXDevice::get_bvh_layout_mask(const uint64_t /*kernel_features*/) const
@@ -321,7 +321,7 @@ bool OptiXDevice::load_kernels(const uint64_t kernel_features)
     return true;
   }
 
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   /* Unload existing OptiX module and pipelines first. */
   if (optix_module != nullptr) {
@@ -1032,7 +1032,7 @@ bool OptiXDevice::load_osl_kernels()
     return false;
   }
 
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   if (pipelines[PIP_SHADE]) {
     optixPipelineDestroy(pipelines[PIP_SHADE]);
@@ -1349,7 +1349,7 @@ bool OptiXDevice::build_optix_bvh(BVHOptiX *bvh,
   static thread_mutex mutex;
   thread_scoped_lock lock(mutex);
 
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   bool use_fast_trace_bvh = (bvh->params.bvh_type == BVH_TYPE_STATIC);
 
@@ -1912,7 +1912,7 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         size_t motion_transform_size = sizeof(OptixSRTMotionTransform) +
                                        motion_keys * sizeof(OptixSRTData);
 
-        const CUDAContextScope scope(this);
+        const CUDAContextScope scope(*this);
 
         motion_transform_offset = align_up(motion_transform_offset,
                                            OPTIX_TRANSFORM_BYTE_ALIGNMENT);
@@ -2051,7 +2051,7 @@ void OptiXDevice::const_copy_to(const char *name, void *host, const size_t size)
 
 void OptiXDevice::update_launch_params(const size_t offset, void *data, const size_t data_size)
 {
-  const CUDAContextScope scope(this);
+  const CUDAContextScope scope(*this);
 
   cuda_assert(cuMemcpyHtoD(launch_params.device_pointer + offset, data, data_size));
 }

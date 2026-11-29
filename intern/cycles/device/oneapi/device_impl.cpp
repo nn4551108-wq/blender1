@@ -977,7 +977,7 @@ void OneapiDevice::image_free(device_image &mem)
 
 unique_ptr<DeviceQueue> OneapiDevice::gpu_queue_create()
 {
-  return make_unique<OneapiDeviceQueue>(this);
+  return make_unique<OneapiDeviceQueue>(*this);
 }
 
 bool OneapiDevice::should_use_graphics_interop(const GraphicsInteropDevice &interop_device,

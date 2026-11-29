@@ -189,7 +189,7 @@ class DeviceQueue {
 
  protected:
   /* Hide construction so that allocation via `Device` API is enforced. */
-  explicit DeviceQueue(Device *device);
+  explicit DeviceQueue(Device &device);
 
   virtual ConcurrentStatesParams concurrent_states_params() const = 0;
   virtual void get_memory_info(size_t &total, size_t &free) const = 0;

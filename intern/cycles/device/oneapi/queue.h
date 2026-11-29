@@ -21,7 +21,7 @@ class device_memory;
 /* Base class for OneAPI queues. */
 class OneapiDeviceQueue : public DeviceQueue {
  public:
-  explicit OneapiDeviceQueue(OneapiDevice *device);
+  explicit OneapiDeviceQueue(OneapiDevice &device);
 
   int num_sort_partitions(int max_num_paths, uint max_scene_shaders) const override;
 

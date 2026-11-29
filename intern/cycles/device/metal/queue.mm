@@ -21,15 +21,15 @@ CCL_NAMESPACE_BEGIN
 
 /* MetalDeviceQueue */
 
-MetalDeviceQueue::MetalDeviceQueue(MetalDevice *device)
-    : DeviceQueue(device), metal_device_(device), stats_(device->stats)
+MetalDeviceQueue::MetalDeviceQueue(MetalDevice &device)
+    : DeviceQueue(device), metal_device_(&device), stats_(device.stats)
 {
   @autoreleasepool {
     command_buffer_desc_ = [[MTLCommandBufferDescriptor alloc] init];
     command_buffer_desc_.errorOptions = MTLCommandBufferErrorOptionEncoderExecutionStatus;
 
-    mtlDevice_ = device->mtlDevice;
-    mtlCommandQueue_ = device->mtlComputeCommandQueue;
+    mtlDevice_ = device.mtlDevice;
+    mtlCommandQueue_ = device.mtlComputeCommandQueue;
 
     shared_event_ = [mtlDevice_ newSharedEvent];
     shared_event_id_ = 1;

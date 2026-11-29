@@ -14,16 +14,16 @@ CCL_NAMESPACE_BEGIN
 
 /* HIPDeviceQueue */
 
-HIPDeviceQueue::HIPDeviceQueue(HIPDevice *device)
-    : DeviceQueue(device), hip_device_(device), hip_stream_(nullptr)
+HIPDeviceQueue::HIPDeviceQueue(HIPDevice &device)
+    : DeviceQueue(device), hip_device_(&device), hip_stream_(nullptr)
 {
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   hip_device_assert(hip_device_, hipStreamCreateWithFlags(&hip_stream_, hipStreamNonBlocking));
 }
 
 HIPDeviceQueue::~HIPDeviceQueue()
 {
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   hipStreamDestroy(hip_stream_);
 }
 
@@ -50,7 +50,7 @@ void HIPDeviceQueue::get_memory_info(size_t &total, size_t &free) const
 void HIPDeviceQueue::init_execution()
 {
   /* Synchronize all textures and memory copies before executing task. */
-  HIPContextScope scope(hip_device_);
+  HIPContextScope scope(*hip_device_);
   hip_device_->load_image_info(nullptr);
   hip_device_assert(hip_device_, hipDeviceSynchronize());
 
@@ -59,7 +59,7 @@ void HIPDeviceQueue::init_execution()
 
 void HIPDeviceQueue::load_image_info()
 {
-  HIPContextScope scope(hip_device_);
+  HIPContextScope scope(*hip_device_);
   hip_device_->load_image_info(this);
 }
 
@@ -73,7 +73,7 @@ bool HIPDeviceQueue::enqueue(DeviceKernel kernel,
 
   debug_enqueue_begin(kernel, work_size);
 
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
 
   /* Update image info in case memory moved to host. */
   if (hip_device_->load_image_info(nullptr)) {
@@ -131,7 +131,7 @@ bool HIPDeviceQueue::synchronize()
     return false;
   }
 
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   assert_success(hipStreamSynchronize(hip_stream_), "synchronize");
   debug_synchronize();
 
@@ -160,7 +160,7 @@ void HIPDeviceQueue::zero_to_device(device_memory &mem)
   device_ptr d_ptr = mem.device->mem_device_ptr(mem, hip_device_);
   assert(d_ptr != 0);
 
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   assert_success(hipMemsetD8Async((hipDeviceptr_t)d_ptr, 0, mem.memory_size(), hip_stream_),
                  "zero_to_device");
 }
@@ -188,7 +188,7 @@ void HIPDeviceQueue::copy_to_device(device_memory &mem)
   assert(mem.host_pointer != nullptr);
 
   /* Copy memory to device. */
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   assert_success(
       hipMemcpyHtoDAsync((hipDeviceptr_t)d_ptr, mem.host_pointer, mem.memory_size(), hip_stream_),
       "copy_to_device");
@@ -206,7 +206,7 @@ void HIPDeviceQueue::copy_from_device(device_memory &mem)
   assert(mem.host_pointer != nullptr);
 
   /* Copy memory from device. */
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   assert_success(
       hipMemcpyDtoHAsync(
           mem.host_pointer, (hipDeviceptr_t)mem.device_pointer, mem.memory_size(), hip_stream_),
@@ -224,7 +224,7 @@ void *HIPDeviceQueue::copy_from_device_synchronized(device_memory &mem, vector<u
   device_ptr d_ptr = mem.device->mem_device_ptr(mem, hip_device_);
   assert(d_ptr != 0);
 
-  const HIPContextScope scope(hip_device_);
+  const HIPContextScope scope(*hip_device_);
   assert_success(
       hipMemcpyDtoHAsync(storage.data(), (hipDeviceptr_t)d_ptr, mem.memory_size(), hip_stream_),
       "copy_from_device_synchronized");

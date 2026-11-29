@@ -25,7 +25,7 @@ class MetalDevice;
 /* Base class for Metal queues. */
 class MetalDeviceQueue : public DeviceQueue {
  public:
-  MetalDeviceQueue(MetalDevice *device);
+  MetalDeviceQueue(MetalDevice &device);
   ~MetalDeviceQueue() override;
 
   int num_sort_partitions(int max_num_paths, uint max_scene_shaders) const override;

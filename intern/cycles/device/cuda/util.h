@@ -19,7 +19,7 @@ class CUDADevice;
 /* Utility to push/pop CUDA context. */
 class CUDAContextScope {
  public:
-  CUDAContextScope(CUDADevice *device);
+  CUDAContextScope(CUDADevice &device);
   ~CUDAContextScope();
 
  private:

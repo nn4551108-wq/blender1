@@ -20,7 +20,7 @@ class HIPDevice;
 /* Utility to push/pop HIP context. */
 class HIPContextScope {
  public:
-  HIPContextScope(HIPDevice *device);
+  HIPContextScope(HIPDevice &device);
   ~HIPContextScope();
 
  private:
