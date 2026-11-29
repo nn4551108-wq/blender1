@@ -782,11 +782,19 @@ void Solver::Impl::resolve_lexical_calls()
         }
         roots.push_back(slot == -1 ? -1 : find(slot));
       }
+      /* A parameter can be a pointer in one configuration only, like the
+       * integrator state that is an index on GPU. */
       if (c == 0) {
         params = roots;
+        continue;
       }
-      else if (roots != params) {
-        resolved = false;
+      for (size_t i = 0; i < roots.size(); i++) {
+        if (params[i] == -1) {
+          params[i] = roots[i];
+        }
+        else if (roots[i] != -1 && roots[i] != params[i]) {
+          resolved = false;
+        }
       }
     }
 
