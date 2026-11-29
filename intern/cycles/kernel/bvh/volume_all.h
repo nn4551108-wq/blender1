@@ -176,7 +176,7 @@ ccl_device_inline
                   continue;
                 }
                 hit = motion_triangle_intersect(kg,
-                                                isect_array,
+                                                *isect_array,
                                                 P,
                                                 dir,
                                                 tmin,
@@ -210,9 +210,9 @@ ccl_device_inline
           const uint object_flag = kernel_data_fetch(object_flag, object);
           if (object_flag & SD_OBJECT_HAS_VOLUME) {
 #if BVH_FEATURE(BVH_MOTION)
-            bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
+            bvh_instance_motion_push(kg, object, ray, P, dir, idir);
 #else
-            bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
+            bvh_instance_push(kg, object, ray, P, dir, idir);
 #endif
 
             isect_array->t = isect_t;

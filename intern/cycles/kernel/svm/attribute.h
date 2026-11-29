@@ -120,7 +120,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   /* Surface attribute fetch with output type conversion. */
   if (desc.type == NODE_ATTR_FLOAT) {
-    FloatType f = primitive_surface_attribute<FloatType>(kg, &sd, desc);
+    FloatType f = primitive_surface_attribute<FloatType>(kg, sd, desc);
     if (type == NODE_ATTR_OUTPUT_FLOAT_ALPHA) {
       return make_float3(FloatType(1.0f));
     }
@@ -129,7 +129,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   if (desc.type == NODE_ATTR_FLOAT2) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual2 f = primitive_surface_attribute<dual2>(kg, &sd, desc);
+      dual2 f = primitive_surface_attribute<dual2>(kg, sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(f.x());
       }
@@ -139,7 +139,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(f);
     }
     else {
-      float2 f = primitive_surface_attribute<float2>(kg, &sd, desc);
+      float2 f = primitive_surface_attribute<float2>(kg, sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(f.x);
       }
@@ -152,7 +152,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
 
   if (desc.type == NODE_ATTR_FLOAT4 || desc.type == NODE_ATTR_RGBA) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual4 f = primitive_surface_attribute<dual4>(kg, &sd, desc);
+      dual4 f = primitive_surface_attribute<dual4>(kg, sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
       }
@@ -162,7 +162,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(f);
     }
     else {
-      float4 f = primitive_surface_attribute<float4>(kg, &sd, desc);
+      float4 f = primitive_surface_attribute<float4>(kg, sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
       }
@@ -177,7 +177,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
     /* Conversion from quaternion to RGB is not well defined.
      * Follow the same logic as what it was when quaternions were stored as float4. */
     if constexpr (is_dual_v<Float3Type>) {
-      const dual<Quaternion> q = primitive_surface_attribute<dual<Quaternion>>(kg, &sd, desc);
+      const dual<Quaternion> q = primitive_surface_attribute<dual<Quaternion>>(kg, sd, desc);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(q)));
       }
@@ -189,7 +189,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(q);
     }
     else {
-      const Quaternion q = primitive_surface_attribute<Quaternion>(kg, &sd, desc);
+      const Quaternion q = primitive_surface_attribute<Quaternion>(kg, sd, desc);
       const float4 f = make_float4(q);
       if (type == NODE_ATTR_OUTPUT_FLOAT) {
         return make_float3(average(make_float3(f)));
@@ -201,7 +201,7 @@ svm_node_attr_surface_eval(KernelGlobals kg,
     }
   }
 
-  Float3Type f = primitive_surface_attribute<Float3Type>(kg, &sd, desc);
+  Float3Type f = primitive_surface_attribute<Float3Type>(kg, sd, desc);
   if (type == NODE_ATTR_OUTPUT_FLOAT) {
     return make_float3(average(f));
   }

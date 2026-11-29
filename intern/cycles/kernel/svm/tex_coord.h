@@ -253,8 +253,8 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     }
 
     /* get _unnormalized_ interpolated normal and tangent */
-    const float3 tangent = primitive_surface_attribute<float3>(kg, &sd, attr);
-    const float sign = primitive_surface_attribute<float>(kg, &sd, attr_sign);
+    const float3 tangent = primitive_surface_attribute<float3>(kg, sd, attr);
+    const float sign = primitive_surface_attribute<float>(kg, sd, attr_sign);
     float3 normal;
 
     if (sd.shader & SHADER_SMOOTH_NORMAL) {
@@ -263,7 +263,7 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
               find_attribute(kg, sd.object, sd.prim, ATTR_STD_NORMAL_UNDISPLACED) :
               attribute_not_found();
       if (is_attribute_found(attr_undisplaced_normal)) {
-        normal = primitive_surface_attribute<float3>(kg, &sd, attr_undisplaced_normal);
+        normal = primitive_surface_attribute<float3>(kg, sd, attr_undisplaced_normal);
         /* Can't interpolate in tangent space as the displaced normal is not used
          * for the tangent frame. */
         linear_interpolate_strength = true;
@@ -358,14 +358,14 @@ ccl_device_noinline void svm_node_tangent(KernelGlobals kg,
     }
     if (desc.type == NODE_ATTR_FLOAT2) {
       if constexpr (is_dual_v<Float3Type>) {
-        tangent = make_float3(primitive_surface_attribute<dual2>(kg, &sd, desc));
+        tangent = make_float3(primitive_surface_attribute<dual2>(kg, sd, desc));
       }
       else {
-        tangent = make_float3(primitive_surface_attribute<float2>(kg, &sd, desc));
+        tangent = make_float3(primitive_surface_attribute<float2>(kg, sd, desc));
       }
     }
     else {
-      tangent = primitive_surface_attribute<Float3Type>(kg, &sd, desc);
+      tangent = primitive_surface_attribute<Float3Type>(kg, sd, desc);
     }
   }
   else {
@@ -376,14 +376,14 @@ ccl_device_noinline void svm_node_tangent(KernelGlobals kg,
     }
     else if (desc.type == NODE_ATTR_FLOAT2) {
       if constexpr (is_dual_v<Float3Type>) {
-        generated = make_float3(primitive_surface_attribute<dual2>(kg, &sd, desc));
+        generated = make_float3(primitive_surface_attribute<dual2>(kg, sd, desc));
       }
       else {
-        generated = make_float3(primitive_surface_attribute<float2>(kg, &sd, desc));
+        generated = make_float3(primitive_surface_attribute<float2>(kg, sd, desc));
       }
     }
     else {
-      generated = primitive_surface_attribute<Float3Type>(kg, &sd, desc);
+      generated = primitive_surface_attribute<Float3Type>(kg, sd, desc);
     }
 
     if constexpr (is_dual_v<Float3Type>) {

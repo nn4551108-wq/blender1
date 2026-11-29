@@ -159,7 +159,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
 #if BVH_FEATURE(BVH_MOTION)
               case PRIMITIVE_MOTION_TRIANGLE: {
                 if (motion_triangle_intersect(kg,
-                                              &isect,
+                                              isect,
                                               P,
                                               dir,
                                               tmin,
@@ -193,7 +193,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
 
                 const int curve_type = kernel_data_fetch(prim_type, prim_addr);
                 const bool hit = curve_intersect(
-                    kg, &isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, curve_type);
+                    kg, isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, curve_type);
                 if (hit) {
                   /* shadow ray early termination */
                   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE)
@@ -236,7 +236,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
 
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 const bool hit = gsplat_intersect(
-                    kg, &isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, point_type);
+                    kg, isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, point_type);
                 if (hit) {
                   /* shadow ray early termination */
                   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE)
@@ -254,9 +254,9 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
           object = kernel_data_fetch(prim_object, -prim_addr - 1);
 
 #if BVH_FEATURE(BVH_MOTION)
-          bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
+          bvh_instance_motion_push(kg, object, ray, P, dir, idir);
 #else
-          bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
+          bvh_instance_push(kg, object, ray, P, dir, idir);
 #endif
 
           ++stack_ptr;

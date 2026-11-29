@@ -153,7 +153,7 @@ ccl_device_inline
 #if BVH_FEATURE(BVH_MOTION)
               case PRIMITIVE_MOTION_TRIANGLE: {
                 hit = motion_triangle_intersect(kg,
-                                                &isect,
+                                                isect,
                                                 P,
                                                 dir,
                                                 tmin,
@@ -183,7 +183,7 @@ ccl_device_inline
 
                 const int curve_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = curve_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray.time, curve_type);
+                    kg, isect, P, dir, tmin, tmax, prim_object, prim, ray.time, curve_type);
 
                 break;
               }
@@ -220,7 +220,7 @@ ccl_device_inline
                 /* TODO(sergey): Accumulate throughput instead of recording intersection. */
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = gsplat_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray.time, point_type);
+                    kg, isect, P, dir, tmin, tmax, prim_object, prim, ray.time, point_type);
                 break;
               }
 #  endif
@@ -249,9 +249,9 @@ ccl_device_inline
           object = kernel_data_fetch(prim_object, -prim_addr - 1);
 
 #if BVH_FEATURE(BVH_MOTION)
-          bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
+          bvh_instance_motion_push(kg, object, ray, P, dir, idir);
 #else
-          bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
+          bvh_instance_push(kg, object, ray, P, dir, idir);
 #endif
 
           ++stack_ptr;

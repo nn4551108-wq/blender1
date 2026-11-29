@@ -82,7 +82,7 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
         film_write_pass_float(buffer + kernel_data.film.pass_roughness, roughness);
       }
       if (flag & PASSMASK(UV)) {
-        const float3 uv = primitive_uv(kg, &sd);
+        const float3 uv = primitive_uv(kg, sd);
         film_write_pass_float3(buffer + kernel_data.film.pass_uv, uv);
       }
       if (flag & PASSMASK(MOTION)) {

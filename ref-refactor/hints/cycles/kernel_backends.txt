@@ -1,0 +1,17 @@
+# Functions also called from OptiX, Metal, HIP-RT or OSL GPU code, which is
+# not parsed. Those call sites are converted by hand on ref-refactor-base.
+convert ccl::curve_intersect:isect ref  # callers pass &isect or an isect argument that is never null
+convert ccl::motion_triangle_intersect:isect ref  # callers pass &isect or an isect argument that is never null
+convert ccl::point_or_gsplat_intersect:isect ref  # callers pass &isect from the HIP-RT, OptiX and Metal intersection functions
+convert ccl::bvh_instance_push:ray ref  # callers pass the traversal ray
+convert ccl::bvh_instance_push:P ref  # callers pass &P of a local
+convert ccl::bvh_instance_push:dir ref  # callers pass &dir of a local
+convert ccl::bvh_instance_push:idir ref  # callers pass &idir of a local
+convert ccl::bvh_instance_motion_push:ray ref  # callers pass the traversal ray
+convert ccl::bvh_instance_motion_push:P ref  # callers pass &P of a local
+convert ccl::bvh_instance_motion_push:dir ref  # callers pass &dir of a local
+convert ccl::bvh_instance_motion_push:idir ref  # callers pass &idir of a local
+convert ccl::object_get_transform:sd ref  # sd is dereferenced unconditionally
+convert ccl::object_get_inverse_transform:sd ref  # sd is dereferenced unconditionally
+convert ccl::object_position_transform:sd ref  # sd is dereferenced unconditionally
+convert ccl::primitive_surface_attribute:sd ref  # sd is dereferenced unconditionally

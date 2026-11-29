@@ -160,7 +160,7 @@ ccl_device_inline
                   continue;
                 }
                 motion_triangle_intersect(kg,
-                                          &isect,
+                                          isect,
                                           P,
                                           dir,
                                           tmin,
@@ -185,9 +185,9 @@ ccl_device_inline
           uint object_flag = kernel_data_fetch(object_flag, object);
           if (object_flag & SD_OBJECT_HAS_VOLUME) {
 #if BVH_FEATURE(BVH_MOTION)
-            bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
+            bvh_instance_motion_push(kg, object, ray, P, dir, idir);
 #else
-            bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
+            bvh_instance_push(kg, object, ray, P, dir, idir);
 #endif
 
             ++stack_ptr;

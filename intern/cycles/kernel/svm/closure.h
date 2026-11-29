@@ -1146,7 +1146,7 @@ ccl_device
       const AttributeDescriptor attr_descr_random = find_attribute(kg, &sd, hdata.attr_random);
       float random = 0.0f;
       if (is_attribute_found(attr_descr_random)) {
-        random = primitive_surface_attribute<float>(kg, &sd, attr_descr_random);
+        random = primitive_surface_attribute<float>(kg, sd, attr_descr_random);
       }
       else {
         random = stack_load(stack, hdata.random);

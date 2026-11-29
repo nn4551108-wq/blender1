@@ -46,9 +46,9 @@ ccl_device_inline float wireframe(KernelGlobals kg,
     }
 
     if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, &sd, &Co[0]);
-      object_position_transform(kg, &sd, &Co[1]);
-      object_position_transform(kg, &sd, &Co[2]);
+      object_position_transform(kg, sd, &Co[0]);
+      object_position_transform(kg, sd, &Co[1]);
+      object_position_transform(kg, sd, &Co[2]);
     }
 
     if (pixel_size) {

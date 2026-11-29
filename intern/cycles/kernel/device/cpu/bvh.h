@@ -328,16 +328,8 @@ ccl_device_forceinline void kernel_embree_custom_occluded_func_impl(
   kernel_assert(primitive_type & PRIMITIVE_GSPLAT);
 
   Intersection isect;
-  if (!gsplat_intersect(kg,
-                        &isect,
-                        ray_P,
-                        ray_D,
-                        ray->tnear,
-                        ray->tfar,
-                        object,
-                        prim,
-                        ray->time,
-                        primitive_type))
+  if (!gsplat_intersect(
+          kg, isect, ray_P, ray_D, ray->tnear, ray->tfar, object, prim, ray->time, primitive_type))
   {
     args->valid[0] = 0;
     return;
@@ -704,9 +696,9 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
     float3 dir = ray->D;
     float3 idir = ray->D;
 #  ifdef __OBJECT_MOTION__
-    bvh_instance_motion_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_motion_push(kg, local_object, *ray, P, dir, idir);
 #  else
-    bvh_instance_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_push(kg, local_object, *ray, P, dir, idir);
 #  endif
 
     rtc_ray.org_x = P.x;

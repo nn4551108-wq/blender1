@@ -99,26 +99,26 @@ ccl_device_inline Transform object_fetch_transform_motion_test(KernelGlobals kg,
 /* Get transform matrix for shading point. */
 
 ccl_device_inline Transform object_get_transform(KernelGlobals kg,
-                                                 const ccl_private ShaderData *sd)
+                                                 const ccl_private ShaderData &sd)
 {
 #ifdef __OBJECT_MOTION__
-  return (sd->object_flag & SD_OBJECT_MOTION) ?
-             sd->ob_tfm_motion :
-             object_fetch_transform(kg, sd->object, OBJECT_TRANSFORM);
+  return (sd.object_flag & SD_OBJECT_MOTION) ?
+             sd.ob_tfm_motion :
+             object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
 #else
-  return object_fetch_transform(kg, sd->object, OBJECT_TRANSFORM);
+  return object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
 #endif
 }
 
 ccl_device_inline Transform object_get_inverse_transform(KernelGlobals kg,
-                                                         const ccl_private ShaderData *sd)
+                                                         const ccl_private ShaderData &sd)
 {
 #ifdef __OBJECT_MOTION__
-  return (sd->object_flag & SD_OBJECT_MOTION) ?
-             sd->ob_itfm_motion :
-             object_fetch_transform(kg, sd->object, OBJECT_INVERSE_TRANSFORM);
+  return (sd.object_flag & SD_OBJECT_MOTION) ?
+             sd.ob_itfm_motion :
+             object_fetch_transform(kg, sd.object, OBJECT_INVERSE_TRANSFORM);
 #else
-  return object_fetch_transform(kg, sd->object, OBJECT_INVERSE_TRANSFORM);
+  return object_fetch_transform(kg, sd.object, OBJECT_INVERSE_TRANSFORM);
 #endif
 }
 
@@ -132,17 +132,17 @@ ccl_device_inline Transform lamp_get_inverse_transform(KernelGlobals kg,
 
 template<class T>
 ccl_device_inline void object_position_transform(KernelGlobals kg,
-                                                 const ccl_private ShaderData *sd,
+                                                 const ccl_private ShaderData &sd,
                                                  ccl_private T *P)
 {
 #ifdef __OBJECT_MOTION__
-  if (sd->object_flag & SD_OBJECT_MOTION) {
-    *P = transform_point_auto(&sd->ob_tfm_motion, *P);
+  if (sd.object_flag & SD_OBJECT_MOTION) {
+    *P = transform_point_auto(&sd.ob_tfm_motion, *P);
     return;
   }
 #endif
 
-  const Transform tfm = object_fetch_transform(kg, sd->object, OBJECT_TRANSFORM);
+  const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
   *P = transform_point(&tfm, *P);
 }
 
@@ -467,17 +467,17 @@ ccl_device_inline float3 bvh_inverse_direction(const float3 dir)
 
 ccl_device_inline void bvh_instance_push(KernelGlobals kg,
                                          const int object,
-                                         const ccl_private Ray *ray,
-                                         ccl_private float3 *P,
-                                         ccl_private float3 *dir,
-                                         ccl_private float3 *idir)
+                                         const ccl_private Ray &ray,
+                                         ccl_private float3 &P,
+                                         ccl_private float3 &dir,
+                                         ccl_private float3 &idir)
 {
   const Transform tfm = object_fetch_transform(kg, object, OBJECT_INVERSE_TRANSFORM);
 
-  *P = transform_point(&tfm, ray->P);
+  P = transform_point(&tfm, ray.P);
 
-  *dir = bvh_clamp_direction(transform_direction(&tfm, ray->D));
-  *idir = bvh_inverse_direction(*dir);
+  dir = bvh_clamp_direction(transform_direction(&tfm, ray.D));
+  idir = bvh_inverse_direction(dir);
 }
 
 #ifdef __OBJECT_MOTION__
@@ -485,18 +485,18 @@ ccl_device_inline void bvh_instance_push(KernelGlobals kg,
 
 ccl_device_inline void bvh_instance_motion_push(KernelGlobals kg,
                                                 const int object,
-                                                const ccl_private Ray *ray,
-                                                ccl_private float3 *P,
-                                                ccl_private float3 *dir,
-                                                ccl_private float3 *idir)
+                                                const ccl_private Ray &ray,
+                                                ccl_private float3 &P,
+                                                ccl_private float3 &dir,
+                                                ccl_private float3 &idir)
 {
   Transform tfm;
-  object_fetch_transform_motion_test(kg, object, ray->time, &tfm);
+  object_fetch_transform_motion_test(kg, object, ray.time, &tfm);
 
-  *P = transform_point(&tfm, ray->P);
+  P = transform_point(&tfm, ray.P);
 
-  *dir = bvh_clamp_direction(transform_direction(&tfm, ray->D));
-  *idir = bvh_inverse_direction(*dir);
+  dir = bvh_clamp_direction(transform_direction(&tfm, ray.D));
+  idir = bvh_inverse_direction(dir);
 }
 
 #endif

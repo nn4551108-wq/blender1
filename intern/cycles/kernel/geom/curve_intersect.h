@@ -796,7 +796,7 @@ ccl_device bool linear_curve_intersect(const float3 ray_P,
 }
 
 ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
-                                            ccl_private Intersection *isect,
+                                            ccl_private Intersection &isect,
                                             const float3 ray_P,
                                             const float3 ray_D,
                                             const float tmin,
@@ -831,28 +831,28 @@ ccl_device_forceinline bool curve_intersect(KernelGlobals kg,
     case PRIMITIVE_CURVE_RIBBON: {
       /* todo: adaptive number of subdivisions could help performance here. */
       const int subdivisions = kernel_data.bvh.curve_subdivisions;
-      if (ribbon_intersect(ray_P, ray_D, tmin, tmax, subdivisions, curve, *isect)) {
-        isect->prim = prim;
-        isect->object = object;
-        isect->type = type;
+      if (ribbon_intersect(ray_P, ray_D, tmin, tmax, subdivisions, curve, isect)) {
+        isect.prim = prim;
+        isect.object = object;
+        isect.type = type;
         return true;
       }
       break;
     }
     case PRIMITIVE_CURVE_THICK: {
-      if (curve_intersect_recursive(ray_P, ray_D, tmin, tmax, curve, *isect)) {
-        isect->prim = prim;
-        isect->object = object;
-        isect->type = type;
+      if (curve_intersect_recursive(ray_P, ray_D, tmin, tmax, curve, isect)) {
+        isect.prim = prim;
+        isect.object = object;
+        isect.type = type;
         return true;
       }
       break;
     }
     case PRIMITIVE_CURVE_THICK_LINEAR: {
-      if (linear_curve_intersect(ray_P, ray_D, tmin, tmax, curve, *isect)) {
-        isect->prim = prim;
-        isect->object = object;
-        isect->type = type;
+      if (linear_curve_intersect(ray_P, ray_D, tmin, tmax, curve, isect)) {
+        isect.prim = prim;
+        isect.object = object;
+        isect.type = type;
         return true;
       }
       break;
@@ -870,7 +870,7 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
                                           const int isect_prim)
 {
   if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    const Transform tfm = object_get_inverse_transform(kg, &sd);
+    const Transform tfm = object_get_inverse_transform(kg, sd);
 
     P = transform_point(&tfm, P);
     D = transform_direction(&tfm, D * t);
@@ -942,7 +942,7 @@ ccl_device_inline void curve_shader_setup(KernelGlobals kg,
 
   /* Convert to world space. */
   if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_position_transform(kg, &sd, &P);
+    object_position_transform(kg, sd, &P);
     object_normal_transform(kg, sd, sd.N);
     object_dir_transform(kg, sd, sd.dPdu);
   }

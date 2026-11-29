@@ -85,7 +85,7 @@ ccl_device_forceinline float3 integrate_surface_ray_offset(KernelGlobals kg,
   float3 local_ray_D = ray_D;
 
   if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    const Transform itfm = object_get_inverse_transform(kg, &sd);
+    const Transform itfm = object_get_inverse_transform(kg, sd);
     local_ray_P = transform_point(&itfm, local_ray_P);
     local_ray_D = transform_direction(&itfm, local_ray_D);
   }

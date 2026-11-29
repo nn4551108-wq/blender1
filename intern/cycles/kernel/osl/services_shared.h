@@ -238,7 +238,7 @@ ccl_device_inline bool osl_shared_get_object_matrix(KernelGlobals kg,
 {
   const int object = sd->object;
   if (object != OBJECT_NONE) {
-    const Transform tfm = object_get_transform(kg, sd);
+    const Transform tfm = object_get_transform(kg, *sd);
     copy_matrix(res, tfm);
     return true;
   }
@@ -255,13 +255,13 @@ ccl_device_inline bool osl_shared_get_object_matrix_motion(KernelGlobals kg,
 #ifdef __OBJECT_MOTION__
     Transform tfm;
     if (time == sd->time) {
-      tfm = object_get_transform(kg, sd);
+      tfm = object_get_transform(kg, *sd);
     }
     else {
       tfm = object_fetch_transform_motion_test(kg, object, time, nullptr);
     }
 #else
-    const Transform tfm = object_get_transform(kg, sd);
+    const Transform tfm = object_get_transform(kg, *sd);
 #endif
     copy_matrix(res, tfm);
     return true;
@@ -275,7 +275,7 @@ ccl_device_inline bool osl_shared_get_object_inverse_matrix(KernelGlobals kg,
 {
   const int object = sd->object;
   if (object != OBJECT_NONE) {
-    const Transform tfm = object_get_inverse_transform(kg, sd);
+    const Transform tfm = object_get_inverse_transform(kg, *sd);
     copy_matrix(res, tfm);
     return true;
   }
@@ -290,13 +290,13 @@ ccl_device_inline bool osl_shared_get_object_inverse_matrix_motion(
 #ifdef __OBJECT_MOTION__
     Transform itfm;
     if (time == sd->time) {
-      itfm = object_get_inverse_transform(kg, sd);
+      itfm = object_get_inverse_transform(kg, *sd);
     }
     else {
       object_fetch_transform_motion_test(kg, object, time, &itfm);
     }
 #else
-    const Transform itfm = object_get_inverse_transform(kg, sd);
+    const Transform itfm = object_get_inverse_transform(kg, *sd);
 #endif
     copy_matrix(res, itfm);
     return true;
@@ -974,10 +974,10 @@ ccl_device_inline bool osl_shared_get_object_attribute_impl(KernelGlobals kg,
 #endif
   {
     if (derivatives) {
-      data = primitive_surface_attribute<dual<T>>(kg, sd, desc);
+      data = primitive_surface_attribute<dual<T>>(kg, *sd, desc);
     }
     else {
-      data = dual<T>(primitive_surface_attribute<T>(kg, sd, desc));
+      data = dual<T>(primitive_surface_attribute<T>(kg, *sd, desc));
     }
   }
   return set_attribute(data, type, derivatives, val);
@@ -1226,9 +1226,9 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     }
 
     if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, sd, &P[0]);
-      object_position_transform(kg, sd, &P[1]);
-      object_position_transform(kg, sd, &P[2]);
+      object_position_transform(kg, *sd, &P[0]);
+      object_position_transform(kg, *sd, &P[1]);
+      object_position_transform(kg, *sd, &P[2]);
     }
 
     return set_attribute_float3_3(P, type, derivatives, val);

@@ -44,7 +44,7 @@ ccl_device float3 point_position(KernelGlobals kg, const ccl_private ShaderData 
                    make_float3(kernel_data_fetch(points, position_offset + sd.prim));
 
     if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, &sd, &P);
+      object_position_transform(kg, sd, &P);
     }
 
     return P;

@@ -30,7 +30,7 @@ CCL_NAMESPACE_BEGIN
 
 template<typename T>
 ccl_device_forceinline T primitive_surface_attribute(KernelGlobals kg,
-                                                     const ccl_private ShaderData *sd,
+                                                     const ccl_private ShaderData &sd,
                                                      const AttributeDescriptor desc)
 {
   using BaseT = dual_base_t<T>;
@@ -39,17 +39,17 @@ ccl_device_forceinline T primitive_surface_attribute(KernelGlobals kg,
     return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset));
   }
 
-  if (sd->type & PRIMITIVE_TRIANGLE) {
-    return triangle_attribute<T>(kg, *sd, desc);
+  if (sd.type & PRIMITIVE_TRIANGLE) {
+    return triangle_attribute<T>(kg, sd, desc);
   }
 #ifdef __HAIR__
-  if (sd->type & PRIMITIVE_CURVE) {
-    return curve_attribute<T>(kg, *sd, desc);
+  if (sd.type & PRIMITIVE_CURVE) {
+    return curve_attribute<T>(kg, sd, desc);
   }
 #endif
 #ifdef __POINTCLOUD__
-  else if (sd->type & PRIMITIVE_ANY_POINT) {
-    return point_attribute<T>(kg, *sd, desc);
+  else if (sd.type & PRIMITIVE_ANY_POINT) {
+    return point_attribute<T>(kg, sd, desc);
   }
 #endif
   else {
@@ -71,7 +71,7 @@ ccl_device void primitive_normal_set_undisplaced(KernelGlobals kg,
     if (!is_attribute_found(ndesc)) {
       return;
     }
-    N = safe_normalize(primitive_surface_attribute<float3>(kg, sd, ndesc));
+    N = safe_normalize(primitive_surface_attribute<float3>(kg, *sd, ndesc));
   }
   else {
     N = triangle_face_normal_undisplaced(kg, *sd, position_undisplaced_offset);
@@ -108,9 +108,9 @@ ccl_device_inline T primitive_volume_attribute(KernelGlobals kg,
 
 /* Default UV coordinate */
 
-ccl_device_forceinline float3 primitive_uv(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device_forceinline float3 primitive_uv(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_UV);
+  const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_UV);
 
   if (!is_attribute_found(desc)) {
     return make_float3(0.0f, 0.0f, 0.0f);
@@ -123,13 +123,13 @@ ccl_device_forceinline float3 primitive_uv(KernelGlobals kg, const ccl_private S
 /* PTEX coordinates. */
 
 ccl_device bool primitive_ptex(KernelGlobals kg,
-                               ccl_private const ShaderData *sd,
+                               ccl_private const ShaderData &sd,
                                ccl_private float2 *uv,
                                ccl_private int *face_id)
 {
   /* storing ptex data as attributes is not memory efficient but simple for tests */
-  const AttributeDescriptor desc_face_id = find_attribute(kg, sd, ATTR_STD_PTEX_FACE_ID);
-  const AttributeDescriptor desc_uv = find_attribute(kg, sd, ATTR_STD_PTEX_UV);
+  const AttributeDescriptor desc_face_id = find_attribute(kg, &sd, ATTR_STD_PTEX_FACE_ID);
+  const AttributeDescriptor desc_uv = find_attribute(kg, &sd, ATTR_STD_PTEX_UV);
 
   if (!is_attribute_found(desc_face_id) || !is_attribute_found(desc_uv)) {
     return false;
@@ -164,13 +164,13 @@ ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const Shad
 
   if (is_attribute_found(desc)) {
     if constexpr (is_dual_v<Float3Type>) {
-      dual3 data = primitive_surface_attribute<dual3>(kg, &sd, desc);
+      dual3 data = primitive_surface_attribute<dual3>(kg, sd, desc);
       data = make_float3(-(data.y() - 0.5f), (data.x() - 0.5f), dual1());
       object_normal_transform(kg, sd, data);
       return cross(sd.N, normalize(cross(data, sd.N)));
     }
     else {
-      float3 data = primitive_surface_attribute<float3>(kg, &sd, desc);
+      float3 data = primitive_surface_attribute<float3>(kg, sd, desc);
       data = make_float3(-(data.y - 0.5f), (data.x - 0.5f), 0.0f);
       object_normal_transform(kg, sd, data);
       return cross(sd.N, normalize(cross(data, sd.N)));
@@ -235,7 +235,7 @@ ccl_device_forceinline void primitive_motion_data_without_camera(KernelGlobals k
     }
 
     if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, &sd, &motion_center);
+      object_position_transform(kg, sd, &motion_center);
     }
   }
   else

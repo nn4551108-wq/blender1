@@ -31,7 +31,7 @@ CCL_NAMESPACE_BEGIN
  */
 
 ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
-                                                 ccl_private Intersection *isect,
+                                                 ccl_private Intersection &isect,
                                                  const float3 P,
                                                  const float3 dir,
                                                  const float tmin,
@@ -57,12 +57,12 @@ ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
     if (kernel_data_fetch(prim_visibility, prim_addr) & visibility)
 #endif
     {
-      isect->t = t;
-      isect->u = u;
-      isect->v = v;
-      isect->prim = prim;
-      isect->object = object;
-      isect->type = PRIMITIVE_MOTION_TRIANGLE;
+      isect.t = t;
+      isect.u = u;
+      isect.v = v;
+      isect.prim = prim;
+      isect.object = object;
+      isect.type = PRIMITIVE_MOTION_TRIANGLE;
       return true;
     }
   }
