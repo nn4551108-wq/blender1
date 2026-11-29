@@ -594,6 +594,10 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool is_ref_candidate_local(const VarDecl *vd);
   void declare_location(const std::string &key, SourceLocation loc);
   void analyze_body(const FunctionDecl *fd);
+  bool inactive_member_edits(FileID fid,
+                             const SkippedRange &range,
+                             const std::string &name,
+                             const std::string &key);
   void check_skipped_use(const VarDecl *vd,
                          const std::string &key,
                          const std::string &name,
@@ -1572,12 +1576,40 @@ void Extractor::check_skipped_use(const VarDecl *vd,
       const std::string decl = std::to_string(decl_offset);
       const std::string positions = join_offsets(range.identifiers.at(name));
       fact({"CBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
-      if (ref_too) {
+      if (ref_too && !(isa<ParmVarDecl>(vd) && inactive_member_edits(fid, range, name, key))) {
         fact(
             {"RBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
       }
     }
   }
+}
+
+/**
+ * A parameter only used as "p->member" in an inactive region, like code for
+ * another configuration: edit those lexically to "p.member" when it becomes a
+ * reference. Returns false when there are other uses.
+ */
+bool Extractor::inactive_member_edits(const FileID fid,
+                                      const SkippedRange &range,
+                                      const std::string &name,
+                                      const std::string &key)
+{
+  const StringRef buffer = sm_.getBufferData(fid);
+  std::vector<unsigned> arrows;
+  for (const unsigned offset : range.identifiers.at(name)) {
+    size_t i = offset + name.size();
+    while (i < buffer.size() && (buffer[i] == ' ' || buffer[i] == '\t')) {
+      i++;
+    }
+    if (buffer.substr(i, 2) != "->") {
+      return false;
+    }
+    arrows.push_back(unsigned(i));
+  }
+  for (const unsigned offset : arrows) {
+    edit(sm_.getComposedLoc(fid, offset), 2, ".", {"R:" + key});
+  }
+  return true;
 }
 
 bool Extractor::VisitFunctionDecl(FunctionDecl *fd)
@@ -1803,10 +1835,11 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
       const auto *dre = dyn_cast<DeclRefExpr>(operand);
       const auto *vd = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
       const auto *ce = dyn_cast<CallExpr>(operand);
+      const bool in_macro = ece->getBeginLoc().isMacroID();
       const bool handled = reference_cast(ece) &&
                            ((uo && uo->getOpcode() == UO_AddrOf) ||
-                            (vd && var_info(vd).ref_candidate) ||
-                            (ce && !return_slot(callee_of(ce)).empty()));
+                            (!in_macro && vd && var_info(vd).ref_candidate) ||
+                            (!in_macro && ce && !return_slot(callee_of(ce)).empty()));
       if (!handled) {
         block_ref(vi.key, "initialized by cast of other pointer", ece->getBeginLoc());
       }
@@ -1957,6 +1990,34 @@ void Extractor::macro_uses(const DeclRefExpr *dre, const VarInfo &vi)
       sm_.getExpansionLoc(op_loc) == sm_.getExpansionLoc(dre->getLocation()))
   {
     const_only = true;
+  }
+  /* Part of a larger expression in the same macro argument, like
+   * "ccl_gpu_kernel_call(f(tile))": the type of the argument does not change. */
+  auto in_same_argument = [&](const SourceLocation loc) {
+    return loc.isMacroID() && sm_.isMacroArgExpansion(loc) &&
+           sm_.isMacroArgExpansion(dre->getLocation()) &&
+           sm_.getExpansionLoc(loc) == sm_.getExpansionLoc(dre->getLocation()) &&
+           sm_.getSpellingLoc(loc) != sm_.getSpellingLoc(dre->getLocation());
+  };
+  if (const auto *pe = dyn_cast_or_null<Expr>(p)) {
+    const SourceRange range = pe->getSourceRange();
+    if ((in_same_argument(range.getBegin()) || range.getBegin() == dre->getBeginLoc()) &&
+        in_same_argument(range.getEnd()))
+    {
+      /* Spelled as one argument: no comma outside of parentheses, which would
+       * mean the expression combines several macro arguments. */
+      const SourceLocation begin = sm_.getSpellingLoc(range.getBegin());
+      const SourceLocation end = sm_.getSpellingLoc(range.getEnd());
+      const StringRef text = Lexer::getSourceText(
+          CharSourceRange::getTokenRange(begin, end), sm_, ctx_.getLangOpts());
+      int depth = 0;
+      bool single = !text.empty();
+      for (const char c : text) {
+        depth += (c == '(' || c == '[' || c == '{') - (c == ')' || c == ']' || c == '}');
+        single &= !(c == ',' && depth == 0) && depth >= 0;
+      }
+      const_only |= single;
+    }
   }
 
   SourceLocation loc = dre->getLocation();
@@ -3739,16 +3800,9 @@ Extractor::Source Extractor::classify_lvalue(const Expr *e)
     /* Forming &p->member already requires p to be non-null. */
     return {"nonnull", ""};
   }
-  if (const auto *ase = dyn_cast<ArraySubscriptExpr>(e)) {
-    const Expr *base = ase->getBase()->IgnoreParens();
-    if (const auto *ice = dyn_cast<ImplicitCastExpr>(base)) {
-      if (ice->getCastKind() == CK_ArrayToPointerDecay) {
-        return {"nonnull", ""};
-      }
-    }
-    std::vector<Source> sources;
-    classify_source(ase->getBase(), sources);
-    return sources.size() == 1 ? sources[0] : Source{"unknown", ""};
+  if (isa<ArraySubscriptExpr>(e)) {
+    /* Forming &p[i] already requires p to be non-null, like &p->member. */
+    return {"nonnull", ""};
   }
   if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
     if (uo->getOpcode() == UO_Deref) {
@@ -4113,7 +4167,12 @@ void Extractor::sink(const Expr *arg,
 
   /* "(T *)&x" becomes "(T &)x", and "(T *)p" becomes "(T &)p" when p becomes a
    * reference too. */
-  if (const ExplicitCastExpr *ece = reference_cast(inner)) {
+  const ExplicitCastExpr *ref_cast = reference_cast(inner);
+  if (ref_cast && ref_cast->getBeginLoc().isMacroID()) {
+    /* Cast in a macro like "AS_SHADER_DATA(&storage)", dereference the result. */
+    ref_cast = nullptr;
+  }
+  if (const ExplicitCastExpr *ece = ref_cast) {
     const TypeLoc tl = ece->getTypeInfoAsWritten()->getTypeLoc();
     const Expr *operand = ece->getSubExprAsWritten()->IgnoreParenImpCasts();
     if (const auto *uo = dyn_cast<UnaryOperator>(operand)) {
@@ -4334,7 +4393,7 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
     }
     if (const auto *ece = dyn_cast<ExplicitCastExpr>(p)) {
       /* Operand of a cast handled by sink(). */
-      if (in_cast || reference_cast(ece) != ece ||
+      if (in_cast || reference_cast(ece) != ece || ece->getBeginLoc().isMacroID() ||
           ece->getSubExprAsWritten()->IgnoreParenImpCasts() != e)
       {
         return false;
