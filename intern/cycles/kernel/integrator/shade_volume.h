@@ -386,7 +386,7 @@ ccl_device_inline Extrema<float> volume_object_get_extrema(KernelGlobals kg,
 }
 
 /* Find the octree root node in the kernel array that corresponds to the volume stack entry. */
-ccl_device_inline const ccl_global KernelOctreeRoot *volume_find_octree_root(
+ccl_device_inline const ccl_global KernelOctreeRoot &volume_find_octree_root(
     KernelGlobals kg, const VolumeStack entry)
 {
   int root = kernel_data_fetch(volume_tree_root_ids, entry.object);
@@ -396,7 +396,7 @@ ccl_device_inline const ccl_global KernelOctreeRoot *volume_find_octree_root(
      * backwards for the octree with the corresponding shader. */
     kroot = &kernel_data_fetch(volume_tree_roots, --root);
   }
-  return kroot;
+  return *kroot;
 }
 
 template<const bool shadow, typename IntegratorGenericState>
@@ -421,9 +421,9 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
     return true;
   }
 
-  const ccl_global KernelOctreeRoot *kroot = volume_find_octree_root(kg, entry);
+  const ccl_global KernelOctreeRoot &kroot = volume_find_octree_root(kg, entry);
 
-  local.node = &kernel_data_fetch(volume_tree_nodes, kroot->id);
+  local.node = &kernel_data_fetch(volume_tree_nodes, kroot.id);
   local.entry = entry;
 
   /* Convert to object space. */
@@ -435,7 +435,7 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
   }
 
   /* Convert to octree space. */
-  if (local.to_octree_space(local_P, local_D, kroot->scale, kroot->translation)) {
+  if (local.to_octree_space(local_P, local_D, kroot.scale, kroot.translation)) {
     volume_voxel_get(kg, local);
     local.t.max = local.ray_voxel_intersect(ray.tmax);
   }
@@ -522,7 +522,7 @@ ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
     /* Outside of the root node, continue tracing using the extrema of the root node. */
     octree.t = {octree.t.max, ray.tmax};
     octree.node = &kernel_data_fetch(volume_tree_nodes,
-                                     volume_find_octree_root(kg, octree.entry)->id);
+                                     volume_find_octree_root(kg, octree.entry).id);
   }
   else {
     kernel_assert(octree.next_scale > octree.scale);
@@ -809,12 +809,12 @@ ccl_device_inline bool volume_valid_direct_ray_segment(KernelGlobals kg,
                                                        const ccl_private LightSample &ls)
 {
   if (ls.type == LIGHT_SPOT) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
-    return spot_light_valid_ray_segment(kg, *klight, ray_P, ray_D, t_range);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, ls.prim);
+    return spot_light_valid_ray_segment(kg, klight, ray_P, ray_D, t_range);
   }
   if (ls.type == LIGHT_AREA) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
-    return area_light_valid_ray_segment(klight->area, ray_P - klight->co, ray_D, t_range);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, ls.prim);
+    return area_light_valid_ray_segment(klight.area, ray_P - klight.co, ray_D, t_range);
   }
   if (ls.type == LIGHT_TRIANGLE) {
     return triangle_light_valid_ray_segment(kg, ray_P - ls.P, ray_D, t_range, ls);

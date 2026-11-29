@@ -62,7 +62,7 @@ integrate_surface_mnee(KernelGlobals kg,
   }
 
   ShaderDataCausticsStorage emission_sd_storage;
-  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
   Spectrum mnee_throughput = zero_spectrum();
   float3 mnee_wo = zero_float3();
@@ -77,7 +77,7 @@ integrate_surface_mnee(KernelGlobals kg,
    * This is then turned into an actual shadow ray state in shade_surface, or discarded. */
   if (mnee_vertex_count > 0) {
     Ray ray ccl_optional_struct_init;
-    light_sample_to_surface_shadow_ray(kg, *emission_sd, ls, ray);
+    light_sample_to_surface_shadow_ray(kg, emission_sd, ls, ray);
 
     IntegratorShadowState shadow_state = integrator_shadow_path_init(
         kg, state, DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING, false);

@@ -127,57 +127,57 @@ ccl_device_noinline void svm_node_object_info(KernelGlobals kg,
 /* Particle Info */
 
 ccl_device_noinline void svm_node_particle_info(KernelGlobals kg,
-                                                ccl_private ShaderData *sd,
+                                                ccl_private ShaderData &sd,
                                                 ccl_private float *ccl_restrict stack,
                                                 const ccl_global SVMNodeParticleInfo &ccl_restrict
                                                     node)
 {
   switch (node.info_type) {
     case NODE_INFO_PAR_INDEX: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float(stack, node.out_offset, particle_index(kg, particle_id));
       break;
     }
     case NODE_INFO_PAR_RANDOM: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       const float random = hash_uint2_to_float(particle_index(kg, particle_id), 0);
       stack_store_float(stack, node.out_offset, random);
       break;
     }
     case NODE_INFO_PAR_AGE: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float(stack, node.out_offset, particle_age(kg, particle_id));
       break;
     }
     case NODE_INFO_PAR_LIFETIME: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float(stack, node.out_offset, particle_lifetime(kg, particle_id));
       break;
     }
     case NODE_INFO_PAR_LOCATION: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float3(stack, node.out_offset, particle_location(kg, particle_id));
       break;
     }
 #if 0 /* XXX float4 currently not supported in SVM stack */
     case NODE_INFO_PAR_ROTATION: {
-      int particle_id = object_particle_id(kg, sd->object);
+      int particle_id = object_particle_id(kg, sd.object);
       stack_store_float4(stack, node.out_offset, particle_rotation(kg, particle_id));
       break;
     }
 #endif
     case NODE_INFO_PAR_SIZE: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float(stack, node.out_offset, particle_size(kg, particle_id));
       break;
     }
     case NODE_INFO_PAR_VELOCITY: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float3(stack, node.out_offset, particle_velocity(kg, particle_id));
       break;
     }
     case NODE_INFO_PAR_ANGULAR_VELOCITY: {
-      const int particle_id = object_particle_id(kg, sd->object);
+      const int particle_id = object_particle_id(kg, sd.object);
       stack_store_float3(stack, node.out_offset, particle_angular_velocity(kg, particle_id));
       break;
     }
@@ -217,7 +217,7 @@ ccl_device_noinline void svm_node_hair_info(KernelGlobals kg,
     }
     case NODE_INFO_CURVE_TANGENT_NORMAL: {
 #ifdef __HAIR__
-      data3 = curve_tangent_normal(&sd);
+      data3 = curve_tangent_normal(sd);
 #else
       data3 = zero_float3();
 #endif

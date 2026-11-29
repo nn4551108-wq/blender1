@@ -64,7 +64,7 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
   /* TODO: does aliasing like this break automatic SoA in CUDA?
    * Should we instead store closures separate from ShaderData? */
   ShaderDataTinyStorage emission_sd_storage;
-  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
   /* Clamp indirect evaluations to the importance map. Camera rays are not affected
    * by the importance map and don't involve NEE, so don't need this. */
@@ -75,19 +75,19 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
 
   PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
   shader_setup_from_background(kg,
-                               *emission_sd,
+                               emission_sd,
                                INTEGRATOR_STATE(state, ray, P),
                                INTEGRATOR_STATE(state, ray, D),
                                ray_dD,
                                INTEGRATOR_STATE(state, ray, time));
 
-  PROFILING_SHADER(emission_sd->object, emission_sd->shader);
+  PROFILING_SHADER(emission_sd.object, emission_sd.shader);
   PROFILING_EVENT(PROFILING_SHADE_LIGHT_EVAL);
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND>(
-      kg, state, emission_sd, render_buffer, path_visibility, path_flag | PATH_RAY_EMISSION);
+      kg, state, &emission_sd, render_buffer, path_visibility, path_flag | PATH_RAY_EMISSION);
 
-  result = (emission_sd->runtime_flag & SR_CACHE_MISS) ? SHADER_EVAL_CACHE_MISS : SHADER_EVAL_OK;
-  return surface_shader_background(*emission_sd);
+  result = (emission_sd.runtime_flag & SR_CACHE_MISS) ? SHADER_EVAL_CACHE_MISS : SHADER_EVAL_OK;
+  return surface_shader_background(emission_sd);
 }
 
 ccl_device_inline ShaderEvalResult integrate_background(
@@ -119,8 +119,8 @@ ccl_device_inline ShaderEvalResult integrate_background(
       for (int lamp = 0; lamp < kernel_data.integrator.num_lights; lamp++) {
         /* This path should have been resolved with mnee, it will
          * generate a firefly for small lights since it is improbable. */
-        const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
-        if (klight->type == LIGHT_BACKGROUND && klight->use_caustics) {
+        const ccl_global KernelLight &klight = kernel_data_fetch(lights, lamp);
+        if (klight.type == LIGHT_BACKGROUND && klight.use_caustics) {
           eval_background = false;
           break;
         }
@@ -174,13 +174,13 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
   const int lamp_offset = integrator_shade_background_cache_miss_get_resume_offset(state);
 
   for (int lamp = lamp_offset; lamp < kernel_data.integrator.num_lights; lamp++) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, lamp);
 
-    if (klight->type != LIGHT_SUN || !(klight->shader_id & SHADER_USE_MIS)) {
+    if (klight.type != LIGHT_SUN || !(klight.shader_id & SHADER_USE_MIS)) {
       continue;
     }
 
-    LightEval light_eval = sun_light_eval_from_intersection(*klight, ray_D);
+    LightEval light_eval = sun_light_eval_from_intersection(klight, ray_D);
     if (light_eval.eval_fac == 0.0f) {
       continue;
     }
@@ -189,20 +189,20 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
 #ifdef __PASSES__
     const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
     const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
-    if (!is_light_shader_visible_to_path(klight->shader_id, path_visibility, path_flag)) {
+    if (!is_light_shader_visible_to_path(klight.shader_id, path_visibility, path_flag)) {
       continue;
     }
 #endif
 
 #ifdef __LIGHT_LINKING__
     if (!(path_visibility & PATH_RAY_VISIBILITY_CAMERA) &&
-        !light_link_object_match(kg, light_link_receiver_forward(kg, state), klight->object_id))
+        !light_link_object_match(kg, light_link_receiver_forward(kg, state), klight.object_id))
     {
       continue;
     }
 #endif
 #ifdef __SHADOW_LINKING__
-    if (kernel_data_fetch(objects, klight->object_id).shadow_set_membership != LIGHT_LINK_MASK_ALL)
+    if (kernel_data_fetch(objects, klight.object_id).shadow_set_membership != LIGHT_LINK_MASK_ALL)
     {
       continue;
     }
@@ -212,7 +212,7 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
     if (INTEGRATOR_STATE(state, path, mnee) & PATH_MNEE_CULL_LIGHT_CONNECTION) {
       /* This path should have been resolved with mnee, it will
        * generate a firefly for small lights since it is improbable. */
-      if (klight->use_caustics) {
+      if (klight.use_caustics) {
         continue;
       }
     }
@@ -235,12 +235,12 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
 
     /* MIS weighting. */
     const float mis_weight = light_sample_mis_weight_forward_distant(
-        kg, state, path_visibility, path_flag, klight->object_id, light_eval.pdf);
+        kg, state, path_visibility, path_flag, klight.object_id, light_eval.pdf);
 
     /* Write to render buffer. */
     guiding_record_background(kg, state, eval, mis_weight);
     film_write_surface_emission(
-        kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight->object_id));
+        kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight.object_id));
   }
 
   return SHADER_EVAL_OK;

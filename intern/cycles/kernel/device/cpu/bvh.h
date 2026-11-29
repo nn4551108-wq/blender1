@@ -527,9 +527,9 @@ ccl_device_forceinline void kernel_embree_filter_occluded_volume_all_func_impl(
       return;
     }
 
-    Intersection *isect = &ctx->vol_isect[ctx->num_hits];
+    Intersection &isect = ctx->vol_isect[ctx->num_hits];
     ++ctx->num_hits;
-    *isect = current_isect;
+    isect = current_isect;
 #ifdef __VOLUME_RECORD_ALL__
     /* This tells Embree to continue tracing. */
     *args->valid = 0;

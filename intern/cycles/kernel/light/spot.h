@@ -41,29 +41,29 @@ ccl_device float2 spot_light_uv(const float3 ray, const float half_cot_half_spot
 
 template<bool in_volume_segment>
 ccl_device_inline bool spot_light_sample(KernelGlobals kg,
-                                         const ccl_global KernelLight *klight,
+                                         const ccl_global KernelLight &klight,
                                          const float2 rand,
                                          const float3 P,
                                          const float3 N,
                                          const int runtime_flags,
                                          ccl_private LightSample &ls)
 {
-  const float r_sq = sqr(klight->spot.radius);
+  const float r_sq = sqr(klight.spot.radius);
 
-  float3 lightN = P - klight->co;
+  float3 lightN = P - klight.co;
   const float d_sq = len_squared(lightN);
   const float d = sqrtf(d_sq);
   lightN /= d;
 
-  ls.eval_fac = klight->spot.eval_fac;
+  ls.eval_fac = klight.spot.eval_fac;
 
-  if (klight->spot.is_sphere) {
+  if (klight.spot.is_sphere) {
     /* Spherical light geometry. */
     float cos_theta;
     ls.t = FLT_MAX;
     if (d_sq > r_sq) {
       /* Outside sphere. */
-      const float one_minus_cos_half_spot_spread = 1.0f - klight->spot.cos_half_larger_spread;
+      const float one_minus_cos_half_spot_spread = 1.0f - klight.spot.cos_half_larger_spread;
       const float one_minus_cos_half_angle = sin_sqr_to_one_minus_cos(r_sq / d_sq);
 
       if (in_volume_segment || one_minus_cos_half_angle < one_minus_cos_half_spot_spread) {
@@ -73,10 +73,10 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
       else {
         /* Sample spread cone. */
         ls.D = sample_uniform_cone(
-            -klight->spot.dir, one_minus_cos_half_spot_spread, rand, cos_theta, ls.pdf);
+            -klight.spot.dir, one_minus_cos_half_spot_spread, rand, cos_theta, ls.pdf);
 
         if (!ray_sphere_intersect(
-                P, ls.D, 0.0f, FLT_MAX, klight->co, klight->spot.radius, ls.P, ls.t))
+                P, ls.D, 0.0f, FLT_MAX, klight.co, klight.spot.radius, ls.P, ls.t))
         {
           /* Sampled direction does not intersect with the light. */
           return false;
@@ -97,9 +97,9 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
     }
 
     /* Attenuation. */
-    const float3 local_ray = spot_light_to_local(kg, *klight, -ls.D);
+    const float3 local_ray = spot_light_to_local(kg, klight, -ls.D);
     if (d_sq > r_sq) {
-      ls.eval_fac *= spot_light_attenuation(klight->spot, local_ray);
+      ls.eval_fac *= spot_light_attenuation(klight.spot, local_ray);
     }
     if (!in_volume_segment && ls.eval_fac == 0.0f) {
       return false;
@@ -116,22 +116,22 @@ ccl_device_inline bool spot_light_sample(KernelGlobals kg,
     }
 
     /* Remap sampled point onto the sphere to prevent precision issues with small radius. */
-    ls.Ng = normalize(ls.P - klight->co);
-    ls.P = ls.Ng * klight->spot.radius + klight->co;
+    ls.Ng = normalize(ls.P - klight.co);
+    ls.P = ls.Ng * klight.spot.radius + klight.co;
   }
   else {
     /* Point light with ad-hoc radius based on oriented disk. */
-    ls.P = klight->co;
+    ls.P = klight.co;
     if (r_sq > 0.0f) {
-      ls.P += disk_light_sample(lightN, rand) * klight->spot.radius;
+      ls.P += disk_light_sample(lightN, rand) * klight.spot.radius;
     }
 
     ls.D = safe_normalize_len(ls.P - P, ls.t);
     ls.Ng = -ls.D;
 
     /* Attenuation. */
-    const float3 local_ray = spot_light_to_local(kg, *klight, -ls.D);
-    ls.eval_fac *= spot_light_attenuation(klight->spot, local_ray);
+    const float3 local_ray = spot_light_to_local(kg, klight, -ls.D);
+    ls.eval_fac *= spot_light_attenuation(klight.spot, local_ray);
     if (!in_volume_segment && ls.eval_fac == 0.0f) {
       return false;
     }
@@ -267,7 +267,7 @@ ccl_device_inline bool spot_light_valid_ray_segment(KernelGlobals kg,
 }
 
 template<bool in_volume_segment>
-ccl_device_forceinline bool spot_light_tree_parameters(const ccl_global KernelLight *klight,
+ccl_device_forceinline bool spot_light_tree_parameters(const ccl_global KernelLight &klight,
                                                        const float3 centroid,
                                                        const float3 P,
                                                        const ccl_private KernelBoundingCone &bcone,
@@ -280,9 +280,9 @@ ccl_device_forceinline bool spot_light_tree_parameters(const ccl_global KernelLi
   point_to_centroid = safe_normalize_len(centroid - P, min_distance);
   distance = min_distance * one_float2();
 
-  const float radius = klight->spot.radius;
+  const float radius = klight.spot.radius;
 
-  if (klight->spot.is_sphere) {
+  if (klight.spot.is_sphere) {
     cos_theta_u = (min_distance > radius) ? cos_from_sin(radius / min_distance) : -1.0f;
 
     if (in_volume_segment) {
@@ -312,7 +312,7 @@ ccl_device_forceinline bool spot_light_tree_parameters(const ccl_global KernelLi
     /* Use `cos(bcone.theta_e)` instead of `klight->spot.cos_half_spot_angle` to account for
      * non-uniform scaling. */
     energy *= smoothstepf((cos_min_outgoing_angle - cosf(bcone.theta_e)) *
-                          klight->spot.spot_smooth);
+                          klight.spot.spot_smooth);
   }
 
   return true;

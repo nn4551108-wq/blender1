@@ -157,10 +157,10 @@ ccl_device_inline bool background_portal_data_fetch_and_check_side(KernelGlobals
                                                                    ccl_private float3 &dir)
 {
   const int portal = kernel_data.integrator.portal_offset + index;
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, portal);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, portal);
 
-  lightpos = klight->co;
-  dir = klight->area.dir;
+  lightpos = klight.co;
+  dir = klight.area.dir;
 
   /* Check whether portal is on the right side. */
   if (dot(dir, P - lightpos) > 1e-4f) {
@@ -197,16 +197,16 @@ ccl_device_inline float background_portal_pdf(KernelGlobals kg,
     num_possible++;
 
     const int portal = kernel_data.integrator.portal_offset + p;
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, portal);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, portal);
 
-    const float3 axis_u = klight->area.axis_u;
-    const float len_u = klight->area.len_u;
-    const float3 axis_v = klight->area.axis_v;
-    const float len_v = klight->area.len_v;
+    const float3 axis_u = klight.area.axis_u;
+    const float len_u = klight.area.len_u;
+    const float3 axis_v = klight.area.axis_v;
+    const float len_v = klight.area.len_v;
     const float3 inv_extent_u = axis_u / len_u;
     const float3 inv_extent_v = axis_v / len_v;
 
-    const bool is_round = (klight->area.invarea < 0.0f);
+    const bool is_round = (klight.area.invarea < 0.0f);
 
     if (!ray_quad_intersect(P,
                             direction,
@@ -228,7 +228,7 @@ ccl_device_inline float background_portal_pdf(KernelGlobals kg,
     if (is_round) {
       float t;
       const float3 D = normalize_len(lightpos - P, t);
-      portal_pdf += fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
+      portal_pdf += fabsf(klight.area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
     }
     else {
       portal_pdf += area_light_rect_sample(
@@ -283,19 +283,19 @@ ccl_device float3 background_portal_sample(KernelGlobals kg,
     if (portal == 0) {
       /* p is the portal to be sampled. */
       const int portal = kernel_data.integrator.portal_offset + p;
-      const ccl_global KernelLight *klight = &kernel_data_fetch(lights, portal);
-      const float3 axis_u = klight->area.axis_u;
-      const float3 axis_v = klight->area.axis_v;
-      const float len_u = klight->area.len_u;
-      const float len_v = klight->area.len_v;
-      const bool is_round = (klight->area.invarea < 0.0f);
+      const ccl_global KernelLight &klight = kernel_data_fetch(lights, portal);
+      const float3 axis_u = klight.area.axis_u;
+      const float3 axis_v = klight.area.axis_v;
+      const float len_u = klight.area.len_u;
+      const float len_v = klight.area.len_v;
+      const bool is_round = (klight.area.invarea < 0.0f);
 
       float3 D;
       if (is_round) {
         lightpos += ellipse_sample(axis_u * len_u * 0.5f, axis_v * len_v * 0.5f, rand);
         float t;
         D = normalize_len(lightpos - P, t);
-        pdf = fabsf(klight->area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
+        pdf = fabsf(klight.area.invarea) * light_pdf_area_to_solid_angle(dir, -D, t);
       }
       else {
         pdf = area_light_rect_sample(P, lightpos, axis_u, len_u, axis_v, len_v, rand, true);

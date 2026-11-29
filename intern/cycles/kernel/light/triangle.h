@@ -299,7 +299,7 @@ ccl_device_inline bool triangle_light_valid_ray_segment(KernelGlobals kg,
 template<bool in_volume_segment>
 ccl_device_forceinline bool triangle_light_tree_parameters(
     KernelGlobals kg,
-    const ccl_global KernelLightTreeEmitter *kemitter,
+    const ccl_global KernelLightTreeEmitter &kemitter,
     const float3 centroid,
     const float3 P,
     const float3 N,
@@ -317,7 +317,7 @@ ccl_device_forceinline bool triangle_light_tree_parameters(
   cos_theta_u = FLT_MAX;
 
   float3 vertices[3];
-  triangle_vertices(kg, kemitter->object_id, kemitter->triangle.id, vertices);
+  triangle_vertices(kg, kemitter.object_id, kemitter.triangle.id, vertices);
 
   bool shape_above_surface = false;
   for (int i = 0; i < 3; i++) {

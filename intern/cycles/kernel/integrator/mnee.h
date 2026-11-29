@@ -950,7 +950,7 @@ mnee_path_contribution(KernelGlobals kg,
 ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
                                                            IntegratorState state,
                                                            ccl_private const ShaderData &sd,
-                                                           ccl_private ShaderData *sd_mnee,
+                                                           ccl_private ShaderData &sd_mnee,
                                                            const ccl_private RNGState &rng_state,
                                                            ccl_private LightSample &ls,
                                                            ccl_private Spectrum &throughput,
@@ -1013,23 +1013,23 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
       ccl_private ManifoldVertex &mv = vertices[vertex_count++];
 
       /* Setup shader data on caustic caster and evaluate context. */
-      shader_setup_from_ray(kg, *sd_mnee, probe_ray, probe_isect);
+      shader_setup_from_ray(kg, sd_mnee, probe_ray, probe_isect);
 
 #ifdef __SPECTRAL__
-      shader_setup_wavelength(kg, *sd_mnee, state);
+      shader_setup_wavelength(kg, sd_mnee, state);
 #endif
 
       /* Reject caster if smooth normals are not available: Manifold exploration assumes local
        * differential geometry can be created at any point on the surface which is not possible if
        * normals are not smooth. */
-      if (!(sd_mnee->shader & SHADER_SMOOTH_NORMAL)) {
+      if (!(sd_mnee.shader & SHADER_SMOOTH_NORMAL)) {
         return SHADER_EVAL_EMPTY;
       }
 
       /* Last bool argument is the MNEE flag (for TINY_MAX_CLOSURE cap in kernel_shader.h). */
       surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW>(
-          kg, state, sd_mnee, nullptr, PATH_RAY_VISIBILITY_DIFFUSE, PATH_RAY_FLAG_NONE, true);
-      if (sd_mnee->runtime_flag & SR_CACHE_MISS) {
+          kg, state, &sd_mnee, nullptr, PATH_RAY_VISIBILITY_DIFFUSE, PATH_RAY_FLAG_NONE, true);
+      if (sd_mnee.runtime_flag & SR_CACHE_MISS) {
         return SHADER_EVAL_CACHE_MISS;
       }
 
@@ -1039,18 +1039,18 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
        * path. This happens even in scenes where no material uses dispersion. This workaround
        * disables dispersion support + MNEE for all oneAPI backends. Proper fix should be on the
        * oneAPI side. */
-      sd_mnee->runtime_flag &= ~SR_BSDF_HAS_DISPERSION;
+      sd_mnee.runtime_flag &= ~SR_BSDF_HAS_DISPERSION;
 #endif
 
       /* Query before #mnee_setup_manifold_vertex resets the runtime flag. */
-      if (sd_mnee->runtime_flag & SR_BSDF_HAS_DISPERSION) {
+      if (sd_mnee.runtime_flag & SR_BSDF_HAS_DISPERSION) {
         has_dispersion = true;
       }
 
       /* Get and sample refraction bsdf */
       bool found_refractive_microfacet_bsdf = false;
-      for (int ci = 0; ci < sd_mnee->num_closure; ci++) {
-        ccl_private ShaderClosure &bsdf = sd_mnee->closure[ci];
+      for (int ci = 0; ci < sd_mnee.num_closure; ci++) {
+        ccl_private ShaderClosure &bsdf = sd_mnee.closure[ci];
         if (CLOSURE_IS_REFRACTION(bsdf.type) || CLOSURE_IS_GLASS(bsdf.type)) {
           /* Note that Glass closures are treated as refractive further below. */
 
@@ -1058,8 +1058,8 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
           ccl_private const MicrofacetBsdf &microfacet_bsdf = (ccl_private MicrofacetBsdf &)bsdf;
 
           /* Figure out appropriate index of refraction ratio. */
-          const float eta = (sd_mnee->runtime_flag & SR_BACKFACING) ? 1.0f / microfacet_bsdf.ior :
-                                                                      microfacet_bsdf.ior;
+          const float eta = (sd_mnee.runtime_flag & SR_BACKFACING) ? 1.0f / microfacet_bsdf.ior :
+                                                                     microfacet_bsdf.ior;
 
           float2 h = zero_float2();
           if (microfacet_bsdf.alpha_x > 0.f && microfacet_bsdf.alpha_y > 0.f) {
@@ -1070,7 +1070,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
           }
 
           /* Setup differential geometry on vertex. */
-          mnee_setup_manifold_vertex(kg, mv, &bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
+          mnee_setup_manifold_vertex(kg, mv, &bsdf, eta, h, probe_ray, probe_isect, sd_mnee);
           break;
         }
       }
@@ -1120,8 +1120,8 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
   /* Distant light. */
   bool light_fixed_direction = (ls.t == FLT_MAX);
   if (ls.type == LIGHT_AREA) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
-    if (klight->area.tan_half_spread == 0.0f) {
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, ls.prim);
+    if (klight.area.tan_half_spread == 0.0f) {
       /* Area light with zero spread also has fixed direction. */
       light_fixed_direction = true;
     }
@@ -1129,12 +1129,12 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
 
   /* 2. Walk on the specular manifold to find vertices on the casters that satisfy snell's law for
    * each interface. */
-  if (mnee_newton_solver(kg, sd, *sd_mnee, ls, light_fixed_direction, vertex_count, vertices)) {
+  if (mnee_newton_solver(kg, sd, sd_mnee, ls, light_fixed_direction, vertex_count, vertices)) {
     /* 3. If a solution exists, calculate contribution of the corresponding path */
     ShaderEvalResult result = mnee_path_contribution(kg,
                                                      state,
                                                      sd,
-                                                     *sd_mnee,
+                                                     sd_mnee,
                                                      ls,
                                                      light_fixed_direction,
                                                      vertex_count,
@@ -1152,7 +1152,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
 
 #ifdef __SPECTRAL__
     if (has_dispersion && !(INTEGRATOR_STATE(state, path, flag) & PATH_RAY_SPECTRAL)) {
-      throughput *= dispersion_throughput_weight(kg, sd_mnee->rand_wavelength);
+      throughput *= dispersion_throughput_weight(kg, sd_mnee.rand_wavelength);
     }
 #endif
 

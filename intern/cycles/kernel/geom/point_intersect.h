@@ -93,48 +93,48 @@ ccl_device_forceinline bool point_intersect(KernelGlobals kg,
 }
 
 ccl_device_inline void point_shader_setup(KernelGlobals kg,
-                                          ccl_private ShaderData *sd,
-                                          const ccl_private Intersection *isect,
+                                          ccl_private ShaderData &sd,
+                                          const ccl_private Intersection &isect,
                                           const ccl_private Ray &ray)
 {
-  sd->shader = kernel_data_fetch(points_shader, isect->prim);
-  sd->P = ray.P + ray.D * isect->t;
+  sd.shader = kernel_data_fetch(points_shader, isect.prim);
+  sd.P = ray.P + ray.D * isect.t;
 
   /* Texture coordinates, zero for now. */
 #  ifdef __UV__
-  sd->u = isect->u;
-  sd->v = isect->v;
+  sd.u = isect.u;
+  sd.v = isect.v;
 #  endif
 
   /* Compute point center for normal. */
-  const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
-  float3 center = make_float3((isect->type & PRIMITIVE_MOTION) ?
-                                  motion_point(kg, sd->object, sd->prim, sd->time) :
-                                  kernel_data_fetch(points, position_offset + sd->prim));
-  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_position_transform(kg, sd, &center);
+  const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
+  float3 center = make_float3((isect.type & PRIMITIVE_MOTION) ?
+                                  motion_point(kg, sd.object, sd.prim, sd.time) :
+                                  kernel_data_fetch(points, position_offset + sd.prim));
+  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    object_position_transform(kg, &sd, &center);
   }
 
   /* Normal */
 #  if defined(__GSPLATS__)
-  if (isect->type & PRIMITIVE_POINT)
+  if (isect.type & PRIMITIVE_POINT)
 #  endif
   {
-    sd->Ng = normalize(sd->P - center);
+    sd.Ng = normalize(sd.P - center);
   }
 #  if defined(__GSPLATS__)
   else {
-    sd->Ng = gsplat_normal(kg, sd->object, sd->prim, sd->time, sd->type);
-    kernel_assert((kernel_data_fetch(object_flag, sd->object) & SD_OBJECT_TRANSFORM_APPLIED) == 0);
-    object_normal_transform(kg, *sd, sd->Ng);
+    sd.Ng = gsplat_normal(kg, sd.object, sd.prim, sd.time, sd.type);
+    kernel_assert((kernel_data_fetch(object_flag, sd.object) & SD_OBJECT_TRANSFORM_APPLIED) == 0);
+    object_normal_transform(kg, sd, sd.Ng);
   }
 #  endif
 
-  sd->N = sd->Ng;
+  sd.N = sd.Ng;
 
 #  ifdef __DPDU__
   /* dPdu/dPdv: arbitrary tangent frame so bump mapping works. */
-  make_orthonormals(sd->Ng, sd->dPdu, sd->dPdv);
+  make_orthonormals(sd.Ng, sd.dPdu, sd.dPdv);
 #  endif
 }
 

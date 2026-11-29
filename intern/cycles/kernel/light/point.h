@@ -177,7 +177,7 @@ point_light_eval_from_intersection(const ccl_global KernelLight &klight,
 }
 
 template<bool in_volume_segment>
-ccl_device_forceinline bool point_light_tree_parameters(const ccl_global KernelLight *klight,
+ccl_device_forceinline bool point_light_tree_parameters(const ccl_global KernelLight &klight,
                                                         const float3 centroid,
                                                         const float3 P,
                                                         ccl_private float &cos_theta_u,
@@ -193,9 +193,9 @@ ccl_device_forceinline bool point_light_tree_parameters(const ccl_global KernelL
     return true;
   }
 
-  const float radius = klight->spot.radius;
+  const float radius = klight.spot.radius;
 
-  if (klight->spot.is_sphere) {
+  if (klight.spot.is_sphere) {
     if (min_distance > radius) {
       /* Equivalent to a disk light with the same angular span. */
       cos_theta_u = cos_from_sin(radius / min_distance);

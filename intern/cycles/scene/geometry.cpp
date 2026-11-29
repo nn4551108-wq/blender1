@@ -1190,7 +1190,7 @@ void GeometryManager::device_update(Device &device,
         scene.update_stats->geometry.times.add_entry({"device_update (build scene BVH)", time});
       }
     });
-    device_update_bvh(device, &dscene, scene, progress);
+    device_update_bvh(device, dscene, scene, progress);
     if (progress.get_cancel()) {
       return;
     }

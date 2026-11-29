@@ -773,15 +773,15 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
 }
 
 void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
-                                               DeviceScene *dscene,
-                                               Scene *scene)
+                                               DeviceScene &dscene,
+                                               Scene &scene)
 {
   /* Currently only OptiX and BVH2 do not require object_prim_offset (unless light trees are used).
    * While it is possible to save some computation time here and device memory, the logic for it
    * becomes tricky and fragile. */
 #if 0
-  if (!scene->integrator->get_use_light_tree()) {
-    const BVHLayoutMask layout_mask = device->get_bvh_layout_mask(dscene->data.kernel_features);
+  if (!scene.integrator->get_use_light_tree()) {
+    const BVHLayoutMask layout_mask = device->get_bvh_layout_mask(dscene.data.kernel_features);
     if (layout_mask != BVH_LAYOUT_METAL && layout_mask != BVH_LAYOUT_MULTI_METAL &&
         layout_mask != BVH_LAYOUT_MULTI_METAL_EMBREE && layout_mask != BVH_LAYOUT_HIPRT &&
         layout_mask != BVH_LAYOUT_MULTI_HIPRT && layout_mask != BVH_LAYOUT_MULTI_HIPRT_EMBREE)
@@ -793,8 +793,8 @@ void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
 
   /* On MetalRT, primitive / curve segment offsets can't be baked at BVH build time. Intersection
    * handlers need to apply the offset manually. */
-  uint *object_prim_offset = dscene->object_prim_offset.alloc(scene->objects.size());
-  for (Object *ob : scene->objects) {
+  uint *object_prim_offset = dscene.object_prim_offset.alloc(scene.objects.size());
+  for (Object *ob : scene.objects) {
     uint32_t prim_offset = 0;
     if (Geometry *const geom = ob->geometry) {
       if (geom->is_hair()) {
@@ -808,8 +808,8 @@ void ObjectManager::device_update_prim_offsets(const Device & /*device*/,
     object_prim_offset[obj_index] = prim_offset;
   }
 
-  dscene->object_prim_offset.copy_to_device();
-  dscene->object_prim_offset.clear_modified();
+  dscene.object_prim_offset.copy_to_device();
+  dscene.object_prim_offset.clear_modified();
 }
 
 void ObjectManager::device_update_transforms(DeviceScene &dscene,

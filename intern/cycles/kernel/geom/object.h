@@ -280,8 +280,8 @@ ccl_device_inline float3 object_color(KernelGlobals kg, const int object)
     return make_float3(0.0f, 0.0f, 0.0f);
   }
 
-  const ccl_global KernelObject *kobject = &kernel_data_fetch(objects, object);
-  return make_float3(kobject->color[0], kobject->color[1], kobject->color[2]);
+  const ccl_global KernelObject &kobject = kernel_data_fetch(objects, object);
+  return make_float3(kobject.color[0], kobject.color[1], kobject.color[2]);
 }
 
 /* Alpha of the object */
@@ -347,9 +347,9 @@ ccl_device_inline float3 object_dupli_generated(KernelGlobals kg, const int obje
     return make_float3(0.0f, 0.0f, 0.0f);
   }
 
-  const ccl_global KernelObject *kobject = &kernel_data_fetch(objects, object);
+  const ccl_global KernelObject &kobject = kernel_data_fetch(objects, object);
   return make_float3(
-      kobject->dupli_generated[0], kobject->dupli_generated[1], kobject->dupli_generated[2]);
+      kobject.dupli_generated[0], kobject.dupli_generated[1], kobject.dupli_generated[2]);
 }
 
 /* UV texture coordinate on surface from where object was instanced */
@@ -360,8 +360,8 @@ ccl_device_inline float3 object_dupli_uv(KernelGlobals kg, const int object)
     return make_float3(0.0f, 0.0f, 0.0f);
   }
 
-  const ccl_global KernelObject *kobject = &kernel_data_fetch(objects, object);
-  return make_float3(kobject->dupli_uv[0], kobject->dupli_uv[1], 0.0f);
+  const ccl_global KernelObject &kobject = kernel_data_fetch(objects, object);
+  return make_float3(kobject.dupli_uv[0], kobject.dupli_uv[1], 0.0f);
 }
 
 /* Volume density */

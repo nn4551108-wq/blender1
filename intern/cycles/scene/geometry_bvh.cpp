@@ -92,7 +92,7 @@ void Geometry::compute_bvh(Device &device,
 }
 
 void GeometryManager::device_update_bvh(Device &device,
-                                        DeviceScene *dscene,
+                                        DeviceScene &dscene,
                                         Scene &scene,
                                         Progress &progress)
 {
@@ -102,9 +102,9 @@ void GeometryManager::device_update_bvh(Device &device,
   BVHParams bparams;
   bparams.top_level = true;
   bparams.bvh_layout = BVHParams::best_bvh_layout(
-      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene->data.kernel_features));
+      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
   bparams.use_spatial_split = scene.params.use_bvh_spatial_split;
-  bparams.use_unaligned_nodes = dscene->data.bvh.have_curves &&
+  bparams.use_unaligned_nodes = dscene.data.bvh.have_curves &&
                                 scene.params.use_bvh_unaligned_nodes;
   bparams.num_motion_triangle_steps = scene.params.num_bvh_time_steps;
   bparams.num_motion_curve_steps = scene.params.num_bvh_time_steps;
@@ -147,47 +147,47 @@ void GeometryManager::device_update_bvh(Device &device,
    * BVH's leaf nodes which may be different when the objects or vertices move. */
 
   if (pack.nodes.size()) {
-    dscene->bvh_nodes.steal_data(pack.nodes);
-    dscene->bvh_nodes.copy_to_device();
+    dscene.bvh_nodes.steal_data(pack.nodes);
+    dscene.bvh_nodes.copy_to_device();
   }
   if (pack.leaf_nodes.size()) {
-    dscene->bvh_leaf_nodes.steal_data(pack.leaf_nodes);
-    dscene->bvh_leaf_nodes.copy_to_device();
+    dscene.bvh_leaf_nodes.steal_data(pack.leaf_nodes);
+    dscene.bvh_leaf_nodes.copy_to_device();
   }
   if (pack.object_node.size()) {
-    dscene->object_node.steal_data(pack.object_node);
-    dscene->object_node.copy_to_device();
+    dscene.object_node.steal_data(pack.object_node);
+    dscene.object_node.copy_to_device();
   }
   if (pack.prim_type.size()) {
-    dscene->prim_type.steal_data(pack.prim_type);
-    dscene->prim_type.copy_to_device();
+    dscene.prim_type.steal_data(pack.prim_type);
+    dscene.prim_type.copy_to_device();
   }
   if (pack.prim_visibility.size()) {
-    dscene->prim_visibility.steal_data(pack.prim_visibility);
-    dscene->prim_visibility.copy_to_device();
+    dscene.prim_visibility.steal_data(pack.prim_visibility);
+    dscene.prim_visibility.copy_to_device();
   }
   if (pack.prim_index.size()) {
-    dscene->prim_index.steal_data(pack.prim_index);
-    dscene->prim_index.copy_to_device();
+    dscene.prim_index.steal_data(pack.prim_index);
+    dscene.prim_index.copy_to_device();
   }
   if (pack.prim_object.size()) {
-    dscene->prim_object.steal_data(pack.prim_object);
-    dscene->prim_object.copy_to_device();
+    dscene.prim_object.steal_data(pack.prim_object);
+    dscene.prim_object.copy_to_device();
   }
   if (pack.prim_time.size()) {
-    dscene->prim_time.steal_data(pack.prim_time);
-    dscene->prim_time.copy_to_device();
+    dscene.prim_time.steal_data(pack.prim_time);
+    dscene.prim_time.copy_to_device();
   }
 
-  dscene->data.bvh.root = pack.root_index;
-  dscene->data.bvh.use_bvh_steps = (scene.params.num_bvh_time_steps != 0);
-  dscene->data.bvh.curve_subdivisions = scene.params.curve_subdivisions();
+  dscene.data.bvh.root = pack.root_index;
+  dscene.data.bvh.use_bvh_steps = (scene.params.num_bvh_time_steps != 0);
+  dscene.data.bvh.curve_subdivisions = scene.params.curve_subdivisions();
 
 #ifdef WITH_EMBREE
   /* The scene handle is set in 'CPUDevice::const_copy_to' and 'OptiXDevice::const_copy_to' */
-  dscene->data.device_bvh = nullptr;
+  dscene.data.device_bvh = nullptr;
 #else
-  dscene->data.device_bvh = 0;
+  dscene.data.device_bvh = 0;
 #endif
 }
 

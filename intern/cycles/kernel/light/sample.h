@@ -31,9 +31,9 @@ ccl_device bool light_sample_shader_eval_nee_constant(KernelGlobals kg,
   const bool is_constant = surface_shader_constant_emission(kg, shader_id, eval);
 
   if (is_light) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, prim);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, prim);
     eval *= rgb_to_spectrum(
-        make_float3(klight->strength[0], klight->strength[1], klight->strength[2]));
+        make_float3(klight.strength[0], klight.strength[1], klight.strength[2]));
   }
 
   return is_constant;
@@ -51,31 +51,31 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                                  const float time,
                                  ccl_private Spectrum &r_eval)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, light_id);
 
   /* setup shading at emitter */
   Spectrum eval = zero_spectrum();
 
-  if (!surface_shader_constant_emission(kg, klight->shader_id, eval)) {
+  if (!surface_shader_constant_emission(kg, klight.shader_id, eval)) {
     /* Setup shader data and call surface_shader_eval once, better
      * for GPU coherence and compile times. */
     PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
 
     ShaderDataTinyStorage emission_sd_storage;
-    ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+    ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
     const float3 P = (t == FLT_MAX) ? -ray_D : ray_P + ray_D * t;
     float3 Ng = zero_float3();
     float2 uv = zero_float2();
-    light_normal_uv_from_position(kg, *klight, P, ray_D, Ng, uv);
+    light_normal_uv_from_position(kg, klight, P, ray_D, Ng, uv);
 
     shader_setup_from_sample(kg,
-                             *emission_sd,
+                             emission_sd,
                              P,
                              Ng,
                              -ray_D,
-                             klight->shader_id,
-                             klight->object_id,
+                             klight.shader_id,
+                             klight.object_id,
                              light_id,
                              uv.x,
                              uv.y,
@@ -84,25 +84,25 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                              false,
                              true);
 
-    PROFILING_SHADER(emission_sd->object, emission_sd->shader);
+    PROFILING_SHADER(emission_sd.object, emission_sd.shader);
     PROFILING_EVENT(PROFILING_SHADE_LIGHT_EVAL);
 
     /* No proper path flag, we're evaluating this for all closures. that's
      * weak but we'd have to do multiple evaluations otherwise. */
     surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
-        kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
-    if (emission_sd->runtime_flag & SR_CACHE_MISS) {
+        kg, state, &emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
+    if (emission_sd.runtime_flag & SR_CACHE_MISS) {
       return SHADER_EVAL_CACHE_MISS;
     }
 
     /* Evaluate closures. */
-    eval = surface_shader_emission(*emission_sd);
+    eval = surface_shader_emission(emission_sd);
   }
 
   {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, light_id);
     eval *= rgb_to_spectrum(
-        make_float3(klight->strength[0], klight->strength[1], klight->strength[2]));
+        make_float3(klight.strength[0], klight.strength[1], klight.strength[2]));
   }
 
   r_eval = eval;
@@ -430,16 +430,16 @@ ccl_device_forceinline void light_sample_update(KernelGlobals kg,
                                                 const float3 N,
                                                 const uint32_t path_flag)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, ls.prim);
 
   if (ls.type == LIGHT_POINT) {
-    point_light_mnee_sample_update(*klight, ls, P, N, path_flag);
+    point_light_mnee_sample_update(klight, ls, P, N, path_flag);
   }
   else if (ls.type == LIGHT_SPOT) {
-    spot_light_mnee_sample_update(kg, *klight, ls, P, N, path_flag);
+    spot_light_mnee_sample_update(kg, klight, ls, P, N, path_flag);
   }
   else if (ls.type == LIGHT_AREA) {
-    area_light_mnee_sample_update(*klight, ls, P);
+    area_light_mnee_sample_update(klight, ls, P);
   }
   else {
     /* Keep previous values. */

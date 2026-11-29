@@ -106,7 +106,7 @@ class ImageTextureNode : public ImageSlotTextureNode {
  public:
   SHADER_NODE_NO_CLONE_CLASS(ImageTextureNode)
   ShaderNode &clone(ShaderGraph &graph) const override;
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -146,7 +146,7 @@ class EnvironmentTextureNode : public ImageSlotTextureNode {
  public:
   SHADER_NODE_NO_CLONE_CLASS(EnvironmentTextureNode)
   ShaderNode &clone(ShaderGraph &graph) const override;
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -604,7 +604,7 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   NODE_SOCKET_API(float, surface_mix_weight)
 
  public:
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_surface_transparent() override;
   bool has_surface_emission() override;
   bool has_surface_bssrdf() override;
@@ -673,7 +673,7 @@ class PrincipledBsdfNode : public BsdfBaseNode {
   NODE_SOCKET_API(float, thin_film_ior)
 
  public:
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -755,7 +755,7 @@ class MetallicBsdfNode : public BsdfNode {
   NODE_SOCKET_API(ClosureType, distribution)
   NODE_SOCKET_API(ClosureType, fresnel_type)
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -780,7 +780,7 @@ class GlossyBsdfNode : public BsdfNode {
   NODE_SOCKET_API(float, rotation)
   NODE_SOCKET_API(ClosureType, distribution)
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -808,7 +808,7 @@ class GlassBsdfNode : public BsdfNode {
   NODE_SOCKET_API(float, thin_film_ior)
   NODE_SOCKET_API(ClosureType, distribution)
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1020,7 +1020,7 @@ class VolumeCoefficientsNode : public ScatterVolumeNode {
 class PrincipledVolumeNode : public VolumeNode {
  public:
   SHADER_NODE_CLASS(PrincipledVolumeNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1043,7 +1043,7 @@ class PrincipledVolumeNode : public VolumeNode {
 class PrincipledHairBsdfNode : public BsdfBaseNode {
  public:
   SHADER_NODE_CLASS(PrincipledHairBsdfNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
 
   /* Longitudinal roughness. */
   NODE_SOCKET_API(float, roughness)
@@ -1113,7 +1113,7 @@ class HairBsdfNode : public BsdfNode {
 class GeometryNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(GeometryNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1129,7 +1129,7 @@ class GeometryNode : public ShaderNode {
 class TextureCoordinateNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(TextureCoordinateNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1148,7 +1148,7 @@ class TextureCoordinateNode : public ShaderNode {
 class UVMapNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(UVMapNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1188,7 +1188,7 @@ class ObjectInfoNode : public ShaderNode {
 class ParticleInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(ParticleInfoNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1199,7 +1199,7 @@ class HairInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(HairInfoNode)
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1214,7 +1214,7 @@ class PointInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(PointInfoNode)
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1228,7 +1228,7 @@ class PointInfoNode : public ShaderNode {
 class VolumeInfoNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VolumeInfoNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1243,7 +1243,7 @@ class VolumeInfoNode : public ShaderNode {
 class VertexColorNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VertexColorNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1502,7 +1502,7 @@ class HSVNode : public ShaderNode {
 class AttributeNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(AttributeNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1835,7 +1835,7 @@ class OSLNode final : public ShaderNode {
 
   ShaderNode &clone(ShaderGraph &graph) const override;
 
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
 
   char *input_default_value();
   void add_input(ustring name, SocketType::Type type, const int flags = 0);
@@ -1875,7 +1875,7 @@ class OSLNode final : public ShaderNode {
 class NormalMapNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(NormalMapNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1906,7 +1906,7 @@ class RadialTilingNode : public ShaderNode {
 class TangentNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(TangentNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;
@@ -1961,7 +1961,7 @@ class DisplacementNode : public ShaderNode {
 class VectorDisplacementNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(VectorDisplacementNode)
-  void attributes(Shader *shader, AttributeRequestSet *attributes) override;
+  void attributes(Shader &shader, AttributeRequestSet &attributes) override;
   bool has_attribute_dependency() const override
   {
     return true;

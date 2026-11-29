@@ -80,7 +80,7 @@ ccl_device float3 sky_radiance_preetham(KernelGlobals kg,
  * "An Analytic Model for Full Spectral Sky-Dome Radiance"
  * Lukas Hosek, Alexander Wilkie
  */
-ccl_device float sky_radiance_internal(const ccl_private float configuration[],
+ccl_device float sky_radiance_internal(const ccl_private float (&configuration)[9],
                                        const float theta,
                                        const float gamma)
 {

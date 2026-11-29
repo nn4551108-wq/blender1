@@ -437,7 +437,7 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_object_info(kg, sd, stack, svm_node_get<SVMNodeObjectInfo>(kg, offset));
       break;
       SVM_CASE(NODE_PARTICLE_INFO)
-      svm_node_particle_info(kg, &sd, stack, svm_node_get<SVMNodeParticleInfo>(kg, offset));
+      svm_node_particle_info(kg, sd, stack, svm_node_get<SVMNodeParticleInfo>(kg, offset));
       break;
       SVM_CASE(NODE_HAIR_INFO)
       svm_node_hair_info(kg, sd, stack, svm_node_get<SVMNodeHairInfo>(kg, offset));

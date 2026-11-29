@@ -1015,7 +1015,7 @@ ccl_device_inline bool osl_shared_get_object_attribute(KernelGlobals kg,
 /* Background Attributes */
 
 ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
-                                                           ccl_private ShaderGlobals *sg,
+                                                           ccl_private ShaderGlobals &sg,
                                                            ccl_private const ShaderData *sd,
                                                            DeviceString name,
                                                            const TypeDesc type,
@@ -1023,15 +1023,15 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
                                                            ccl_private void *val)
 {
 #ifdef __KERNEL_GPU__
-  ConstIntegratorState state = (sg->shade_index > 0) ? (sg->shade_index - 1) : -1;
-  ConstIntegratorShadowState shadow_state = (sg->shade_index < 0) ? (-sg->shade_index - 1) : -1;
+  ConstIntegratorState state = (sg.shade_index > 0) ? (sg.shade_index - 1) : -1;
+  ConstIntegratorShadowState shadow_state = (sg.shade_index < 0) ? (-sg.shade_index - 1) : -1;
 #  define READ_PATH_STATE(elem) \
     ((state != -1)        ? INTEGRATOR_STATE(state, path, elem) : \
      (shadow_state != -1) ? INTEGRATOR_STATE(shadow_state, shadow_path, elem) : \
                             0)
 #else
-  const IntegratorStateCPU *state = sg->path_state;
-  const IntegratorShadowStateCPU *shadow_state = sg->shadow_path_state;
+  const IntegratorStateCPU *state = sg.path_state;
+  const IntegratorShadowStateCPU *shadow_state = sg.shadow_path_state;
 #  define READ_PATH_STATE(elem) \
     ((state != nullptr)        ? state->path.elem : \
      (shadow_state != nullptr) ? shadow_state->shadow_path.elem : \
@@ -1050,8 +1050,8 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     /* Read bounce from different locations depending on if this is a shadow path. For background,
      * light emission and shadow evaluation from a surface or volume we are effectively one bounce
      * further. */
-    if ((OSL_RAYTYPE_TO_VISIBILITY(sg->raytype) & PATH_RAY_VISIBILITY_SHADOW) ||
-        (OSL_RAYTYPE_TO_PARTIAL_PATH_FLAG(sg->raytype) & PATH_RAY_EMISSION))
+    if ((OSL_RAYTYPE_TO_VISIBILITY(sg.raytype) & PATH_RAY_VISIBILITY_SHADOW) ||
+        (OSL_RAYTYPE_TO_PARTIAL_PATH_FLAG(sg.raytype) & PATH_RAY_EMISSION))
     {
       f += 1;
     }
@@ -1090,7 +1090,7 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     /* NDC coordinates with special exception for orthographic projection. */
     dual3 ndc;
 
-    if ((OSL_RAYTYPE_TO_VISIBILITY(sg->raytype) & PATH_RAY_VISIBILITY_CAMERA) &&
+    if ((OSL_RAYTYPE_TO_VISIBILITY(sg.raytype) & PATH_RAY_VISIBILITY_CAMERA) &&
         sd->object == OBJECT_NONE && kernel_data.cam.type == CAMERA_ORTHOGRAPHIC)
     {
       ndc = dual3(camera_world_to_ndc(kg, sd, sd->ray_P));
@@ -1254,7 +1254,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_tangent_normal) {
-    const float3 f = curve_tangent_normal(sd);
+    const float3 f = curve_tangent_normal(*sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_random) {
@@ -1307,7 +1307,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(radiance, type, derivatives, val);
   }
 #endif
-  return osl_shared_get_background_attribute(kg, sg, sd, name, type, derivatives, val);
+  return osl_shared_get_background_attribute(kg, *sg, sd, name, type, derivatives, val);
 }
 
 /* Camera Attributes */

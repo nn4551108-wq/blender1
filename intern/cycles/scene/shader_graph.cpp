@@ -170,21 +170,21 @@ void ShaderNode::disconnect_unused_input(const char *name)
   }
 }
 
-void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void ShaderNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
   for (const ShaderInput *input : inputs) {
     if (!input->link) {
       if (input->flags() & SocketType::LINK_TEXTURE_GENERATED) {
-        if (shader->has_surface_link()) {
-          attributes->add(ATTR_STD_GENERATED);
+        if (shader.has_surface_link()) {
+          attributes.add(ATTR_STD_GENERATED);
         }
-        if (shader->has_volume_connected) {
-          attributes->add(ATTR_STD_GENERATED_TRANSFORM);
+        if (shader.has_volume_connected) {
+          attributes.add(ATTR_STD_GENERATED_TRANSFORM);
         }
       }
       else if (input->flags() & SocketType::LINK_TEXTURE_UV) {
-        if (shader->has_surface_link()) {
-          attributes->add(ATTR_STD_UV);
+        if (shader.has_surface_link()) {
+          attributes.add(ATTR_STD_UV);
         }
       }
     }

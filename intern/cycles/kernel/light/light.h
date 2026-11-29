@@ -89,17 +89,17 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
                                     const uint32_t path_flag,
                                     ccl_private LightSample &ls)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, lamp);
   if (path_flag & PATH_RAY_SHADOW_CATCHER_PASS) {
-    if (klight->shader_id & SHADER_EXCLUDE_SHADOW_CATCHER) {
+    if (klight.shader_id & SHADER_EXCLUDE_SHADOW_CATCHER) {
       return false;
     }
   }
 
-  const LightType type = (LightType)klight->type;
+  const LightType type = (LightType)klight.type;
   ls.type = type;
-  ls.shader = klight->shader_id;
-  ls.object = klight->object_id;
+  ls.shader = klight.shader_id;
+  ls.object = klight.object_id;
   ls.prim = lamp;
   ls.group = object_lightgroup(kg, ls.object);
 
@@ -117,7 +117,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
 
   if (type == LIGHT_SUN) {
-    if (!sun_light_sample(*klight, rand, ls)) {
+    if (!sun_light_sample(klight, rand, ls)) {
       return false;
     }
   }
@@ -137,7 +137,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
     }
   }
   else if (type == LIGHT_POINT) {
-    if (!point_light_sample(*klight, rand, P, N, runtime_flags, ls)) {
+    if (!point_light_sample(klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
@@ -174,20 +174,20 @@ ccl_device bool light_sample(KernelGlobals kg,
   int object_id;
 #ifdef __LIGHT_TREE__
   if (kernel_data.integrator.use_light_tree) {
-    const ccl_global KernelLightTreeEmitter *kemitter = &kernel_data_fetch(light_tree_emitters,
-                                                                           ls.emitter_id);
-    prim = kemitter->light.id;
-    visibility_flag = kemitter->visibility_flag;
-    object_id = (prim >= 0) ? ls.object : kemitter->object_id;
+    const ccl_global KernelLightTreeEmitter &kemitter = kernel_data_fetch(light_tree_emitters,
+                                                                          ls.emitter_id);
+    prim = kemitter.light.id;
+    visibility_flag = kemitter.visibility_flag;
+    object_id = (prim >= 0) ? ls.object : kemitter.object_id;
   }
   else
 #endif
   {
-    const ccl_global KernelLightDistribution *kdistribution = &kernel_data_fetch(
-        light_distribution, ls.emitter_id);
-    prim = kdistribution->prim;
-    object_id = kdistribution->object_id;
-    visibility_flag = kdistribution->visibility_flag;
+    const ccl_global KernelLightDistribution &kdistribution = kernel_data_fetch(light_distribution,
+                                                                                ls.emitter_id);
+    prim = kdistribution.prim;
+    object_id = kdistribution.object_id;
+    visibility_flag = kdistribution.visibility_flag;
   }
 
   if (!light_link_object_match(kg, object_receiver, object_id)) {
@@ -248,30 +248,30 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
 #endif
 
   for (int lamp = 0; lamp < kernel_data.integrator.num_lights; lamp++) {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
-    const int object = klight->object_id;
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, lamp);
+    const int object = klight.object_id;
 
     if (path_visibility & PATH_RAY_VISIBILITY_CAMERA) {
-      if (klight->shader_id & SHADER_EXCLUDE_CAMERA) {
+      if (klight.shader_id & SHADER_EXCLUDE_CAMERA) {
         continue;
       }
     }
     else {
-      if (!(klight->shader_id & SHADER_USE_MIS)) {
+      if (!(klight.shader_id & SHADER_USE_MIS)) {
         continue;
       }
 
 #ifdef __MNEE__
       /* This path should have been resolved with mnee, it will
        * generate a firefly for small lights since it is improbable. */
-      if ((path_mnee & PATH_MNEE_CULL_LIGHT_CONNECTION) && klight->use_caustics) {
+      if ((path_mnee & PATH_MNEE_CULL_LIGHT_CONNECTION) && klight.use_caustics) {
         continue;
       }
 #endif
     }
 
     if (path_flag & PATH_RAY_SHADOW_CATCHER_PASS) {
-      if (klight->shader_id & SHADER_EXCLUDE_SHADOW_CATCHER) {
+      if (klight.shader_id & SHADER_EXCLUDE_SHADOW_CATCHER) {
         continue;
       }
     }
@@ -304,21 +304,21 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
     }
 #endif
 
-    const LightType type = (LightType)klight->type;
+    const LightType type = (LightType)klight.type;
     float t = 0.0f;
 
     if (type == LIGHT_SPOT) {
-      if (!spot_light_intersect(*klight, ray, t)) {
+      if (!spot_light_intersect(klight, ray, t)) {
         continue;
       }
     }
     else if (type == LIGHT_POINT) {
-      if (!point_light_intersect(*klight, ray, t)) {
+      if (!point_light_intersect(klight, ray, t)) {
         continue;
       }
     }
     else if (type == LIGHT_AREA) {
-      if (!area_light_intersect(*klight, ray, &t)) {
+      if (!area_light_intersect(klight, ray, &t)) {
         continue;
       }
     }
@@ -326,7 +326,7 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
       if (is_main_path || ray.tmax != FLT_MAX) {
         continue;
       }
-      if (!sun_light_intersect(*klight, ray, t)) {
+      if (!sun_light_intersect(klight, ray, t)) {
         continue;
       }
     }
@@ -441,17 +441,17 @@ light_eval_from_intersection(KernelGlobals kg,
                              const float3 N,
                              const uint32_t path_flag)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
-  const LightType type = (LightType)klight->type;
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+  const LightType type = (LightType)klight.type;
 
   if (type == LIGHT_SPOT) {
-    return spot_light_eval_from_intersection(kg, *klight, ray_P, ray_D, isect.t, N, path_flag);
+    return spot_light_eval_from_intersection(kg, klight, ray_P, ray_D, isect.t, N, path_flag);
   }
   if (type == LIGHT_POINT) {
-    return point_light_eval_from_intersection(*klight, ray_P, ray_D, isect.t, N, path_flag);
+    return point_light_eval_from_intersection(klight, ray_P, ray_D, isect.t, N, path_flag);
   }
   if (type == LIGHT_AREA) {
-    return area_light_eval_from_intersection(*klight, ray_P, ray_D, isect.t);
+    return area_light_eval_from_intersection(klight, ray_P, ray_D, isect.t);
   }
 
   kernel_assert(!"Invalid lamp type in light_eval_from_intersection");

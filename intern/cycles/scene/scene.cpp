@@ -324,7 +324,7 @@ void Scene::device_update(Device &device_, Progress &progress)
 
   /* Update BVH primitive objects with final geometry. */
   progress.set_status("Updating Primitive Offsets");
-  object_manager->device_update_prim_offsets(*device, &dscene, this);
+  object_manager->device_update_prim_offsets(*device, dscene, *this);
 
   if (progress.get_cancel() || device->have_error()) {
     return;

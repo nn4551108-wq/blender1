@@ -43,8 +43,8 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   /* Use visibility flag to skip lights. */
 #ifdef __PASSES__
   {
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
-    if (!is_light_shader_visible_to_path(klight->shader_id, path_visibility, path_flag)) {
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+    if (!is_light_shader_visible_to_path(klight.shader_id, path_visibility, path_flag)) {
       return SHADER_EVAL_EMPTY;
     }
   }
@@ -68,9 +68,9 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
 
   /* Write to render buffer. */
   guiding_record_surface_emission(kg, state, eval, mis_weight);
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
   film_write_surface_emission(
-      kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight->object_id));
+      kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight.object_id));
   return SHADER_EVAL_OK;
 }
 
@@ -162,13 +162,13 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 
   /* Setup shader data */
   ShaderDataCausticsStorage emission_sd_storage;
-  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
   PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
   if (isect.type == PRIMITIVE_LAMP) {
     /* Lights. */
-    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
-    const LightType light_type = LightType(klight->type);
+    const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+    const LightType light_type = LightType(klight.type);
 
     if (light_type == LIGHT_BACKGROUND) {
       /* Background light. */
@@ -177,7 +177,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 #else
       const float ray_dD = 0.0f;
 #endif
-      shader_setup_from_background(kg, *emission_sd, ray.P, ray.D, ray_dD, ray.time);
+      shader_setup_from_background(kg, emission_sd, ray.P, ray.D, ray_dD, ray.time);
       is_background = true;
     }
     else {
@@ -186,14 +186,14 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
       const float3 P = (ray.tmax == FLT_MAX) ? -ray.D : ray.P + ray.tmax * ray.D;
       float3 Ng = zero_float3();
       float2 uv = zero_float2();
-      light_normal_uv_from_position(kg, *klight, P, ray.D, Ng, uv);
+      light_normal_uv_from_position(kg, klight, P, ray.D, Ng, uv);
 
       shader_setup_from_sample(kg,
-                               *emission_sd,
+                               emission_sd,
                                P,
                                Ng,
                                -ray.D,
-                               klight->shader_id,
+                               klight.shader_id,
                                isect.object,
                                isect.prim,
                                uv.x,
@@ -205,25 +205,25 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
     }
   }
   else {
-    shader_setup_from_ray(kg, *emission_sd, ray, isect);
+    shader_setup_from_ray(kg, emission_sd, ray, isect);
   }
 
   /* Evaluate shader. */
-  PROFILING_SHADER(emission_sd->object, emission_sd->shader);
+  PROFILING_SHADER(emission_sd.object, emission_sd.shader);
   PROFILING_EVENT(PROFILING_SHADE_LIGHT_EVAL);
 
   /* No proper path flag, we're evaluating this for all closures. that's
    * weak but we'd have to do multiple evaluations otherwise. */
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
-      kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
+      kg, state, &emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
 
-  if (emission_sd->runtime_flag & SR_CACHE_MISS) {
+  if (emission_sd.runtime_flag & SR_CACHE_MISS) {
     return SHADER_EVAL_CACHE_MISS;
   }
 
   /* Evaluate emission closures. */
-  eval = (is_background) ? surface_shader_background(*emission_sd) :
-                           surface_shader_emission(*emission_sd);
+  eval = (is_background) ? surface_shader_background(emission_sd) :
+                           surface_shader_emission(emission_sd);
 
   /* Probabilistic light termination.
    * Light threshold is only used without light tree. */

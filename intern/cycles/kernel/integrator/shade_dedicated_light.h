@@ -22,10 +22,10 @@ shadow_linking_light_eval_from_intersection(KernelGlobals kg,
                                             const float3 N,
                                             const uint32_t path_flag)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
-  const LightType type = LightType(klight->type);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+  const LightType type = LightType(klight.type);
 
-  return (type == LIGHT_SUN) ? sun_light_eval_from_intersection(*klight, ray.D) :
+  return (type == LIGHT_SUN) ? sun_light_eval_from_intersection(klight, ray.D) :
                                light_eval_from_intersection(kg, isect, ray.P, ray.D, N, path_flag);
 }
 
@@ -91,9 +91,9 @@ ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
     return SHADER_EVAL_EMPTY;
   }
 
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
 
-  if (!is_light_shader_visible_to_path(klight->shader_id, path_visibility, path_flag)) {
+  if (!is_light_shader_visible_to_path(klight.shader_id, path_visibility, path_flag)) {
     return false;
   }
 
@@ -103,8 +103,8 @@ ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
 
   light_weight = light_eval.eval_fac * mis_weight *
                  INTEGRATOR_STATE(state, shadow_link, dedicated_light_weight);
-  light_group = object_lightgroup(kg, klight->object_id);
-  shader_id = klight->shader_id;
+  light_group = object_lightgroup(kg, klight.object_id);
+  shader_id = klight.shader_id;
 
   return SHADER_EVAL_OK;
 }
@@ -117,25 +117,25 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
                                                       ccl_private int &ccl_restrict shader_id)
 {
   ShaderDataTinyStorage emission_sd_storage;
-  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
 
-  integrate_surface_shader_setup(kg, state, *emission_sd);
+  integrate_surface_shader_setup(kg, state, emission_sd);
 
 #  ifdef __VOLUME__
-  if (emission_sd->shader_flag & SD_HAS_ONLY_VOLUME) {
+  if (emission_sd.shader_flag & SD_HAS_ONLY_VOLUME) {
     return SHADER_EVAL_EMPTY;
   }
 #  endif
 
   mis_weight = light_sample_mis_weight_forward_surface(
-      kg, state, path_visibility, path_flag, *emission_sd);
+      kg, state, path_visibility, path_flag, emission_sd);
 
   light_weight = mis_weight * INTEGRATOR_STATE(state, shadow_link, dedicated_light_weight);
-  light_group = object_lightgroup(kg, emission_sd->object);
-  shader_id = emission_sd->shader;
+  light_group = object_lightgroup(kg, emission_sd.object);
+  shader_id = emission_sd.shader;
 
   return SHADER_EVAL_OK;
 }

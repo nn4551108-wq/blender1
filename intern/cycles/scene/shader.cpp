@@ -390,7 +390,7 @@ void Shader::tag_update(Scene &scene)
   attributes.clear();
   global_attributes.clear();
   for (ShaderNode *node : graph->nodes) {
-    node->attributes(this, &attributes);
+    node->attributes(*this, attributes);
     node->global_attributes(*this, global_attributes);
   }
 

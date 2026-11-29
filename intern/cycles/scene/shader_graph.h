@@ -162,7 +162,7 @@ class ShaderNode : public Node {
   ShaderOutput *find_output(ustring name);
 
   virtual ShaderNode &clone(ShaderGraph &graph) const = 0;
-  virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
+  virtual void attributes(Shader &shader, AttributeRequestSet &attributes);
   virtual void global_attributes(const Shader &shader, AttributeRequestSet &attributes) const;
   virtual void compile(SVMCompiler &compiler) = 0;
   virtual void compile(OSLCompiler &compiler) = 0;

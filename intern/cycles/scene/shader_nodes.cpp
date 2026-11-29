@@ -384,15 +384,15 @@ void ImageTextureNode::cull_tiles(Scene &scene, const ShaderGraph *graph)
   tiles.steal_data(new_tiles);
 }
 
-void ImageTextureNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void ImageTextureNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
 #ifdef WITH_PTEX
   /* todo: avoid loading other texture coordinates when using ptex,
    * and hide texture coordinate socket in the UI */
-  if (shader->has_surface_link() && string_endswith(filename, ".ptx")) {
+  if (shader.has_surface_link() && string_endswith(filename, ".ptx")) {
     /* ptex */
-    attributes->add(ATTR_STD_PTEX_FACE_ID);
-    attributes->add(ATTR_STD_PTEX_UV);
+    attributes.add(ATTR_STD_PTEX_FACE_ID);
+    attributes.add(ATTR_STD_PTEX_UV);
   }
 #endif
 
@@ -605,13 +605,13 @@ ImageParams EnvironmentTextureNode::image_params() const
   return params;
 }
 
-void EnvironmentTextureNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void EnvironmentTextureNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
 #ifdef WITH_PTEX
-  if (shader->has_surface_link() && string_endswith(filename, ".ptx")) {
+  if (shader.has_surface_link() && string_endswith(filename, ".ptx")) {
     /* ptex */
-    attributes->add(ATTR_STD_PTEX_FACE_ID);
-    attributes->add(ATTR_STD_PTEX_UV);
+    attributes.add(ATTR_STD_PTEX_FACE_ID);
+    attributes.add(ATTR_STD_PTEX_UV);
   }
 #endif
 
@@ -2281,11 +2281,11 @@ bool MetallicBsdfNode::is_isotropic()
   return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
 }
 
-void MetallicBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void MetallicBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!input("Tangent")->link && !is_isotropic()) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -2372,11 +2372,11 @@ bool GlossyBsdfNode::is_isotropic()
   return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
 }
 
-void GlossyBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void GlossyBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!input("Tangent")->link && !is_isotropic()) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -2458,11 +2458,11 @@ bool GlassBsdfNode::is_isotropic()
   return (!input("Anisotropy")->link && fabsf(anisotropy) <= 1e-4f);
 }
 
-void GlassBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void GlassBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!input("Tangent")->link && !is_isotropic()) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -2737,12 +2737,12 @@ OpenPBRBsdfNode::OpenPBRBsdfNode() : BsdfBaseNode(get_node_type())
   closure = CLOSURE_BSDF_OPEN_PBR_ID;
 }
 
-void OpenPBRBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void OpenPBRBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
 
     if (!input("Geometry Tangent")->link || !input("Geometry Coat Tangent")->link) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -3367,12 +3367,12 @@ bool PrincipledBsdfNode::has_nonzero_weight(const char *name)
   return (get_float(weight_in->socket_type) >= CLOSURE_WEIGHT_CUTOFF);
 }
 
-void PrincipledBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void PrincipledBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
 
     if (!input("Tangent")->link) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -4115,20 +4115,20 @@ PrincipledVolumeNode::PrincipledVolumeNode() : VolumeNode(get_node_type())
   temperature_attribute = ustring("temperature");
 }
 
-void PrincipledVolumeNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void PrincipledVolumeNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_volume_connected) {
+  if (shader.has_volume_connected) {
 
     if (input("Density")->link || density > 0.0f) {
-      attributes->add_name_or_standard(density_attribute);
-      attributes->add_name_or_standard(color_attribute);
+      attributes.add_name_or_standard(density_attribute);
+      attributes.add_name_or_standard(color_attribute);
     }
 
     if (input("Blackbody Intensity")->link || blackbody_intensity > 0.0f) {
-      attributes->add_name_or_standard(temperature_attribute);
+      attributes.add_name_or_standard(temperature_attribute);
     }
 
-    attributes->add(ATTR_STD_GENERATED_TRANSFORM);
+    attributes.add(ATTR_STD_GENERATED_TRANSFORM);
   }
 
   ShaderNode::attributes(shader, attributes);
@@ -4248,16 +4248,16 @@ bool PrincipledHairBsdfNode::has_surface_transparent()
   return false;
 }
 
-void PrincipledHairBsdfNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void PrincipledHairBsdfNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
   if (has_surface_transparent()) {
     /* Make sure we have the normal for elliptical cross section tracking. */
-    attributes->add(ATTR_STD_VERTEX_NORMAL);
+    attributes.add(ATTR_STD_VERTEX_NORMAL);
   }
 
   if (!input("Random")->link) {
     /* Enable retrieving Hair Info -> Random if Random isn't linked. */
-    attributes->add(ATTR_STD_CURVE_RANDOM);
+    attributes.add(ATTR_STD_CURVE_RANDOM);
   }
   ShaderNode::attributes(shader, attributes);
 }
@@ -4386,17 +4386,17 @@ GeometryNode::GeometryNode() : ShaderNode(get_node_type())
   special_type = SHADER_SPECIAL_TYPE_GEOMETRY;
 }
 
-void GeometryNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void GeometryNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!output("Tangent").links.empty()) {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
     if (!output("Pointiness").links.empty()) {
-      attributes->add(ATTR_STD_POINTINESS);
+      attributes.add(ATTR_STD_POINTINESS);
     }
     if (!output("Random Per Island").links.empty()) {
-      attributes->add(ATTR_STD_RANDOM_PER_ISLAND);
+      attributes.add(ATTR_STD_RANDOM_PER_ISLAND);
     }
   }
 
@@ -4605,23 +4605,23 @@ NODE_DEFINE(TextureCoordinateNode)
 
 TextureCoordinateNode::TextureCoordinateNode() : ShaderNode(get_node_type()) {}
 
-void TextureCoordinateNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void TextureCoordinateNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!from_dupli) {
       if (!output("Generated").links.empty()) {
-        attributes->add(ATTR_STD_GENERATED);
+        attributes.add(ATTR_STD_GENERATED);
       }
       if (!output("UV").links.empty()) {
-        attributes->add(ATTR_STD_UV);
+        attributes.add(ATTR_STD_UV);
       }
     }
   }
 
-  if (shader->has_volume_connected) {
+  if (shader.has_volume_connected) {
     if (!from_dupli) {
       if (!output("Generated").links.empty()) {
-        attributes->add(ATTR_STD_GENERATED_TRANSFORM);
+        attributes.add(ATTR_STD_GENERATED_TRANSFORM);
       }
     }
   }
@@ -4866,16 +4866,16 @@ NODE_DEFINE(UVMapNode)
 
 UVMapNode::UVMapNode() : ShaderNode(get_node_type()) {}
 
-void UVMapNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void UVMapNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface) {
+  if (shader.has_surface) {
     if (!from_dupli) {
       if (!output("UV").links.empty()) {
         if (!attribute.empty()) {
-          attributes->add(attribute);
+          attributes.add(attribute);
         }
         else {
-          attributes->add(ATTR_STD_UV);
+          attributes.add(ATTR_STD_UV);
         }
       }
     }
@@ -5315,36 +5315,36 @@ NODE_DEFINE(ParticleInfoNode)
 
 ParticleInfoNode::ParticleInfoNode() : ShaderNode(get_node_type()) {}
 
-void ParticleInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void ParticleInfoNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
   if (!output("Index").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Random").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Age").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Lifetime").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Location").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
 #if 0 /* not yet supported */
   if (!output("Rotation")->links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
 #endif
   if (!output("Size").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Velocity").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
   if (!output("Angular Velocity").links.empty()) {
-    attributes->add(ATTR_STD_PARTICLE);
+    attributes.add(ATTR_STD_PARTICLE);
   }
 
   ShaderNode::attributes(shader, attributes);
@@ -5470,20 +5470,20 @@ NODE_DEFINE(HairInfoNode)
 
 HairInfoNode::HairInfoNode() : ShaderNode(get_node_type()) {}
 
-void HairInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void HairInfoNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
 
     if (!output("Intercept").links.empty()) {
-      attributes->add(ATTR_STD_CURVE_INTERCEPT);
+      attributes.add(ATTR_STD_CURVE_INTERCEPT);
     }
 
     if (!output("Length").links.empty()) {
-      attributes->add(ATTR_STD_CURVE_LENGTH);
+      attributes.add(ATTR_STD_CURVE_LENGTH);
     }
 
     if (!output("Random").links.empty()) {
-      attributes->add(ATTR_STD_CURVE_RANDOM);
+      attributes.add(ATTR_STD_CURVE_RANDOM);
     }
   }
 
@@ -5584,11 +5584,11 @@ NODE_DEFINE(PointInfoNode)
 
 PointInfoNode::PointInfoNode() : ShaderNode(get_node_type()) {}
 
-void PointInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void PointInfoNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (!output("Random").links.empty()) {
-      attributes->add(ATTR_STD_POINT_RANDOM);
+      attributes.add(ATTR_STD_POINT_RANDOM);
     }
   }
 
@@ -5657,22 +5657,22 @@ VolumeInfoNode::VolumeInfoNode() : ShaderNode(get_node_type()) {}
 /* The requested attributes are not updated after node expansion.
  * So we explicitly request the required attributes.
  */
-void VolumeInfoNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void VolumeInfoNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_volume_connected) {
+  if (shader.has_volume_connected) {
     if (!output("Color").links.empty()) {
-      attributes->add(ATTR_STD_VOLUME_COLOR);
+      attributes.add(ATTR_STD_VOLUME_COLOR);
     }
     if (!output("Density").links.empty()) {
-      attributes->add(ATTR_STD_VOLUME_DENSITY);
+      attributes.add(ATTR_STD_VOLUME_DENSITY);
     }
     if (!output("Flame").links.empty()) {
-      attributes->add(ATTR_STD_VOLUME_FLAME);
+      attributes.add(ATTR_STD_VOLUME_FLAME);
     }
     if (!output("Temperature").links.empty()) {
-      attributes->add(ATTR_STD_VOLUME_TEMPERATURE);
+      attributes.add(ATTR_STD_VOLUME_TEMPERATURE);
     }
-    attributes->add(ATTR_STD_GENERATED_TRANSFORM);
+    attributes.add(ATTR_STD_GENERATED_TRANSFORM);
   }
   ShaderNode::attributes(shader, attributes);
 }
@@ -5725,14 +5725,14 @@ NODE_DEFINE(VertexColorNode)
 
 VertexColorNode::VertexColorNode() : ShaderNode(get_node_type()) {}
 
-void VertexColorNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void VertexColorNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
   if (!(output("Color").links.empty() && output("Alpha").links.empty())) {
     if (!layer_name.empty()) {
-      attributes->add_name_or_standard(layer_name);
+      attributes.add_name_or_standard(layer_name);
     }
     else {
-      attributes->add(ATTR_STD_VERTEX_COLOR);
+      attributes.add(ATTR_STD_VERTEX_COLOR);
     }
   }
   ShaderNode::attributes(shader, attributes);
@@ -6763,17 +6763,17 @@ NODE_DEFINE(AttributeNode)
 
 AttributeNode::AttributeNode() : ShaderNode(get_node_type()) {}
 
-void AttributeNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void AttributeNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
 
   if (!output("Color").links.empty() || !output("Vector").links.empty() ||
       !output("Fac").links.empty() || !output("Alpha").links.empty())
   {
-    attributes->add_name_or_standard(attribute);
+    attributes.add_name_or_standard(attribute);
   }
 
-  if (shader->has_volume_connected) {
-    attributes->add(ATTR_STD_GENERATED_TRANSFORM);
+  if (shader.has_volume_connected) {
+    attributes.add(ATTR_STD_GENERATED_TRANSFORM);
   }
 
   ShaderNode::attributes(shader, attributes);
@@ -8305,18 +8305,18 @@ ShaderNode &OSLNode::clone(ShaderGraph &graph) const
   return OSLNode::create(graph, this->inputs.size(), this);
 }
 
-void OSLNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void OSLNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
   /* the added geometry node's attributes function unfortunately doesn't
    * request the need for ATTR_STD_GENERATED in-time somehow, so we request it
    * here if there are any sockets that have LINK_TANGENT or
    * LINK_TEXTURE_GENERATED flags */
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     for (const ShaderInput *in : inputs) {
       if (!in->link && (in->flags() & SocketType::LINK_TANGENT ||
                         in->flags() & SocketType::LINK_TEXTURE_GENERATED))
       {
-        attributes->add(ATTR_STD_GENERATED);
+        attributes.add(ATTR_STD_GENERATED);
         break;
       }
     }
@@ -8418,33 +8418,32 @@ NODE_DEFINE(NormalMapNode)
 
 NormalMapNode::NormalMapNode() : ShaderNode(get_node_type()) {}
 
-void NormalMapNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void NormalMapNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link() && space == NODE_NORMAL_MAP_TANGENT) {
+  if (shader.has_surface_link() && space == NODE_NORMAL_MAP_TANGENT) {
     if (attribute.empty()) {
       /* We don't need the UV ourselves, but we need to compute the tangent from it. */
-      attributes->add(ATTR_STD_UV);
+      attributes.add(ATTR_STD_UV);
       if (base == NODE_NORMAL_MAP_BASE_DISPLACED) {
-        attributes->add(ATTR_STD_UV_TANGENT);
-        attributes->add(ATTR_STD_UV_TANGENT_SIGN);
+        attributes.add(ATTR_STD_UV_TANGENT);
+        attributes.add(ATTR_STD_UV_TANGENT_SIGN);
       }
       else {
-        attributes->add(ATTR_STD_UV_TANGENT_UNDISPLACED);
-        attributes->add(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
-        attributes->add(ATTR_STD_NORMAL_UNDISPLACED);
+        attributes.add(ATTR_STD_UV_TANGENT_UNDISPLACED);
+        attributes.add(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
+        attributes.add(ATTR_STD_NORMAL_UNDISPLACED);
       }
     }
     else {
-      attributes->add(attribute);
+      attributes.add(attribute);
       if (base == NODE_NORMAL_MAP_BASE_DISPLACED) {
-        attributes->add(ustring((string(attribute.c_str()) + ".tangent").c_str()));
-        attributes->add(ustring((string(attribute.c_str()) + ".tangent_sign").c_str()));
+        attributes.add(ustring((string(attribute.c_str()) + ".tangent").c_str()));
+        attributes.add(ustring((string(attribute.c_str()) + ".tangent_sign").c_str()));
       }
       else {
-        attributes->add(ustring((string(attribute.c_str()) + ".undisplaced_tangent").c_str()));
-        attributes->add(
-            ustring((string(attribute.c_str()) + ".undisplaced_tangent_sign").c_str()));
-        attributes->add(ATTR_STD_NORMAL_UNDISPLACED);
+        attributes.add(ustring((string(attribute.c_str()) + ".undisplaced_tangent").c_str()));
+        attributes.add(ustring((string(attribute.c_str()) + ".undisplaced_tangent_sign").c_str()));
+        attributes.add(ATTR_STD_NORMAL_UNDISPLACED);
       }
     }
   }
@@ -8602,22 +8601,22 @@ NODE_DEFINE(TangentNode)
 
 TangentNode::TangentNode() : ShaderNode(get_node_type()) {}
 
-void TangentNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void TangentNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link()) {
+  if (shader.has_surface_link()) {
     if (direction_type == NODE_TANGENT_UVMAP) {
       if (attribute.empty()) {
         /* We don't need the UV ourselves, but we need to compute the tangent from it. */
-        attributes->add(ATTR_STD_UV);
-        attributes->add(ATTR_STD_UV_TANGENT);
+        attributes.add(ATTR_STD_UV);
+        attributes.add(ATTR_STD_UV_TANGENT);
       }
       else {
-        attributes->add(attribute);
-        attributes->add(ustring((string(attribute.c_str()) + ".tangent").c_str()));
+        attributes.add(attribute);
+        attributes.add(ustring((string(attribute.c_str()) + ".tangent").c_str()));
       }
     }
     else {
-      attributes->add(ATTR_STD_GENERATED);
+      attributes.add(ATTR_STD_GENERATED);
     }
   }
 
@@ -8787,18 +8786,18 @@ void VectorDisplacementNode::constant_fold(const ConstantFolder &folder)
   }
 }
 
-void VectorDisplacementNode::attributes(Shader *shader, AttributeRequestSet *attributes)
+void VectorDisplacementNode::attributes(Shader &shader, AttributeRequestSet &attributes)
 {
-  if (shader->has_surface_link() && space == NODE_NORMAL_MAP_TANGENT) {
+  if (shader.has_surface_link() && space == NODE_NORMAL_MAP_TANGENT) {
     if (attribute.empty()) {
-      attributes->add(ATTR_STD_UV);
-      attributes->add(ATTR_STD_UV_TANGENT_UNDISPLACED);
-      attributes->add(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
+      attributes.add(ATTR_STD_UV);
+      attributes.add(ATTR_STD_UV_TANGENT_UNDISPLACED);
+      attributes.add(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
     }
     else {
-      attributes->add(attribute);
-      attributes->add(ustring((string(attribute.c_str()) + ".undisplaced_tangent").c_str()));
-      attributes->add(ustring((string(attribute.c_str()) + ".undisplaced_tangent_sign").c_str()));
+      attributes.add(attribute);
+      attributes.add(ustring((string(attribute.c_str()) + ".undisplaced_tangent").c_str()));
+      attributes.add(ustring((string(attribute.c_str()) + ".undisplaced_tangent_sign").c_str()));
     }
   }
 
