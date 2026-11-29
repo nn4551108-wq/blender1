@@ -21,8 +21,17 @@ static int other(const Data *data)
   return data->a;
 }
 
+/* Unnamed, used by its commented name in inactive code. */
+static int unnamed(const Data * /*data*/)
+{
+#if 0
+  return data->a;
+#endif
+  return 0;
+}
+
 int main()
 {
   Data d = {};
-  return get(&d) + other(&d);
+  return get(&d) + other(&d) + unnamed(&d);
 }

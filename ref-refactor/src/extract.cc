@@ -2166,7 +2166,35 @@ void Extractor::analyze_body(const FunctionDecl *fd)
       continue;
     }
     fact({"B", vi.key});
-    check_skipped_use(pvd, vi.key, vi.name, fd->getBody(), vi.ref_candidate);
+    /* An unnamed parameter can still be used in inactive code by the name in a
+     * comment after its type, as in unused parameters like "Device *" with a
+     * commented out name. */
+    std::string name = vi.name;
+    if (name.empty()) {
+      const StringRef text = Lexer::getSourceText(
+          CharSourceRange::getTokenRange(sm_.getExpansionRange(pvd->getSourceRange()).getAsRange()),
+          sm_,
+          ctx_.getLangOpts());
+      const SourceLocation after = Lexer::getLocForEndOfToken(
+          sm_.getExpansionLoc(pvd->getEndLoc()), 0, sm_, ctx_.getLangOpts());
+      const StringRef rest = sm_.getBufferData(sm_.getFileID(after))
+                                 .substr(sm_.getFileOffset(after), 64);
+      for (const StringRef candidate : {text, rest}) {
+        const size_t open = candidate.find("/*");
+        const size_t close = candidate.find("*/");
+        if (open != StringRef::npos && close != StringRef::npos && close > open) {
+          const StringRef inner = candidate.substr(open + 2, close - open - 2).trim();
+          if (!inner.empty() && llvm::all_of(inner, [](const char c) {
+                return std::isalnum((unsigned char)c) || c == '_';
+              }))
+          {
+            name = std::string(inner);
+            break;
+          }
+        }
+      }
+    }
+    check_skipped_use(pvd, vi.key, name, fd->getBody(), vi.ref_candidate);
     if (vi.ref_candidate) {
       deref_candidates.emplace_back(pvd, vi.key);
       /* An unused parameter works as well as a reference. */
