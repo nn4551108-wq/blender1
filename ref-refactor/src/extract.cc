@@ -88,9 +88,10 @@ std::vector<std::string> lex_identifiers(std::string_view text,
       while (i < n && is_ident(text[i])) {
         i++;
       }
-      /* Followed by "*", "&", "::" and the like it names a type, not a call. */
-      bool type_use = false;
-      if (mark_members && !member) {
+      /* Followed by "*", "&", "::" and the like it names a type, not a call.
+       * A destructor name like "~Class" doesn't construct either. */
+      bool type_use = mark_members && !member && start > 0 && text[start - 1] == '~';
+      if (mark_members && !member && !type_use) {
         size_t j = i;
         while (j < n && (text[j] == ' ' || text[j] == '\t' || text[j] == '\n')) {
           j++;
