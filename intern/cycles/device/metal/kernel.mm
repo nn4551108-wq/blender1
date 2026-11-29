@@ -100,14 +100,14 @@ struct ShaderCache {
   ~ShaderCache();
 
   /* Get the fastest available pipeline for the specified kernel. */
-  MetalKernelPipeline *get_best_pipeline(DeviceKernel kernel, const MetalDevice *device);
+  MetalKernelPipeline *get_best_pipeline(DeviceKernel kernel, const MetalDevice &device);
 
   /* Non-blocking request for a kernel, optionally specialized to the scene being rendered by
    * device. */
-  void load_kernel(DeviceKernel kernel, MetalDevice *device, MetalPipelineType pso_type);
+  void load_kernel(DeviceKernel kernel, MetalDevice &device, MetalPipelineType pso_type);
 
   bool should_load_kernel(DeviceKernel device_kernel,
-                          const MetalDevice *device,
+                          const MetalDevice &device,
                           MetalPipelineType pso_type);
 
   void wait_for_all();
@@ -243,7 +243,7 @@ void ShaderCache::compile_thread_func()
 }
 
 bool ShaderCache::should_load_kernel(DeviceKernel device_kernel,
-                                     const MetalDevice *device,
+                                     const MetalDevice &device,
                                      MetalPipelineType pso_type)
 {
   if (!running) {
@@ -256,14 +256,14 @@ bool ShaderCache::should_load_kernel(DeviceKernel device_kernel,
   }
 
   if (device_kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE) {
-    if ((device->kernel_features & KERNEL_FEATURE_NODE_RAYTRACE) == 0) {
+    if ((device.kernel_features & KERNEL_FEATURE_NODE_RAYTRACE) == 0) {
       /* Skip shade_surface_raytrace kernel if the scene doesn't require it. */
       return false;
     }
   }
 
   if (device_kernel == DEVICE_KERNEL_INTEGRATOR_INTERSECT_MNEE) {
-    if ((device->kernel_features & KERNEL_FEATURE_MNEE) == 0) {
+    if ((device.kernel_features & KERNEL_FEATURE_MNEE) == 0) {
       /* Skip the MNEE kernel if the scene doesn't require it. */
       return false;
     }
@@ -289,7 +289,7 @@ bool ShaderCache::should_load_kernel(DeviceKernel device_kernel,
     /* check whether the kernel has already been requested / cached */
     thread_scoped_lock lock(cache_mutex);
     for (auto &pipeline : pipelines[device_kernel]) {
-      if (pipeline->kernels_md5 == device->kernels_md5[pso_type]) {
+      if (pipeline->kernels_md5 == device.kernels_md5[pso_type]) {
         return false;
       }
     }
@@ -299,7 +299,7 @@ bool ShaderCache::should_load_kernel(DeviceKernel device_kernel,
 }
 
 void ShaderCache::load_kernel(DeviceKernel device_kernel,
-                              MetalDevice *device,
+                              MetalDevice &device,
                               MetalPipelineType pso_type)
 {
   {
@@ -339,14 +339,14 @@ void ShaderCache::load_kernel(DeviceKernel device_kernel,
   /* Keep track of the originating device's ID so that we can cancel requests if the device ceases
    * to be active. */
   pipeline->pipeline_id = g_next_pipeline_id.fetch_add(1);
-  pipeline->originating_device_id = device->device_id;
-  pipeline->kernel_data_ = device->launch_params->data;
+  pipeline->originating_device_id = device.device_id;
+  pipeline->kernel_data_ = device.launch_params->data;
   pipeline->pso_type = pso_type;
   pipeline->mtlDevice = mtlDevice;
-  pipeline->kernels_md5 = device->kernels_md5[pso_type];
-  pipeline->mtlLibrary = device->mtlLibrary[pso_type];
+  pipeline->kernels_md5 = device.kernels_md5[pso_type];
+  pipeline->mtlLibrary = device.mtlLibrary[pso_type];
   pipeline->device_kernel = device_kernel;
-  pipeline->threads_per_threadgroup = device->max_threads_per_threadgroup;
+  pipeline->threads_per_threadgroup = device.max_threads_per_threadgroup;
 
   if (occupancy_tuning[device_kernel].threads_per_threadgroup) {
     pipeline->threads_per_threadgroup = occupancy_tuning[device_kernel].threads_per_threadgroup;
@@ -354,8 +354,8 @@ void ShaderCache::load_kernel(DeviceKernel device_kernel,
   }
 
   /* metalrt options */
-  pipeline->use_metalrt = device->use_metalrt;
-  pipeline->kernel_features = device->kernel_features;
+  pipeline->use_metalrt = device.use_metalrt;
+  pipeline->kernel_features = device.kernel_features;
 
   {
     thread_scoped_lock lock(cache_mutex);
@@ -364,16 +364,15 @@ void ShaderCache::load_kernel(DeviceKernel device_kernel,
   cond_var.notify_one();
 }
 
-MetalKernelPipeline *ShaderCache::get_best_pipeline(DeviceKernel kernel, const MetalDevice *device)
+MetalKernelPipeline *ShaderCache::get_best_pipeline(DeviceKernel kernel, const MetalDevice &device)
 {
-  while (running && !device->has_error) {
+  while (running && !device.has_error) {
     /* Search all loaded pipelines with matching kernels_md5 checksums. */
     MetalKernelPipeline *best_match = nullptr;
     {
       thread_scoped_lock lock(cache_mutex);
       for (auto &candidate : pipelines[kernel]) {
-        if (candidate->loaded &&
-            candidate->kernels_md5 == device->kernels_md5[candidate->pso_type])
+        if (candidate->loaded && candidate->kernels_md5 == device.kernels_md5[candidate->pso_type])
         {
           /* Replace existing match if candidate is more specialized. */
           if (!best_match || candidate->pso_type > best_match->pso_type) {
@@ -485,9 +484,9 @@ MetalDispatchPipeline::~MetalDispatchPipeline()
   free_intersection_function_tables();
 }
 
-bool MetalDispatchPipeline::update(MetalDevice *metal_device, DeviceKernel kernel)
+bool MetalDispatchPipeline::update(MetalDevice &metal_device, DeviceKernel kernel)
 {
-  this->metal_device = metal_device;
+  this->metal_device = &metal_device;
   const MetalKernelPipeline *best_pipeline = MetalDeviceKernels::get_best_pipeline(metal_device,
                                                                                    kernel);
   if (!best_pipeline) {
@@ -526,11 +525,11 @@ bool MetalDispatchPipeline::update(MetalDevice *metal_device, DeviceKernel kerne
         /* Bind launch_params into the intersection function table once, when the table is
          * (re)created. launch_params_buffer is allocated once and never moves, and the binding
          * persists on the table, so there's no need to rebind it on every dispatch. */
-        [intersection_func_table[table] setBuffer:metal_device->launch_params_buffer
+        [intersection_func_table[table] setBuffer:metal_device.launch_params_buffer
                                            offset:0
                                           atIndex:1];
 
-        metal_device->metal_mem_alloc(intersection_func_table[table]);
+        metal_device.metal_mem_alloc(intersection_func_table[table]);
       }
     }
   }
@@ -859,9 +858,9 @@ void MetalKernelPipeline::compile()
   }
 }
 
-bool MetalDeviceKernels::load(MetalDevice *device, MetalPipelineType pso_type)
+bool MetalDeviceKernels::load(MetalDevice &device, MetalPipelineType pso_type)
 {
-  auto *shader_cache = get_shader_cache(device->mtlDevice);
+  auto *shader_cache = get_shader_cache(device.mtlDevice);
   for (int i = 0; i < DEVICE_KERNEL_NUM; i++) {
     shader_cache->load_kernel((DeviceKernel)i, device, pso_type);
   }
@@ -886,10 +885,10 @@ int MetalDeviceKernels::num_incomplete_specialization_requests()
   return total;
 }
 
-int MetalDeviceKernels::get_loaded_kernel_count(const MetalDevice *device,
+int MetalDeviceKernels::get_loaded_kernel_count(const MetalDevice &device,
                                                 MetalPipelineType pso_type)
 {
-  auto *shader_cache = get_shader_cache(device->mtlDevice);
+  auto *shader_cache = get_shader_cache(device.mtlDevice);
   int loaded_count = DEVICE_KERNEL_NUM;
   for (int i = 0; i < DEVICE_KERNEL_NUM; i++) {
     if (shader_cache->should_load_kernel((DeviceKernel)i, device, pso_type)) {
@@ -899,15 +898,15 @@ int MetalDeviceKernels::get_loaded_kernel_count(const MetalDevice *device,
   return loaded_count;
 }
 
-bool MetalDeviceKernels::should_load_kernels(const MetalDevice *device, MetalPipelineType pso_type)
+bool MetalDeviceKernels::should_load_kernels(const MetalDevice &device, MetalPipelineType pso_type)
 {
   return get_loaded_kernel_count(device, pso_type) != DEVICE_KERNEL_NUM;
 }
 
-const MetalKernelPipeline *MetalDeviceKernels::get_best_pipeline(const MetalDevice *device,
+const MetalKernelPipeline *MetalDeviceKernels::get_best_pipeline(const MetalDevice &device,
                                                                  DeviceKernel kernel)
 {
-  return get_shader_cache(device->mtlDevice)->get_best_pipeline(kernel, device);
+  return get_shader_cache(device.mtlDevice)->get_best_pipeline(kernel, device);
 }
 
 bool MetalDeviceKernels::is_benchmark_warmup()

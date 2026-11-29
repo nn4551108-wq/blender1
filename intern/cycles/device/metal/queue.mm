@@ -435,7 +435,7 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
                            work_size];
     }
 
-    if (!active_pipelines_[kernel].update(metal_device_, kernel)) {
+    if (!active_pipelines_[kernel].update(*metal_device_, kernel)) {
       metal_device_->set_error(
           string_printf("Could not activate pipeline for %s\n", device_kernel_as_string(kernel)));
       return false;

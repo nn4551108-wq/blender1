@@ -460,7 +460,7 @@ bool MetalDevice::load_kernels(const uint64_t _kernel_features)
 
     /* Only request generic kernels if they aren't cached in memory. */
     refresh_source_and_kernels_md5(PSO_GENERIC);
-    if (MetalDeviceKernels::should_load_kernels(this, PSO_GENERIC)) {
+    if (MetalDeviceKernels::should_load_kernels(*this, PSO_GENERIC)) {
       /* If needed, load them asynchronously in order to responsively message progress to the user.
        */
       int this_device_id = this->device_id;
@@ -541,7 +541,7 @@ void MetalDevice::compile_and_load(const int device_id, MetalPipelineType pso_ty
         return;
       }
 
-      if (!MetalDeviceKernels::should_load_kernels(instance, pso_type)) {
+      if (!MetalDeviceKernels::should_load_kernels(*instance, pso_type)) {
         /* We already have a full set of matching pipelines which are cached or queued. Return
          * early to avoid redundant MTLLibrary compilation. */
         metal_printf("Ignoreing %s compilation request - kernels already requested",
@@ -615,7 +615,7 @@ void MetalDevice::compile_and_load(const int device_id, MetalPipelineType pso_ty
           instance->mtlLibrary[pso_type] = mtlLibrary;
 
           starttime = time_dt();
-          MetalDeviceKernels::load(instance, pso_type);
+          MetalDeviceKernels::load(*instance, pso_type);
         }
         else {
           NSString *err = [error localizedDescription];
@@ -897,7 +897,7 @@ bool MetalDevice::is_ready(string &status) const
     return true;
   }
 
-  int num_loaded = MetalDeviceKernels::get_loaded_kernel_count(this, PSO_GENERIC);
+  int num_loaded = MetalDeviceKernels::get_loaded_kernel_count(*this, PSO_GENERIC);
   if (num_loaded < DEVICE_KERNEL_NUM) {
     status = string_printf("%d / %d render kernels loaded (may take a few minutes the first time)",
                            num_loaded,

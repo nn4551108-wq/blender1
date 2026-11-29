@@ -95,7 +95,7 @@ class MetalDispatchPipeline {
  public:
   ~MetalDispatchPipeline();
 
-  bool update(MetalDevice *metal_device, DeviceKernel kernel);
+  bool update(MetalDevice &metal_device, DeviceKernel kernel);
   void free_intersection_function_tables();
 
  private:
@@ -117,10 +117,10 @@ class MetalDispatchPipeline {
 namespace MetalDeviceKernels {
 
 int num_incomplete_specialization_requests();
-int get_loaded_kernel_count(const MetalDevice *device, MetalPipelineType pso_type);
-bool should_load_kernels(const MetalDevice *device, MetalPipelineType pso_type);
-bool load(MetalDevice *device, MetalPipelineType pso_type);
-const MetalKernelPipeline *get_best_pipeline(const MetalDevice *device, DeviceKernel kernel);
+int get_loaded_kernel_count(const MetalDevice &device, MetalPipelineType pso_type);
+bool should_load_kernels(const MetalDevice &device, MetalPipelineType pso_type);
+bool load(MetalDevice &device, MetalPipelineType pso_type);
+const MetalKernelPipeline *get_best_pipeline(const MetalDevice &device, DeviceKernel kernel);
 void wait_for_all();
 bool is_benchmark_warmup();
 
