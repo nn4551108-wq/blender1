@@ -272,7 +272,7 @@ class BlenderSync {
   bool world_recalc;
   BlenderViewportParameters viewport_parameters;
 
-  Scene *scene;
+  Scene &scene;
   bool preview;
   bool use_adaptive_subdivision = false;
   bool use_developer_ui;

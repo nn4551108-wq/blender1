@@ -54,7 +54,7 @@ void BlenderSync::find_shader(const blender::ID *id,
   Shader *shader = (synced_shader) ? synced_shader : default_shader;
 
   used_shaders.push_back_slow(shader);
-  shader->tag_used(*scene);
+  shader->tag_used(scene);
 }
 
 /* RNA translation utilities */
@@ -1695,7 +1695,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
                                  bool update_all,
                                  bool update_time)
 {
-  shader_map.set_default(scene->default_surface);
+  shader_map.set_default(scene.default_surface);
 
   TaskPool pool;
   set<Shader *> updated_shaders;
@@ -1749,7 +1749,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 
       /* create nodes */
       if (b_mat.nodetree) {
-        add_nodes(*scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
+        add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
       }
       else {
         DiffuseBsdfNode &diffuse = *graph->create_node<DiffuseBsdfNode>();
@@ -1784,7 +1784,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * right before compiling.
        */
       if (!preview) {
-        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(*scene); });
+        pool.push([graph = shader->graph.get(), &scene = scene] { graph->simplify(scene); });
         /* NOTE: Update shaders out of the threads since those routines
          * are accessing and writing to a global context.
          */
@@ -1794,7 +1794,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         /* NOTE: Update tagging can access links which are being
          * optimized out.
          */
-        shader->tag_update(*scene);
+        shader->tag_update(scene);
       }
     }
   }
@@ -1806,7 +1806,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
   shader_view_layer_aovs = std::move(new_shader_view_layer_aovs);
 
   for (Shader *shader : updated_shaders) {
-    shader->tag_update(*scene);
+    shader->tag_update(scene);
   }
 }
 
@@ -1818,8 +1818,8 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
                              bool update_all,
                              bool update_time)
 {
-  Background &background = *scene->background;
-  Integrator *integrator = scene->integrator;
+  Background &background = *scene.background;
+  Integrator *integrator = scene.integrator;
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene->id);
   blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
 
@@ -1827,7 +1827,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
   const BlenderViewportParameters new_viewport_parameters(b_screen, b_v3d, use_developer_ui);
 
-  Shader *shader = scene->default_background;
+  Shader *shader = scene.default_background;
 
   if (world_recalc || update_all || b_world != world_map ||
       viewport_parameters.shader_modified(new_viewport_parameters) ||
@@ -1837,8 +1837,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
     /* create nodes */
     if (new_viewport_parameters.use_scene_world && b_world && b_world->nodetree) {
-      add_nodes(
-          *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
+      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
 
       /* volume */
       blender::PointerRNA world_rna_ptr = RNA_id_pointer_create(&b_world->id);
@@ -1928,7 +1927,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
     resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
     shader->set_graph(std::move(graph));
-    shader->tag_update(*scene);
+    shader->tag_update(scene);
   }
 
   /* Fast GI */
@@ -1975,14 +1974,14 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
   background.set_lightgroup(
       ustring((b_world && b_world->lightgroup) ? b_world->lightgroup->name : ""));
 
-  background.tag_update(*scene);
+  background.tag_update(scene);
 }
 
 /* Sync Lights */
 
 void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, bool update_time)
 {
-  shader_map.set_default(scene->default_light);
+  shader_map.set_default(scene.default_light);
 
   blender::DEGIDIterData data{};
   data.graph = &b_depsgraph;
@@ -2012,7 +2011,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         shader->name = BKE_id_name(b_light.id);
 
         add_nodes(
-            *scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
+            scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
       }
       else {
         EmissionNode &emission = *graph->create_node<EmissionNode>();
@@ -2026,7 +2025,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
       resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
 
       shader->set_graph(std::move(graph));
-      shader->tag_update(*scene);
+      shader->tag_update(scene);
     }
   }
   ITER_END;

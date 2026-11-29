@@ -82,12 +82,12 @@ array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
   array<Node *> used_shaders;
 
   if (b_ob.type == blender::OB_LAMP) {
-    find_shader(static_cast<blender::ID *>(b_ob.data), used_shaders, scene->default_light);
+    find_shader(static_cast<blender::ID *>(b_ob.data), used_shaders, scene.default_light);
     return used_shaders;
   }
 
   const blender::Material *material_override = view_layer.material_override;
-  Shader *default_shader = &get_default_shader(*scene, b_ob);
+  Shader *default_shader = &get_default_shader(scene, b_ob);
 
   for (const int i : blender::IndexRange(BKE_object_material_count_eval(&b_ob))) {
     if (material_override) {
@@ -140,29 +140,29 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
   if (geom == nullptr) {
     /* Add new geometry if it did not exist yet. */
     if (geom_type == Geometry::POINT_LIGHT) {
-      geom = scene->create_light_node<PointLight>();
+      geom = scene.create_light_node<PointLight>();
     }
     else if (geom_type == Geometry::SPOT_LIGHT) {
-      geom = scene->create_light_node<SpotLight>();
+      geom = scene.create_light_node<SpotLight>();
     }
     else if (geom_type == Geometry::SUN_LIGHT) {
-      geom = scene->create_light_node<SunLight>();
+      geom = scene.create_light_node<SunLight>();
     }
     else if (geom_type == Geometry::AREA_LIGHT) {
-      geom = scene->create_light_node<AreaLight>();
+      geom = scene.create_light_node<AreaLight>();
     }
     else if (geom_type == Geometry::HAIR) {
-      geom = scene->create_node<Hair>();
+      geom = scene.create_node<Hair>();
     }
     else if (geom_type == Geometry::VOLUME) {
-      geom = scene->create_node<Volume>();
+      geom = scene.create_node<Volume>();
     }
     else if (geom_type == Geometry::POINTCLOUD) {
-      geom = scene->create_node<PointCloud>();
+      geom = scene.create_node<PointCloud>();
     }
     else {
       assert(geom_type == Geometry::MESH);
-      geom = scene->create_node<Mesh>();
+      geom = scene.create_node<Mesh>();
     }
     geometry_map.add(key, geom);
   }

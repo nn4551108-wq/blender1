@@ -67,7 +67,7 @@ BlenderSync::BlenderSync(blender::RenderEngine &b_engine,
       particle_system_map(scene),
       world_map(nullptr),
       world_recalc(false),
-      scene(scene),
+      scene(*scene),
       preview(preview),
       use_developer_ui(use_developer_ui),
       dicing_rate(1.0f),
@@ -305,7 +305,7 @@ void BlenderSync::sync_data(const blender::RenderData &b_render,
                             const DeviceInfo &denoise_device_info)
 {
   /* For auto refresh images. */
-  ImageManager &image_manager = *scene->image_manager.get();
+  ImageManager &image_manager = *scene.image_manager.get();
   const float frame = BKE_scene_frame_get(b_scene);
   const bool frame_update = frame_last_synced != frame;
   const bool auto_refresh_update = image_manager.set_animation_frame_update(frame);
@@ -361,7 +361,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   /* No adaptive subdivision for baking, mesh needs to match Blender exactly. */
   use_adaptive_subdivision = !b_bake_target;
 
-  Integrator &integrator = *scene->integrator;
+  Integrator &integrator = *scene.integrator;
 
   integrator.set_min_bounce(get_int(cscene, "min_light_bounces"));
   integrator.set_max_bounce(get_int(cscene, "max_bounces"));
@@ -428,7 +428,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   integrator.set_light_sampling_threshold(get_float(cscene, "light_sampling_threshold"));
 
   if (integrator.use_light_tree_is_modified()) {
-    scene->light_manager->tag_update(scene, LightManager::UPDATE_ALL);
+    scene.light_manager->tag_update(&scene, LightManager::UPDATE_ALL);
   }
 
   SamplingPattern sampling_pattern = (SamplingPattern)get_enum(
@@ -460,7 +460,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
 
   const bool is_vertex_baking = b_bake_target &&
                                 b_scene->r.bake.target != blender::R_BAKE_TARGET_IMAGE_TEXTURES;
-  scene->bake_manager->set_use_seed(is_vertex_baking);
+  scene.bake_manager->set_use_seed(is_vertex_baking);
   if (is_vertex_baking) {
     /* When baking vertex colors, the "pixels" in the output are unrelated to their neighbors,
      * so blue-noise sampling makes no sense. */
@@ -593,14 +593,14 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
 
   /* UPDATE_NONE as we don't want to tag the integrator as modified (this was done by the
    * set calls above), but we need to make sure that the dependent things are tagged. */
-  integrator.tag_update(*scene, Integrator::UPDATE_NONE);
+  integrator.tag_update(scene, Integrator::UPDATE_NONE);
 }
 
 /* Scene Attributes */
 
 void BlenderSync::sync_scene_attributes()
 {
-  SceneAttributes &scene_attribute = *scene->scene_attribute;
+  SceneAttributes &scene_attribute = *scene.scene_attribute;
 
   const blender::Scene *scene = b_scene;
   float frame = BKE_scene_frame_get(b_scene);
@@ -622,7 +622,7 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
       b_scene->id, blender::RNA_ViewLayer, &b_view_layer);
   blender::PointerRNA crl = RNA_pointer_get(&view_layer_rna_ptr, "cycles");
 
-  Film &film = *scene->film;
+  Film &film = *scene.film;
 
   if (b_v3d) {
     const BlenderViewportParameters new_viewport_parameters(b_screen, b_v3d, use_developer_ui);
@@ -836,16 +836,16 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
                                      const blender::ViewLayer &b_view_layer)
 {
   /* Delete all existing passes. */
-  const vector<Pass *> &scene_passes = scene->passes;
-  scene->delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
+  const vector<Pass *> &scene_passes = scene.passes;
+  scene.delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
 
   /* Always add combined pass. */
-  pass_add(*scene, PASS_COMBINED, "Combined");
+  pass_add(scene, PASS_COMBINED, "Combined");
 
   /* Cryptomatte stores two ID/weight pairs per RGBA layer.
    * User facing parameter is the number of pairs. */
   const int crypto_depth = divide_up(min(16, b_view_layer.cryptomatte_levels), 2);
-  scene->film->set_cryptomatte_depth(crypto_depth);
+  scene.film->set_cryptomatte_depth(crypto_depth);
   CryptomatteType cryptomatte_passes = CRYPT_NONE;
   if ((b_view_layer.cryptomatte_flag & blender::VIEW_LAYER_CRYPTOMATTE_OBJECT) != 0) {
     cryptomatte_passes = (CryptomatteType)(cryptomatte_passes | CRYPT_OBJECT);
@@ -856,7 +856,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
   if ((b_view_layer.cryptomatte_flag & blender::VIEW_LAYER_CRYPTOMATTE_ASSET) != 0) {
     cryptomatte_passes = (CryptomatteType)(cryptomatte_passes | CRYPT_ASSET);
   }
-  scene->film->set_cryptomatte_passes(cryptomatte_passes);
+  scene.film->set_cryptomatte_passes(cryptomatte_passes);
 
   unordered_set<string> expected_passes;
 
@@ -870,7 +870,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
     const PassType type = (b_aov.type == blender::AOV_TYPE_COLOR) ? PASS_AOV_COLOR :
                                                                     PASS_AOV_VALUE;
 
-    pass_add(*scene, type, name.c_str());
+    pass_add(scene, type, name.c_str());
     expected_passes.insert(name);
   }
 
@@ -878,7 +878,7 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
   for (const blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
     const string name = string_printf("Combined_%s", b_lightgroup.name);
 
-    Pass &pass = pass_add(*scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
+    Pass &pass = pass_add(scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
     pass.set_lightgroup(ustring(b_lightgroup.name));
     expected_passes.insert(name);
   }
@@ -901,10 +901,10 @@ void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
       continue;
     }
 
-    pass_add(*scene, pass_type, b_pass.name, pass_mode);
+    pass_add(scene, pass_type, b_pass.name, pass_mode);
   }
 
-  scene->film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
+  scene.film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
 }
 
 void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)

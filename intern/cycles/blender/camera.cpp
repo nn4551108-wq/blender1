@@ -797,16 +797,16 @@ void BlenderSync::sync_camera(const blender::RenderData &b_render,
     RE_engine_get_camera_model_matrix(
         b_engine, b_ob, bcam.use_spherical_stereo, b_ob_matrix.base_ptr());
     bcam.matrix = get_transform(b_ob_matrix);
-    scene->bake_manager->set_use_camera(b_render.bake.view_from ==
-                                        blender::R_BAKE_VIEW_FROM_ACTIVE_CAMERA);
+    scene.bake_manager->set_use_camera(b_render.bake.view_from ==
+                                       blender::R_BAKE_VIEW_FROM_ACTIVE_CAMERA);
   }
   else {
-    scene->bake_manager->set_use_camera(false);
+    scene.bake_manager->set_use_camera(false);
   }
 
   /* sync */
-  Camera &cam = *scene->camera;
-  blender_camera_sync(cam, scene, bcam, width, height, viewname, &cscene);
+  Camera &cam = *scene.camera;
+  blender_camera_sync(cam, &scene, bcam, width, height, viewname, &cscene);
 
   /* dicing camera */
   b_ob = RNA_pointer_get(&cscene, "dicing_camera").data_as<blender::Object>();
@@ -817,10 +817,10 @@ void BlenderSync::sync_camera(const blender::RenderData &b_render,
         b_engine, b_ob, bcam.use_spherical_stereo, b_ob_matrix.base_ptr());
     bcam.matrix = get_transform(b_ob_matrix);
 
-    blender_camera_sync(*scene->dicing_camera, nullptr, bcam, width, height, viewname, &cscene);
+    blender_camera_sync(*scene.dicing_camera, nullptr, bcam, width, height, viewname, &cscene);
   }
   else {
-    *scene->dicing_camera = cam;
+    *scene.dicing_camera = cam;
   }
 }
 
@@ -875,7 +875,7 @@ void BlenderSync::sync_camera_motion(const blender::RenderData &b_render,
     return;
   }
 
-  Camera &cam = *scene->camera;
+  Camera &cam = *scene.camera;
   blender::float4x4 b_ob_matrix;
   RE_engine_get_camera_model_matrix(
       b_engine, b_ob, cam.get_use_spherical_stereo(), b_ob_matrix.base_ptr());
@@ -1136,10 +1136,10 @@ void BlenderSync::sync_view(const blender::Depsgraph *b_depsgraph,
   blender_camera_from_view(
       bcam, *b_engine, b_render_settings, *b_scene, *b_data, b_v3d, b_rv3d, width, height);
   blender_camera_border(bcam, b_depsgraph, *b_scene, b_v3d, b_rv3d, width, height);
-  bcam.motion_steps = scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE ? 2 : 0;
+  bcam.motion_steps = scene.need_motion() == Scene::MOTION_PASS_INTERACTIVE ? 2 : 0;
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene->id);
   blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
-  blender_camera_sync(*scene->camera, scene, bcam, width, height, "", &cscene);
+  blender_camera_sync(*scene.camera, &scene, bcam, width, height, "", &cscene);
 
   /* dicing camera */
   blender::Object *b_ob = RNA_pointer_get(&cscene, "dicing_camera").data_as<blender::Object>();
@@ -1151,10 +1151,10 @@ void BlenderSync::sync_view(const blender::Depsgraph *b_depsgraph,
         b_engine, b_ob, bcam.use_spherical_stereo, b_ob_matrix.base_ptr());
     bcam.matrix = get_transform(b_ob_matrix);
 
-    blender_camera_sync(*scene->dicing_camera, nullptr, bcam, width, height, "", &cscene);
+    blender_camera_sync(*scene.dicing_camera, nullptr, bcam, width, height, "", &cscene);
   }
   else {
-    *scene->dicing_camera = *scene->camera;
+    *scene.dicing_camera = *scene.camera;
   }
 }
 

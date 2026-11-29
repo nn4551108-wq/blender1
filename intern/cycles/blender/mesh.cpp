@@ -1029,15 +1029,15 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
 
     if (b_mesh) {
       /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-      const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
+      const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
       const float motion_scale = (need_motion) ?
-                                     scene->motion_shutter_time() /
+                                     scene.motion_shutter_time() /
                                          (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
                                      0.0f;
 
       /* Sync mesh itself. */
       if (new_mesh.get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
-        create_subd_mesh(*scene,
+        create_subd_mesh(scene,
                          new_mesh,
                          b_ob_info,
                          *b_mesh,
@@ -1048,7 +1048,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
                          max_subdivisions);
       }
       else {
-        create_mesh(*scene,
+        create_mesh(scene,
                     new_mesh,
                     *b_mesh,
                     new_mesh.get_used_shaders(),
@@ -1060,7 +1060,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
       free_object_to_mesh(b_ob_info, const_cast<blender::Mesh &>(*b_mesh));
     }
 
-    if (scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
+    if (scene.need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
         mesh.num_verts() == new_mesh.num_verts())
     {
       new_mesh.set_motion_steps(2);
@@ -1102,7 +1102,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
                        (mesh.subd_start_corner_is_modified()) ||
                        (mesh.subd_face_corners_is_modified());
 
-  mesh.tag_update(*scene, rebuild);
+  mesh.tag_update(scene, rebuild);
 }
 
 void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int motion_step)

@@ -119,7 +119,7 @@ void BlenderSync::sync_object_motion_init(blender::Object &b_parent,
   int motion_steps = 0;
   bool use_motion_blur = false;
 
-  const Scene::MotionType need_motion = scene->need_motion();
+  const Scene::MotionType need_motion = scene.need_motion();
   if (need_motion == Scene::MOTION_BLUR) {
     motion_steps = object_motion_steps(b_parent, b_ob, Object::MAX_MOTION_STEPS);
     if (motion_steps && object_use_deform_motion(b_parent, b_ob)) {
@@ -189,7 +189,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
       return nullptr;
     }
   }
-  else if (culling.test(*scene, b_ob, tfm)) {
+  else if (culling.test(scene, b_ob, tfm)) {
     return nullptr;
   }
 
@@ -355,7 +355,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
   sync_object_motion_init(*b_parent, b_ob, *object);
 
   if (do_sync || object->motion_is_modified()) {
-    object->tag_update(*scene);
+    object->tag_update(scene);
   }
 
   if (is_instance) {
@@ -479,7 +479,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
   }
 
   /* initialize culling */
-  BlenderObjectCulling culling(*scene, *b_scene);
+  BlenderObjectCulling culling(scene, *b_scene);
 
   /* object loop */
   bool cancel = false;
@@ -512,7 +512,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
     }
 
     /* Load per-object culling data. */
-    culling.init_object(*scene, *b_ob);
+    culling.init_object(scene, *b_ob);
 
     const int ob_visibility = BKE_object_visibility(b_ob, deg_iter_data.eval_mode);
 
@@ -590,15 +590,15 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
   const float subframe_center = b_scene->r.subframe;
   float frame_center_delta = 0.0f;
 
-  if (scene->need_motion() == Scene::MOTION_BLUR &&
-      scene->camera->get_motion_position() != MOTION_POSITION_CENTER)
+  if (scene.need_motion() == Scene::MOTION_BLUR &&
+      scene.camera->get_motion_position() != MOTION_POSITION_CENTER)
   {
-    const float shuttertime = scene->camera->get_shuttertime();
-    if (scene->camera->get_motion_position() == MOTION_POSITION_END) {
+    const float shuttertime = scene.camera->get_shuttertime();
+    if (scene.camera->get_motion_position() == MOTION_POSITION_END) {
       frame_center_delta = -shuttertime * 0.5f;
     }
     else {
-      assert(scene->camera->get_motion_position() == MOTION_POSITION_START);
+      assert(scene.camera->get_motion_position() == MOTION_POSITION_START);
       frame_center_delta = shuttertime * 0.5f;
     }
 
@@ -616,12 +616,12 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
   /* In the viewport, only motion between previous frame and current frame is of interest, which is
    * kept updated separately. */
   if (b_v3d) {
-    assert(scene->need_motion() == Scene::MOTION_NONE ||
-           scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE);
+    assert(scene.need_motion() == Scene::MOTION_NONE ||
+           scene.need_motion() == Scene::MOTION_PASS_INTERACTIVE);
     return;
   }
 
-  if (scene->need_motion() == Scene::MOTION_NONE) {
+  if (scene.need_motion() == Scene::MOTION_NONE) {
     return;
   }
 
@@ -630,13 +630,13 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
   if (b_cam) {
     const uint camera_motion_steps = object_motion_steps(*b_cam, *b_cam);
     for (size_t step = 0; step < camera_motion_steps; step++) {
-      motion_times.insert(scene->camera->motion_time(step));
+      motion_times.insert(scene.camera->motion_time(step));
     }
   }
 
   /* Check which geometry already has motion blur so it can be skipped. */
   geometry_motion_attribute_synced.clear();
-  for (Geometry *geom : scene->geometry) {
+  for (Geometry *geom : scene.geometry) {
     const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
     if (attr_P && attr_P->has_motion()) {
       geometry_motion_attribute_synced.insert(geom);
@@ -653,7 +653,7 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
     LOG_DEBUG << "Synchronizing motion for the relative time " << relative_time << ".";
 
     /* fixed shutter time to get previous and next frame for motion pass */
-    const float shuttertime = scene->motion_shutter_time();
+    const float shuttertime = scene.motion_shutter_time();
 
     /* compute frame and subframe time */
     const float time = frame_center + subframe_center + frame_center_delta +

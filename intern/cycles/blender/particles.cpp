@@ -33,7 +33,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
   object.set_hide_on_missing_motion(true);
 
   /* test if we need particle data */
-  if (!object.get_geometry()->need_attribute(*scene, ATTR_STD_PARTICLE)) {
+  if (!object.get_geometry()->need_attribute(scene, ATTR_STD_PARTICLE)) {
     return false;
   }
 
@@ -53,7 +53,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
 
   /* no update needed? */
   if (!need_update && !object.get_geometry()->is_modified() &&
-      !scene->object_manager->need_update())
+      !scene.object_manager->need_update())
   {
     return true;
   }
@@ -61,7 +61,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
   /* first time used in this sync loop? clear and tag update */
   if (first_use) {
     psys->particles.clear();
-    psys->tag_update(*scene);
+    psys->tag_update(scene);
   }
 
   /* add particle */
@@ -84,7 +84,7 @@ bool BlenderSync::sync_dupli_particle(blender::Object &b_parent,
   object.set_particle_index(psys->particles.size() - 1);
 
   if (object.particle_index_is_modified()) {
-    scene->object_manager->tag_update(*scene, ObjectManager::PARTICLE_MODIFIED);
+    scene.object_manager->tag_update(scene, ObjectManager::PARTICLE_MODIFIED);
   }
 
   /* return that this object has particle data */

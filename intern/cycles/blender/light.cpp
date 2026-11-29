@@ -76,7 +76,7 @@ void BlenderSync::sync_light(BObjectInfo &b_ob_info, Light &light)
   }
 
   /* tag */
-  light.tag_update(*scene);
+  light.tag_update(scene);
 }
 
 void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::View3D *b_v3d)
@@ -112,7 +112,7 @@ void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::Vie
       update |= geometry_map.update(geom, &b_world->id);
     }
     else {
-      geom = scene->create_light_node<BackgroundLight>();
+      geom = scene.create_light_node<BackgroundLight>();
       geometry_map.add(geom_key, geom);
       object->set_geometry(geom);
       update = true;
@@ -123,7 +123,7 @@ void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::Vie
       BackgroundLight &light = *static_cast<BackgroundLight *>(geom);
 
       array<Node *> used_shaders;
-      used_shaders.push_back_slow(scene->default_background);
+      used_shaders.push_back_slow(scene.default_background);
       light.set_used_shaders(used_shaders);
 
       if (sampling_method == SAMPLING_MANUAL) {
@@ -141,7 +141,7 @@ void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::Vie
 
       light.set_cast_shadow(get_boolean(cworld, "use_shadows"));
 
-      light.tag_update(*scene);
+      light.tag_update(scene);
 
       geometry_map.set_recalc(b_world);
     }

@@ -629,13 +629,13 @@ void BlenderSync::sync_particle_hair(Hair &hair,
     ExportCurveSegmentsMotion(hair, CData, motion_step);
   }
   else {
-    ExportCurveSegments(*scene, hair, CData);
+    ExportCurveSegments(scene, hair, CData);
   }
 
   /* generated coordinates from first key. we should ideally get this from
    * blender to handle deforming objects */
   if (!motion) {
-    if (hair.need_attribute(*scene, ATTR_STD_GENERATED)) {
+    if (hair.need_attribute(scene, ATTR_STD_GENERATED)) {
       float3 loc;
       float3 size;
       mesh_texture_space(b_mesh, loc, size);
@@ -665,7 +665,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
 
     for (const int vcol_num : vcol_names.index_range()) {
       const ustring name = ustring(std::string_view(vcol_names[vcol_num]));
-      if (!hair.need_attribute(*scene, name)) {
+      if (!hair.need_attribute(scene, name)) {
         continue;
       }
 
@@ -696,7 +696,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
       const AttributeStandard std = (active_render) ? ATTR_STD_UV : ATTR_STD_NONE;
 
       /* UV map */
-      if (hair.need_attribute(*scene, name) || hair.need_attribute(*scene, std)) {
+      if (hair.need_attribute(scene, name) || hair.need_attribute(scene, std)) {
         Attribute *attr_uv;
 
         ObtainCacheParticleUV(&hair, &b_mesh, &b_ob, &CData, !preview, uv_num);
@@ -721,7 +721,7 @@ void BlenderSync::sync_particle_hair(Hair &hair,
     }
   }
 
-  hair.curve_shape = scene->params.hair_shape;
+  hair.curve_shape = scene.params.hair_shape;
 }
 
 static void attr_create_motion_from_velocity(Hair &hair,
@@ -1130,8 +1130,8 @@ void BlenderSync::sync_hair(Hair &hair,
                             const int motion_step) const
 {
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-  const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
-  const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
+  const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
+  const float motion_scale = (need_motion) ? scene.motion_shutter_time() /
                                                  (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
                                              0.0f;
 
@@ -1142,7 +1142,7 @@ void BlenderSync::sync_hair(Hair &hair,
     export_hair_curves_motion(hair, b_curves, motion_step);
   }
   else {
-    export_hair_curves(*scene, hair, b_curves, need_motion, motion_scale);
+    export_hair_curves(scene, hair, b_curves, need_motion, motion_scale);
   }
 
   const blender::VArray<int8_t> b_types = b_curves.curve_types();
@@ -1151,7 +1151,7 @@ void BlenderSync::sync_hair(Hair &hair,
     hair.curve_shape = CURVE_THICK_LINEAR;
   }
   else {
-    hair.curve_shape = scene->params.hair_shape;
+    hair.curve_shape = scene.params.hair_shape;
   }
 }
 
@@ -1179,7 +1179,7 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
       }
     }
 
-    if (scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
+    if (scene.need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
         hair.num_keys() == new_hair.num_keys())
     {
       new_hair.set_motion_steps(2);
@@ -1216,7 +1216,7 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
    * adjustments in dynamic BVH - other methods could probably do this better. */
   const bool rebuild = (hair.position_is_modified() || hair.radius_is_modified());
 
-  hair.tag_update(*scene, rebuild);
+  hair.tag_update(scene, rebuild);
 }
 
 void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, const int motion_step)

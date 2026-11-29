@@ -412,18 +412,18 @@ void BlenderSync::sync_volume(BObjectInfo &b_ob_info, Volume &volume)
     if (b_ob_info.object_data->id_type() == blender::ID_VO) {
       /* Volume object. Create only attributes, bounding mesh will then
        * be automatically generated later. */
-      sync_volume_object(*b_data, *b_scene, b_ob_info, *scene, volume);
+      sync_volume_object(*b_data, *b_scene, b_ob_info, scene, volume);
     }
     else {
       /* Smoke domain. */
-      sync_smoke_volume(*b_scene, *scene, b_ob_info, volume, b_scene->r.cfra);
+      sync_smoke_volume(*b_scene, scene, b_ob_info, volume, b_scene->r.cfra);
     }
   }
 
-  volume.merge_grids(*scene);
+  volume.merge_grids(scene);
 
   /* Tag update. */
-  volume.tag_update(*scene, true);
+  volume.tag_update(scene, true);
 }
 
 CCL_NAMESPACE_END
