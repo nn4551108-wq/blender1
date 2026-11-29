@@ -261,7 +261,7 @@ bool BufferParams::modified(const BufferParams &other) const
  * Render Buffers.
  */
 
-RenderBuffers::RenderBuffers(Device *device) : buffer(device, "RenderBuffers", MEM_READ_WRITE) {}
+RenderBuffers::RenderBuffers(Device &device) : buffer(device, "RenderBuffers", MEM_READ_WRITE) {}
 
 RenderBuffers::~RenderBuffers()
 {

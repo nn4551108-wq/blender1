@@ -58,7 +58,7 @@ class TileManager {
 
   /* Update for the known buffer passes and scene parameters.
    * Will store all parameters needed for buffers access outside of the scene graph. */
-  void update(const BufferParams &params, const Scene *scene);
+  void update(const BufferParams &params, const Scene &scene);
 
   void set_temp_dir(const string &temp_dir);
 

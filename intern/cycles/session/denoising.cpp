@@ -162,7 +162,7 @@ bool DenoiseImageLayer::match_channels(const std::vector<string> &channelnames,
 /* Denoise Task */
 
 DenoiseTask::DenoiseTask(Device &device, DenoiserPipeline &denoiser, const int frame)
-    : denoiser(&denoiser), device(&device), frame(frame), current_layer(0), buffers(&device)
+    : denoiser(&denoiser), device(&device), frame(frame), current_layer(0), buffers(device)
 {
 }
 

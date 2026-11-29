@@ -94,7 +94,7 @@ class DenoiserGPU : public Denoiser {
 
   class DenoiseContext {
    public:
-    explicit DenoiseContext(Device *device,
+    explicit DenoiseContext(Device &device,
                             const DenoiseParams &params,
                             const BufferParams &buffer_params,
                             const BufferParams &denoised_buffer_params,

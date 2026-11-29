@@ -157,7 +157,7 @@ class RenderBuffers {
   /* float buffer */
   device_vector<float> buffer;
 
-  explicit RenderBuffers(Device *device);
+  explicit RenderBuffers(Device &device);
   ~RenderBuffers();
 
   void reset(const BufferParams &params);

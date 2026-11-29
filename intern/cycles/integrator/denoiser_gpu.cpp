@@ -41,7 +41,7 @@ bool DenoiserGPU::denoise_buffer(const BufferParams &buffer_params,
     return false;
   }
 
-  RenderBuffers local_render_buffers(denoiser_device);
+  RenderBuffers local_render_buffers(*denoiser_device);
   bool local_buffer_used = false;
 
   if (denoiser_device == render_buffers->buffer.device) {
@@ -73,7 +73,7 @@ bool DenoiserGPU::denoise_buffer(const BufferParams &buffer_params,
   }
 
   {
-    DenoiseContext context(denoiser_device,
+    DenoiseContext context(*denoiser_device,
                            params_,
                            buffer_params,
                            denoised_buffer_params,
@@ -171,7 +171,7 @@ bool DenoiserGPU::denoise_filter_guiding_preprocess(DenoiseContext &context)
          denoise_filter_guiding_flip_y(context);
 }
 
-DenoiserGPU::DenoiseContext::DenoiseContext(Device *device,
+DenoiserGPU::DenoiseContext::DenoiseContext(Device &device,
                                             const DenoiseParams &params,
                                             const BufferParams &buffer_params,
                                             const BufferParams &denoised_buffer_params,

@@ -561,7 +561,7 @@ void Session::update_buffers_for_params()
 
   /* Update for new state of scene and passes. */
   buffer_params_.update_passes(scene->passes);
-  tile_manager_.update(buffer_params_, scene.get());
+  tile_manager_.update(buffer_params_, *scene);
 
   /* Update temp directory on reset.
    * This potentially allows to finish the existing rendering with a previously configure

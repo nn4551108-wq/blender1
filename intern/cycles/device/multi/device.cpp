@@ -304,7 +304,7 @@ class MultiDevice : public Device {
           continue;
         }
 
-        bvh_multi.sub_bvhs[i] = BVH::create(params, bvh->geometry, bvh->objects, sub.device.get());
+        bvh_multi.sub_bvhs[i] = BVH::create(params, bvh->geometry, bvh->objects, *sub.device);
       }
 
       sub.device->build_bvh(bvh_multi.sub_bvhs[i].get(), progress, refit);
@@ -667,7 +667,7 @@ class MultiDevice : public Device {
     return -1;
   }
 
-  void foreach_device(const std::function<void(Device *)> &callback) override
+  void foreach_device(const std::function<void(Device &)> &callback) override
   {
     for (SubDevice &sub : devices) {
       sub.device->foreach_device(callback);

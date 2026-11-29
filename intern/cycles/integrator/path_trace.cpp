@@ -53,9 +53,9 @@ PathTrace::PathTrace(Device &device,
 
   /* Create path tracing work in advance, so that it can be reused by incremental sampling as much
    * as possible. */
-  device_.foreach_device([&](Device *path_trace_device) {
+  device_.foreach_device([&](Device &path_trace_device) {
     unique_ptr<PathTraceWork> work = PathTraceWork::create(
-        *path_trace_device, film, device_scene, &render_cancel_.is_requested);
+        path_trace_device, film, device_scene, &render_cancel_.is_requested);
     if (work) {
       path_trace_works_.emplace_back(std::move(work));
     }
@@ -892,7 +892,7 @@ void PathTrace::rebalance(const RenderWork &render_work)
     return;
   }
 
-  RenderBuffers big_tile_cpu_buffers(cpu_device_.get());
+  RenderBuffers big_tile_cpu_buffers(*cpu_device_);
   big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
 
   copy_to_render_buffers(big_tile_cpu_buffers);
@@ -1049,7 +1049,7 @@ void PathTrace::tile_buffer_write_to_disk()
 
   /* Get access to the CPU-side render buffers of the current big tile. */
   const RenderBuffers *buffers;
-  RenderBuffers big_tile_cpu_buffers(cpu_device_.get());
+  RenderBuffers big_tile_cpu_buffers(*cpu_device_);
 
   if (path_trace_works_.size() == 1) {
     path_trace_works_[0]->copy_render_buffers_from_device();
@@ -1156,7 +1156,7 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
 
   progress_set_status("Reading full buffer from disk");
 
-  RenderBuffers full_frame_buffers(cpu_device_.get());
+  RenderBuffers full_frame_buffers(*cpu_device_);
 
   DenoiseParams denoise_params;
   if (!tile_manager_.read_full_buffer_from_disk(filename, full_frame_buffers, denoise_params)) {

@@ -301,8 +301,6 @@ class GeometryManager {
   /* Compute verts/triangles/curves offsets in global arrays. */
   void geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const;
 
-  void device_update_object(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-
   void device_update_mesh(const Device &device,
                           DeviceScene &dscene,
                           Scene &scene,

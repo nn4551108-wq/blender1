@@ -97,7 +97,7 @@ BVH::BVH(const BVHParams &params_,
 unique_ptr<BVH> BVH::create(const BVHParams &params,
                             const vector<Geometry *> &geometry,
                             const vector<Object *> &objects,
-                            Device *device)
+                            Device &device)
 {
   switch (params.bvh_layout) {
     case BVH_LAYOUT_BVH2:
@@ -111,21 +111,21 @@ unique_ptr<BVH> BVH::create(const BVHParams &params,
 #endif
     case BVH_LAYOUT_OPTIX:
 #ifdef WITH_OPTIX
-      return make_unique<BVHOptiX>(params, geometry, objects, device);
+      return make_unique<BVHOptiX>(params, geometry, objects, &device);
 #else
       (void)device;
       break;
 #endif
     case BVH_LAYOUT_METAL:
 #ifdef WITH_METAL
-      return bvh_metal_create(params, geometry, objects, device);
+      return bvh_metal_create(params, geometry, objects, &device);
 #else
       (void)device;
       break;
 #endif
     case BVH_LAYOUT_HIPRT:
 #ifdef WITH_HIPRT
-      return make_unique<BVHHIPRT>(params, geometry, objects, device);
+      return make_unique<BVHHIPRT>(params, geometry, objects, &device);
 #else
       (void)device;
       break;

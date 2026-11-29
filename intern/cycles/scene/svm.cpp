@@ -109,7 +109,7 @@ void SVMShaderManager::device_update_specific(Device &device,
 
     shader.clear_modified();
     if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
-      scene.light_manager->tag_update(&scene, LightManager::SHADER_COMPILED);
+      scene.light_manager->tag_update(scene, LightManager::SHADER_COMPILED);
     }
 
     /* Update the global jump table.

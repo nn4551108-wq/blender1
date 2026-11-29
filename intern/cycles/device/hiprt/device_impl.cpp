@@ -115,13 +115,13 @@ HIPRTDevice::HIPRTDevice(const DeviceInfo &info,
       scene(nullptr),
       functions_table(nullptr),
       scratch_buffer_size(0),
-      scratch_buffer(this, "scratch_buffer", MEM_DEVICE_ONLY),
-      prim_visibility(this, "prim_visibility", MEM_GLOBAL),
-      instance_transform_matrix(this, "instance_transform_matrix", MEM_READ_ONLY),
-      transform_headers(this, "transform_headers", MEM_READ_ONLY),
-      user_instance_id(this, "user_instance_id", MEM_GLOBAL),
-      hiprt_blas_ptr(this, "hiprt_blas_ptr", MEM_READ_WRITE),
-      blas_ptr(this, "blas_ptr", MEM_GLOBAL)
+      scratch_buffer(*this, "scratch_buffer", MEM_DEVICE_ONLY),
+      prim_visibility(*this, "prim_visibility", MEM_GLOBAL),
+      instance_transform_matrix(*this, "instance_transform_matrix", MEM_READ_ONLY),
+      transform_headers(*this, "transform_headers", MEM_READ_ONLY),
+      user_instance_id(*this, "user_instance_id", MEM_GLOBAL),
+      hiprt_blas_ptr(*this, "hiprt_blas_ptr", MEM_READ_WRITE),
+      blas_ptr(*this, "blas_ptr", MEM_GLOBAL)
 {
   HIPContextScope scope(this);
   global_stack_buffer = {0};
@@ -493,8 +493,10 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_curve_blas(BVHHIPRT *bvh, Hair *hai
       else {
         BoundBox bounds = BoundBox::empty;
         for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-          curve.bounds_grow(
-              k, attr_P->data_span<packed_float3>(attr_step), attr_R->data_span<float>(attr_step), bounds);
+          curve.bounds_grow(k,
+                            attr_P->data_span<packed_float3>(attr_step),
+                            attr_R->data_span<float>(attr_step),
+                            bounds);
         }
         bvh->custom_primitive_bound[num_bounds] = bounds;
         num_bounds++;
@@ -557,8 +559,9 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_point_blas(BVHHIPRT *bvh, PointClou
       const PointCloud::Point point = pointcloud->get_point(j);
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-        point.bounds_grow(
-            attr_P->data_span<packed_float3>(attr_step), attr_R->data_span<float>(attr_step), bounds);
+        point.bounds_grow(attr_P->data_span<packed_float3>(attr_step),
+                          attr_R->data_span<float>(attr_step),
+                          bounds);
       }
 
       bvh->custom_primitive_bound[num_bounds] = bounds;

@@ -338,7 +338,7 @@ void Shader::tag_update(Scene &scene)
    * if the new shader is emissive, a light manager update tag will be
    * done in the shader manager device update. */
   if (emission_sampling != EMISSION_SAMPLING_NONE) {
-    scene.light_manager->tag_update(&scene, LightManager::SHADER_MODIFIED);
+    scene.light_manager->tag_update(scene, LightManager::SHADER_MODIFIED);
   }
 
   /* Special handle of background MIS light for now: for some reason it
@@ -348,7 +348,7 @@ void Shader::tag_update(Scene &scene)
   if (this == scene.background->get_shader(scene)) {
     scene.light_manager->need_update_background = true;
     if (scene.light_manager->has_background_light(scene)) {
-      scene.light_manager->tag_update(&scene, LightManager::SHADER_MODIFIED);
+      scene.light_manager->tag_update(scene, LightManager::SHADER_MODIFIED);
     }
   }
 

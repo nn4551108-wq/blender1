@@ -428,7 +428,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   integrator.set_light_sampling_threshold(get_float(cscene, "light_sampling_threshold"));
 
   if (integrator.use_light_tree_is_modified()) {
-    scene.light_manager->tag_update(&scene, LightManager::UPDATE_ALL);
+    scene.light_manager->tag_update(scene, LightManager::UPDATE_ALL);
   }
 
   SamplingPattern sampling_pattern = (SamplingPattern)get_enum(

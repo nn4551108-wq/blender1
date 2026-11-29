@@ -86,27 +86,27 @@ PathTraceWorkGPU::PathTraceWorkGPU(Device &device,
       /* Use MEM_FLAG_NO_HOST_FALLBACK since having this on the GPU is more important
        * than scene memory for performance. */
       integrator_queue_counter_(
-          &device, "integrator_queue_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+          device, "integrator_queue_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       integrator_shader_sort_counter_(
-          &device, "integrator_shader_sort_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      integrator_shader_raytrace_sort_counter_(&device,
+          device, "integrator_shader_sort_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      integrator_shader_raytrace_sort_counter_(device,
                                                "integrator_shader_raytrace_sort_counter",
                                                MEM_READ_WRITE,
                                                MEM_FLAG_NO_HOST_FALLBACK),
       integrator_shader_sort_prefix_sum_(
-          &device, "integrator_shader_sort_prefix_sum", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      integrator_shader_sort_partition_key_offsets_(&device,
+          device, "integrator_shader_sort_prefix_sum", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      integrator_shader_sort_partition_key_offsets_(device,
                                                     "integrator_shader_sort_partition_key_offsets",
                                                     MEM_READ_WRITE,
                                                     MEM_FLAG_NO_HOST_FALLBACK),
       integrator_next_main_path_index_(
-          &device, "integrator_next_main_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+          device, "integrator_next_main_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       integrator_next_shadow_path_index_(
-          &device, "integrator_next_shadow_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      queued_paths_(&device, "queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      num_queued_paths_(&device, "num_queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      work_tiles_(&device, "work_tiles", MEM_READ_WRITE),
-      display_rgba_half_(&device, "display buffer half", MEM_READ_WRITE),
+          device, "integrator_next_shadow_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      queued_paths_(device, "queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      num_queued_paths_(device, "num_queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      work_tiles_(device, "work_tiles", MEM_READ_WRITE),
+      display_rgba_half_(device, "display buffer half", MEM_READ_WRITE),
       max_num_paths_(0),
       min_num_active_main_paths_(0),
       max_active_main_path_index_(0)
@@ -161,7 +161,7 @@ void PathTraceWorkGPU::alloc_integrator_soa()
     string name_str = string_printf("%sintegrator_state_" #parent_struct "_" #name, \
                                     shadow ? "shadow_" : ""); \
     auto array = make_unique<device_only_memory<gpu_state_storage<type>::gpu_type>>( \
-        &device_, name_str.c_str()); \
+        device_, name_str.c_str()); \
     array->alloc_to_device(max_num_paths_); \
     memcpy(&integrator_state_gpu_.parent_struct.name, \
            &array->device_pointer, \
@@ -189,7 +189,7 @@ void PathTraceWorkGPU::alloc_integrator_soa()
     string name_str = string_printf( \
         "%sintegrator_state_" #name "_%d", shadow ? "shadow_" : "", array_index); \
     auto array = make_unique<device_only_memory<gpu_state_storage<type>::gpu_type>>( \
-        &device_, name_str.c_str()); \
+        device_, name_str.c_str()); \
     array->alloc_to_device(max_num_paths_); \
     memcpy(&integrator_state_gpu_.parent_struct[array_index].name, \
            &array->device_pointer, \
@@ -1180,7 +1180,7 @@ int PathTraceWorkGPU::adaptive_sampling_converge_filter_count_active(const float
 int PathTraceWorkGPU::adaptive_sampling_convergence_check_count_active(const float threshold,
                                                                        bool reset)
 {
-  device_vector<uint> num_active_pixels(&device_, "num_active_pixels", MEM_READ_WRITE);
+  device_vector<uint> num_active_pixels(device_, "num_active_pixels", MEM_READ_WRITE);
   num_active_pixels.alloc(1);
 
   queue_->zero_to_device(num_active_pixels);

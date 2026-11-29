@@ -254,7 +254,7 @@ void Object::tag_update(Scene &scene)
     for (Node *node : geometry->get_used_shaders()) {
       const Shader &shader = *static_cast<Shader *>(node);
       if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
-        scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
+        scene.light_manager->tag_update(scene, LightManager::EMISSIVE_MESH_MODIFIED);
       }
     }
   }
@@ -1368,7 +1368,7 @@ void ObjectManager::tag_update(Scene &scene, const uint32_t flag)
     scene.geometry_manager->tag_update(scene, geometry_flag);
   }
 
-  scene.light_manager->tag_update(&scene, LightManager::OBJECT_MANAGER);
+  scene.light_manager->tag_update(scene, LightManager::OBJECT_MANAGER);
 
   /* Integrator's shadow catcher settings depends on object visibility settings. */
   if (flag & (OBJECT_ADDED | OBJECT_REMOVED | OBJECT_MODIFIED)) {

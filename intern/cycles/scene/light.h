@@ -216,7 +216,7 @@ class LightManager {
                    DeviceScene &dscene,
                    const bool free_background = true) const;
 
-  void tag_update(const Scene *scene, const uint32_t flag);
+  void tag_update(const Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 

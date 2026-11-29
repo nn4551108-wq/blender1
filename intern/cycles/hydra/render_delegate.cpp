@@ -375,7 +375,7 @@ HdAovDescriptor HdCyclesDelegate::GetDefaultAovDescriptor(const TfToken &name) c
 
 HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() const
 {
-  const Scene &scene = *_renderParam->session->scene.get();
+  const Scene &scene = *_renderParam->session->scene;
 
   HdRenderSettingDescriptorList descriptors;
 
@@ -406,7 +406,7 @@ HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() co
 
 void HdCyclesDelegate::SetRenderSetting(const PXR_NS::TfToken &key, const PXR_NS::VtValue &value)
 {
-  Scene *const scene = _renderParam->session->scene.get();
+  Scene &scene = *_renderParam->session->scene;
   Session *const session = _renderParam->session;
 
   if (key == HdCyclesRenderSettingsTokens->stageMetersPerUnit) {
@@ -434,8 +434,8 @@ void HdCyclesDelegate::SetRenderSetting(const PXR_NS::TfToken &key, const PXR_NS
     const std::string &keyString = key.GetString();
     if (keyString.rfind("cycles:integrator:", 0) == 0) {
       const ustring socketName(keyString, sizeof("cycles:integrator:") - 1);
-      if (const SocketType *socket = scene->integrator->type->find_input(socketName)) {
-        SetNodeValue(scene->integrator, *socket, value);
+      if (const SocketType *socket = scene.integrator->type->find_input(socketName)) {
+        SetNodeValue(scene.integrator, *socket, value);
         ++_settingsVersion;
       }
     }
@@ -444,7 +444,7 @@ void HdCyclesDelegate::SetRenderSetting(const PXR_NS::TfToken &key, const PXR_NS
 
 VtValue HdCyclesDelegate::GetRenderSetting(const TfToken &key) const
 {
-  const Scene *const scene = _renderParam->session->scene.get();
+  const Scene &scene = *_renderParam->session->scene;
   const Session *const session = _renderParam->session;
 
   if (key == HdCyclesRenderSettingsTokens->stageMetersPerUnit) {
@@ -469,8 +469,8 @@ VtValue HdCyclesDelegate::GetRenderSetting(const TfToken &key) const
   const std::string &keyString = key.GetString();
   if (keyString.rfind("cycles:integrator:", 0) == 0) {
     const ustring socketName(keyString, sizeof("cycles:integrator:") - 1);
-    if (const SocketType *socket = scene->integrator->type->find_input(socketName)) {
-      return GetNodeValue(scene->integrator, *socket);
+    if (const SocketType *socket = scene.integrator->type->find_input(socketName)) {
+      return GetNodeValue(scene.integrator, *socket);
     }
   }
 

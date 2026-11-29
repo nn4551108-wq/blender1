@@ -348,7 +348,7 @@ void TileManager::reset_scheduling(const BufferParams &params, const int2 tile_s
   tile_state_.current_tile = Tile();
 }
 
-void TileManager::update(const BufferParams &params, const Scene *scene)
+void TileManager::update(const BufferParams &params, const Scene &scene)
 {
   DCHECK_NE(params.pass_stride, -1);
 
@@ -359,15 +359,15 @@ void TileManager::update(const BufferParams &params, const Scene *scene)
      * write to a partially configured file. */
     configure_image_spec_from_buffer(write_state_.image_spec, buffer_params_, tile_size_);
 
-    const DenoiseParams denoise_params = scene->integrator->get_denoise_params();
-    const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling();
+    const DenoiseParams denoise_params = scene.integrator->get_denoise_params();
+    const AdaptiveSampling adaptive_sampling = scene.integrator->get_adaptive_sampling();
 
     node_to_image_spec_atttributes(
         write_state_.image_spec, denoise_params, ATTR_DENOISE_SOCKET_PREFIX);
 
     /* Not adaptive sampling overscan yet for baking, would need overscan also
      * for buffers read from the output driver. */
-    if (adaptive_sampling.use && !scene->bake_manager->get_baking()) {
+    if (adaptive_sampling.use && !scene.bake_manager->get_baking()) {
       overscan_ = 4;
     }
     else {

@@ -51,10 +51,10 @@ static void execute_optix_task(TaskPool &pool, OptixTask task, OptixResult &fail
 OptiXDevice::OptiXDevice(const DeviceInfo &info, Stats &stats, Profiler &profiler, bool headless)
     : CUDADevice(info, stats, profiler, headless),
 #  ifdef WITH_OSL
-      osl_colorsystem(this, "osl_colorsystem", MEM_READ_ONLY),
+      osl_colorsystem(*this, "osl_colorsystem", MEM_READ_ONLY),
 #  endif
-      sbt_data(this, "__sbt", MEM_READ_ONLY),
-      launch_params(this, "kernel_params", false)
+      sbt_data(*this, "__sbt", MEM_READ_ONLY),
+      launch_params(*this, "kernel_params", false)
 {
   /* Make the CUDA context current. */
   if (!cuContext) {
@@ -1381,7 +1381,7 @@ bool OptiXDevice::build_optix_bvh(BVHOptiX *bvh,
   optix_assert(optixAccelComputeMemoryUsage(context, &options, &build_input, 1, &sizes));
 
   /* Allocate required output buffers. */
-  device_only_memory<char> temp_mem(this, "optix temp as build mem", true);
+  device_only_memory<char> temp_mem(*this, "optix temp as build mem", true);
   temp_mem.alloc_to_device(align_up(sizes.tempSizeInBytes, 8) + 8);
   if (!temp_mem.device_pointer) {
     /* Make sure temporary memory allocation succeeded. */
@@ -1437,7 +1437,7 @@ bool OptiXDevice::build_optix_bvh(BVHOptiX *bvh,
 
     /* There is no point compacting if the size does not change. */
     if (compacted_size < sizes.outputSizeInBytes) {
-      device_only_memory<char> compacted_data(this, "optix compacted as", false);
+      device_only_memory<char> compacted_data(*this, "optix compacted as", false);
       compacted_data.alloc_to_device(compacted_size);
       if (!compacted_data.device_pointer) {
         /* Do not compact if memory allocation for compacted acceleration structure fails.
@@ -1509,9 +1509,9 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         num_motion_steps = hair->get_motion_steps();
       }
 
-      device_vector<OptixAabb> aabb_data(this, "optix temp aabb data", MEM_READ_ONLY);
-      device_vector<int> index_data(this, "optix temp index data", MEM_READ_ONLY);
-      device_vector<float4> vertex_data(this, "optix temp vertex data", MEM_READ_ONLY);
+      device_vector<OptixAabb> aabb_data(*this, "optix temp aabb data", MEM_READ_ONLY);
+      device_vector<int> index_data(*this, "optix temp index data", MEM_READ_ONLY);
+      device_vector<float4> vertex_data(*this, "optix temp vertex data", MEM_READ_ONLY);
       /* Four control points for each curve segment. */
       size_t num_vertices = num_segments * 4;
       if (hair->curve_shape == CURVE_THICK_LINEAR) {
@@ -1672,12 +1672,12 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         num_motion_steps = mesh->get_motion_steps();
       }
 
-      device_vector<int> index_data(this, "optix temp index data", MEM_READ_ONLY);
+      device_vector<int> index_data(*this, "optix temp index data", MEM_READ_ONLY);
       index_data.alloc(mesh->get_triangles().size());
       memcpy(index_data.data(),
              mesh->get_triangles().data(),
              mesh->get_triangles().size() * sizeof(int));
-      device_vector<packed_float3> vertex_data(this, "optix temp vertex data", MEM_READ_ONLY);
+      device_vector<packed_float3> vertex_data(*this, "optix temp vertex data", MEM_READ_ONLY);
       vertex_data.alloc(num_verts * num_motion_steps);
 
       for (size_t step = 0; step < num_motion_steps; ++step) {
@@ -1737,7 +1737,7 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         num_motion_steps = pointcloud->get_motion_steps();
       }
 
-      device_vector<OptixAabb> aabb_data(this, "optix temp aabb data", MEM_READ_ONLY);
+      device_vector<OptixAabb> aabb_data(*this, "optix temp aabb data", MEM_READ_ONLY);
       aabb_data.alloc(num_points * num_motion_steps);
 
       /* Get AABBs for each motion step. */
@@ -1745,7 +1745,7 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         const span<const packed_float3> points = attr_P->data_span_at_time_step<packed_float3>(
             step, num_motion_steps);
         const span<const float> radius = attr_R->data_span_at_time_step<float>(step,
-                                                                              num_motion_steps);
+                                                                               num_motion_steps);
 
         for (size_t i = 0; i < num_points; ++i) {
           const PointCloud::Point point = pointcloud->get_point(i);
@@ -1811,7 +1811,7 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
     }
 
     /* Fill instance descriptions. */
-    device_vector<OptixInstance> instances(this, "optix tlas instances", MEM_READ_ONLY);
+    device_vector<OptixInstance> instances(*this, "optix tlas instances", MEM_READ_ONLY);
     instances.alloc(bvh->objects.size());
 
     /* Calculate total motion transform size and allocate memory for them. */

@@ -370,14 +370,14 @@ void BackgroundLight::copy_to_kernel(KernelLight &klight,
 void Light::tag_update(Scene &scene) const
 {
   if (is_modified()) {
-    scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
+    scene.light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
   }
   else {
     for (const Node *node : get_used_shaders()) {
       if (node->is_modified()) {
         /* If the light shader is modified, the number of lights in the scene might change.
          * Tag light manager for update. */
-        scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
+        scene.light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
         break;
       }
     }
@@ -1526,7 +1526,7 @@ void LightManager::device_free(const Device & /*unused*/,
   dscene.ies_lights.free();
 }
 
-void LightManager::tag_update(const Scene * /*scene*/, uint32_t flag)
+void LightManager::tag_update(const Scene & /*scene*/, uint32_t flag)
 {
   update_flags |= flag;
 }

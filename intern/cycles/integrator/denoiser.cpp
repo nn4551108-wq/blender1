@@ -50,25 +50,25 @@ static Device *find_best_device(Device &device,
 {
   Device *best_device = nullptr;
 
-  device.foreach_device([&](Device *sub_device) {
-    if ((sub_device->info.denoisers & type) == 0) {
+  device.foreach_device([&](Device &sub_device) {
+    if ((sub_device.info.denoisers & type) == 0) {
       return;
     }
 
     if (!best_device) {
-      best_device = sub_device;
+      best_device = &sub_device;
     }
     else {
       /* Prefer non-CPU devices over CPU for performance reasons. */
-      if (sub_device->info.type != DEVICE_CPU && best_device->info.type == DEVICE_CPU) {
-        best_device = sub_device;
+      if (sub_device.info.type != DEVICE_CPU && best_device->info.type == DEVICE_CPU) {
+        best_device = &sub_device;
       }
 
       /* Prefer a device that can use graphics interop for faster display update. */
-      if (sub_device->should_use_graphics_interop(interop_device) &&
+      if (sub_device.should_use_graphics_interop(interop_device) &&
           !best_device->should_use_graphics_interop(interop_device))
       {
-        best_device = sub_device;
+        best_device = &sub_device;
       }
 
       /* TODO(sergey): Choose fastest device from available ones. Taking into account performance

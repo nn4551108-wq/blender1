@@ -67,7 +67,7 @@ void MetalDevice::set_error(const string &error)
 }
 
 MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profiler, bool headless)
-    : Device(info, stats, profiler, headless), image_info(this, "image_info", MEM_GLOBAL)
+    : Device(info, stats, profiler, headless), image_info(*this, "image_info", MEM_GLOBAL)
 {
   @autoreleasepool {
     {

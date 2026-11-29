@@ -82,7 +82,7 @@ void Geometry::compute_bvh(Device &device,
       bparams.bvh_type = params.bvh_type;
       bparams.curve_subdivisions = params.curve_subdivisions();
 
-      bvh = BVH::create(bparams, geometry, objects, &device);
+      bvh = BVH::create(bparams, geometry, objects, device);
       MEM_GUARDED_CALL(progress, device.build_bvh, bvh.get(), *progress, false);
     }
   }
@@ -120,7 +120,7 @@ void GeometryManager::device_update_bvh(Device &device,
 
   BVH *bvh = scene.bvh.get();
   if (bvh == nullptr) {
-    scene.bvh = BVH::create(bparams, scene.geometry, scene.objects, &device);
+    scene.bvh = BVH::create(bparams, scene.geometry, scene.objects, device);
     bvh = scene.bvh.get();
   }
 

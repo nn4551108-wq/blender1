@@ -44,7 +44,7 @@ CCL_NAMESPACE_BEGIN
 CPUDevice::CPUDevice(const DeviceInfo &info_, Stats &stats_, Profiler &profiler_, bool headless_)
     : Device(info_, stats_, profiler_, headless_)
 {
-  image_info = make_unique<device_vector<KernelImageInfo>>(this, "image_info", MEM_GLOBAL);
+  image_info = make_unique<device_vector<KernelImageInfo>>(*this, "image_info", MEM_GLOBAL);
 
   /* Pick any kernel, all of them are supposed to have same level of microarchitecture
    * optimization. */
@@ -240,7 +240,7 @@ void CPUDevice::image_alloc(device_image &mem)
     const size_t new_size = max(size_t(image_info_id) + 128, image_info->size() * 2);
 
     unique_ptr<device_vector<KernelImageInfo>> new_info =
-        make_unique<device_vector<KernelImageInfo>>(this, "image_info", MEM_GLOBAL);
+        make_unique<device_vector<KernelImageInfo>>(*this, "image_info", MEM_GLOBAL);
     new_info->resize(new_size);
 
     if (image_info->size() > 0) {

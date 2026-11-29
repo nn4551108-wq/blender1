@@ -74,14 +74,14 @@ void HdCyclesRenderPass::ResetConverged() const
 void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassState,
                                   const TfTokenVector & /*renderTags*/)
 {
-  Scene *const scene = _renderParam->session->scene.get();
+  Scene &scene = *_renderParam->session->scene;
   Session &session = *_renderParam->session;
 
   if (session.progress.get_cancel()) {
     return;  // Something went wrong and cannot continue without recreating the session
   }
 
-  if (scene->mutex.try_lock()) {
+  if (scene.mutex.try_lock()) {
     const auto &renderDelegate = *static_cast<HdCyclesDelegate *>(
         GetRenderIndex()->GetRenderDelegate());
 
@@ -91,7 +91,7 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
     const HdRenderPassAovBindingVector &aovBindings = renderPassState->GetAovBindings();
     if (_renderParam->GetAovBindings() != aovBindings ||
         // Need to resync passes when denoising is enabled or disabled to update the pass mode
-        (settingsVersion != _lastSettingsVersion && scene->integrator->use_denoise_is_modified()))
+        (settingsVersion != _lastSettingsVersion && scene.integrator->use_denoise_is_modified()))
     {
       _renderParam->SyncAovBindings(aovBindings);
 
@@ -116,24 +116,24 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
       framing = CameraUtilFraming(GfRect2i(GfVec2i(0), int(vp[2]), int(vp[3])));
     }
 
-    scene->camera->set_full_width(framing.dataWindow.GetWidth());
-    scene->camera->set_full_height(framing.dataWindow.GetHeight());
+    scene.camera->set_full_width(framing.dataWindow.GetWidth());
+    scene.camera->set_full_height(framing.dataWindow.GetHeight());
 
     if (const auto *const camera = static_cast<const HdCyclesCamera *>(
             renderPassState->GetCamera()))
     {
-      camera->ApplyCameraSettings(_renderParam, *scene->camera);
+      camera->ApplyCameraSettings(_renderParam, *scene.camera);
     }
     else {
       HdCyclesCamera::ApplyCameraSettings(_renderParam,
                                           renderPassState->GetWorldToViewMatrix(),
                                           renderPassState->GetProjectionMatrix(),
                                           renderPassState->GetClipPlanes(),
-                                          *scene->camera);
+                                          *scene.camera);
     }
 
     // Reset session if the session, scene, camera or AOV bindings changed
-    if (scene->need_reset() || settingsVersion != _lastSettingsVersion) {
+    if (scene.need_reset() || settingsVersion != _lastSettingsVersion) {
       _lastSettingsVersion = settingsVersion;
 
       // Reset convergence state of all render buffers
@@ -156,7 +156,7 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
       session.reset(session.params, buffer_params);
     }
 
-    scene->mutex.unlock();
+    scene.mutex.unlock();
 
     // Start Cycles render thread if not already running
     session.start();

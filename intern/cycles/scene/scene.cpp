@@ -46,7 +46,7 @@ Scene ::Scene(const SceneParams &params_, Device &device)
       default_background(nullptr),
       default_empty(nullptr),
       device(&device),
-      dscene(&device),
+      dscene(device),
       params(params_),
       update_stats(nullptr),
       kernels_loaded(false),
@@ -201,7 +201,7 @@ void Scene::device_update(Device &device_, Progress &progress)
      * the different managers, using data computed by previous managers. */
 
     if (film->update_lightgroups(*this)) {
-      light_manager->tag_update(this, ccl::LightManager::LIGHT_MODIFIED);
+      light_manager->tag_update(*this, ccl::LightManager::LIGHT_MODIFIED);
       object_manager->tag_update(*this, ccl::ObjectManager::OBJECT_MODIFIED);
       background->tag_modified();
     }
@@ -515,7 +515,7 @@ void Scene::reset()
   scene_attribute->tag_update(*this, SceneAttributes::UPDATE_ALL);
   object_manager->tag_update(*this, ObjectManager::UPDATE_ALL);
   geometry_manager->tag_update(*this, GeometryManager::UPDATE_ALL);
-  light_manager->tag_update(this, LightManager::UPDATE_ALL);
+  light_manager->tag_update(*this, LightManager::UPDATE_ALL);
   particle_system_manager->tag_update(*this);
   procedural_manager->tag_update();
 }
@@ -878,7 +878,7 @@ template<class T> T *Scene::create_light_node()
   T *node_ptr = node.get();
   node->set_owner(this);
   geometry.push_back(std::move(node));
-  light_manager->tag_update(this, LightManager::LIGHT_ADDED);
+  light_manager->tag_update(*this, LightManager::LIGHT_ADDED);
   return node_ptr;
 }
 
@@ -1036,7 +1036,7 @@ template<> void Scene::delete_node(Light *node)
 {
   assert(node->get_owner() == this);
   geometry.erase_by_swap(node);
-  light_manager->tag_update(this, LightManager::LIGHT_REMOVED);
+  light_manager->tag_update(*this, LightManager::LIGHT_REMOVED);
 }
 
 template<> void Scene::delete_node(Mesh *node)
@@ -1145,7 +1145,7 @@ template<> void Scene::delete_nodes(const set<Geometry *> &nodes, const NodeOwne
   volume_manager->tag_update(nodes);
   geometry.erase_in_set(nodes);
   geometry_manager->tag_update(*this, GeometryManager::GEOMETRY_REMOVED);
-  light_manager->tag_update(this, LightManager::LIGHT_REMOVED);
+  light_manager->tag_update(*this, LightManager::LIGHT_REMOVED);
 }
 
 template<> void Scene::delete_nodes(const set<Object *> &nodes, const NodeOwner *owner)

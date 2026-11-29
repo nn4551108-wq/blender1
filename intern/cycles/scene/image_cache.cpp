@@ -137,7 +137,7 @@ device_image &ImageCache::alloc_full(Device &device,
   image_info_id = images.size();
 
   unique_ptr<DeviceImage> img = make_unique<DeviceImage>(
-      &device, "full_image", image_info_id, type, interpolation, extension);
+      device, "full_image", image_info_id, type, interpolation, extension);
 
   img->occupancy = ~uint64_t(0);
   img->alloc(width, height);
@@ -395,7 +395,7 @@ device_image &ImageCache::alloc_tile(Device &device,
 
     /* Extension doesn't matter as we do it through padding. */
     unique_ptr<DeviceImage> new_img = make_unique<DeviceImage>(
-        &device, "tile_image", image_info_id, type, interpolation, EXTENSION_EXTEND);
+        device, "tile_image", image_info_id, type, interpolation, EXTENSION_EXTEND);
     img = new_img.get();
     images[image_info_id] = std::move(new_img);
 

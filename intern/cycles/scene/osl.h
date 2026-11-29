@@ -87,7 +87,7 @@ class OSLManager {
   OSL::ShadingSystem *get_shading_system(const Device &sub_device);
   OSL::TextureSystem *get_texture_system();
   static void foreach_osl_device(Device &device,
-                                 const std::function<void(Device *, OSLGlobals *)> &callback);
+                                 const std::function<void(Device &, OSLGlobals &)> &callback);
 #endif
 
   void tag_update();
@@ -152,7 +152,7 @@ class OSLShaderManager : public ShaderManager {
 class OSLCompiler {
  public:
 #ifdef WITH_OSL
-  OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device *device);
+  OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device &device);
 #endif
   void compile(Shader &shader);
 

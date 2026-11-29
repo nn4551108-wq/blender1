@@ -32,7 +32,7 @@ bool ShaderEval::eval(const ShaderEvalType type,
   bool first_device = true;
   bool success = true;
 
-  device_.foreach_device([&](Device *device) {
+  device_.foreach_device([&](Device &device) {
     if (!first_device) {
       LOG_DEBUG << "Multi-devices are not yet fully implemented, will evaluate shader on a "
                    "single device.";
@@ -44,8 +44,8 @@ bool ShaderEval::eval(const ShaderEvalType type,
     device_vector<float> output(device, "ShaderEval output", MEM_READ_WRITE);
 
     /* Allocate and copy device buffers. */
-    DCHECK_EQ(input.device, device);
-    DCHECK_EQ(output.device, device);
+    DCHECK_EQ(input.device, &device);
+    DCHECK_EQ(output.device, &device);
     DCHECK_LE(output.size(), input.size());
 
     input.alloc(max_num_inputs);
@@ -59,9 +59,9 @@ bool ShaderEval::eval(const ShaderEvalType type,
     output.zero_to_device();
 
     /* Evaluate on CPU or GPU. */
-    success = (device->info.type == DEVICE_CPU) ?
-                  eval_cpu(*device, type, input, output, num_points) :
-                  eval_gpu(*device, type, input, output, num_points);
+    success = (device.info.type == DEVICE_CPU) ?
+                  eval_cpu(device, type, input, output, num_points) :
+                  eval_gpu(device, type, input, output, num_points);
 
     /* Copy data back from device if not canceled. */
     if (success) {
@@ -152,7 +152,7 @@ bool ShaderEval::eval_gpu(Device &device,
   unique_ptr<DeviceQueue> queue = device.gpu_queue_create();
   queue->init_execution();
 
-  device_vector<uint> cache_miss(&device, "ShaderEval cache_miss", MEM_READ_WRITE);
+  device_vector<uint> cache_miss(device, "ShaderEval cache_miss", MEM_READ_WRITE);
   cache_miss.alloc(1);
   cache_miss[0] = false;
 

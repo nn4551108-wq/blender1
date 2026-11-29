@@ -102,7 +102,7 @@ class DeviceScene {
 
   KernelData data;
 
-  DeviceScene(Device *device);
+  DeviceScene(Device &device);
 };
 
 CCL_NAMESPACE_END

@@ -48,7 +48,7 @@ static const char *name_from_type(ImageDataType type)
 
 /* Device Memory */
 
-device_memory::device_memory(Device *device,
+device_memory::device_memory(Device &device,
                              const char *name,
                              MemoryType type,
                              const uint32_t flags)
@@ -59,7 +59,7 @@ device_memory::device_memory(Device *device,
       data_width(0),
       data_height(0),
       type(type),
-      device(device),
+      device(&device),
       device_pointer(0),
       host_pointer(nullptr),
       shared_pointer(nullptr),
@@ -215,7 +215,7 @@ device_sub_ptr::~device_sub_ptr()
 
 /* Device Texture */
 
-device_image::device_image(Device *device,
+device_image::device_image(Device &device,
                            const char *name,
                            const uint image_info_id,
                            ImageDataType image_data_type,

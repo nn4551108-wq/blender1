@@ -311,7 +311,7 @@ class device_memory {
   friend class OneapiDevice;
 
   /* Only create through subclasses. */
-  device_memory(Device *device, const char *name, MemoryType type, uint32_t flags = 0);
+  device_memory(Device &device, const char *name, MemoryType type, uint32_t flags = 0);
 
   /* Host allocation on the device. All host_pointer memory should be
    * allocated with these functions, for devices that support using
@@ -348,7 +348,7 @@ class device_memory {
 
 template<typename T> class device_only_memory : public device_memory {
  public:
-  device_only_memory(Device *device, const char *name, bool allow_host_memory_fallback = false)
+  device_only_memory(Device &device, const char *name, bool allow_host_memory_fallback = false)
       : device_memory(device, name, allow_host_memory_fallback ? MEM_READ_WRITE : MEM_DEVICE_ONLY)
   {
     data_type = device_type_traits<T>::data_type;
@@ -406,7 +406,7 @@ template<typename T> class device_only_memory : public device_memory {
 
 template<typename T> class device_vector : public device_memory {
  public:
-  device_vector(Device *device, const char *name, MemoryType type, const uint32_t flags = 0)
+  device_vector(Device &device, const char *name, MemoryType type, const uint32_t flags = 0)
       : device_memory(device, name, type, flags)
   {
     data_type = device_type_traits<T>::data_type;
@@ -664,7 +664,7 @@ class device_sub_ptr {
 
 class device_image : public device_memory {
  public:
-  device_image(Device *device,
+  device_image(Device &device,
                const char *name,
                const uint image_info_id,
                ImageDataType image_data_type,

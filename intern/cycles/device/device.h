@@ -332,9 +332,9 @@ class Device {
   /* Run given callback for every individual device which will be handling rendering.
    * For the single device the callback is called for the device itself. For the multi-device the
    * callback is only called for the sub-devices. */
-  virtual void foreach_device(const std::function<void(Device *)> &callback)
+  virtual void foreach_device(const std::function<void(Device &)> &callback)
   {
-    callback(this);
+    callback(*this);
   }
 
   /* static */
@@ -393,7 +393,7 @@ class GPUDevice : public Device {
  protected:
   GPUDevice(const DeviceInfo &info_, Stats &stats_, Profiler &profiler_, bool headless_)
       : Device(info_, stats_, profiler_, headless_),
-        image_info(this, "image_info", MEM_GLOBAL, MEM_FLAG_NO_HOST_FALLBACK)
+        image_info(*this, "image_info", MEM_GLOBAL, MEM_FLAG_NO_HOST_FALLBACK)
   {
   }
 

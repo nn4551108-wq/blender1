@@ -41,7 +41,7 @@ PathTraceWork::PathTraceWork(Device &device,
     : device_(device),
       film_(film),
       device_scene_(device_scene),
-      buffers_(make_unique<RenderBuffers>(&device)),
+      buffers_(make_unique<RenderBuffers>(device)),
       effective_buffer_params_(buffers_->params),
       effective_denoised_buffer_params_(buffers_->params),
       cancel_requested_flag_(cancel_requested_flag)

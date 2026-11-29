@@ -92,12 +92,12 @@ void OSLManager::foreach_render_services(
 }
 
 void OSLManager::foreach_osl_device(Device &device,
-                                    const std::function<void(Device *, OSLGlobals *)> &callback)
+                                    const std::function<void(Device &, OSLGlobals &)> &callback)
 {
-  device.foreach_device([callback](Device *sub_device) {
-    OSLGlobals *og = sub_device->get_cpu_osl_memory();
+  device.foreach_device([callback](Device &sub_device) {
+    OSLGlobals *og = sub_device.get_cpu_osl_memory();
     if (og != nullptr) {
-      callback(sub_device, og);
+      callback(sub_device, *og);
     }
   });
 }
@@ -229,8 +229,8 @@ void OSLManager::device_update_post(Device &device,
     if (progress.get_cancel()) {
       return;
     }
-    foreach_osl_device(device, [this, &scene](const Device *sub_device, OSLGlobals *og) {
-      OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
+    foreach_osl_device(device, [this, &scene](const Device &sub_device, OSLGlobals &og) {
+      OSL::ShadingSystem &ss = *get_shading_system(sub_device);
 
       OSL::ShaderGroupRef group = ss.ShaderGroupBegin("camera_group");
       for (const auto &param : scene.camera->script_params) {
@@ -248,11 +248,11 @@ void OSLManager::device_update_post(Device &device,
       ss.Shader(*group, "shader", scene.camera->script_name, "camera");
       ss.ShaderGroupEnd(*group);
 
-      og->ss = &ss;
-      og->services = static_cast<OSLRenderServices *>(ss.renderer());
+      og.ss = &ss;
+      og.services = static_cast<OSLRenderServices *>(ss.renderer());
 
-      og->camera_state = group;
-      og->use_camera = true;
+      og.camera_state = group;
+      og.use_camera = true;
 
       /* Memory layout is {P, dPdx, dPdy, D, dDdx, dDdy, T}.
        * If we request derivs from OSL, it will automatically output them after the main parameter.
@@ -289,9 +289,9 @@ void OSLManager::device_update_post(Device &device,
     });
   }
   else if (need_update()) {
-    foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
-      og->camera_state.reset();
-      og->use_camera = false;
+    foreach_osl_device(device, [](const Device &, OSLGlobals &og) {
+      og.camera_state.reset();
+      og.use_camera = false;
     });
   }
 
@@ -324,20 +324,20 @@ void OSLManager::device_update_post(Device &device,
       OSLThreadInfoPool thread_infos;
       TaskPool pool;
 
-      foreach_osl_device(device, [&](const Device *sub_device, OSLGlobals *og) {
-        const auto ss_it = ss_map.find(sub_device->info.type);
+      foreach_osl_device(device, [&](const Device &sub_device, OSLGlobals &og) {
+        const auto ss_it = ss_map.find(sub_device.info.type);
         if (ss_it == ss_map.end()) {
           return;
         }
         OSL::ShadingSystem *ss = ss_it->second.get();
         for (const vector<OSL::ShaderGroupRef> *states :
-             {&og->surface_state, &og->volume_state, &og->displacement_state, &og->bump_state})
+             {&og.surface_state, &og.volume_state, &og.displacement_state, &og.bump_state})
         {
           for (const OSL::ShaderGroupRef &group_ref : *states) {
             optimize_group(pool, thread_infos, ss, image_manager, group_ref);
           }
         }
-        optimize_group(pool, thread_infos, ss, image_manager, og->camera_state);
+        optimize_group(pool, thread_infos, ss, image_manager, og.camera_state);
       });
 
       pool.wait_work();
@@ -346,16 +346,16 @@ void OSLManager::device_update_post(Device &device,
 
   /* Load OSL kernels on changes to shaders, or when main kernels got reloaded. */
   if (need_update() || reload_kernels) {
-    foreach_osl_device(device, [this, &progress](Device *sub_device, OSLGlobals *og) {
-      if (og->use_shading || og->use_camera) {
-        OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
+    foreach_osl_device(device, [this, &progress](Device &sub_device, OSLGlobals &og) {
+      if (og.use_shading || og.use_camera) {
+        OSL::ShadingSystem &ss = *get_shading_system(sub_device);
 
-        og->ss = &ss;
-        og->services = static_cast<OSLRenderServices *>(ss.renderer());
+        og.ss = &ss;
+        og.services = static_cast<OSLRenderServices *>(ss.renderer());
 
         /* load kernels */
-        if (!sub_device->load_osl_kernels()) {
-          progress.set_error(sub_device->error_message());
+        if (!sub_device.load_osl_kernels()) {
+          progress.set_error(sub_device.error_message());
         }
       }
     });
@@ -369,11 +369,11 @@ void OSLManager::device_free(Device &device,
                              const Scene &scene) const
 {
   /* clear shader engine */
-  foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
-    og->use_shading = false;
-    og->use_camera = false;
-    og->ss = nullptr;
-    og->camera_state.reset();
+  foreach_osl_device(device, [](const Device &, OSLGlobals &og) {
+    og.use_shading = false;
+    og.use_camera = false;
+    og.ss = nullptr;
+    og.camera_state.reset();
   });
 
   /* Remove any textures specific to an image manager from shared render services textures, since
@@ -405,8 +405,8 @@ void OSLManager::shading_system_init(const string &colorspace_interop_id)
   const thread_scoped_lock lock(ss_shared_mutex);
 
   foreach_osl_device(
-      *device_, [this, colorspace_interop_id](const Device *sub_device, const OSLGlobals *) {
-        const DeviceType device_type = sub_device->info.type;
+      *device_, [this, colorspace_interop_id](const Device &sub_device, const OSLGlobals &) {
+        const DeviceType device_type = sub_device.info.type;
 
         if (!ss_shared[device_type]) {
           OSLRenderServices *services = &util_aligned_new<OSLRenderServices>(device_type);
@@ -702,18 +702,18 @@ void OSLShaderManager::device_update_specific(Device &device,
   LOG_INFO << "Total " << scene.shaders.size() << " shaders.";
 
   /* setup shader engine */
-  OSLManager::foreach_osl_device(device, [&scene](const Device *sub_device, OSLGlobals *og) {
-    OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(*sub_device);
-    og->ss = &ss;
-    og->services = static_cast<OSLRenderServices *>(ss.renderer());
+  OSLManager::foreach_osl_device(device, [&scene](const Device &sub_device, OSLGlobals &og) {
+    OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(sub_device);
+    og.ss = &ss;
+    og.services = static_cast<OSLRenderServices *>(ss.renderer());
 
-    og->use_shading = true;
+    og.use_shading = true;
 
-    og->surface_state.clear();
-    og->volume_state.clear();
-    og->displacement_state.clear();
-    og->bump_state.clear();
-    og->background_state.reset();
+    og.surface_state.clear();
+    og.volume_state.clear();
+    og.displacement_state.clear();
+    og.bump_state.clear();
+    og.background_state.reset();
   });
 
   /* create shaders */
@@ -724,9 +724,9 @@ void OSLShaderManager::device_update_specific(Device &device,
   for (Shader &shader : scene.shaders) {
     assert(shader.graph);
 
-    auto compile = [&scene, &progress, &shader, background_shader](Device *sub_device,
-                                                                   const OSLGlobals *) {
-      OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(*sub_device);
+    auto compile = [&scene, &progress, &shader, background_shader](Device &sub_device,
+                                                                   const OSLGlobals &) {
+      OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(sub_device);
 
       OSLCompiler compiler(ss, scene, progress, sub_device);
       compiler.background = (&shader == background_shader);
@@ -744,21 +744,21 @@ void OSLShaderManager::device_update_specific(Device &device,
   /* collect shader groups from all shaders */
   for (Shader &shader : scene.shaders) {
     OSLManager::OSLManager::foreach_osl_device(
-        device, [&shader, background_shader](Device *sub_device, OSLGlobals *og) {
+        device, [&shader, background_shader](Device &sub_device, OSLGlobals &og) {
           /* push state to array for lookup */
-          const Shader::OSLCache &cache = shader.osl_cache[sub_device];
-          og->surface_state.push_back(cache.surface);
-          og->volume_state.push_back(cache.volume);
-          og->displacement_state.push_back(cache.displacement);
-          og->bump_state.push_back(cache.bump);
+          const Shader::OSLCache &cache = shader.osl_cache[&sub_device];
+          og.surface_state.push_back(cache.surface);
+          og.volume_state.push_back(cache.volume);
+          og.displacement_state.push_back(cache.displacement);
+          og.bump_state.push_back(cache.bump);
 
           if (&shader == background_shader) {
-            og->background_state = cache.surface;
+            og.background_state = cache.surface;
           }
         });
 
     if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
-      scene.light_manager->tag_update(&scene, LightManager::SHADER_COMPILED);
+      scene.light_manager->tag_update(scene, LightManager::SHADER_COMPILED);
     }
 
     scene.osl_manager->tag_update();
@@ -767,8 +767,8 @@ void OSLShaderManager::device_update_specific(Device &device,
   /* set background shader */
   int background_id = scene.shader_manager->get_shader_id(*background_shader);
 
-  OSLManager::foreach_osl_device(device, [background_id](const Device *, OSLGlobals *og) {
-    og->background_state = og->surface_state[background_id & SHADER_MASK];
+  OSLManager::foreach_osl_device(device, [background_id](const Device &, OSLGlobals &og) {
+    og.background_state = og.surface_state[background_id & SHADER_MASK];
   });
 
   for (Shader &shader : scene.shaders) {
@@ -785,14 +785,14 @@ void OSLShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &s
   device_free_common(device, dscene, scene);
 
   /* clear shader engine */
-  OSLManager::foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
-    og->use_shading = false;
+  OSLManager::foreach_osl_device(device, [](const Device &, OSLGlobals &og) {
+    og.use_shading = false;
 
-    og->surface_state.clear();
-    og->volume_state.clear();
-    og->displacement_state.clear();
-    og->bump_state.clear();
-    og->background_state.reset();
+    og.surface_state.clear();
+    og.volume_state.clear();
+    og.displacement_state.clear();
+    og.bump_state.clear();
+    og.background_state.reset();
   });
 }
 
@@ -984,8 +984,8 @@ void OSLShaderManager::osl_image_handles(Device &device,
                                          set<const ImageSingle *> &handles)
 {
   set<OSLRenderServices *> services_shared;
-  device.foreach_device([&services_shared](Device *sub_device) {
-    const OSLGlobals *og = sub_device->get_cpu_osl_memory();
+  device.foreach_device([&services_shared](Device &sub_device) {
+    const OSLGlobals *og = sub_device.get_cpu_osl_memory();
     services_shared.insert(og->services);
   });
 
@@ -1001,12 +1001,12 @@ void OSLShaderManager::osl_image_handles(Device &device,
 
 /* Graph Compiler */
 
-OSLCompiler::OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device *device)
+OSLCompiler::OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device &device)
     : scene(scene),
       progress(&progress),
       services(static_cast<OSLRenderServices *>(ss.renderer())),
       ss(&ss),
-      device(*device)
+      device(device)
 {
   current_type = SHADER_TYPE_SURFACE;
   current_shader = nullptr;

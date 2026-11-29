@@ -73,7 +73,7 @@ class BVH {
   static unique_ptr<BVH> create(const BVHParams &params,
                                 const vector<Geometry *> &geometry,
                                 const vector<Object *> &objects,
-                                Device *device);
+                                Device &device);
   virtual ~BVH() = default;
 
   virtual void replace_geometry(const vector<Geometry *> &geometry,
