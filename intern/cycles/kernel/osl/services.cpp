@@ -83,8 +83,8 @@ bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
                                    OSLUStringHash from,
                                    const float /*time*/)
 {
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  return osl_shared_get_named_matrix(globals->kg, from, reinterpret_cast<float *>(&result));
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  return osl_shared_get_named_matrix(globals.kg, from, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
@@ -92,8 +92,8 @@ bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
                                            OSLUStringHash to,
                                            const float /*time*/)
 {
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  return osl_shared_get_named_inverse_matrix(globals->kg, to, reinterpret_cast<float *>(&result));
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  return osl_shared_get_named_inverse_matrix(globals.kg, to, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
@@ -124,16 +124,16 @@ bool OSLRenderServices::get_matrix(OSL::ShaderGlobals *sg,
                                    OSL::Matrix44 &result,
                                    OSLUStringHash from)
 {
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  return osl_shared_get_named_matrix(globals->kg, from, reinterpret_cast<float *>(&result));
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  return osl_shared_get_named_matrix(globals.kg, from, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_inverse_matrix(OSL::ShaderGlobals *sg,
                                            OSL::Matrix44 &result,
                                            OSLUStringHash to)
 {
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  return osl_shared_get_named_inverse_matrix(globals->kg, to, reinterpret_cast<float *>(&result));
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  return osl_shared_get_named_inverse_matrix(globals.kg, to, reinterpret_cast<float *>(&result));
 }
 
 bool OSLRenderServices::get_array_attribute(OSL::ShaderGlobals * /*sg*/,
@@ -328,10 +328,10 @@ bool OSLRenderServices::texture(OSLUStringHash filename,
     return false;
   }
 
-  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
+  ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
 
-  return osl_shared_texture(globals->kg,
-                            *globals,
+  return osl_shared_texture(globals.kg,
+                            globals,
                             texture_handle,
                             reinterpret_cast<OSLTextureOptions *>(&options),
                             s,
@@ -368,10 +368,10 @@ bool OSLRenderServices::texture3d(OSLUStringHash filename,
     return false;
   }
 
-  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
+  ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
 
-  return osl_shared_texture3d(globals->kg,
-                              globals,
+  return osl_shared_texture3d(globals.kg,
+                              &globals,
                               texture_handle,
                               make_float3(P.x, P.y, P.z),
                               make_float3(dPdx.x, dPdx.y, dPdx.z),
@@ -403,10 +403,10 @@ bool OSLRenderServices::environment(OSLUStringHash filename,
     return false;
   }
 
-  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
+  ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
 
-  return osl_shared_environment(globals->kg,
-                                globals,
+  return osl_shared_environment(globals.kg,
+                                &globals,
                                 texture_handle,
                                 reinterpret_cast<OSLTextureOptions *>(&options),
                                 make_float3(R.x, R.y, R.z),
@@ -434,8 +434,8 @@ bool OSLRenderServices::get_texture_info(OSLUStringHash filename,
     return false;
   }
 
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  const ThreadKernelGlobalsCPU *kg = globals->kg;
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  const ThreadKernelGlobalsCPU *kg = globals.kg;
 
   return osl_shared_get_texture_info(
       kg, texture_handle, make_float2(0.0f, 0.0f), false, dataname, datatype, data);
@@ -461,8 +461,8 @@ bool OSLRenderServices::get_texture_info(OSLUStringHash filename,
     return false;
   }
 
-  const ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  const ThreadKernelGlobalsCPU *kg = globals->kg;
+  const ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  const ThreadKernelGlobalsCPU *kg = globals.kg;
 
   return osl_shared_get_texture_info(
       kg, texture_handle, make_float2(s, t), true, dataname, datatype, data);
@@ -522,9 +522,9 @@ bool OSLRenderServices::trace(TraceOpt &options,
                               const OSL::Vec3 &dRdy)
 {
   /* todo: options.shader support, maybe options.traceset */
-  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  const ShaderData *sd = globals->sd;
-  const ThreadKernelGlobalsCPU *kg = globals->kg;
+  ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  const ShaderData *sd = globals.sd;
+  const ThreadKernelGlobalsCPU *kg = globals.kg;
 
   if (sd == nullptr) {
     return false;
@@ -562,12 +562,12 @@ bool OSLRenderServices::trace(TraceOpt &options,
   ray.dD = differential_make_compact(dD);
 
   /* allocate trace data */
-  OSLTraceData *tracedata = globals->tracedata;
-  tracedata->ray = ray;
-  tracedata->setup = false;
-  tracedata->init = true;
-  tracedata->hit = false;
-  tracedata->self_hit = false;
+  OSLTraceData &tracedata = *globals.tracedata;
+  tracedata.ray = ray;
+  tracedata.setup = false;
+  tracedata.init = true;
+  tracedata.hit = false;
+  tracedata.self_hit = false;
 
   /* Can't ray-trace from shaders like displacement, before BVH exists. */
   if (kernel_data.bvh.bvh_layout == BVH_LAYOUT_NONE) {
@@ -578,9 +578,9 @@ bool OSLRenderServices::trace(TraceOpt &options,
     LocalIntersection local_isect;
     scene_intersect_local(kg, ray, &local_isect, sd->object, nullptr, 1);
     if (local_isect.num_hits > 0) {
-      tracedata->isect = local_isect.hits[0];
-      tracedata->hit = true;
-      tracedata->self_hit = true;
+      tracedata.isect = local_isect.hits[0];
+      tracedata.hit = true;
+      tracedata.self_hit = true;
     }
   }
   else {
@@ -589,12 +589,12 @@ bool OSLRenderServices::trace(TraceOpt &options,
     if (options.traceset == DeviceStrings::u_traceset_raycast) {
       visibility = PATH_RAY_VISIBILITY_RAYCAST;
     }
-    tracedata->hit = scene_intersect(kg, ray, visibility, tracedata->isect);
-    if (tracedata->hit) {
-      tracedata->self_hit = tracedata->isect.object == sd->object;
+    tracedata.hit = scene_intersect(kg, ray, visibility, tracedata.isect);
+    if (tracedata.hit) {
+      tracedata.self_hit = tracedata.isect.object == sd->object;
     }
   }
-  return tracedata->hit;
+  return tracedata.hit;
 }
 
 bool OSLRenderServices::getmessage(OSL::ShaderGlobals *sg,
@@ -604,9 +604,9 @@ bool OSLRenderServices::getmessage(OSL::ShaderGlobals *sg,
                                    void *val,
                                    bool derivatives)
 {
-  ShaderGlobals *globals = reinterpret_cast<ShaderGlobals *>(sg);
-  const ThreadKernelGlobalsCPU *kg = globals->kg;
-  OSLTraceData *tracedata = globals->tracedata;
+  ShaderGlobals &globals = *reinterpret_cast<ShaderGlobals *>(sg);
+  const ThreadKernelGlobalsCPU *kg = globals.kg;
+  OSLTraceData *tracedata = globals.tracedata;
 
   if (source == DeviceStrings::u_trace && tracedata->init) {
     if (name == DeviceStrings::u_hit) {
@@ -649,7 +649,7 @@ bool OSLRenderServices::getmessage(OSL::ShaderGlobals *sg,
         return set_attribute(dual1(sd.v, sd.dv.dx, sd.dv.dy), type, derivatives, val);
       }
 
-      return get_attribute(globals, &sd, derivatives, DeviceStrings::u_empty, type, name, val);
+      return get_attribute(&globals, &sd, derivatives, DeviceStrings::u_empty, type, name, val);
     }
   }
 

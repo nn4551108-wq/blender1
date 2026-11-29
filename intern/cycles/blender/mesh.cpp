@@ -120,8 +120,8 @@ static void attr_create_motion_from_velocity(Mesh &mesh,
                                  mesh.subd_attributes;
 
   /* Find or add attribute */
-  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
-  attr_P->add_motion(mesh);
+  Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
+  attr_P.add_motion(mesh);
   const span<const packed_float3> P = mesh.get_position();
 
   Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
@@ -140,7 +140,7 @@ static void attr_create_motion_from_velocity(Mesh &mesh,
   const float motion_times[2] = {-1.0f, 1.0f};
   for (int step = 1; step <= 2; step++) {
     const float relative_time = motion_times[step - 1] * 0.5f * motion_scale;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(step);
 
     for (int i = 0; i < numverts; i++) {
       mP[i] = float3(P[i]) + make_float3(b_attr[i][0], b_attr[i][1], b_attr[i][2]) * relative_time;
@@ -616,8 +616,8 @@ static void attr_create_pointiness(Mesh &mesh,
   }
   /* STEP 3: Blur vertices to approximate 2 ring neighborhood. */
   AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
-  Attribute *attr = attributes.add(ATTR_STD_POINTINESS);
-  float *data = attr->data_for_write<float>();
+  Attribute &attr = *attributes.add(ATTR_STD_POINTINESS);
+  float *data = attr.data_for_write<float>();
   memcpy(data, raw_data.data(), sizeof(float) * raw_data.size());
   memset(counter.data(), 0, sizeof(int) * counter.size());
   visited_edges.clear();
@@ -677,8 +677,8 @@ static void attr_create_random_per_island(const Scene &scene,
   }
 
   AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
-  Attribute *attribute = attributes.add(ATTR_STD_RANDOM_PER_ISLAND);
-  float *data = attribute->data_for_write<float>();
+  Attribute &attribute = *attributes.add(ATTR_STD_RANDOM_PER_ISLAND);
+  float *data = attribute.data_for_write<float>();
 
   if (!subdivision) {
     const blender::Span<blender::int3> corner_tris = b_mesh.corner_tris();
@@ -744,17 +744,17 @@ static void create_mesh(const Scene &scene,
 
   // TODO: Implicit sharing is currently not used, because Blender float3 buffers don't have
   // ATTRIBUTE_BUFFER_PADDING. Maybe add padding for Blender attributes?
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  attr_P->resize(positions.size());
-  packed_float3 *verts = attr_P->data_for_write<packed_float3>();
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  attr_P.resize(positions.size());
+  packed_float3 *verts = attr_P.data_for_write<packed_float3>();
   for (const int i : positions.index_range()) {
     verts[i] = make_float3(positions[i][0], positions[i][1], positions[i][2]);
   }
   mesh.tag_position_modified();
 
   if (subdivision || !use_corner_normals) {
-    Attribute *attr_N = attributes.add(ATTR_STD_VERTEX_NORMAL);
-    packed_normal *N = attr_N->data_for_write<packed_normal>();
+    Attribute &attr_N = *attributes.add(ATTR_STD_VERTEX_NORMAL);
+    packed_normal *N = attr_N.data_for_write<packed_normal>();
     const blender::Span<blender::float3> vert_normals = b_mesh.vert_normals();
     for (const int i : vert_normals.index_range()) {
       N[i] = packed_normal(
@@ -770,7 +770,7 @@ static void create_mesh(const Scene &scene,
   if (mesh.need_attribute(scene, ATTR_STD_GENERATED) || need_default_tangent) {
     const float (*orco)[3] = static_cast<const float (*)[3]>(
         CustomData_get_layer(&b_mesh.vert_data, blender::CD_ORCO));
-    Attribute *attr = attributes.add(ATTR_STD_GENERATED);
+    Attribute &attr = *attributes.add(ATTR_STD_GENERATED);
 
     float3 loc;
     float3 size;
@@ -783,7 +783,7 @@ static void create_mesh(const Scene &scene,
         texspace_location,
         texspace_size);
 
-    packed_float3 *generated = attr->data_for_write<packed_float3>();
+    packed_float3 *generated = attr.data_for_write<packed_float3>();
 
     for (const int i : positions.index_range()) {
       blender::float3 value;
@@ -840,8 +840,8 @@ static void create_mesh(const Scene &scene,
 
     if (use_corner_normals) {
       const blender::Span<blender::float3> b_corner_normals = b_mesh.corner_normals();
-      Attribute *attr_N = attributes.add(ATTR_STD_CORNER_NORMAL);
-      packed_normal *N = attr_N->data_for_write<packed_normal>();
+      Attribute &attr_N = *attributes.add(ATTR_STD_CORNER_NORMAL);
+      packed_normal *N = attr_N.data_for_write<packed_normal>();
 
       for (const int i : b_corner_tris.index_range()) {
         const blender::int3 &tri = b_corner_tris[i];
@@ -928,14 +928,14 @@ static void create_mesh(const Scene &scene,
    * mesh texture space. this does not work with deformations but that can
    * probably only be done well with a volume grid mapping of coordinates. */
   if (mesh.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
-    Attribute *attr = mesh.attributes.add(ATTR_STD_GENERATED_TRANSFORM);
-    Transform *tfm = attr->data_for_write<Transform>();
+    Attribute &attr = *mesh.attributes.add(ATTR_STD_GENERATED_TRANSFORM);
+    Transform &tfm = *attr.data_for_write<Transform>();
 
     float3 loc;
     float3 size;
     mesh_texture_space(b_mesh, loc, size);
 
-    *tfm = transform_translate(-loc) * transform_scale(size);
+    tfm = transform_translate(-loc) * transform_scale(size);
   }
 }
 
@@ -949,9 +949,9 @@ static void create_subd_mesh(const Scene &scene,
                              const float dicing_rate,
                              const int max_subdivisions)
 {
-  const blender::Object *b_ob = b_ob_info.real_object;
+  const blender::Object &b_ob = *b_ob_info.real_object;
 
-  const auto &subsurf_mod = *b_ob->modifiers.last_as<const blender::SubsurfModifierData>();
+  const auto &subsurf_mod = *b_ob.modifiers.last_as<const blender::SubsurfModifierData>();
 
   const bool use_creases = (subsurf_mod.flags & blender::eSubsurfModifierFlag_UseCrease) != 0;
 
@@ -1008,7 +1008,7 @@ static void create_subd_mesh(const Scene &scene,
   mesh.set_subd_adaptive_space(space);
   mesh.set_subd_dicing_rate(subd_dicing_rate);
   mesh.set_subd_max_level(max_subdivisions);
-  mesh.set_subd_objecttoworld(get_transform(b_ob->object_to_world()));
+  mesh.set_subd_objecttoworld(get_transform(b_ob.object_to_world()));
 }
 
 /* Sync */
@@ -1065,11 +1065,11 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
     {
       new_mesh.set_motion_steps(2);
 
-      Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+      Attribute &attr_P = *mesh.attributes.find(ATTR_STD_POSITION);
       Attribute *new_attr_P = new_mesh.attributes.find(ATTR_STD_POSITION);
-      if (attr_P->has_motion()) {
+      if (attr_P.has_motion()) {
         /* Carry the previous frame's positions forward as the motion step. */
-        new_attr_P->take_motion_from(*attr_P);
+        new_attr_P->take_motion_from(attr_P);
       }
       else {
         new_attr_P->add_motion(new_mesh);
@@ -1139,13 +1139,13 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int
 
     /* Export deformed coordinates. */
     /* Find attributes. */
-    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
     Attribute *attr_N = attributes.find(ATTR_STD_VERTEX_NORMAL);
     Attribute *attr_cN = mesh.attributes.find(ATTR_STD_CORNER_NORMAL);
     bool new_attribute = false;
     /* Set motion steps on attributes if not already done. */
-    if (!attr_P->has_motion()) {
-      attr_P->add_motion(mesh);
+    if (!attr_P.has_motion()) {
+      attr_P.add_motion(mesh);
       if (attr_N) {
         attr_N->add_motion(mesh);
       }
@@ -1156,9 +1156,9 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int
       new_attribute = true;
     }
     /* Load vertex data from mesh. */
-    const size_t attr_numverts = attr_P->size;
+    const size_t attr_numverts = attr_P.size;
     const int attr_step = motion_step + 1;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(attr_step);
     packed_normal *mN = attr_N ? attr_N->data_for_write<packed_normal>(attr_step) : nullptr;
     packed_normal *mcN = attr_cN ? attr_cN->data_for_write<packed_normal>(attr_step) : nullptr;
 
@@ -1196,7 +1196,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int
     if (new_attribute) {
       /* In case of new attribute, we verify if there really was any motion. */
       if (topology_changed ||
-          memcmp(mP, attr_P->data<packed_float3>(), sizeof(packed_float3) * attr_numverts) == 0)
+          memcmp(mP, attr_P.data<packed_float3>(), sizeof(packed_float3) * attr_numverts) == 0)
       {
         /* no motion, remove attributes again */
         if (topology_changed) {
@@ -1205,7 +1205,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int
         else {
           LOG_TRACE << "No actual deformation motion for object " << ob_name;
         }
-        attr_P->remove_motion();
+        attr_P.remove_motion();
         if (attr_N) {
           attr_N->remove_motion();
         }

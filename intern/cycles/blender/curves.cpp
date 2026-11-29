@@ -85,19 +85,19 @@ static bool ObtainCacheParticleData(const Hair *hair,
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
       const auto &psmd = reinterpret_cast<const blender::ParticleSystemModifierData &>(b_mod);
-      const blender::ParticleSystem *b_psys = psmd.psys;
-      const blender::ParticleSettings *b_part = b_psys->part;
+      const blender::ParticleSystem &b_psys = *psmd.psys;
+      const blender::ParticleSettings &b_part = *b_psys.part;
 
-      if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
-        const int shader = clamp(b_part->omat - 1, 0, hair->get_used_shaders().size() - 1);
-        const int display_step = background ? b_part->ren_step : b_part->draw_step;
-        const int totparts = b_psys->totpart;
+      if ((b_part.ren_as == blender::PART_DRAW_PATH) && (b_part.type == blender::PART_HAIR)) {
+        const int shader = clamp(b_part.omat - 1, 0, hair->get_used_shaders().size() - 1);
+        const int display_step = background ? b_part.ren_step : b_part.draw_step;
+        const int totparts = b_psys.totpart;
         const int totchild = background ?
-                                 b_psys->totchild :
-                                 (int)((float)b_psys->totchild * (float)b_part->disp / 100.0f);
+                                 b_psys.totchild :
+                                 (int)((float)b_psys.totchild * (float)b_part.disp / 100.0f);
         int totcurves = totchild;
 
-        if (b_part->childtype == 0 || totchild == 0) {
+        if (b_part.childtype == 0 || totchild == 0) {
           totcurves += totparts;
         }
 
@@ -106,24 +106,24 @@ static bool ObtainCacheParticleData(const Hair *hair,
         }
 
         int ren_step = (1 << display_step) + 1;
-        if (b_part->kink == blender::PART_KINK_SPIRAL) {
-          ren_step += b_part->kink_extra_steps;
+        if (b_part.kink == blender::PART_KINK_SPIRAL) {
+          ren_step += b_part.kink_extra_steps;
         }
 
         CData->psys_firstcurve.push_back_slow(curvenum);
         CData->psys_curvenum.push_back_slow(totcurves);
         CData->psys_shader.push_back_slow(shader);
 
-        const float radius = b_part->rad_scale * 0.5f;
+        const float radius = b_part.rad_scale * 0.5f;
 
-        CData->psys_rootradius.push_back_slow(radius * b_part->rad_root);
-        CData->psys_tipradius.push_back_slow(radius * b_part->rad_tip);
-        CData->psys_shape.push_back_slow(b_part->shape);
-        CData->psys_closetip.push_back_slow((b_part->shape_flag & blender::PART_SHAPE_CLOSE_TIP) !=
+        CData->psys_rootradius.push_back_slow(radius * b_part.rad_root);
+        CData->psys_tipradius.push_back_slow(radius * b_part.rad_tip);
+        CData->psys_shape.push_back_slow(b_part.shape);
+        CData->psys_closetip.push_back_slow((b_part.shape_flag & blender::PART_SHAPE_CLOSE_TIP) !=
                                             0);
 
         int pa_no = 0;
-        if (!(b_part->childtype == 0) && totchild != 0) {
+        if (!(b_part.childtype == 0) && totchild != 0) {
           pa_no = totparts;
         }
 
@@ -143,7 +143,7 @@ static bool ObtainCacheParticleData(const Hair *hair,
           float3 prev_co_object = zero_float3();
           for (int step_no = 0; step_no < ren_step; step_no++) {
             float3 co_world = prev_co_world;
-            BKE_particle_co_hair(b_psys, b_ob, pa_no, step_no, &co_world.x);
+            BKE_particle_co_hair(&b_psys, b_ob, pa_no, step_no, &co_world.x);
             const float3 co_object = transform_point(&itfm, co_world);
             if (step_no > 0) {
               const float step_length = len(co_object - prev_co_object);
@@ -187,17 +187,17 @@ static bool ObtainCacheParticleUV(const Hair *hair,
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
       auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
-      blender::ParticleSystem *b_psys = psmd.psys;
-      const blender::ParticleSettings *b_part = b_psys->part;
+      blender::ParticleSystem &b_psys = *psmd.psys;
+      const blender::ParticleSettings &b_part = *b_psys.part;
 
-      if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
-        const int totparts = b_psys->totpart;
+      if ((b_part.ren_as == blender::PART_DRAW_PATH) && (b_part.type == blender::PART_HAIR)) {
+        const int totparts = b_psys.totpart;
         const int totchild = background ?
-                                 b_psys->totchild :
-                                 (int)((float)b_psys->totchild * (float)b_part->disp / 100.0f);
+                                 b_psys.totchild :
+                                 (int)((float)b_psys.totchild * (float)b_part.disp / 100.0f);
         int totcurves = totchild;
 
-        if (b_part->childtype == 0 || totchild == 0) {
+        if (b_part.childtype == 0 || totchild == 0) {
           totcurves += totparts;
         }
 
@@ -206,20 +206,20 @@ static bool ObtainCacheParticleUV(const Hair *hair,
         }
 
         int pa_no = 0;
-        if (!(b_part->childtype == 0) && totchild != 0) {
+        if (!(b_part.childtype == 0) && totchild != 0) {
           pa_no = totparts;
         }
 
         const int num_add = (totparts + totchild - pa_no);
         CData->curve_uv.reserve(CData->curve_uv.size() + num_add);
 
-        blender::MutableSpan<blender::ParticleData> b_psys_particles(b_psys->particles,
-                                                                     b_psys->totpart);
+        blender::MutableSpan<blender::ParticleData> b_psys_particles(b_psys.particles,
+                                                                     b_psys.totpart);
         auto *b_pa = b_psys_particles.begin();
         for (; pa_no < totparts + totchild; pa_no++) {
           /* Add UVs */
           float2 uv = zero_float2();
-          BKE_particle_uv_on_emitter(b_psys, nullptr, &psmd, b_pa, pa_no, uv_num, &uv.x);
+          BKE_particle_uv_on_emitter(&b_psys, nullptr, &psmd, b_pa, pa_no, uv_num, &uv.x);
           CData->curve_uv.push_back_slow(uv);
 
           if (pa_no < totparts && b_pa != b_psys_particles.end()) {
@@ -252,17 +252,17 @@ static bool ObtainCacheParticleVcol(const Hair *hair,
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
       auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
-      blender::ParticleSystem *b_psys = psmd.psys;
-      const blender::ParticleSettings *b_part = b_psys->part;
+      blender::ParticleSystem &b_psys = *psmd.psys;
+      const blender::ParticleSettings &b_part = *b_psys.part;
 
-      if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
-        const int totparts = b_psys->totpart;
+      if ((b_part.ren_as == blender::PART_DRAW_PATH) && (b_part.type == blender::PART_HAIR)) {
+        const int totparts = b_psys.totpart;
         const int totchild = background ?
-                                 b_psys->totchild :
-                                 (int)((float)b_psys->totchild * (float)b_part->disp / 100.0f);
+                                 b_psys.totchild :
+                                 (int)((float)b_psys.totchild * (float)b_part.disp / 100.0f);
         int totcurves = totchild;
 
-        if (b_part->childtype == 0 || totchild == 0) {
+        if (b_part.childtype == 0 || totchild == 0) {
           totcurves += totparts;
         }
 
@@ -271,20 +271,20 @@ static bool ObtainCacheParticleVcol(const Hair *hair,
         }
 
         int pa_no = 0;
-        if (!(b_part->childtype == 0) && totchild != 0) {
+        if (!(b_part.childtype == 0) && totchild != 0) {
           pa_no = totparts;
         }
 
         const int num_add = (totparts + totchild - pa_no);
         CData->curve_vcol.reserve(CData->curve_vcol.size() + num_add);
 
-        blender::MutableSpan<blender::ParticleData> b_psys_particles(b_psys->particles,
-                                                                     b_psys->totpart);
+        blender::MutableSpan<blender::ParticleData> b_psys_particles(b_psys.particles,
+                                                                     b_psys.totpart);
         auto *b_pa = b_psys_particles.begin();
         for (; pa_no < totparts + totchild; pa_no++) {
           /* Add vertex colors */
           float4 vcol = make_float4(0.0f, 0.0f, 0.0f, 1.0f);
-          BKE_particle_mcol_on_emitter(b_psys, nullptr, &psmd, b_pa, pa_no, vcol_num, &vcol.x);
+          BKE_particle_mcol_on_emitter(&b_psys, nullptr, &psmd, b_pa, pa_no, vcol_num, &vcol.x);
           CData->curve_vcol.push_back_slow(vcol);
 
           if (pa_no < totparts && b_pa != b_psys_particles.end()) {
@@ -494,20 +494,20 @@ static void ExportCurveSegmentsMotion(Hair &hair,
                                       const int motion_step)
 {
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
-  Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
+  Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
+  Attribute &attr_R = *hair.attributes.find(ATTR_STD_RADIUS);
   bool new_attribute = false;
 
-  if (!attr_P->has_motion()) {
-    attr_P->add_motion(hair);
-    attr_R->add_motion(hair);
+  if (!attr_P.has_motion()) {
+    attr_P.add_motion(hair);
+    attr_R.add_motion(hair);
     new_attribute = true;
   }
 
   /* export motion vectors for curve keys */
   const int attr_step = motion_step + 1;
-  packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
-  float *mR = attr_R->data_for_write<float>(attr_step);
+  packed_float3 *mP = attr_P.data_for_write<packed_float3>(attr_step);
+  float *mR = attr_R.data_for_write<float>(attr_step);
   bool have_motion = false;
   int i = 0;
   int num_curves = 0;
@@ -589,10 +589,10 @@ bool BlenderSync::object_has_particle_hair(blender::Object &b_ob) const
                    ((b_mod.mode & blender::eModifierMode_Render) != 0)))
     {
       const auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
-      const blender::ParticleSystem *b_psys = psmd.psys;
-      const blender::ParticleSettings *b_part = b_psys->part;
+      const blender::ParticleSystem &b_psys = *psmd.psys;
+      const blender::ParticleSettings &b_part = *b_psys.part;
 
-      if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
+      if ((b_part.ren_as == blender::PART_DRAW_PATH) && (b_part.type == blender::PART_HAIR)) {
         return true;
       }
     }
@@ -640,8 +640,8 @@ void BlenderSync::sync_particle_hair(Hair &hair,
       float3 size;
       mesh_texture_space(b_mesh, loc, size);
 
-      Attribute *attr_generated = hair.attributes.add(ATTR_STD_GENERATED);
-      packed_float3 *generated = attr_generated->data_for_write<packed_float3>();
+      Attribute &attr_generated = *hair.attributes.add(ATTR_STD_GENERATED);
+      packed_float3 *generated = attr_generated.data_for_write<packed_float3>();
 
       for (size_t i = 0; i < hair.num_curves(); i++) {
         const float3 co = hair.get_position()[hair.get_curve(i).first_key];
@@ -735,15 +735,15 @@ static void attr_create_motion_from_velocity(Hair &hair,
 
   /* Set motion steps on position attribute. Radius doesn't change for
    * velocity-based motion. */
-  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
-  attr_P->add_motion(hair);
+  Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
+  attr_P.add_motion(hair);
   const span<const packed_float3> P = hair.get_position();
 
   /* Only export previous and next frame, we don't have any in between data. */
   const float motion_times[2] = {-1.0f, 1.0f};
   for (int step = 1; step <= 2; step++) {
     const float relative_time = motion_times[step - 1] * 0.5f * motion_scale;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(step);
 
     for (int i = 0; i < num_curve_keys; i++) {
       mP[i] = float3(P[i]) + make_float3(src[i][0], src[i][1], src[i][2]) * relative_time;
@@ -1012,12 +1012,12 @@ static void export_hair_curves_motion(Hair &hair,
                                       const int motion_step)
 {
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
   Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
   bool new_attribute = false;
 
-  if (!attr_P->has_motion()) {
-    attr_P->add_motion(hair);
+  if (!attr_P.has_motion()) {
+    attr_P.add_motion(hair);
     attr_R->add_motion(hair);
     new_attribute = true;
   }
@@ -1033,7 +1033,7 @@ static void export_hair_curves_motion(Hair &hair,
     /* Fast path: topology unchanged, sync the whole step from Blender, sharing
      * the buffer when possible. */
     sync_attribute_motion_step_from_blender(
-        *attr_P,
+        attr_P,
         attr_step,
         b_attributes.lookup<blender::float3>("position", blender::bke::AttrDomain::Point));
     if (!sync_attribute_motion_step_from_blender(
@@ -1047,7 +1047,7 @@ static void export_hair_curves_motion(Hair &hair,
 
     /* If a buffer is shared from Blender and unchanged across frames, the
      * pointer matches the center step's, so the memcmp is skipped. */
-    const packed_float3 *motion_P = attr_P->data<packed_float3>(attr_step);
+    const packed_float3 *motion_P = attr_P.data<packed_float3>(attr_step);
     const packed_float3 *center_P = hair.get_position().data();
     const float *motion_R = attr_R->data<float>(attr_step);
     const float *center_R = hair.get_radius().data();
@@ -1063,7 +1063,7 @@ static void export_hair_curves_motion(Hair &hair,
     hair.copy_center_to_motion_step(motion_step);
 
     const size_t num_curves = hair.num_curves();
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(attr_step);
     float *mR = attr_R->data_for_write<float>(attr_step);
     int curve_index = 0;
 
@@ -1184,10 +1184,10 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
     {
       new_hair.set_motion_steps(2);
 
-      Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+      Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
       Attribute *new_attr_P = new_hair.attributes.find(ATTR_STD_POSITION);
-      if (attr_P->has_motion()) {
-        new_attr_P->take_motion_from(*attr_P);
+      if (attr_P.has_motion()) {
+        new_attr_P->take_motion_from(attr_P);
       }
       else {
         new_attr_P->add_motion(new_hair);

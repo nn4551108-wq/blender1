@@ -44,7 +44,7 @@ HdCyclesSession::HdCyclesSession(Session *session_, const bool keep_nodes)
 HdCyclesSession::HdCyclesSession(const SessionParams &params)
     : session(new Session(params, SceneParams())), keep_nodes(false), _ownCyclesSession(true)
 {
-  Scene *const scene = session->scene.get();
+  Scene &scene = *session->scene.get();
 
   // Create background with ambient light
   {
@@ -55,8 +55,8 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
 
     graph->connect(&bgNode.output("Background"), graph->output()->input("Surface"));
 
-    scene->default_background->set_graph(std::move(graph));
-    scene->default_background->tag_update(*scene);
+    scene.default_background->set_graph(std::move(graph));
+    scene.default_background->tag_update(scene);
   }
 
   // Wire up object color in default surface material
@@ -81,8 +81,8 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
 
     graph->connect(&instanceIdNode.output("Fac"), aovNode.input("Value"));
 
-    scene->default_surface->set_graph(std::move(graph));
-    scene->default_surface->tag_update(*scene);
+    scene.default_surface->set_graph(std::move(graph));
+    scene.default_surface->tag_update(scene);
   }
 }
 
@@ -95,13 +95,13 @@ HdCyclesSession::~HdCyclesSession()
 
 void HdCyclesSession::UpdateScene()
 {
-  Scene *const scene = session->scene.get();
+  Scene &scene = *session->scene.get();
 
   // Update background depending on presence of a background light
-  if (scene->light_manager->need_update()) {
+  if (scene.light_manager->need_update()) {
     const Light *background_light = nullptr;
     bool have_lights = false;
-    for (const Object *object : scene->objects) {
+    for (const Object *object : scene.objects) {
       if (!object->get_geometry()->is_light()) {
         continue;
       }
@@ -116,12 +116,12 @@ void HdCyclesSession::UpdateScene()
     }
 
     if (!background_light) {
-      scene->background->set_shader(scene->default_background);
-      scene->background->set_transparent(true);
+      scene.background->set_shader(scene.default_background);
+      scene.background->set_transparent(true);
 
       /* Set background color depending to non-zero value if there are no
        * lights in the scene, to match behavior of other renderers. */
-      for (ShaderNode *node : scene->default_background->graph->nodes) {
+      for (ShaderNode *node : scene.default_background->graph->nodes) {
         if (node->is_a(BackgroundNode::get_node_type())) {
           BackgroundNode *bgNode = static_cast<BackgroundNode *>(node);
           bgNode->set_color((have_lights) ? zero_float3() : make_float3(0.5f));
@@ -129,21 +129,21 @@ void HdCyclesSession::UpdateScene()
       }
     }
     else {
-      scene->background->set_shader(background_light->get_shader());
-      scene->background->set_transparent(false);
+      scene.background->set_shader(background_light->get_shader());
+      scene.background->set_transparent(false);
     }
 
-    scene->background->tag_update(*scene);
+    scene.background->tag_update(scene);
   }
 }
 
 void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBindings)
 {
-  Scene *const scene = session->scene.get();
+  Scene &scene = *session->scene.get();
 
   // Delete all existing passes
-  const vector<Pass *> &scene_passes = scene->passes;
-  scene->delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
+  const vector<Pass *> &scene_passes = scene.passes;
+  scene.delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
 
   // Update passes with requested AOV bindings
   _aovBindings = aovBindings;
@@ -158,7 +158,7 @@ void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBin
     const PassType type = cyclesAov->second;
     const PassMode mode = PassMode::DENOISED;
 
-    Pass &pass = *scene->create_node<Pass>();
+    Pass &pass = *scene.create_node<Pass>();
     pass.set_type(type);
     pass.set_mode(mode);
     pass.set_name(ustring(aovBinding.aovName.GetString()));

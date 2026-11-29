@@ -972,41 +972,41 @@ void Camera::set_osl_camera(Scene *scene,
     changed = (script_name != hash);
     script_name = hash;
 
-    const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
+    const OSLShaderInfo &info = *scene->osl_manager->shader_loaded_info(hash);
 
     /* Fetch parameter values. */
     std::set<ustring> used_params;
-    for (int i = 0; i < info->query.nparams(); i++) {
-      const OSL::OSLQuery::Parameter *param = info->query.getparam(i);
+    for (int i = 0; i < info.query.nparams(); i++) {
+      const OSL::OSLQuery::Parameter &param = *info.query.getparam(i);
 
       /* Skip unsupported types. */
-      if (param->varlenarray || param->isstruct || param->type.arraylen > 1 || param->isoutput ||
-          param->isclosure)
+      if (param.varlenarray || param.isstruct || param.type.arraylen > 1 || param.isoutput ||
+          param.isclosure)
       {
         continue;
       }
 
       vector<uint8_t> raw_data;
-      int vec_size = (int)param->type.aggregate;
-      if (param->type.basetype == TypeDesc::INT) {
+      int vec_size = (int)param.type.aggregate;
+      if (param.type.basetype == TypeDesc::INT) {
         vector<int> data;
-        if (!params.get_int(param->name, data) || data.size() != vec_size) {
+        if (!params.get_int(param.name, data) || data.size() != vec_size) {
           continue;
         }
         raw_data.resize(sizeof(int) * vec_size);
         memcpy(raw_data.data(), data.data(), sizeof(int) * vec_size);
       }
-      else if (param->type.basetype == TypeDesc::FLOAT) {
+      else if (param.type.basetype == TypeDesc::FLOAT) {
         vector<float> data;
-        if (!params.get_float(param->name, data) || data.size() != vec_size) {
+        if (!params.get_float(param.name, data) || data.size() != vec_size) {
           continue;
         }
         raw_data.resize(sizeof(float) * vec_size);
         memcpy(raw_data.data(), data.data(), sizeof(float) * vec_size);
       }
-      else if (param->type.basetype == TypeDesc::STRING) {
+      else if (param.type.basetype == TypeDesc::STRING) {
         string data;
-        if (!params.get_string(param->name, data)) {
+        if (!params.get_string(param.name, data)) {
           continue;
         }
         raw_data.resize(data.length() + 1);
@@ -1016,10 +1016,10 @@ void Camera::set_osl_camera(Scene *scene,
         continue;
       }
 
-      auto entry = std::make_pair(raw_data, param->type);
-      auto it = script_params.find(param->name);
+      auto entry = std::make_pair(raw_data, param.type);
+      auto it = script_params.find(param.name);
       if (it == script_params.end()) {
-        script_params[param->name] = entry;
+        script_params[param.name] = entry;
         changed = true;
       }
       else if (it->second != entry) {
@@ -1027,7 +1027,7 @@ void Camera::set_osl_camera(Scene *scene,
         changed = true;
       }
 
-      used_params.insert(param->name);
+      used_params.insert(param.name);
     }
 
     /* Remove unused parameters. */

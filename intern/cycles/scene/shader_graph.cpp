@@ -215,17 +215,17 @@ bool ShaderNode::equals(const ShaderNode &other) const
 
   /* Compare linkable input sockets */
   for (int i = 0; i < inputs.size(); ++i) {
-    const ShaderInput *input_a = inputs[i];
+    const ShaderInput &input_a = *inputs[i];
     const ShaderInput *input_b = other.inputs[i];
-    if (input_a->link == nullptr && input_b->link == nullptr) {
+    if (input_a.link == nullptr && input_b->link == nullptr) {
       /* Unconnected inputs are expected to have the same value. */
-      if (!Node::equals_value(other, input_a->socket_type)) {
+      if (!Node::equals_value(other, input_a.socket_type)) {
         return false;
       }
     }
-    else if (input_a->link != nullptr && input_b->link != nullptr) {
+    else if (input_a.link != nullptr && input_b->link != nullptr) {
       /* Expect links are to come from the same exact socket. */
-      if (input_a->link != input_b->link) {
+      if (input_a.link != input_b->link) {
         return false;
       }
     }
@@ -462,10 +462,10 @@ void ShaderGraph::copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap
     for (const ShaderInput *input : node->inputs) {
       if (input->link) {
         /* find new input and output */
-        ShaderNode *nfrom = nnodemap[input->link->parent];
-        ShaderNode *nto = nnodemap[input->parent];
-        ShaderOutput *noutput = &nfrom->output(input->link->name());
-        ShaderInput *ninput = &nto->input(input->name());
+        ShaderNode &nfrom = *nnodemap[input->link->parent];
+        ShaderNode &nto = *nnodemap[input->parent];
+        ShaderOutput *noutput = &nfrom.output(input->link->name());
+        ShaderInput *ninput = &nto.input(input->name());
 
         /* connect */
         connect(noutput, ninput);
@@ -490,12 +490,12 @@ void ShaderGraph::remove_proxy_nodes()
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_PROXY) {
       ConvertNode *proxy = static_cast<ConvertNode *>(node);
-      ShaderInput *input = proxy->inputs[0];
+      ShaderInput &input = *proxy->inputs[0];
       const ShaderOutput *output = proxy->outputs[0];
 
       /* bypass the proxy node */
-      if (input->link) {
-        relink(*proxy, *output, input->link);
+      if (input.link) {
+        relink(*proxy, *output, input.link);
       }
       else {
         /* Copy because disconnect modifies this list */
@@ -527,7 +527,7 @@ void ShaderGraph::remove_proxy_nodes()
           disconnect(to);
 
           /* transfer the default input value to the target socket */
-          tonode.copy_value(to->socket_type, *proxy, input->socket_type);
+          tonode.copy_value(to->socket_type, *proxy, input.socket_type);
         }
       }
 
@@ -882,8 +882,8 @@ void ShaderGraph::expand()
    * No range based for loop because we modify the vector, and want to expand
    * newly generated nodes too. */
   for (size_t i = 0; i < nodes.size(); i++) {
-    ShaderNode *node = nodes[i];
-    node->expand(*this);
+    ShaderNode &node = *nodes[i];
+    node.expand(*this);
   }
 }
 
@@ -897,9 +897,9 @@ void ShaderGraph::default_inputs(bool do_osl)
   VectorTransformNode *normal_transform = nullptr;
 
   for (size_t i = 0; i < nodes.size(); i++) {
-    ShaderNode *node = nodes[i];
+    ShaderNode &node = *nodes[i];
 
-    for (ShaderInput *input : node->inputs) {
+    for (ShaderInput *input : node.inputs) {
       if (!input->link && (!(input->flags() & SocketType::OSL_INTERNAL) || do_osl)) {
         if (input->flags() & SocketType::LINK_TEXTURE_GENERATED) {
           if (!texco) {
@@ -978,11 +978,11 @@ void ShaderGraph::refine_bump_nodes()
 
   /* No range based for loop because we modify the vector. */
   for (int i = 0; i < nodes.size(); i++) {
-    ShaderNode *node = nodes[i];
+    ShaderNode &node = *nodes[i];
 
-    if (node->special_type == SHADER_SPECIAL_TYPE_BUMP && node->input("Height")->link) {
-      const BumpNode *bump = static_cast<BumpNode *>(node);
-      ShaderInput &bump_input = *node->input("Height");
+    if (node.special_type == SHADER_SPECIAL_TYPE_BUMP && node.input("Height")->link) {
+      const BumpNode &bump = static_cast<BumpNode &>(node);
+      ShaderInput &bump_input = *node.input("Height");
       ShaderNodeSet nodes_bump;
 
       /* Make 2 extra copies of the subgraph defined in Bump input. */
@@ -999,26 +999,26 @@ void ShaderGraph::refine_bump_nodes()
        * that any texture coordinates are shifted by dx/dy when sampling. */
       for (ShaderNode *node : nodes_bump) {
         node->bump = SHADER_BUMP_CENTER;
-        node->bump_filter_width = bump->get_filter_width();
+        node->bump_filter_width = bump.get_filter_width();
       }
       for (const NodePair &pair : nodes_dx) {
         pair.second->bump = SHADER_BUMP_DX;
-        pair.second->bump_filter_width = bump->get_filter_width();
+        pair.second->bump_filter_width = bump.get_filter_width();
       }
       for (const NodePair &pair : nodes_dy) {
         pair.second->bump = SHADER_BUMP_DY;
-        pair.second->bump_filter_width = bump->get_filter_width();
+        pair.second->bump_filter_width = bump.get_filter_width();
       }
 
-      ShaderOutput *out = bump_input.link;
-      ShaderOutput *out_dx = &nodes_dx[out->parent]->output(out->name());
-      ShaderOutput *out_dy = &nodes_dy[out->parent]->output(out->name());
+      ShaderOutput &out = *bump_input.link;
+      ShaderOutput *out_dx = &nodes_dx[out.parent]->output(out.name());
+      ShaderOutput *out_dy = &nodes_dy[out.parent]->output(out.name());
 
-      connect(out_dx, node->input("SampleX"));
-      connect(out_dy, node->input("SampleY"));
+      connect(out_dx, node.input("SampleX"));
+      connect(out_dy, node.input("SampleY"));
 
       /* Connect what is connected is bump to sample-center input. */
-      connect(out, node->input("SampleCenter"));
+      connect(&out, node.input("SampleCenter"));
 
       /* Bump input is just for connectivity purpose for the graph input,
        * we re-connected this input to sample-center, so lets disconnect it
@@ -1089,10 +1089,10 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
   ShaderNode &set_normal = *create_node<SetNormalNode>();
 
   /* Connect copied graphs to bump node. */
-  const ShaderOutput *out = displacement_in.link;
-  ShaderOutput *out_center = &nodes_center[out->parent]->output(out->name());
-  ShaderOutput *out_dx = &nodes_dx[out->parent]->output(out->name());
-  ShaderOutput *out_dy = &nodes_dy[out->parent]->output(out->name());
+  const ShaderOutput &out = *displacement_in.link;
+  ShaderOutput *out_center = &nodes_center[out.parent]->output(out.name());
+  ShaderOutput *out_dx = &nodes_dx[out.parent]->output(out.name());
+  ShaderOutput *out_dy = &nodes_dy[out.parent]->output(out.name());
 
   /* convert displacement vector to height */
   VectorMathNode &dot_center = *create_node<VectorMathNode>();
@@ -1308,12 +1308,12 @@ void ShaderGraph::dump_graph(const char *filename, const bool verbose)
     }
     fprintf(fd, "%s", node->name.c_str());
     if (const auto *math = dynamic_cast<VectorMathNode *>(node)) {
-      const NodeEnum *node_enum = math->get_math_type_socket().enum_values;
-      fprintf(fd, "\\n(%s)", (*node_enum)[math->get_math_type()].c_str());
+      const NodeEnum &node_enum = *math->get_math_type_socket().enum_values;
+      fprintf(fd, "\\n(%s)", (node_enum)[math->get_math_type()].c_str());
     }
     else if (const auto *math = dynamic_cast<MathNode *>(node)) {
-      const NodeEnum *node_enum = math->get_math_type_socket().enum_values;
-      fprintf(fd, "\\n(%s)", (*node_enum)[math->get_math_type()].c_str());
+      const NodeEnum &node_enum = *math->get_math_type_socket().enum_values;
+      fprintf(fd, "\\n(%s)", (node_enum)[math->get_math_type()].c_str());
     }
     if (node->bump == SHADER_BUMP_CENTER) {
       fprintf(fd, "\\n(bump:center)");

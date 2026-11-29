@@ -805,10 +805,10 @@ void PathTrace::update_display(const RenderWork &render_work)
   }
 
   if (display_) {
-    Device *const device = (big_tile_denoise_work_ && render_state_.has_denoised_result) ?
-                               big_tile_denoise_work_->get_device() :
-                               device_;
-    if (device->have_error()) {
+    Device &device = *((big_tile_denoise_work_ && render_state_.has_denoised_result) ?
+                           big_tile_denoise_work_->get_device() :
+                           device_);
+    if (device.have_error()) {
       /* Don't attempt to update GPU display if the device has errors: the error state will make
        * wrong decisions to happen about interop, causing more chained bugs. */
       return;

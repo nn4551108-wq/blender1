@@ -59,13 +59,13 @@ void Background::device_update(const Device &device, DeviceScene &dscene, Scene 
 
   device_free(device, dscene);
 
-  const Shader *bg_shader = get_shader(scene);
+  const Shader &bg_shader = *get_shader(scene);
 
   /* set shader index and transparent option */
   KernelBackground &kbackground = dscene.data.background;
 
   kbackground.transparent = transparent;
-  kbackground.surface_shader = scene.shader_manager->get_shader_id(*bg_shader);
+  kbackground.surface_shader = scene.shader_manager->get_shader_id(bg_shader);
 
   if (transparent && transparent_glass) {
     /* Square twice, once for principled BSDF convention, and once for
@@ -77,7 +77,7 @@ void Background::device_update(const Device &device, DeviceScene &dscene, Scene 
     kbackground.transparent_roughness_squared_threshold = -1.0f;
   }
 
-  if (bg_shader->has_volume) {
+  if (bg_shader.has_volume) {
     kbackground.volume_shader = kbackground.surface_shader;
   }
   else {
@@ -85,7 +85,7 @@ void Background::device_update(const Device &device, DeviceScene &dscene, Scene 
   }
 
   /* No background node, make world shader invisible to all rays, to skip evaluation in kernel. */
-  if (bg_shader->graph->nodes.size() <= 1) {
+  if (bg_shader.graph->nodes.size() <= 1) {
     kbackground.surface_shader |= SHADER_EXCLUDE_ANY;
   }
   /* Background present, check visibilities */

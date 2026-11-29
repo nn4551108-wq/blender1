@@ -225,61 +225,61 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
   bool have_lightgroup = false;
 
   for (size_t i = 0; i < scene.passes.size(); i++) {
-    const Pass *pass = scene.passes[i];
+    const Pass &pass = *scene.passes[i];
 
-    if (pass->get_type() == PASS_NONE || !pass->is_written()) {
+    if (pass.get_type() == PASS_NONE || !pass.is_written()) {
       continue;
     }
 
-    if (pass->get_mode() == PassMode::DENOISED) {
+    if (pass.get_mode() == PassMode::DENOISED) {
       /* Generally we only storing offsets of the noisy passes. The display pass is an exception
        * since it is a read operation and not a write. */
-      if (pass->get_type() == PASS_VOLUME_TRANSMIT) {
+      if (pass.get_type() == PASS_VOLUME_TRANSMIT) {
         kfilm.pass_volume_transmit_denoised = kfilm.pass_stride;
       }
-      else if (pass->get_type() == PASS_VOLUME_SCATTER) {
+      else if (pass.get_type() == PASS_VOLUME_SCATTER) {
         kfilm.pass_volume_scatter_denoised = kfilm.pass_stride;
       }
-      kfilm.pass_stride += pass->get_info().num_components;
+      kfilm.pass_stride += pass.get_info().num_components;
       continue;
     }
 
     /* Can't do motion pass if no motion vectors are available. */
-    if (pass->get_type() == PASS_MOTION || pass->get_type() == PASS_MOTION_WEIGHT ||
-        pass->get_type() == PASS_DENOISING_BACKWARD_MOTION ||
-        pass->get_type() == PASS_DENOISING_SPECULAR_MOTION)
+    if (pass.get_type() == PASS_MOTION || pass.get_type() == PASS_MOTION_WEIGHT ||
+        pass.get_type() == PASS_DENOISING_BACKWARD_MOTION ||
+        pass.get_type() == PASS_DENOISING_SPECULAR_MOTION)
     {
       const Scene::MotionType need_motion = scene.need_motion();
       if (need_motion != Scene::MOTION_PASS && need_motion != Scene::MOTION_PASS_INTERACTIVE) {
-        kfilm.pass_stride += pass->get_info().num_components;
+        kfilm.pass_stride += pass.get_info().num_components;
         continue;
       }
     }
 
-    const int pass_flag = (1 << (pass->get_type() % 32));
-    if (pass->get_type() <= PASS_CATEGORY_LIGHT_END) {
+    const int pass_flag = (1 << (pass.get_type() % 32));
+    if (pass.get_type() <= PASS_CATEGORY_LIGHT_END) {
       kfilm.light_pass_flag |= pass_flag;
     }
-    else if (pass->get_type() <= PASS_CATEGORY_DATA_END) {
+    else if (pass.get_type() <= PASS_CATEGORY_DATA_END) {
       kfilm.pass_flag |= pass_flag;
     }
-    else if (pass->get_type() <= PASS_CATEGORY_DENOISING_END) {
+    else if (pass.get_type() <= PASS_CATEGORY_DENOISING_END) {
       kfilm.denoising_pass_flag |= pass_flag;
     }
     else {
-      assert(pass->get_type() <= PASS_CATEGORY_BAKE_END);
+      assert(pass.get_type() <= PASS_CATEGORY_BAKE_END);
     }
 
-    if (!pass->get_lightgroup().empty()) {
+    if (!pass.get_lightgroup().empty()) {
       if (!have_lightgroup) {
         kfilm.pass_lightgroup = kfilm.pass_stride;
         have_lightgroup = true;
       }
-      kfilm.pass_stride += pass->get_info().num_components;
+      kfilm.pass_stride += pass.get_info().num_components;
       continue;
     }
 
-    switch (pass->get_type()) {
+    switch (pass.get_type()) {
       case PASS_COMBINED:
         kfilm.pass_combined = kfilm.pass_stride;
         break;
@@ -455,7 +455,7 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
         break;
     }
 
-    kfilm.pass_stride += pass->get_info().num_components;
+    kfilm.pass_stride += pass.get_info().num_components;
   }
 
   /* update filter table */

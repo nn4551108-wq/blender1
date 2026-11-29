@@ -247,10 +247,10 @@ void Hair::add_builtin_attributes()
 
 void Hair::resize_curves(const int numcurves, const int numkeys)
 {
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  attr_P->resize(numkeys);
-  Attribute *attr_R = attributes.add(ATTR_STD_RADIUS);
-  attr_R->resize(numkeys);
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  attr_P.resize(numkeys);
+  Attribute &attr_R = *attributes.add(ATTR_STD_RADIUS);
+  attr_R.resize(numkeys);
   curve_first_key.resize(numcurves);
   curve_shader.resize(numcurves);
 
@@ -273,14 +273,14 @@ void Hair::copy_center_to_motion_step(const int motion_step)
   const int attr_step = motion_step + 1;
   const size_t numkeys = num_keys();
 
-  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
-  if (attr_P->has_motion()) {
-    std::copy_n(get_position().data(), numkeys, attr_P->data_for_write<packed_float3>(attr_step));
+  Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
+  if (attr_P.has_motion()) {
+    std::copy_n(get_position().data(), numkeys, attr_P.data_for_write<packed_float3>(attr_step));
   }
 
-  Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
-  if (attr_R->has_motion()) {
-    std::copy_n(get_radius().data(), numkeys, attr_R->data_for_write<float>(attr_step));
+  Attribute &attr_R = *attributes.find(ATTR_STD_RADIUS);
+  if (attr_R.has_motion()) {
+    std::copy_n(get_radius().data(), numkeys, attr_R.data_for_write<float>(attr_step));
   }
 
   Attribute *attr_vN = attributes.find(ATTR_STD_VERTEX_NORMAL);
@@ -398,14 +398,14 @@ void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
   tag_radius_modified();
 
   if (apply_to_motion) {
-    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
     Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
 
-    if (attr_P->has_motion()) {
+    if (attr_P.has_motion()) {
       const bool has_motion_radius = attr_R->has_motion();
       const size_t nk = num_keys();
-      for (int step = 1; step <= int(attr_P->motion.size()); step++) {
-        packed_float3 *motion_P = attr_P->data_for_write<packed_float3>(step);
+      for (int step = 1; step <= int(attr_P.motion.size()); step++) {
+        packed_float3 *motion_P = attr_P.data_for_write<packed_float3>(step);
         float *motion_R = has_motion_radius ? attr_R->data_for_write<float>(step) : nullptr;
         for (size_t i = 0; i < nk; i++) {
           motion_P[i] = transform_point(&tfm, motion_P[i]);
@@ -431,10 +431,10 @@ void Hair::pack_curves(const Scene &scene,
   for (size_t i = 0; i < curve_num; i++) {
     const Curve curve = get_curve(i);
     int shader_id = curve_shader[i];
-    const Shader *shader = (shader_id < used_shaders.size()) ?
-                               static_cast<Shader *>(used_shaders[shader_id]) :
-                               scene.default_surface;
-    shader_id = scene.shader_manager->get_shader_id(*shader, false);
+    const Shader &shader = *((shader_id < used_shaders.size()) ?
+                                 static_cast<Shader *>(used_shaders[shader_id]) :
+                                 scene.default_surface);
+    shader_id = scene.shader_manager->get_shader_id(shader, false);
 
     curves[i].shader_id = shader_id;
     curves[i].first_key = curve.first_key;

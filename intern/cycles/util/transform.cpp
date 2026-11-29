@@ -161,7 +161,7 @@ void transform_motion_decompose(DecomposedTransform *decomp,
 {
   /* Decompose and correct rotation. */
   for (size_t i = 0; i < size; i++) {
-    transform_decompose(*(decomp + i), *(motion + i));
+    transform_decompose(decomp[i], motion[i]);
 
     if (i > 0) {
       /* Ensure rotation around shortest angle, negated quaternions are the same

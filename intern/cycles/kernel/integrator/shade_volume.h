@@ -1086,10 +1086,10 @@ ccl_device_inline float volume_majorant_optical_depth(KernelGlobals kg,
 
   const ccl_global float *accumulated_optical_depth = buffer +
                                                       kernel_data.film.pass_volume_majorant;
-  const ccl_global float *count = buffer + kernel_data.film.pass_volume_majorant_sample_count;
+  const ccl_global float &count = *(buffer + kernel_data.film.pass_volume_majorant_sample_count);
 
   /* Assume `FLT_MAX` when we have no information of the optical depth. */
-  return (*count == 0.0f) ? FLT_MAX : *accumulated_optical_depth / *count;
+  return (count == 0.0f) ? FLT_MAX : *accumulated_optical_depth / count;
 }
 
 /* Compute guided volume scatter probability and the majorant scale needed for achieving the

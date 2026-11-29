@@ -356,9 +356,9 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
       b_v3d, b_rv3d, *scene->camera, width, height);
 
   /* temporary render result to find needed passes and views */
-  blender::RenderResult *b_rr = RE_engine_begin_result(
+  blender::RenderResult &b_rr = *RE_engine_begin_result(
       &b_engine, 0, 0, 1, 1, b_view_layer.name, nullptr);
-  const blender::RenderLayer *b_rlay = b_rr->layers.first();
+  const blender::RenderLayer &b_rlay = *b_rr.layers.first();
 
   {
     const thread_scoped_lock lock(draw_state_.mutex);
@@ -369,11 +369,11 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   }
 
   /* Compute render passes and film settings. */
-  sync->sync_render_passes(*b_rlay, b_view_layer);
+  sync->sync_render_passes(b_rlay, b_view_layer);
 
-  const int num_views = b_rr->views.count();
+  const int num_views = b_rr.views.count();
 
-  for (const auto [view_index, b_view] : b_rr->views.enumerate()) {
+  for (const auto [view_index, b_view] : b_rr.views.enumerate()) {
     b_rview_name = b_view.name;
 
     buffer_params.layer = b_view_layer.name;
@@ -461,7 +461,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   stamp_view_layer_metadata(*scene, b_rlay_name);
 
   /* free result without merging */
-  RE_engine_end_result(&b_engine, b_rr, true, false, false);
+  RE_engine_end_result(&b_engine, &b_rr, true, false, false);
 
   /* When tiled rendering is used there will be no "write" done for the tile. Forcefully clear
    * highlighted tiles now, so that the highlight will be removed while processing full frame
@@ -699,8 +699,8 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
 
   /* Save the current state of the denoiser, as it might be disabled by the pass configuration
    * (for passed which do not support denoising). */
-  Integrator *integrator = scene->integrator;
-  const bool was_denoiser_enabled = integrator->get_use_denoise();
+  Integrator &integrator = *scene->integrator;
+  const bool was_denoiser_enabled = integrator.get_use_denoise();
 
   /* Add render pass that we want to bake, and name it Combined so that it is
    * used as that on the Blender side. */
@@ -763,7 +763,7 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
 
   /* Restore the state of denoiser to before it was possibly disabled by the pass, so that the
    * next baking pass can use the original value. */
-  integrator->set_use_denoise(was_denoiser_enabled);
+  integrator.set_use_denoise(was_denoiser_enabled);
 }
 
 void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
@@ -870,21 +870,21 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
       return;
     }
 
-    Scene *scene = session->scene.get();
+    Scene &scene = *session->scene.get();
 
     /* Only try to lock, so the user interface stays responsive while
      * the session thread holds the mutex. */
-    const thread_scoped_lock lock(scene->mutex, std::try_to_lock);
+    const thread_scoped_lock lock(scene.mutex, std::try_to_lock);
     if (!lock) {
       return;
     }
 
-    const Pass *pass = Pass::find(scene->passes, b_display_pass->name);
+    const Pass *pass = Pass::find(scene.passes, b_display_pass->name);
     if (!pass) {
       return;
     }
 
-    scene->film->set_display_pass(pass->get_type());
+    scene.film->set_display_pass(pass->get_type());
 
     draw_state_.last_pass_index = pass_index;
   }

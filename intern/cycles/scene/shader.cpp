@@ -902,23 +902,23 @@ uint64_t ShaderManager::get_kernel_features(Scene &scene) const
 {
   uint64_t kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
   for (int i = 0; i < scene.shaders.size(); i++) {
-    Shader *shader = scene.shaders[i];
-    if (!shader->reference_count()) {
+    Shader &shader = *scene.shaders[i];
+    if (!shader.reference_count()) {
       continue;
     }
 
     /* Gather requested features from all the nodes from the graph nodes. */
-    kernel_features |= get_graph_kernel_features(*shader->graph.get());
-    ShaderNode &output_node = *shader->graph->output();
+    kernel_features |= get_graph_kernel_features(*shader.graph.get());
+    ShaderNode &output_node = *shader.graph->output();
     if (output_node.input("Displacement")->link != nullptr) {
       kernel_features |= KERNEL_FEATURE_NODE_BUMP;
-      if (shader->get_displacement_method() == DISPLACE_BOTH) {
+      if (shader.get_displacement_method() == DISPLACE_BOTH) {
         kernel_features |= KERNEL_FEATURE_NODE_BUMP_STATE;
       }
     }
     /* On top of volume nodes, also check if we need volume sampling because
      * e.g. an Emission node would slip through the KERNEL_FEATURE_NODE_VOLUME check */
-    if (shader->has_volume_connected) {
+    if (shader.has_volume_connected) {
       kernel_features |= KERNEL_FEATURE_VOLUME;
     }
   }

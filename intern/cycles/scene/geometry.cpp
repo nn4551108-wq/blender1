@@ -89,16 +89,16 @@ span<const packed_float3> Geometry::get_position() const
 
 span<packed_float3> Geometry::get_position_for_write()
 {
-  Attribute *attr = attributes.add(ATTR_STD_POSITION);
-  attr->modified = true;
+  Attribute &attr = *attributes.add(ATTR_STD_POSITION);
+  attr.modified = true;
   tag_modified();
-  return attr->data_span_for_write<packed_float3>();
+  return attr.data_span_for_write<packed_float3>();
 }
 
 void Geometry::tag_position_modified()
 {
-  Attribute *attr = attributes.add(ATTR_STD_POSITION);
-  attr->modified = true;
+  Attribute &attr = *attributes.add(ATTR_STD_POSITION);
+  attr.modified = true;
   tag_modified();
 }
 
@@ -116,16 +116,16 @@ span<const float> Geometry::get_radius() const
 
 span<float> Geometry::get_radius_for_write()
 {
-  Attribute *attr = attributes.add(ATTR_STD_RADIUS);
-  attr->modified = true;
+  Attribute &attr = *attributes.add(ATTR_STD_RADIUS);
+  attr.modified = true;
   tag_modified();
-  return attr->data_span_for_write<float>();
+  return attr.data_span_for_write<float>();
 }
 
 void Geometry::tag_radius_modified()
 {
-  Attribute *attr = attributes.add(ATTR_STD_RADIUS);
-  attr->modified = true;
+  Attribute &attr = *attributes.add(ATTR_STD_RADIUS);
+  attr.modified = true;
   tag_modified();
 }
 
@@ -286,9 +286,9 @@ void GeometryManager::update_osl_globals(Device *device, Scene *scene)
 
   for (size_t i = 0; i < scene->objects.size(); i++) {
     /* set object name to object index map */
-    const Object *object = scene->objects[i];
-    og->object_name_map[object->name] = i;
-    og->object_names.push_back(object->name);
+    const Object &object = *scene->objects[i];
+    og->object_name_map[object.name] = i;
+    og->object_names.push_back(object.name);
   }
 #else
   (void)device;
@@ -751,7 +751,7 @@ void GeometryManager::device_update_displacement_images(Device &device,
                                                         Progress &progress) const
 {
   progress.set_status("Updating Displacement Images");
-  ImageManager *image_manager = scene.image_manager.get();
+  ImageManager &image_manager = *scene.image_manager.get();
   set<const ImageSingle *> bump_images;
 #ifdef WITH_OSL
   bool has_osl_node = false;
@@ -797,11 +797,11 @@ void GeometryManager::device_update_displacement_images(Device &device,
   /* If any OSL node is used for displacement, it may reference a texture. But it's
    * unknown which ones, so have to load them all. */
   if (has_osl_node) {
-    OSLShaderManager::osl_image_handles(device, image_manager, bump_images);
+    OSLShaderManager::osl_image_handles(device, &image_manager, bump_images);
   }
 #endif
 
-  image_manager->device_load_images(device, scene, progress, bump_images);
+  image_manager.device_load_images(device, scene, progress, bump_images);
 }
 
 void GeometryManager::device_update_volume_images(Device &device,
@@ -810,7 +810,7 @@ void GeometryManager::device_update_volume_images(Device &device,
 {
   progress.set_status("Updating Volume Images");
   TaskPool pool;
-  ImageManager *image_manager = scene.image_manager.get();
+  ImageManager &image_manager = *scene.image_manager.get();
   set<const ImageSingle *> volume_images;
 
   for (const Geometry *geom : scene.geometry) {
@@ -830,7 +830,7 @@ void GeometryManager::device_update_volume_images(Device &device,
     }
   }
 
-  image_manager->device_load_images(device, scene, progress, volume_images);
+  image_manager.device_load_images(device, scene, progress, volume_images);
 }
 
 void GeometryManager::device_update(Device &device,

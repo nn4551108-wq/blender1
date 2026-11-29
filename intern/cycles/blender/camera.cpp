@@ -805,8 +805,8 @@ void BlenderSync::sync_camera(const blender::RenderData &b_render,
   }
 
   /* sync */
-  Camera *cam = scene->camera;
-  blender_camera_sync(*cam, scene, bcam, width, height, viewname, &cscene);
+  Camera &cam = *scene->camera;
+  blender_camera_sync(cam, scene, bcam, width, height, viewname, &cscene);
 
   /* dicing camera */
   b_ob = RNA_pointer_get(&cscene, "dicing_camera").data_as<blender::Object>();
@@ -820,7 +820,7 @@ void BlenderSync::sync_camera(const blender::RenderData &b_render,
     blender_camera_sync(*scene->dicing_camera, nullptr, bcam, width, height, viewname, &cscene);
   }
   else {
-    *scene->dicing_camera = *cam;
+    *scene->dicing_camera = cam;
   }
 }
 
@@ -875,27 +875,27 @@ void BlenderSync::sync_camera_motion(const blender::RenderData &b_render,
     return;
   }
 
-  Camera *cam = scene->camera;
+  Camera &cam = *scene->camera;
   blender::float4x4 b_ob_matrix;
   RE_engine_get_camera_model_matrix(
-      b_engine, b_ob, cam->get_use_spherical_stereo(), b_ob_matrix.base_ptr());
+      b_engine, b_ob, cam.get_use_spherical_stereo(), b_ob_matrix.base_ptr());
   Transform tfm = get_transform(b_ob_matrix);
-  tfm = blender_camera_matrix(tfm, cam->get_camera_type(), cam->get_panorama_type());
+  tfm = blender_camera_matrix(tfm, cam.get_camera_type(), cam.get_panorama_type());
 
   if (motion_time == 0.0f) {
     /* When motion blur is not centered in frame, cam->matrix gets reset. */
-    cam->set_matrix(tfm);
+    cam.set_matrix(tfm);
   }
 
   /* Set transform in motion array. */
-  const int motion_step = cam->motion_step(motion_time);
+  const int motion_step = cam.motion_step(motion_time);
   if (motion_step >= 0) {
-    array<Transform> motion = cam->get_motion();
+    array<Transform> motion = cam.get_motion();
     motion[motion_step] = tfm;
-    cam->set_motion(motion);
+    cam.set_motion(motion);
   }
 
-  if (cam->get_camera_type() == CAMERA_PERSPECTIVE) {
+  if (cam.get_camera_type() == CAMERA_PERSPECTIVE) {
     BlenderCamera bcam(b_render);
 
     /* TODO(sergey): Consider making it a part of BlenderCamera(). */
@@ -910,18 +910,18 @@ void BlenderSync::sync_camera_motion(const blender::RenderData &b_render,
     blender_camera_viewplane(bcam, width, height, viewplane, aspectratio, sensor_size);
     /* TODO(sergey): De-duplicate calculation with camera sync. */
     const float fov = 2.0f * atanf((0.5f * sensor_size) / bcam.lens / aspectratio);
-    if (fov != cam->get_fov()) {
+    if (fov != cam.get_fov()) {
       LOG_DEBUG << "Camera " << BKE_id_name(b_ob->id) << " FOV change detected.";
       if (motion_time == 0.0f) {
-        cam->set_fov(fov);
+        cam.set_fov(fov);
       }
       else if (motion_time == -1.0f) {
-        cam->set_fov_pre(fov);
-        cam->set_use_perspective_motion(true);
+        cam.set_fov_pre(fov);
+        cam.set_use_perspective_motion(true);
       }
       else if (motion_time == 1.0f) {
-        cam->set_fov_post(fov);
-        cam->set_use_perspective_motion(true);
+        cam.set_fov_post(fov);
+        cam.set_use_perspective_motion(true);
       }
     }
   }

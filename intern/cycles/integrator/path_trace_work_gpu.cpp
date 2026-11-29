@@ -349,11 +349,11 @@ bool PathTraceWorkGPU::update_queue_counter_and_cache()
   /* TODO: If the number of kernels with cache misses is small compared to the total
    * number of queued kernels, we could try asynchronously updating the image cache
    * while continuing to work on the majority of states? */
-  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
-  if (queue_counter->cache_miss) {
+  IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
+  if (queue_counter.cache_miss) {
     LOG_DEBUG << "Image cache miss in GPU kernel, updating to load requested tiles";
     device_->image_load_requested_gpu(*queue_);
-    queue_counter->cache_miss = 0;
+    queue_counter.cache_miss = 0;
     queue_->copy_to_device(integrator_queue_counter_);
   }
 
@@ -560,8 +560,8 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
   /* Create array of path indices for which this kernel is queued to be executed. */
   int work_size = kernel_max_active_main_path_index(kernel);
 
-  const IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
-  const int num_queued = queue_counter->num_queued[kernel];
+  const IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
+  const int num_queued = queue_counter.num_queued[kernel];
 
   if (kernel_uses_sorting(kernel)) {
     /* Compute array of active paths, sorted by shader. */
@@ -754,12 +754,12 @@ void PathTraceWorkGPU::compact_main_paths(const int num_active_paths)
 
 void PathTraceWorkGPU::compact_shadow_paths(const bool force)
 {
-  const IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
+  const IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
   const int num_active_paths =
-      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE] +
-      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW] +
-      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW] +
-      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING];
+      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE] +
+      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW] +
+      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW] +
+      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING];
 
   /* Early out if there is nothing that needs to be compacted. */
   if (num_active_paths == 0) {
@@ -1015,9 +1015,8 @@ bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &displ
   }
 
   if (!interop_use_checked_) {
-    Device *device = queue_->device;
-    interop_use_ = device->should_use_graphics_interop(display.graphics_interop_get_device(),
-                                                       true);
+    Device &device = *queue_->device;
+    interop_use_ = device.should_use_graphics_interop(display.graphics_interop_get_device(), true);
 
     if (interop_use_) {
       LOG_INFO << "Using graphics interop GPU display update.";

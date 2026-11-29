@@ -29,17 +29,17 @@ HdCyclesRenderPass::HdCyclesRenderPass(HdRenderIndex *index,
                                        HdCyclesSession &renderParam)
     : HdRenderPass(index, collection), _renderParam(&renderParam)
 {
-  Session *const session = _renderParam->session;
+  Session &session = *_renderParam->session;
   // Reset cancel state so session thread can continue rendering
-  session->progress.reset();
+  session.progress.reset();
 
-  session->set_output_driver(make_unique<HdCyclesOutputDriver>(renderParam));
+  session.set_output_driver(make_unique<HdCyclesOutputDriver>(renderParam));
 
   const auto *const renderDelegate = static_cast<const HdCyclesDelegate *>(
       GetRenderIndex()->GetRenderDelegate());
   if (renderDelegate->IsDisplaySupported()) {
 #ifdef WITH_HYDRA_DISPLAY_DRIVER
-    session->set_display_driver(
+    session.set_display_driver(
         make_unique<HdCyclesDisplayDriver>(renderParam, renderDelegate->GetHgi()));
 #endif
   }
@@ -47,8 +47,8 @@ HdCyclesRenderPass::HdCyclesRenderPass(HdRenderIndex *index,
 
 HdCyclesRenderPass::~HdCyclesRenderPass()
 {
-  Session *const session = _renderParam->session;
-  session->cancel(true);
+  Session &session = *_renderParam->session;
+  session.cancel(true);
 }
 
 bool HdCyclesRenderPass::IsConverged() const
@@ -75,9 +75,9 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
                                   const TfTokenVector & /*renderTags*/)
 {
   Scene *const scene = _renderParam->session->scene.get();
-  Session *const session = _renderParam->session;
+  Session &session = *_renderParam->session;
 
-  if (session->progress.get_cancel()) {
+  if (session.progress.get_cancel()) {
     return;  // Something went wrong and cannot continue without recreating the session
   }
 
@@ -153,16 +153,16 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
       buffer_params.width = buffer_params.window_width;
       buffer_params.height = buffer_params.window_height;
 
-      session->reset(session->params, buffer_params);
+      session.reset(session.params, buffer_params);
     }
 
     scene->mutex.unlock();
 
     // Start Cycles render thread if not already running
-    session->start();
+    session.start();
   }
 
-  session->draw();
+  session.draw();
 }
 
 void HdCyclesRenderPass::_MarkCollectionDirty() {}

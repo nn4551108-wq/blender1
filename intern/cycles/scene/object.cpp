@@ -402,8 +402,8 @@ int Object::get_device_index() const
 
 bool Object::usable_as_light() const
 {
-  const Geometry *geom = get_geometry();
-  if (!geom->is_mesh() && !geom->is_volume()) {
+  const Geometry &geom = *get_geometry();
+  if (!geom.is_mesh() && !geom.is_volume()) {
     return false;
   }
   /* Skip non-traceable objects. */
@@ -421,7 +421,7 @@ bool Object::usable_as_light() const
    * iterate all geometry shaders twice (when counting and when calculating
    * triangle area.
    */
-  for (Node *node : geom->get_used_shaders()) {
+  for (Node *node : geom.get_used_shaders()) {
     const Shader *shader = static_cast<Shader *>(node);
     if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
       return true;
@@ -568,7 +568,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   KernelObject &kobject = state.objects[ob.index];
   Transform *object_motion_pass = state.object_motion_pass;
 
-  Geometry *geom = ob.geometry;
+  Geometry &geom = *ob.geometry;
   uint flag = 0;
 
   /* Compute transformations. */
@@ -601,7 +601,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
                                                                              ob.blocker_shadow_set;
   kobject.shadow_set_membership = ob.shadow_set_membership;
 
-  if (geom->get_use_motion_blur()) {
+  if (geom.get_use_motion_blur()) {
     state.have_motion = true;
   }
 
@@ -609,15 +609,15 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
     flag |= SD_OBJECT_NEGATIVE_SCALE;
   }
 
-  if (geom->is_hair()) {
-    const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
-    if (attr_P->has_motion()) {
+  if (geom.is_hair()) {
+    const Attribute &attr_P = *geom.attributes.find(ATTR_STD_POSITION);
+    if (attr_P.has_motion()) {
       flag |= SD_OBJECT_HAS_VERTEX_MOTION;
     }
   }
-  else if (geom->is_pointcloud()) {
-    const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-    if (pointcloud->primitive_type() & PRIMITIVE_GSPLAT) {
+  else if (geom.is_pointcloud()) {
+    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+    if (pointcloud.primitive_type() & PRIMITIVE_GSPLAT) {
       /* NOTE: scale, rotation, and radiance base attributes are required.
        * The value here does not really matter as it'll be overwritten by a proper offset. Keep the
        * initialization to allow catching logical errors with asserts. */
@@ -627,29 +627,28 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
 
       kobject.gsplat.radiance_spherical_harmonics_rest_offset = ATTR_STD_NOT_FOUND;
     }
-    const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
-    if (attr_P->has_motion()) {
+    const Attribute &attr_P = *geom.attributes.find(ATTR_STD_POSITION);
+    if (attr_P.has_motion()) {
       flag |= SD_OBJECT_HAS_VERTEX_MOTION;
     }
   }
-  else if (geom->is_volume()) {
-    const Volume *volume = static_cast<Volume *>(geom);
-    if (volume->attributes.find(ATTR_STD_VOLUME_VELOCITY) && volume->get_velocity_scale() != 0.0f)
-    {
+  else if (geom.is_volume()) {
+    const Volume &volume = static_cast<Volume &>(geom);
+    if (volume.attributes.find(ATTR_STD_VOLUME_VELOCITY) && volume.get_velocity_scale() != 0.0f) {
       flag |= SD_OBJECT_HAS_VOLUME_MOTION;
-      kobject.mesh_volume.volume_velocity_scale = volume->get_velocity_scale();
+      kobject.mesh_volume.volume_velocity_scale = volume.get_velocity_scale();
     }
   }
-  else if (geom->is_mesh()) {
-    const Mesh *mesh = static_cast<Mesh *>(geom);
-    const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
-    const Attribute *subd_attr_P = (mesh->get_subdivision_type() != Mesh::SUBDIVISION_NONE) ?
-                                       mesh->subd_attributes.find(ATTR_STD_POSITION) :
+  else if (geom.is_mesh()) {
+    const Mesh &mesh = static_cast<Mesh &>(geom);
+    const Attribute &attr_P = *mesh.attributes.find(ATTR_STD_POSITION);
+    const Attribute *subd_attr_P = (mesh.get_subdivision_type() != Mesh::SUBDIVISION_NONE) ?
+                                       mesh.subd_attributes.find(ATTR_STD_POSITION) :
                                        nullptr;
-    if (attr_P->has_motion() || (subd_attr_P && subd_attr_P->has_motion())) {
+    if (attr_P.has_motion() || (subd_attr_P && subd_attr_P->has_motion())) {
       flag |= SD_OBJECT_HAS_VERTEX_MOTION;
     }
-    else if (mesh->attributes.find(ATTR_STD_CORNER_NORMAL)) {
+    else if (mesh.attributes.find(ATTR_STD_CORNER_NORMAL)) {
       flag |= SD_OBJECT_HAS_CORNER_NORMALS;
     }
   }
@@ -712,12 +711,12 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   kobject.dupli_generated[2] = ob.dupli_generated[2];
   kobject.dupli_uv[0] = ob.dupli_uv[0];
   kobject.dupli_uv[1] = ob.dupli_uv[1];
-  kobject.num_geom_steps = geom->get_motion_steps();
+  kobject.num_geom_steps = geom.get_motion_steps();
   kobject.num_tfm_steps = ob.motion.size();
-  kobject.numverts = object_num_motion_verts(*geom);
-  if (geom->is_mesh() || geom->is_volume()) {
-    kobject.mesh_volume.volume_density = object_volume_density(tfm, *geom);
-    kobject.mesh_volume.num_prims = static_cast<Mesh *>(geom)->num_triangles();
+  kobject.numverts = object_num_motion_verts(geom);
+  if (geom.is_mesh() || geom.is_volume()) {
+    kobject.mesh_volume.volume_density = object_volume_density(tfm, geom);
+    kobject.mesh_volume.num_prims = static_cast<Mesh *>(&geom)->num_triangles();
     kobject.mesh_volume.normal_offset = ATTR_STD_NOT_FOUND;
   }
   kobject.attribute_map_offset = 0;
@@ -735,7 +734,7 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   kobject.shadow_terminator_geometry_offset = ob.shadow_terminator_geometry_offset;
 
   kobject.visibility = ob.visibility_for_tracing();
-  kobject.primitive_type = geom->primitive_type();
+  kobject.primitive_type = geom.primitive_type();
 
   /* Object shadow caustics flag */
   if (ob.is_caustics_caster) {
@@ -752,13 +751,13 @@ void ObjectManager::device_update_object_transform(UpdateObjectTransformState &s
   state.object_flag[ob.index] = flag;
 
   /* Have curves. */
-  if (geom->is_hair()) {
+  if (geom.is_hair()) {
     state.have_curves = true;
   }
-  if (geom->is_pointcloud()) {
+  if (geom.is_pointcloud()) {
     state.have_points = true;
   }
-  if (geom->is_volume()) {
+  if (geom.is_volume()) {
     state.have_volumes = true;
   }
 
@@ -1146,14 +1145,14 @@ void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
   bool update = false;
 
   for (Object *object : scene.objects) {
-    Geometry *geom = object->geometry;
+    Geometry &geom = *object->geometry;
 
     KernelObject &kobject = kobjects[object->index];
 
     /* An object attribute map cannot have a zero offset because mesh maps come first. */
     size_t attr_map_offset = object->attr_map_offset;
     if (attr_map_offset == 0) {
-      attr_map_offset = geom->attr_map_offset;
+      attr_map_offset = geom.attr_map_offset;
     }
 
     if (kobject.attribute_map_offset != attr_map_offset) {
@@ -1163,7 +1162,7 @@ void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
 
     /* Cached attribute offsets for quick lookup. */
     int position_offset = ATTR_STD_NOT_FOUND;
-    if (geom->is_mesh() || geom->is_volume()) {
+    if (geom.is_mesh() || geom.is_volume()) {
       int normal_offset = ATTR_STD_NOT_FOUND;
       position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
@@ -1184,46 +1183,46 @@ void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
                             .offset;
       }
       assert(position_offset != ATTR_STD_NOT_FOUND ||
-             static_cast<Mesh *>(geom)->num_triangles() == 0);
+             static_cast<Mesh *>(&geom)->num_triangles() == 0);
       assert(normal_offset != ATTR_STD_NOT_FOUND ||
-             static_cast<Mesh *>(geom)->num_triangles() == 0);
+             static_cast<Mesh *>(&geom)->num_triangles() == 0);
       if (kobject.mesh_volume.normal_offset != normal_offset) {
         kobject.mesh_volume.normal_offset = normal_offset;
         update = true;
       }
     }
-    else if (geom->is_hair()) {
+    else if (geom.is_hair()) {
       position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_CURVE_THICK,
                                        ATTR_STD_POSITION)
                             .offset;
-      assert(position_offset != ATTR_STD_NOT_FOUND || static_cast<Hair *>(geom)->num_keys() == 0);
+      assert(position_offset != ATTR_STD_NOT_FOUND || static_cast<Hair *>(&geom)->num_keys() == 0);
     }
-    else if (geom->is_pointcloud()) {
-      const PointCloud *pointcloud = static_cast<const PointCloud *>(geom);
+    else if (geom.is_pointcloud()) {
+      const PointCloud &pointcloud = static_cast<const PointCloud &>(geom);
       position_offset = find_attribute(dscene.attributes_map.data(),
                                        attr_map_offset,
                                        PRIMITIVE_POINT,
                                        ATTR_STD_POSITION)
                             .offset;
-      assert(position_offset != ATTR_STD_NOT_FOUND || pointcloud->num_points() == 0);
-      if (pointcloud->primitive_type() & PRIMITIVE_GSPLAT) {
+      assert(position_offset != ATTR_STD_NOT_FOUND || pointcloud.num_points() == 0);
+      if (pointcloud.primitive_type() & PRIMITIVE_GSPLAT) {
         update |= update_gsplat_std_point_attribute_offset_and_flag(
             dscene,
-            *pointcloud,
+            pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_RADIANCE_BASE,
             kobject.gsplat.radiance_base_offset_and_flag);
         update |= update_gsplat_std_point_attribute_offset_and_flag(
             dscene,
-            *pointcloud,
+            pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_SCALE,
             kobject.gsplat.scale_offset_and_flag);
         update |= update_gsplat_std_point_attribute_offset_and_flag(
             dscene,
-            *pointcloud,
+            pointcloud,
             attr_map_offset,
             ATTR_STD_GSPLAT_ROTATION,
             kobject.gsplat.rotation_offset_and_flag);
@@ -1240,7 +1239,7 @@ void ObjectManager::device_update_geom_offsets(const Device & /*unused*/,
       update = true;
     }
 
-    const int numverts = object_num_motion_verts(*geom);
+    const int numverts = object_num_motion_verts(geom);
     if (kobject.numverts != numverts) {
       kobject.numverts = numverts;
       update = true;
@@ -1307,8 +1306,8 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
                  !geom->has_true_displacement();
 
     if (geom->is_mesh()) {
-      const Mesh *mesh = static_cast<Mesh *>(geom);
-      apply = apply && mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE;
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
+      apply = apply && mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE;
     }
     else if (geom->is_hair() || geom->is_pointcloud()) {
       /* Can't apply non-uniform scale to curves and points, this can't be
@@ -1320,8 +1319,8 @@ void ObjectManager::apply_static_transforms(DeviceScene &dscene,
     /* Applying transform on Gaussian splats is not trivial as in general case it requires
      * non-trivial math for rotating spherical harmonics. */
     if (geom->is_pointcloud()) {
-      const PointCloud *pointcloud = static_cast<const PointCloud *>(geom);
-      apply = apply && ((pointcloud->primitive_type() & PRIMITIVE_GSPLAT) == 0);
+      const PointCloud &pointcloud = *static_cast<const PointCloud *>(geom);
+      apply = apply && ((pointcloud.primitive_type() & PRIMITIVE_GSPLAT) == 0);
     }
 
     if (apply) {

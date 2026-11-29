@@ -97,8 +97,8 @@ bool BlenderObjectCulling::test(const Scene &scene,
  */
 bool BlenderObjectCulling::test_camera(const Scene &scene, span<const float3, 8> bb) const
 {
-  const Camera *cam = scene.camera;
-  const ProjectionTransform &worldtondc = cam->worldtondc;
+  const Camera &cam = *scene.camera;
+  const ProjectionTransform &worldtondc = cam.worldtondc;
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);
   float3 bb_max = make_float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
   bool all_behind = true;

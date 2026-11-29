@@ -169,33 +169,33 @@ int blender_attribute_name_split_type(ustring name, string &r_real_name)
 
 static ustring get_node_input_string(const blender::bNode &b_node, const string &name)
 {
-  const blender::bNodeSocket *b_sock = b_node.input_by_identifier(blender::UString(name));
-  BLI_assert(b_sock->type == blender::SOCK_STRING);
-  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueString>();
+  const blender::bNodeSocket &b_sock = *b_node.input_by_identifier(blender::UString(name));
+  BLI_assert(b_sock.type == blender::SOCK_STRING);
+  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueString>();
   return ustring(default_value.value);
 }
 
 static float3 get_node_output_rgba(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock->type == blender::SOCK_RGBA);
-  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueRGBA>();
+  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock.type == blender::SOCK_RGBA);
+  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueRGBA>();
   return make_float3(default_value.value[0], default_value.value[1], default_value.value[2]);
 }
 
 static float get_node_output_value(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock->type == blender::SOCK_FLOAT);
-  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueFloat>();
+  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock.type == blender::SOCK_FLOAT);
+  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueFloat>();
   return default_value.value;
 }
 
 static float3 get_node_output_vector(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock->type == blender::SOCK_VECTOR);
-  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueVector>();
+  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock.type == blender::SOCK_VECTOR);
+  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueVector>();
   return make_float3(default_value.value[0], default_value.value[1], default_value.value[2]);
 }
 
@@ -320,9 +320,9 @@ static std::optional<RaycastNode::AttributeOutputType> raycast_get_attribute_out
 static void raycast_add_output_attribute_sockets(RaycastNode &raycast,
                                                  const blender::bNode &b_node)
 {
-  const auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
+  const auto &storage = *static_cast<blender::NodeShaderRaycast *>(b_node.storage);
   for (const blender::NodeRaycastSampleAttributeItem &item :
-       blender::Span(storage->sample_attribute_items, storage->sample_attribute_items_num))
+       blender::Span(storage.sample_attribute_items, storage.sample_attribute_items_num))
   {
     using blender::nodes::RaycastSampleAttributeItemsAccessor;
 
@@ -1369,8 +1369,8 @@ static void add_nodes_inlined(Scene &scene,
     if (b_node->is_muted() || b_node->is_reroute()) {
       /* replace muted node with internal links */
       for (blender::bNodeInternalLink &b_link : b_node->runtime->internal_links) {
-        const blender::bNodeSocket *to_socket = b_link.out;
-        const SocketType::Type to_socket_type = convert_socket_type(*to_socket);
+        const blender::bNodeSocket &to_socket = *b_link.out;
+        const SocketType::Type to_socket_type = convert_socket_type(to_socket);
         if (to_socket_type == SocketType::UNDEFINED) {
           continue;
         }
@@ -1440,9 +1440,9 @@ static void add_nodes_inlined(Scene &scene,
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const ProxyMap::const_iterator proxy_it = proxy_input_map.find(b_output->identifier);
         if (proxy_it != proxy_input_map.end()) {
-          ConvertNode *proxy = proxy_it->second;
+          ConvertNode &proxy = *proxy_it->second;
 
-          output_map[b_output] = proxy->outputs[0];
+          output_map[b_output] = proxy.outputs[0];
         }
       }
     }
@@ -1453,11 +1453,11 @@ static void add_nodes_inlined(Scene &scene,
         for (blender::bNodeSocket *b_input : b_node->input_sockets()) {
           const ProxyMap::const_iterator proxy_it = proxy_output_map.find(b_input->identifier);
           if (proxy_it != proxy_output_map.end()) {
-            ConvertNode *proxy = proxy_it->second;
+            ConvertNode &proxy = *proxy_it->second;
 
-            input_map.emplace(b_input, proxy->inputs[0]);
+            input_map.emplace(b_input, proxy.inputs[0]);
 
-            set_default_value(*proxy->inputs[0], *b_input, b_data, b_ntree.id);
+            set_default_value(*proxy.inputs[0], *b_input, b_data, b_ntree.id);
           }
         }
       }
@@ -1567,12 +1567,12 @@ static void add_nodes(Scene &scene,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map)
 {
-  blender::bNodeTree *localtree = blender::bke::node_tree_add_tree(
+  blender::bNodeTree &localtree = *blender::bke::node_tree_add_tree(
       nullptr, (blender::StringRef(b_ntree.id.name) + " Inlined").c_str(), b_ntree.idname);
   blender::nodes::InlineShaderNodeTreeParams inline_params;
   inline_params.allow_preserving_repeat_zones = false;
   inline_params.target_engine_ = blender::SHD_OUTPUT_CYCLES;
-  blender::nodes::inline_shader_node_tree(b_ntree, *localtree, inline_params);
+  blender::nodes::inline_shader_node_tree(b_ntree, localtree, inline_params);
 
   store_shader_node_errors(b_depsgraph, inline_params.r_error_messages);
 
@@ -1582,11 +1582,11 @@ static void add_nodes(Scene &scene,
                     b_scene,
                     b_depsgraph,
                     graph,
-                    *localtree,
+                    localtree,
                     proxy_input_map,
                     proxy_output_map);
 
-  BKE_id_free(nullptr, &localtree->id);
+  BKE_id_free(nullptr, &localtree.id);
 }
 
 static void add_nodes(Scene &scene,
@@ -1679,11 +1679,11 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
 bool BlenderSync::scene_attr_needs_recalc(Shader *shader, const blender::Depsgraph &b_depsgraph)
 {
   if (shader && shader_map.test_flag(shader, SHADER_WITH_LAYER_ATTRS)) {
-    blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
+    blender::Scene &scene = *DEG_get_evaluated_scene(&b_depsgraph);
 
-    return shader_map.check_recalc(&scene->id) ||
-           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->world)) ||
-           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->camera));
+    return shader_map.check_recalc(&scene.id) ||
+           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene.world)) ||
+           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene.camera));
   }
 
   return false;
@@ -1711,8 +1711,8 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
    */
   blender::Vector<std::pair<std::string, int>> new_shader_view_layer_aovs;
   /* Store info on the new AOVs. */
-  const blender::ViewLayer *const b_view_layer = DEG_get_evaluated_view_layer(&b_depsgraph);
-  for (const blender::ViewLayerAOV &b_aov : b_view_layer->aovs) {
+  const blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(&b_depsgraph);
+  for (const blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
     if ((b_aov.flag & blender::AOV_CONFLICT) != 0) {
       continue;
     }
@@ -1818,7 +1818,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
                              bool update_all,
                              bool update_time)
 {
-  Background *background = scene->background;
+  Background &background = *scene->background;
   Integrator *integrator = scene->integrator;
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene->id);
   blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
@@ -1922,7 +1922,7 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       visibility |= get_boolean(cvisibility, "scatter") ? PATH_RAY_VISIBILITY_VOLUME_SCATTER :
                                                           PATH_RAY_VISIBILITY_NONE;
 
-      background->set_visibility(visibility);
+      background.set_visibility(visibility);
     }
 
     resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
@@ -1957,25 +1957,25 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
     integrator->set_ao_distance(10.0f);
   }
 
-  background->set_transparent((b_scene->r.alphamode & blender::R_ALPHAPREMUL) != 0);
+  background.set_transparent((b_scene->r.alphamode & blender::R_ALPHAPREMUL) != 0);
 
-  if (background->get_transparent()) {
-    background->set_transparent_glass(get_boolean(cscene, "film_transparent_glass"));
-    background->set_transparent_roughness_threshold(
+  if (background.get_transparent()) {
+    background.set_transparent_glass(get_boolean(cscene, "film_transparent_glass"));
+    background.set_transparent_roughness_threshold(
         get_float(cscene, "film_transparent_roughness"));
   }
   else {
-    background->set_transparent_glass(false);
-    background->set_transparent_roughness_threshold(0.0f);
+    background.set_transparent_glass(false);
+    background.set_transparent_roughness_threshold(0.0f);
   }
 
-  background->set_use_shader(view_layer.use_background_shader ||
-                             viewport_parameters.use_custom_shader());
+  background.set_use_shader(view_layer.use_background_shader ||
+                            viewport_parameters.use_custom_shader());
 
-  background->set_lightgroup(
+  background.set_lightgroup(
       ustring((b_world && b_world->lightgroup) ? b_world->lightgroup->name : ""));
 
-  background->tag_update(*scene);
+  background.tag_update(*scene);
 }
 
 /* Sync Lights */

@@ -58,11 +58,11 @@ void ParticleSystemManager::device_update_particles(const Device & /*unused*/,
 
   int i = 1;
   for (size_t j = 0; j < scene.particle_systems.size(); j++) {
-    const ParticleSystem *psys = scene.particle_systems[j];
+    const ParticleSystem &psys = *scene.particle_systems[j];
 
-    for (size_t k = 0; k < psys->particles.size(); k++) {
+    for (size_t k = 0; k < psys.particles.size(); k++) {
       /* pack in texture */
-      const Particle &pa = psys->particles[k];
+      const Particle &pa = psys.particles[k];
 
       kparticles[i].index = pa.index;
       kparticles[i].age = pa.age;

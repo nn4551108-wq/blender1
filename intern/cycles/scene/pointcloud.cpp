@@ -97,10 +97,10 @@ void PointCloud::add_builtin_attributes()
 
 void PointCloud::resize(const int numpoints)
 {
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  attr_P->resize(numpoints);
-  Attribute *attr_R = attributes.add(ATTR_STD_RADIUS);
-  attr_R->resize(numpoints);
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  attr_P.resize(numpoints);
+  Attribute &attr_R = *attributes.add(ATTR_STD_RADIUS);
+  attr_R.resize(numpoints);
   shader.resize(numpoints);
   attributes.resize();
 
@@ -132,15 +132,14 @@ void PointCloud::copy_center_to_motion_step(const int motion_step)
   const int attr_step = motion_step + 1;
   const size_t numpoints = num_points();
 
-  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
-  if (attr_P->has_motion()) {
-    std::copy_n(
-        get_position().data(), numpoints, attr_P->data_for_write<packed_float3>(attr_step));
+  Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
+  if (attr_P.has_motion()) {
+    std::copy_n(get_position().data(), numpoints, attr_P.data_for_write<packed_float3>(attr_step));
   }
 
-  Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
-  if (attr_R->has_motion()) {
-    std::copy_n(get_radius().data(), numpoints, attr_R->data_for_write<float>(attr_step));
+  Attribute &attr_R = *attributes.find(ATTR_STD_RADIUS);
+  if (attr_R.has_motion()) {
+    std::copy_n(get_radius().data(), numpoints, attr_R.data_for_write<float>(attr_step));
   }
 
   /* Gaussian splat attributes. */
@@ -257,13 +256,13 @@ void PointCloud::apply_transform(const Transform &tfm, const bool apply_to_motio
   }
 
   if (apply_to_motion) {
-    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
     Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
 
-    if (attr_P->has_motion()) {
+    if (attr_P.has_motion()) {
       const bool has_motion_radius = attr_R->has_motion();
-      for (int step = 1; step <= int(attr_P->motion.size()); step++) {
-        packed_float3 *motion_P = attr_P->data_for_write<packed_float3>(step);
+      for (int step = 1; step <= int(attr_P.motion.size()); step++) {
+        packed_float3 *motion_P = attr_P.data_for_write<packed_float3>(step);
         float *motion_R = has_motion_radius ? attr_R->data_for_write<float>(step) : nullptr;
         for (size_t i = 0; i < numpoints; i++) {
           motion_P[i] = transform_point(&tfm, motion_P[i]);
@@ -290,10 +289,10 @@ void PointCloud::pack(const Scene &scene, span<uint> packed_shader)
   for (size_t i = 0; i < numpoints; i++) {
     if (last_shader != shader_data[i]) {
       last_shader = shader_data[i];
-      const Shader *shader = (last_shader < used_shaders.size()) ?
-                                 static_cast<Shader *>(used_shaders[last_shader]) :
-                                 default_shader;
-      shader_id = scene.shader_manager->get_shader_id(*shader);
+      const Shader &shader = *((last_shader < used_shaders.size()) ?
+                                   static_cast<Shader *>(used_shaders[last_shader]) :
+                                   default_shader);
+      shader_id = scene.shader_manager->get_shader_id(shader);
     }
     packed_shader[i] = shader_id;
   }
@@ -348,16 +347,16 @@ void PointCloud::update_gsplat_radii()
     }
   });
 
-  Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
-  if (attr_R->has_motion()) {
-    for (int step = 1; step <= int(attr_R->motion.size()); step++) {
+  Attribute &attr_R = *attributes.find(ATTR_STD_RADIUS);
+  if (attr_R.has_motion()) {
+    for (int step = 1; step <= int(attr_R.motion.size()); step++) {
       const float4 *motion_radiance_base = attr_radiance_base->has_motion() ?
                                                attr_radiance_base->data<float4>(step) :
                                                radiance_base_data;
       const packed_float3 *motion_scale = attr_scale->has_motion() ?
                                               attr_scale->data<packed_float3>(step) :
                                               scale_data;
-      float *motion_R = attr_R->data_for_write<float>(step);
+      float *motion_R = attr_R.data_for_write<float>(step);
       parallel_for(
           blocked_range<size_t>(0, num_points(), 32), [&](const blocked_range<size_t> &r) {
             for (size_t i = r.begin(); i != r.end(); i++) {

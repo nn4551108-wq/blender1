@@ -165,8 +165,8 @@ void GeometryManager::update_svm_attributes(
   size_t attr_map_size = 0;
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry *geom = scene.geometry[i];
-    geom->attr_map_offset = attr_map_size;
+    Geometry &geom = *scene.geometry[i];
+    geom.attr_map_offset = attr_map_size;
 
     size_t attr_count = 0;
     if (use_osl) {
@@ -214,11 +214,11 @@ void GeometryManager::update_svm_attributes(
   memset(attr_map.data(), 0, attr_map.size_bytes());
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    const Geometry *geom = scene.geometry[i];
+    const Geometry &geom = *scene.geometry[i];
     const AttributeRequestSet &attributes = geom_attributes[i];
 
     /* set geometry attributes */
-    size_t index = geom->attr_map_offset;
+    size_t index = geom.attr_map_offset;
 
     for (const AttributeRequest &req : attributes.requests) {
       uint64_t id;
@@ -640,8 +640,8 @@ void GeometryManager::device_update_attributes(Device &device,
   object_attribute_values.reserve(scene.objects.size());
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
-    Object *object = scene.objects[i];
-    Geometry &geom = *object->geometry;
+    Object &object = *scene.objects[i];
+    Geometry &geom = *object.geometry;
     const size_t geom_idx = geom.index;
 
     assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == &geom);
@@ -652,8 +652,8 @@ void GeometryManager::device_update_attributes(Device &device,
     AttributeRequestSet &attributes = object_attributes[i];
     AttributeSet &values = object_attribute_values[i];
 
-    for (size_t j = 0; j < object->attributes.size(); j++) {
-      const ParamValue &param = object->attributes[j];
+    for (size_t j = 0; j < object.attributes.size(); j++) {
+      const ParamValue &param = object.attributes[j];
 
       /* add attributes that are requested and not already handled by the mesh */
       if (geom_requests.find(param.name()) && !geom.attributes.find(param.name())) {

@@ -40,8 +40,8 @@ OIDNDenoiser::OIDNDenoiser(Device *denoiser_device, const DenoiseParams &params)
 #ifdef WITH_OPENIMAGEDENOISE
 static bool oidn_progress_monitor_function(void *user_ptr, double /*n*/)
 {
-  const OIDNDenoiser *oidn_denoiser = reinterpret_cast<OIDNDenoiser *>(user_ptr);
-  return !oidn_denoiser->is_cancelled();
+  const OIDNDenoiser &oidn_denoiser = *reinterpret_cast<OIDNDenoiser *>(user_ptr);
+  return !oidn_denoiser.is_cancelled();
 }
 
 class OIDNPass {
@@ -640,9 +640,9 @@ bool OIDNDenoiser::denoise_run(OIDNDenoiseContext &context, const PassType pass_
 
 static unique_ptr<DeviceQueue> create_device_queue(const RenderBuffers &render_buffers)
 {
-  Device *device = render_buffers.buffer.device;
-  if (device->info.has_gpu_queue) {
-    return device->gpu_queue_create();
+  Device &device = *render_buffers.buffer.device;
+  if (device.info.has_gpu_queue) {
+    return device.gpu_queue_create();
   }
   return nullptr;
 }

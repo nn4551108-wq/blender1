@@ -176,10 +176,10 @@ bool CUDADevice::check_peer_access(Device *peer_device)
     return false;
   }
 
-  CUDADevice *const peer_device_cuda = static_cast<CUDADevice *>(peer_device);
+  CUDADevice &peer_device_cuda = *static_cast<CUDADevice *>(peer_device);
 
   int can_access = 0;
-  cuda_assert(cuDeviceCanAccessPeer(&can_access, cuDevice, peer_device_cuda->cuDevice));
+  cuda_assert(cuDeviceCanAccessPeer(&can_access, cuDevice, peer_device_cuda.cuDevice));
   if (can_access == 0) {
     return false;
   }
@@ -188,7 +188,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
   cuda_assert(cuDeviceGetP2PAttribute(&can_access,
                                       CU_DEVICE_P2P_ATTRIBUTE_CUDA_ARRAY_ACCESS_SUPPORTED,
                                       cuDevice,
-                                      peer_device_cuda->cuDevice));
+                                      peer_device_cuda.cuDevice));
   if (can_access == 0) {
     return false;
   }
@@ -196,7 +196,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
   // Enable peer access in both directions
   {
     const CUDAContextScope scope(this);
-    CUresult result = cuCtxEnablePeerAccess(peer_device_cuda->cuContext, 0);
+    CUresult result = cuCtxEnablePeerAccess(peer_device_cuda.cuContext, 0);
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED) {
       set_error(string_printf("Failed to enable peer access on CUDA context (%s)",
                               cuewErrorString(result)));
@@ -204,7 +204,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
     }
   }
   {
-    const CUDAContextScope scope(peer_device_cuda);
+    const CUDAContextScope scope(&peer_device_cuda);
     CUresult result = cuCtxEnablePeerAccess(cuContext, 0);
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED) {
       set_error(string_printf("Failed to enable peer access on CUDA context (%s)",

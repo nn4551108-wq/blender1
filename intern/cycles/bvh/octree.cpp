@@ -253,13 +253,13 @@ void Octree::evaluate_volume_density(Device &device,
 
 float Octree::volume_scale(const Object &object) const
 {
-  const Geometry *geom = object.get_geometry();
-  if (geom->is_volume()) {
-    const Volume *volume = static_cast<const Volume *>(geom);
-    if (volume->get_object_space()) {
+  const Geometry &geom = *object.get_geometry();
+  if (geom.is_volume()) {
+    const Volume &volume = static_cast<const Volume &>(geom);
+    if (volume.get_object_space()) {
       /* The density changes with object scale, we scale the density accordingly in the final
        * render. */
-      if (volume->transform_applied) {
+      if (volume.transform_applied) {
         const float3 unit = normalize(one_float3());
         return 1.0f / len(transform_direction(&object.get_tfm(), unit));
       }
@@ -267,7 +267,7 @@ float Octree::volume_scale(const Object &object) const
     else {
       /* The density does not change with object scale, we scale the node in the viewport to it's
        * true size. */
-      if (!volume->transform_applied) {
+      if (!volume.transform_applied) {
         const float3 unit = normalize(one_float3());
         return len(transform_direction(&object.get_tfm(), unit));
       }
@@ -275,7 +275,7 @@ float Octree::volume_scale(const Object &object) const
   }
   else {
     /* TODO(weizhen): use the maximal scale of all instances. */
-    if (!geom->transform_applied) {
+    if (!geom.transform_applied) {
       const float3 unit = normalize(one_float3());
       return len(transform_direction(&object.get_tfm(), unit));
     }

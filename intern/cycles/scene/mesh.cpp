@@ -354,8 +354,8 @@ void Mesh::add_builtin_attributes()
 
 void Mesh::resize_mesh(const int numverts, const int numtris)
 {
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  attr_P->resize(numverts);
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  attr_P.resize(numverts);
   triangles.resize(numtris * 3);
   shader.resize(numtris);
   smooth.resize(numtris);
@@ -596,12 +596,12 @@ void Mesh::apply_transform(const Transform &tfm, const bool apply_to_motion)
   }
 
   if (apply_to_motion) {
-    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
 
-    if (attr_P->has_motion()) {
+    if (attr_P.has_motion()) {
       const size_t num_verts = this->num_verts();
-      for (int step = 1; step <= int(attr_P->motion.size()); step++) {
-        packed_float3 *vert_step = attr_P->data_for_write<packed_float3>(step);
+      for (int step = 1; step <= int(attr_P.motion.size()); step++) {
+        packed_float3 *vert_step = attr_P.data_for_write<packed_float3>(step);
         for (size_t i = 0; i < num_verts; i++) {
           vert_step[i] = transform_point(&tfm, vert_step[i]);
         }
@@ -660,10 +660,10 @@ void Mesh::add_vertex_normals()
   /* static vertex normals */
   if (!attributes.find(ATTR_STD_VERTEX_NORMAL) && triangles_size) {
     /* get attributes */
-    Attribute *attr_vN = attributes.add(ATTR_STD_VERTEX_NORMAL);
+    Attribute &attr_vN = *attributes.add(ATTR_STD_VERTEX_NORMAL);
 
     const span<const packed_float3> verts_ptr = get_position();
-    packed_normal *vN = attr_vN->data_for_write<packed_normal>();
+    packed_normal *vN = attr_vN.data_for_write<packed_normal>();
 
     /* compute vertex normals */
     vector<float3> vN_float(verts_size, zero_float3());
@@ -730,8 +730,8 @@ void Mesh::add_vertex_normals()
   /* subd vertex normals */
   if (!subd_attributes.find(ATTR_STD_VERTEX_NORMAL) && get_num_subd_faces()) {
     /* get attributes */
-    Attribute *attr_vN = subd_attributes.add(ATTR_STD_VERTEX_NORMAL);
-    packed_normal *vN = attr_vN->data_for_write<packed_normal>();
+    Attribute &attr_vN = *subd_attributes.add(ATTR_STD_VERTEX_NORMAL);
+    packed_normal *vN = attr_vN.data_for_write<packed_normal>();
 
     /* compute vertex normals */
     vector<float3> vN_float(verts_size, zero_float3());
@@ -765,10 +765,10 @@ void Mesh::add_undisplaced(const Scene &scene)
       !attributes.find(ATTR_STD_POSITION_UNDISPLACED))
   {
     /* Copy position to attribute. */
-    Attribute *attr = attributes.add(ATTR_STD_POSITION_UNDISPLACED);
+    Attribute &attr = *attributes.add(ATTR_STD_POSITION_UNDISPLACED);
 
-    size_t size = attr->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_float3);
-    std::copy_n(get_position().data(), size, attr->data_for_write<packed_float3>());
+    size_t size = attr.buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_float3);
+    std::copy_n(get_position().data(), size, attr.data_for_write<packed_float3>());
   }
 
   if (need_attribute(scene, ATTR_STD_NORMAL_UNDISPLACED) &&
@@ -807,8 +807,8 @@ void Mesh::update_generated(const Scene &scene)
     if (attr_P) {
       const size_t verts_size = attr_P->size;
       const span<const packed_float3> verts = attr_P->data_span<packed_float3>();
-      Attribute *attr_generated = attrs.add(ATTR_STD_GENERATED);
-      packed_float3 *generated = attr_generated->data_for_write<packed_float3>();
+      Attribute &attr_generated = *attrs.add(ATTR_STD_GENERATED);
+      packed_float3 *generated = attr_generated.data_for_write<packed_float3>();
       for (size_t i = 0; i < verts_size; ++i) {
         generated[i] = verts[i];
       }
@@ -892,10 +892,10 @@ void Mesh::pack_shaders(const Scene &scene, span<uint> tri_shader)
     if (new_shader != last_shader || last_smooth != new_smooth) {
       last_shader = new_shader;
       last_smooth = new_smooth;
-      const Shader *shader = (last_shader < used_shaders.size()) ?
-                                 static_cast<Shader *>(used_shaders[last_shader]) :
-                                 scene.default_surface;
-      shader_id = scene.shader_manager->get_shader_id(*shader, last_smooth);
+      const Shader &shader = *((last_shader < used_shaders.size()) ?
+                                   static_cast<Shader *>(used_shaders[last_shader]) :
+                                   scene.default_surface);
+      shader_id = scene.shader_manager->get_shader_id(shader, last_smooth);
     }
 
     tri_shader[i] = shader_id;

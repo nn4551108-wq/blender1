@@ -111,8 +111,8 @@ ccl_device_inline void film_get_pass_pixel_depth(const ccl_global KernelFilmConv
 
   const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const float f = *in;
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const float f = in;
 
   pixel[0] = (f == 0.0f) ? 1e10f : f * scale_exposure;
 }
@@ -127,8 +127,8 @@ ccl_device_inline void film_get_pass_pixel_mist(const ccl_global KernelFilmConve
 
   const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const float f = *in;
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const float f = in;
 
   /* Note that we accumulate 1 - mist in the kernel to avoid having to
    * track the mist values in the integrator state. */
@@ -148,8 +148,8 @@ ccl_device_inline void film_get_pass_pixel_sample_count(
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const float f = *in;
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const float f = in;
 
   pixel[0] = __float_as_uint(f) * kfilm_convert->scale;
 }
@@ -164,11 +164,11 @@ ccl_device_inline void film_get_pass_pixel_volume_majorant(
 
   const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const ccl_global float *count = buffer + kfilm_convert->pass_divide;
-  const float f = *in;
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const ccl_global float &count = buffer[kfilm_convert->pass_divide];
+  const float f = in;
 
-  pixel[0] = (*count != 0.0f) ? expf(-(f * scale_exposure) / *count) : 0.0f;
+  pixel[0] = (count != 0.0f) ? expf(-(f * scale_exposure) / count) : 0.0f;
 }
 
 ccl_device_inline void film_get_pass_pixel_rgbe(const ccl_global KernelFilmConvert *ccl_restrict
@@ -179,8 +179,8 @@ ccl_device_inline void film_get_pass_pixel_rgbe(const ccl_global KernelFilmConve
   kernel_assert(kfilm_convert->num_components >= 1);
   kernel_assert(kfilm_convert->pass_offset != PASS_UNUSED);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const float3 f = rgbe_to_rgb(RGBE(*in));
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const float3 f = rgbe_to_rgb(RGBE(in));
 
   pixel[0] = f.x;
   pixel[1] = f.y;
@@ -197,8 +197,8 @@ ccl_device_inline void film_get_pass_pixel_float(const ccl_global KernelFilmConv
 
   const float scale_exposure = film_get_scale_exposure(*kfilm_convert, buffer);
 
-  const ccl_global float *in = buffer + kfilm_convert->pass_offset;
-  const float f = *in;
+  const ccl_global float &in = buffer[kfilm_convert->pass_offset];
+  const float f = in;
 
   pixel[0] = f * scale_exposure;
 }

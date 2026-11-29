@@ -163,17 +163,17 @@ LightTreeEmitter::LightTreeEmitter(const Scene *scene,
     measure.bcone.axis = -safe_normalize(transform_get_column(object->get_tfm(), 2));
 
     if (lamp->is_area_light()) {
-      const AreaLight *light = static_cast<const AreaLight *>(lamp);
+      const AreaLight &light = *static_cast<const AreaLight *>(lamp);
       measure.bcone.theta_o = 0;
-      measure.bcone.theta_e = light->get_spread() * 0.5f;
+      measure.bcone.theta_e = light.get_spread() * 0.5f;
 
       /* For an area light, sizeu and sizev determine the 2 dimensions of the area light,
        * while axisu and axisv determine the orientation of the 2 dimensions.
        * We want to add all 4 corners to our bounding box. */
       const float3 axisu = transform_get_column(object->get_tfm(), 0);
       const float3 axisv = transform_get_column(object->get_tfm(), 1);
-      const float3 half_extentu = 0.5f * light->get_sizeu() * axisu;
-      const float3 half_extentv = 0.5f * light->get_sizev() * axisv;
+      const float3 half_extentu = 0.5f * light.get_sizeu() * axisu;
+      const float3 half_extentv = 0.5f * light.get_sizev() * axisv;
       measure.bbox.grow(centroid + half_extentu + half_extentv);
       measure.bbox.grow(centroid + half_extentu - half_extentv);
       measure.bbox.grow(centroid - half_extentu + half_extentv);
@@ -348,8 +348,8 @@ LightTreeNode *LightTree::build(const Scene &scene, DeviceScene &dscene)
   uint *object_offsets = dscene.object_lookup_offset.alloc(scene.objects.size());
   emitters_.reserve(num_triangles + num_local_lights + num_distant_lights);
   for (LightTreeEmitter &emitter : mesh_lights_) {
-    const Object *object = scene.objects[emitter.object_id];
-    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+    const Object &object = *scene.objects[emitter.object_id];
+    Mesh *mesh = static_cast<Mesh *>(object.get_geometry());
     emitter.root = create_node(LightTreeMeasure::empty, 0);
 
     auto map_it = unique_mesh.find(mesh);

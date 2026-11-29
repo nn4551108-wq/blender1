@@ -410,19 +410,19 @@ ShaderNodeType ImageTextureNode::shader_node_type() const
 void ImageTextureNode::update_images(const SVMCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager *image_manager = compiler.scene->image_manager.get();
-    const bool use_cache = image_manager->get_use_texture_cache();
+    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    const bool use_cache = image_manager.get_use_texture_cache();
 
     if (!use_cache) {
       cull_tiles(*compiler.scene, compiler.current_graph);
     }
 
-    handle = image_manager->add_image(filename.string(), image_params(), tiles);
+    handle = image_manager.add_image(filename.string(), image_params(), tiles);
 
-    if (use_cache && !tiles.empty() && !image_manager->get_auto_texture_cache()) {
+    if (use_cache && !tiles.empty() && !image_manager.get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(compiler.progress)) {
         cull_tiles(*compiler.scene, compiler.current_graph);
-        handle = image_manager->add_image(filename.string(), image_params(), tiles);
+        handle = image_manager.add_image(filename.string(), image_params(), tiles);
       }
     }
   }
@@ -499,19 +499,19 @@ void ImageTextureNode::compile(OSLCompiler &compiler)
 
   if (handle.empty()) {
     cull_tiles(*compiler.scene, compiler.current_graph);
-    ImageManager *image_manager = compiler.scene->image_manager.get();
-    const bool use_cache = image_manager->get_use_texture_cache();
+    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    const bool use_cache = image_manager.get_use_texture_cache();
 
     if (!use_cache) {
       cull_tiles(*compiler.scene, compiler.current_graph);
     }
 
-    handle = image_manager->add_image(filename.string(), image_params(), tiles);
+    handle = image_manager.add_image(filename.string(), image_params(), tiles);
 
-    if (use_cache && !tiles.empty() && !image_manager->get_auto_texture_cache()) {
+    if (use_cache && !tiles.empty() && !image_manager.get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(*compiler.progress)) {
         cull_tiles(*compiler.scene, compiler.current_graph);
-        handle = image_manager->add_image(filename.string(), image_params(), tiles);
+        handle = image_manager.add_image(filename.string(), image_params(), tiles);
       }
     }
   }
@@ -621,8 +621,8 @@ void EnvironmentTextureNode::attributes(Shader &shader, AttributeRequestSet &att
 void EnvironmentTextureNode::update_images(const SVMCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager *image_manager = compiler.scene->image_manager.get();
-    handle = image_manager->add_image(filename.string(), image_params());
+    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    handle = image_manager.add_image(filename.string(), image_params());
   }
 
   const ImageMetaData metadata = handle.metadata(compiler.progress);
@@ -666,8 +666,8 @@ void EnvironmentTextureNode::compile(SVMCompiler &compiler)
 void EnvironmentTextureNode::compile(OSLCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager *image_manager = compiler.scene->image_manager.get();
-    handle = image_manager->add_image(filename.string(), image_params());
+    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    handle = image_manager.add_image(filename.string(), image_params());
   }
 
   tex_mapping.compile(compiler);
@@ -1093,7 +1093,7 @@ void SkyTextureNode::compile(OSLCompiler &compiler)
                                    aerosol_density,
                                    ozone_density);
     /* Sky texture image parameters */
-    ImageManager *image_manager = compiler.scene->image_manager.get();
+    ImageManager &image_manager = *compiler.scene->image_manager.get();
     ImageParams impar;
     impar.interpolation = INTERPOLATION_LINEAR;
     impar.extension = EXTENSION_EXTEND;
@@ -1107,7 +1107,7 @@ void SkyTextureNode::compile(OSLCompiler &compiler)
                                                             air_density,
                                                             aerosol_density,
                                                             ozone_density);
-      handle = image_manager->add_image(std::move(loader), impar);
+      handle = image_manager.add_image(std::move(loader), impar);
     }
 
     compiler.parameter_texture("filename", handle);
@@ -2060,8 +2060,8 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
     }
   }
   else {
-    ShaderInput *in = inputs[0];
-    ShaderNode &prev = *in->link->parent;
+    ShaderInput &in = *inputs[0];
+    ShaderNode &prev = *in.link->parent;
 
     /* no-op conversion of A to B to A */
     if (prev.type == get_node_types()[to][from]) {

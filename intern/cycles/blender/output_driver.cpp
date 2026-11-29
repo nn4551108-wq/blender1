@@ -35,11 +35,11 @@ bool BlenderOutputDriver::read_render_tile(const Tile &tile)
     return false;
   }
 
-  const blender::RenderLayer *b_rlay = b_rr->layers.first();
+  const blender::RenderLayer &b_rlay = *b_rr->layers.first();
 
   /* Copy each pass.
    * TODO:copy only the required ones for better performance? */
-  for (const blender::RenderPass &b_pass : b_rlay->passes) {
+  for (const blender::RenderPass &b_pass : b_rlay.passes) {
     if (b_pass.ibuf && b_pass.ibuf->float_data()) {
       const float *rect = b_pass.ibuf->float_data();
       tile.set_pass_pixels(b_pass.name, b_pass.channels, rect);
@@ -97,12 +97,12 @@ void BlenderOutputDriver::write_render_tile(const Tile &tile)
     return;
   }
 
-  blender::RenderLayer *b_rlay = b_rr->layers.first();
+  blender::RenderLayer &b_rlay = *b_rr->layers.first();
 
   vector<float> pixels(static_cast<size_t>(tile.size.x) * tile.size.y * 4);
 
   /* Copy each pass. */
-  for (blender::RenderPass &b_pass : b_rlay->passes) {
+  for (blender::RenderPass &b_pass : b_rlay.passes) {
     if (!tile.get_pass_pixels(b_pass.name, b_pass.channels, pixels.data())) {
       memset(pixels.data(), 0, pixels.size() * sizeof(float));
     }

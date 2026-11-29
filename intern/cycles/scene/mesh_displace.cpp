@@ -34,11 +34,11 @@ static int fill_shader_input(const Scene &scene,
   for (int i = 0; i < num_triangles; i++) {
     const Mesh::Triangle t = mesh.get_triangle(i);
     const int shader_index = mesh_shaders[i];
-    const Shader *shader = (shader_index < mesh_used_shaders.size()) ?
-                               static_cast<Shader *>(mesh_used_shaders[shader_index]) :
-                               scene.default_surface;
+    const Shader &shader = *((shader_index < mesh_used_shaders.size()) ?
+                                 static_cast<Shader *>(mesh_used_shaders[shader_index]) :
+                                 scene.default_surface);
 
-    if (!shader->has_displacement || shader->get_displacement_method() == DISPLACE_BUMP) {
+    if (!shader.has_displacement || shader.get_displacement_method() == DISPLACE_BUMP) {
       continue;
     }
 
@@ -106,11 +106,11 @@ static void read_shader_output(const Scene &scene,
   for (int i = 0; i < num_triangles; i++) {
     const Mesh::Triangle t = mesh.get_triangle(i);
     const int shader_index = mesh_shaders[i];
-    const Shader *shader = (shader_index < mesh_used_shaders.size()) ?
-                               static_cast<Shader *>(mesh_used_shaders[shader_index]) :
-                               scene.default_surface;
+    const Shader &shader = *((shader_index < mesh_used_shaders.size()) ?
+                                 static_cast<Shader *>(mesh_used_shaders[shader_index]) :
+                                 scene.default_surface);
 
-    if (!shader->has_displacement || shader->get_displacement_method() == DISPLACE_BUMP) {
+    if (!shader.has_displacement || shader.get_displacement_method() == DISPLACE_BUMP) {
       continue;
     }
 
@@ -427,12 +427,12 @@ bool GeometryManager::displace(Device &device,
     if (!need_recompute_all_vertex_normals) {
       for (size_t i = 0; i < num_triangles; i++) {
         const int shader_index = mesh.shader[i];
-        const Shader *shader = (shader_index < mesh.used_shaders.size()) ?
-                                   static_cast<Shader *>(mesh.used_shaders[shader_index]) :
-                                   scene.default_surface;
+        const Shader &shader = *((shader_index < mesh.used_shaders.size()) ?
+                                     static_cast<Shader *>(mesh.used_shaders[shader_index]) :
+                                     scene.default_surface);
 
-        tri_recompute[i] = shader->has_displacement &&
-                           shader->get_displacement_method() == DISPLACE_TRUE;
+        tri_recompute[i] = shader.has_displacement &&
+                           shader.get_displacement_method() == DISPLACE_TRUE;
       }
     }
 

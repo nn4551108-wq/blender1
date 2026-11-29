@@ -60,10 +60,10 @@ void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyB
         if ((std != ATTR_STD_NONE && _geom->need_attribute(scene, std)) ||
             _geom->need_attribute(scene, name))
         {
-          Attribute *const attr = (std != ATTR_STD_NONE) ?
-                                      _geom->attributes.add(std) :
-                                      _geom->attributes.add(name, TypeFloat, ATTR_ELEMENT_VOXEL);
-          attr->data_voxel_for_write() = openvdbAsset->GetImageHandle();
+          Attribute &attr = *((std != ATTR_STD_NONE) ?
+                                  _geom->attributes.add(std) :
+                                  _geom->attributes.add(name, TypeFloat, ATTR_ELEMENT_VOXEL));
+          attr.data_voxel_for_write() = openvdbAsset->GetImageHandle();
         }
       }
     }

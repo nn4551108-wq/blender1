@@ -424,7 +424,7 @@ fresnel_generalized_schlick(const ccl_private FresnelGeneralizedSchlick &fresnel
 
 ccl_device_forceinline Spectrum
 fresnel_dielectric_thinfilm(KernelGlobals kg,
-                            const ccl_private FresnelThinFilm *thin_film,
+                            const ccl_private FresnelThinFilm &thin_film,
                             const float ior,
                             const float cos_theta_i,
                             ccl_private float *r_cos_theta_t)
@@ -434,8 +434,8 @@ fresnel_dielectric_thinfilm(KernelGlobals kg,
     GET_SPECTRUM_CHANNEL(F, i) = fresnel_iridescence_channel<false>(kg,
                                                                     i,
                                                                     1.0f,
-                                                                    thin_film->thickness,
-                                                                    thin_film->ior,
+                                                                    thin_film.thickness,
+                                                                    thin_film.ior,
                                                                     ior,
                                                                     0.0f,
                                                                     -1.0f,
@@ -447,7 +447,7 @@ fresnel_dielectric_thinfilm(KernelGlobals kg,
 
 ccl_device_forceinline Spectrum
 fresnel_conductor_thinfilm(KernelGlobals kg,
-                           const ccl_private FresnelThinFilm *thin_film,
+                           const ccl_private FresnelThinFilm &thin_film,
                            const ccl_private complex<Spectrum> &ior,
                            const float cos_theta_i)
 {
@@ -456,7 +456,7 @@ fresnel_conductor_thinfilm(KernelGlobals kg,
     const float n = GET_SPECTRUM_CHANNEL(ior.re, i);
     const float k = GET_SPECTRUM_CHANNEL(ior.im, i);
     GET_SPECTRUM_CHANNEL(F, i) = fresnel_iridescence_channel<true>(
-        kg, i, 1.0f, thin_film->thickness, thin_film->ior, n, k, -1.0f, cos_theta_i, nullptr);
+        kg, i, 1.0f, thin_film.thickness, thin_film.ior, n, k, -1.0f, cos_theta_i, nullptr);
   }
   return F;
 }
@@ -522,13 +522,13 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
 
   /* Fresnel types that support thin film. */
   kernel_assert(fresnel_type & MicrofacetFresnel::SUPPORT_THIN_FILM);
-  ccl_private FresnelThinFilm *thin_film = (ccl_private FresnelThinFilm *)fresnel_;
+  ccl_private FresnelThinFilm &thin_film = *(ccl_private FresnelThinFilm *)fresnel_;
 
-  const bool thin_film_valid = thin_film->valid();
+  const bool thin_film_valid = thin_film.valid();
   if (!thin_film_valid) {
-    thin_film->weight = 0.0f;
+    thin_film.weight = 0.0f;
   }
-  const bool need_base_fresnel = thin_film->weight < 1.0f;
+  const bool need_base_fresnel = thin_film.weight < 1.0f;
 
   Spectrum F_thinfilmed = zero_spectrum();
   Spectrum F = zero_spectrum();
@@ -559,14 +559,14 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
       break;
     }
     case MicrofacetFresnel::GENERALIZED_SCHLICK: {
-      ccl_private FresnelGeneralizedSchlick *fresnel = (ccl_private FresnelGeneralizedSchlick *)
-          fresnel_;
+      ccl_private FresnelGeneralizedSchlick &fresnel = *(
+          ccl_private FresnelGeneralizedSchlick *)fresnel_;
 
       if (thin_film_valid) {
         /* Iridescence doesn't combine well with the general case. We only expose it through the
          * Principled BSDF for now, so it's fine to not support custom exponents and F90. */
-        kernel_assert(fresnel->exponent < 0.0f);
-        kernel_assert(fresnel->f90 == one_spectrum());
+        kernel_assert(fresnel.exponent < 0.0f);
+        kernel_assert(fresnel.f90 == one_spectrum());
 
         F_thinfilmed = fresnel_dielectric_thinfilm(kg, thin_film, ior, cos_theta_i, r_cos_theta_t);
 
@@ -580,16 +580,16 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
           FOREACH_SPECTRUM_CHANNEL (i) {
             const float s = saturatef(
                 inverse_lerp(1.0f, F0_real, GET_SPECTRUM_CHANNEL(F_thinfilmed, i)));
-            const float factor = GET_SPECTRUM_CHANNEL(fresnel->f0, i) / F0_real;
+            const float factor = GET_SPECTRUM_CHANNEL(fresnel.f0, i) / F0_real;
             GET_SPECTRUM_CHANNEL(F_thinfilmed, i) *= mix(1.0f, factor, s);
           }
         }
       }
       if (need_base_fresnel) {
-        F = fresnel_generalized_schlick(*fresnel, ior, cos_theta_i, r_cos_theta_t);
+        F = fresnel_generalized_schlick(fresnel, ior, cos_theta_i, r_cos_theta_t);
       }
 
-      coeff *= fresnel->tint;
+      coeff *= fresnel.tint;
       break;
     }
 
@@ -608,7 +608,7 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
       break;
   }
 
-  return coeff * endvalue_preserving_mix(F, F_thinfilmed, thin_film->weight);
+  return coeff * endvalue_preserving_mix(F, F_thinfilmed, thin_film.weight);
 }
 
 ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
@@ -718,11 +718,11 @@ ccl_device Spectrum bsdf_microfacet_estimate_albedo(KernelGlobals kg,
     /* Use lookup tables for generalized Schlick reflection, otherwise assume smooth surface.
      * Note that even if the reflectance or transmittance would evaluate to zero for
      * #microfacet_fresnel, we still compute it because this contributes to albedo passes. */
-    ccl_private const FresnelGeneralizedSchlick *fresnel =
-        (ccl_private FresnelGeneralizedSchlick *)bsdf.fresnel;
+    ccl_private const FresnelGeneralizedSchlick &fresnel =
+        *(ccl_private FresnelGeneralizedSchlick *)bsdf.fresnel;
     const float rough = alpha_to_roughness_index(bsdf.alpha_x, bsdf.alpha_y);
     float s;
-    if (fresnel->exponent < 0.0f) {
+    if (fresnel.exponent < 0.0f) {
       const float z = ior_to_z_index(bsdf.ior);
       const float y = mu_to_y_index(cos_NI);
       s = lookup_table_read_3D(kg,
@@ -735,7 +735,7 @@ ccl_device Spectrum bsdf_microfacet_estimate_albedo(KernelGlobals kg,
                                GGX_GEN_SCHLICK_IOR_S_RES_IOR);
     }
     else {
-      const float z = 1.0f / (0.2f * fresnel->exponent + 1.0f);
+      const float z = 1.0f / (0.2f * fresnel.exponent + 1.0f);
       const float y = mu_to_y_index(cos_NI);
       s = lookup_table_read_3D(kg,
                                rough,
@@ -746,11 +746,11 @@ ccl_device Spectrum bsdf_microfacet_estimate_albedo(KernelGlobals kg,
                                GGX_GEN_SCHLICK_S_RES_MU,
                                GGX_GEN_SCHLICK_S_RES_IOR);
     }
-    coeff *= fresnel->tint * mix(fresnel->f0, fresnel->f90, s);
+    coeff *= fresnel.tint * mix(fresnel.f0, fresnel.f90, s);
     return coeff.sum();
   }
   else if (bsdf.fresnel_type == MicrofacetFresnel::F82_TINT) {
-    ccl_private const FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)bsdf.fresnel;
+    ccl_private const FresnelF82Tint &fresnel = *(ccl_private FresnelF82Tint *)bsdf.fresnel;
 
     const float rough = alpha_to_roughness_index(bsdf.alpha_x, bsdf.alpha_y);
     const float y = mu_to_y_index(cos_NI);
@@ -763,7 +763,7 @@ ccl_device Spectrum bsdf_microfacet_estimate_albedo(KernelGlobals kg,
                                          GGX_GEN_SCHLICK_S_RES_MU,
                                          GGX_GEN_SCHLICK_S_RES_IOR);
     /* TODO: Precompute B factor term and account for it here. */
-    const Spectrum reflectance = mix(fresnel->f0, one_spectrum(), s) * float(eval_reflection);
+    const Spectrum reflectance = mix(fresnel.f0, one_spectrum(), s) * float(eval_reflection);
     return reflectance;
   }
   else if ((bsdf.fresnel_type == MicrofacetFresnel::DIELECTRIC ||

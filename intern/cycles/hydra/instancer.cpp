@@ -38,9 +38,9 @@ void HdCyclesInstancer::Sync(HdSceneDelegate *sceneDelegate,
 
 void HdCyclesInstancer::SyncPrimvars()
 {
-  HdSceneDelegate *const sceneDelegate = GetDelegate();
+  HdSceneDelegate &sceneDelegate = *GetDelegate();
   const SdfPath &id = GetId();
-  const HdSceneIndexPrim prim = GetPrim(sceneDelegate, id);
+  const HdSceneIndexPrim prim = GetPrim(&sceneDelegate, id);
   HdPrimvarsSchema primvars = HdPrimvarsSchema::GetFromParent(prim.dataSource);
 
   auto read_array_primvar = [&](const TfToken &name, auto &out) {
@@ -87,7 +87,7 @@ void HdCyclesInstancer::SyncPrimvars()
     }
   }
 
-  sceneDelegate->GetRenderIndex().GetChangeTracker().MarkInstancerClean(id);
+  sceneDelegate.GetRenderIndex().GetChangeTracker().MarkInstancerClean(id);
 }
 
 VtMatrix4dArray HdCyclesInstancer::ComputeInstanceTransforms(const SdfPath &prototypeId) const

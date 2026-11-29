@@ -178,22 +178,22 @@ static bool xml_equal_string(const xml_node node, const char *name, const char *
 
 static void xml_read_camera(XMLReadState &state, const xml_node node)
 {
-  Camera *cam = state.scene->camera;
+  Camera &cam = *state.scene->camera;
 
   int width = -1;
   int height = -1;
   xml_read_int(width, node, "width");
   xml_read_int(height, node, "height");
 
-  cam->set_full_width(width);
-  cam->set_full_height(height);
+  cam.set_full_width(width);
+  cam.set_full_height(height);
 
-  xml_read_node(state, *cam, node);
+  xml_read_node(state, cam, node);
 
-  cam->set_matrix(state.tfm);
+  cam.set_matrix(state.tfm);
 
-  cam->need_flags_update = true;
-  cam->update(*state.scene);
+  cam.need_flags_update = true;
+  cam.update(*state.scene);
 }
 
 /* Shader */
@@ -281,9 +281,9 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
 
 #ifdef WITH_OSL
     if (node_name == "osl_shader") {
-      const ShaderManager *manager = state.scene->shader_manager.get();
+      const ShaderManager &manager = *state.scene->shader_manager.get();
 
-      if (manager->use_osl()) {
+      if (manager.use_osl()) {
         std::string filepath;
 
         if (xml_read_string(filepath, node, "src")) {
@@ -338,14 +338,14 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
     xml_read_node(graph_reader, *snode, node);
 
     if (node_name == "image_texture") {
-      ImageTextureNode *img = (ImageTextureNode *)snode;
-      const ustring filename(path_join(state.base, img->get_filename().string()));
-      img->set_filename(filename);
+      ImageTextureNode &img = *(ImageTextureNode *)snode;
+      const ustring filename(path_join(state.base, img.get_filename().string()));
+      img.set_filename(filename);
     }
     else if (node_name == "environment_texture") {
-      EnvironmentTextureNode *env = (EnvironmentTextureNode *)snode;
-      const ustring filename(path_join(state.base, env->get_filename().string()));
-      env->set_filename(filename);
+      EnvironmentTextureNode &env = *(EnvironmentTextureNode *)snode;
+      const ustring filename(path_join(state.base, env.get_filename().string()));
+      env.set_filename(filename);
     }
   }
 
@@ -367,8 +367,8 @@ static void xml_read_background(XMLReadState &state, const xml_node node)
   xml_read_node(state, *state.scene->background, node);
 
   /* Background Shader */
-  Shader *shader = state.scene->default_background;
-  xml_read_shader_graph(state, *shader, node);
+  Shader &shader = *state.scene->default_background;
+  xml_read_shader_graph(state, shader, node);
 }
 
 /* Mesh */
@@ -396,10 +396,10 @@ static Mesh *xml_add_mesh(Scene &scene, const Transform &tfm, Object *object)
 static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 {
   /* add mesh */
-  Mesh *mesh = xml_add_mesh(*state.scene, state.tfm, state.object);
-  array<Node *> used_shaders = mesh->get_used_shaders();
+  Mesh &mesh = *xml_add_mesh(*state.scene, state.tfm, state.object);
+  array<Node *> used_shaders = mesh.get_used_shaders();
   used_shaders.push_back_slow(state.shader);
-  mesh->set_used_shaders(used_shaders);
+  mesh.set_used_shaders(used_shaders);
 
   /* read state */
   const int shader = 0;
@@ -419,23 +419,23 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
   xml_read_int_array(nverts, node, "nverts");
 
   if (xml_equal_string(node, "subdivision", "catmull-clark")) {
-    mesh->set_subdivision_type(Mesh::SUBDIVISION_CATMULL_CLARK);
+    mesh.set_subdivision_type(Mesh::SUBDIVISION_CATMULL_CLARK);
   }
   else if (xml_equal_string(node, "subdivision", "linear")) {
-    mesh->set_subdivision_type(Mesh::SUBDIVISION_LINEAR);
+    mesh.set_subdivision_type(Mesh::SUBDIVISION_LINEAR);
   }
 
-  if (mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE) {
+  if (mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE) {
     /* create vertices */
 
     size_t num_triangles = 0;
     for (size_t i = 0; i < nverts.size(); i++) {
       num_triangles += nverts[i] - 2;
     }
-    mesh->resize_mesh(P.size(), num_triangles);
-    std::ranges::copy(P, mesh->get_position_for_write().begin());
+    mesh.resize_mesh(P.size(), num_triangles);
+    std::ranges::copy(P, mesh.get_position_for_write().begin());
 
-    int *triangles = mesh->get_triangles().data();
+    int *triangles = mesh.get_triangles().data();
 
     /* create triangles */
     int tri_index = 0;
@@ -459,17 +459,17 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
       index_offset += nverts[i];
     }
-    std::ranges::fill(mesh->get_smooth(), smooth);
-    std::ranges::fill(mesh->get_shader(), shader);
+    std::ranges::fill(mesh.get_smooth(), smooth);
+    std::ranges::fill(mesh.get_shader(), shader);
 
-    mesh->tag_triangles_modified();
-    mesh->tag_shader_modified();
-    mesh->tag_smooth_modified();
+    mesh.tag_triangles_modified();
+    mesh.tag_shader_modified();
+    mesh.tag_smooth_modified();
 
     /* Vertex normals */
     if (xml_read_float3_array(VN, node, Attribute::standard_name(ATTR_STD_VERTEX_NORMAL))) {
-      Attribute *attr = mesh->attributes.add(ATTR_STD_VERTEX_NORMAL);
-      packed_normal *fdata = attr->data_for_write<packed_normal>();
+      Attribute &attr = *mesh.attributes.add(ATTR_STD_VERTEX_NORMAL);
+      packed_normal *fdata = attr.data_for_write<packed_normal>();
 
       /* Loop over the normals */
       for (auto n : VN) {
@@ -482,8 +482,8 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
     if (xml_read_float_array(UV, node, "UV") ||
         xml_read_float_array(UV, node, Attribute::standard_name(ATTR_STD_UV)))
     {
-      Attribute *attr = mesh->attributes.add(ATTR_STD_UV);
-      float2 *fdata = attr->data_for_write<float2>();
+      Attribute &attr = *mesh.attributes.add(ATTR_STD_UV);
+      float2 *fdata = attr.data_for_write<float2>();
 
       /* Loop over the triangles */
       index_offset = 0;
@@ -509,8 +509,8 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
     /* Tangents */
     if (xml_read_float_array(T, node, Attribute::standard_name(ATTR_STD_UV_TANGENT))) {
-      Attribute *attr = mesh->attributes.add(ATTR_STD_UV_TANGENT);
-      packed_float3 *fdata = attr->data_for_write<packed_float3>();
+      Attribute &attr = *mesh.attributes.add(ATTR_STD_UV_TANGENT);
+      packed_float3 *fdata = attr.data_for_write<packed_float3>();
 
       /* Loop over the triangles */
       index_offset = 0;
@@ -535,8 +535,8 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
     /* Tangent signs */
     if (xml_read_float_array(TS, node, Attribute::standard_name(ATTR_STD_UV_TANGENT_SIGN))) {
-      Attribute *attr = mesh->attributes.add(ATTR_STD_UV_TANGENT_SIGN);
-      float *fdata = attr->data_for_write<float>();
+      Attribute &attr = *mesh.attributes.add(ATTR_STD_UV_TANGENT_SIGN);
+      float *fdata = attr.data_for_write<float>();
 
       /* Loop over the triangles */
       index_offset = 0;
@@ -561,25 +561,25 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
   }
   else {
     /* create vertices */
-    mesh->resize_mesh(P.size(), 0);
+    mesh.resize_mesh(P.size(), 0);
 
     size_t num_corners = 0;
     for (size_t i = 0; i < nverts.size(); i++) {
       num_corners += nverts[i];
     }
-    mesh->resize_subd_faces(nverts.size(), num_corners);
+    mesh.resize_subd_faces(nverts.size(), num_corners);
 
-    Attribute *subd_attr_P = mesh->subd_attributes.add(ATTR_STD_POSITION);
-    subd_attr_P->resize(P.size());
-    std::copy_n(P.data(), P.size(), subd_attr_P->data_for_write<packed_float3>());
+    Attribute &subd_attr_P = *mesh.subd_attributes.add(ATTR_STD_POSITION);
+    subd_attr_P.resize(P.size());
+    std::copy_n(P.data(), P.size(), subd_attr_P.data_for_write<packed_float3>());
 
-    int *subd_start_corner = mesh->get_subd_start_corner().data();
-    int *subd_num_corners = mesh->get_subd_num_corners().data();
-    int *subd_ptex_offset = mesh->get_subd_ptex_offset().data();
-    int *subd_face_corners = mesh->get_subd_face_corners().data();
+    int *subd_start_corner = mesh.get_subd_start_corner().data();
+    int *subd_num_corners = mesh.get_subd_num_corners().data();
+    int *subd_ptex_offset = mesh.get_subd_ptex_offset().data();
+    int *subd_face_corners = mesh.get_subd_face_corners().data();
 
-    std::ranges::fill(mesh->get_subd_shader(), shader);
-    std::ranges::fill(mesh->get_subd_smooth(), smooth);
+    std::ranges::fill(mesh.get_subd_shader(), shader);
+    std::ranges::fill(mesh.get_subd_smooth(), smooth);
 
     std::ranges::copy(verts, subd_face_corners);
 
@@ -597,19 +597,19 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
       ptex_offset += num_ptex;
     }
 
-    mesh->tag_subd_face_corners_modified();
-    mesh->tag_subd_start_corner_modified();
-    mesh->tag_subd_num_corners_modified();
-    mesh->tag_subd_shader_modified();
-    mesh->tag_subd_smooth_modified();
-    mesh->tag_subd_ptex_offset_modified();
+    mesh.tag_subd_face_corners_modified();
+    mesh.tag_subd_start_corner_modified();
+    mesh.tag_subd_num_corners_modified();
+    mesh.tag_subd_shader_modified();
+    mesh.tag_subd_smooth_modified();
+    mesh.tag_subd_ptex_offset_modified();
 
     /* UV map */
     if (xml_read_float_array(UV, node, "UV") ||
         xml_read_float_array(UV, node, Attribute::standard_name(ATTR_STD_UV)))
     {
-      Attribute *attr = mesh->subd_attributes.add(ATTR_STD_UV);
-      packed_float3 *fdata = attr->data_for_write<packed_float3>();
+      Attribute &attr = *mesh.subd_attributes.add(ATTR_STD_UV);
+      packed_float3 *fdata = attr.data_for_write<packed_float3>();
 
       int index_offset = 0;
       for (size_t i = 0; i < nverts.size(); i++) {
@@ -624,16 +624,16 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
     xml_read_float(dicing_rate, node, "dicing_rate");
     dicing_rate = std::max(0.1f, dicing_rate);
 
-    mesh->set_subd_dicing_rate(dicing_rate);
-    mesh->set_subd_objecttoworld(state.tfm);
+    mesh.set_subd_dicing_rate(dicing_rate);
+    mesh.set_subd_objecttoworld(state.tfm);
   }
 
   /* we don't yet support arbitrary attributes, for now add vertex
    * coordinates as generated coordinates if requested */
-  if (mesh->need_attribute(*state.scene, ATTR_STD_GENERATED)) {
-    Attribute *attr = mesh->attributes.add(ATTR_STD_GENERATED);
+  if (mesh.need_attribute(*state.scene, ATTR_STD_GENERATED)) {
+    Attribute &attr = *mesh.attributes.add(ATTR_STD_GENERATED);
     std::copy_n(
-        mesh->get_position().data(), mesh->num_verts(), attr->data_for_write<packed_float3>());
+        mesh.get_position().data(), mesh.num_verts(), attr.data_for_write<packed_float3>());
   }
 }
 

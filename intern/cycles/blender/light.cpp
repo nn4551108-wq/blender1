@@ -120,28 +120,28 @@ void BlenderSync::sync_background_light(blender::bScreen *b_screen, blender::Vie
 
     if (update || world_recalc || b_world != world_map) {
       /* Initialize light geometry. */
-      BackgroundLight *light = static_cast<BackgroundLight *>(geom);
+      BackgroundLight &light = *static_cast<BackgroundLight *>(geom);
 
       array<Node *> used_shaders;
       used_shaders.push_back_slow(scene->default_background);
-      light->set_used_shaders(used_shaders);
+      light.set_used_shaders(used_shaders);
 
       if (sampling_method == SAMPLING_MANUAL) {
-        light->set_map_resolution(get_int(cworld, "sample_map_resolution"));
+        light.set_map_resolution(get_int(cworld, "sample_map_resolution"));
       }
       else {
-        light->set_map_resolution(0);
+        light.set_map_resolution(0);
       }
 
-      light->set_use_mis(sample_as_light);
-      light->set_max_bounces(get_int(cworld, "max_bounces"));
+      light.set_use_mis(sample_as_light);
+      light.set_max_bounces(get_int(cworld, "max_bounces"));
 
       /* Caustic light. */
-      light->set_use_caustics(get_boolean(cworld, "is_caustics_light"));
+      light.set_use_caustics(get_boolean(cworld, "is_caustics_light"));
 
-      light->set_cast_shadow(get_boolean(cworld, "use_shadows"));
+      light.set_cast_shadow(get_boolean(cworld, "use_shadows"));
 
-      light->tag_update(*scene);
+      light.tag_update(*scene);
 
       geometry_map.set_recalc(b_world);
     }

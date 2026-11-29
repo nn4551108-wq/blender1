@@ -194,8 +194,8 @@ void xml_read_node(XMLReader &reader, Node &node, const xml_node xml_node)
         const ustring value(attr.value());
         const map<ustring, Node *>::iterator it = reader.node_map.find(value);
         if (it != reader.node_map.end()) {
-          const Node *value_node = it->second;
-          if (value_node->is_a(*socket.node_type)) {
+          const Node &value_node = *it->second;
+          if (value_node.is_a(*socket.node_type)) {
             node.set(socket, it->second);
           }
         }
@@ -210,8 +210,8 @@ void xml_read_node(XMLReader &reader, Node &node, const xml_node xml_node)
         for (size_t i = 0; i < value.size(); i++) {
           const map<ustring, Node *>::iterator it = reader.node_map.find(ustring(tokens[i]));
           if (it != reader.node_map.end()) {
-            Node *value_node = it->second;
-            value[i] = (value_node->is_a(*socket.node_type)) ? value_node : nullptr;
+            Node &value_node = *it->second;
+            value[i] = (value_node.is_a(*socket.node_type)) ? &value_node : nullptr;
           }
           else {
             value[i] = nullptr;

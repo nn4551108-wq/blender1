@@ -184,8 +184,8 @@ void CPUDevice::const_copy_to(const char *name, void *host, const size_t size)
     /* Update scene handle (since it is different for each device on multi devices).
      * This must be a raw pointer copy since at some points during scene update this
      * pointer may be invalid. */
-    KernelData *const data = (KernelData *)host;
-    data->device_bvh = embree_traversable;
+    KernelData &data = *(KernelData *)host;
+    data.device_bvh = embree_traversable;
   }
 #endif
 

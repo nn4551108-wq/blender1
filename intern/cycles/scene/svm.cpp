@@ -105,17 +105,17 @@ void SVMShaderManager::device_update_specific(Device &device,
 
   int node_offset = num_shaders * jump_node_size;
   for (int i = 0; i < num_shaders; i++) {
-    Shader *shader = scene.shaders[i];
+    Shader &shader = *scene.shaders[i];
 
-    shader->clear_modified();
-    if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+    shader.clear_modified();
+    if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
       scene.light_manager->tag_update(&scene, LightManager::SHADER_COMPILED);
     }
 
     /* Update the global jump table.
      * Each compiled shader starts with a jump node that has offsets local
      * to the shader, so copy those and add the offset into the global node list. */
-    const int base = shader->id * jump_node_size;
+    const int base = shader.id * jump_node_size;
     svm_nodes[base + 0] = NODE_SHADER_JUMP;
     *reinterpret_cast<SVMNodeShaderJump *>(&svm_nodes[base + 1]) = SVMNodeShaderJump{
         .offset_surface = shader_svm_nodes[i][1] - jump_node_size + node_offset,
@@ -1020,11 +1020,11 @@ static void mark_nodes_requiring_derivatives(const SVMCompiler &compiler,
   /* Mark all ancestors of texture nodes as requiring derivatives, if the texture nodes themselves
    * need derivatives. */
   while (!traverse_queue.empty()) {
-    ShaderNode *node = traverse_queue.front();
+    ShaderNode &node = *traverse_queue.front();
     traverse_queue.pop();
-    node->set_need_derivatives();
-    LOG_DEBUG << "Marking " << node->name << " as requiring derivatives";
-    for (const ShaderInput *input : node->inputs) {
+    node.set_need_derivatives();
+    LOG_DEBUG << "Marking " << node.name << " as requiring derivatives";
+    for (const ShaderInput *input : node.inputs) {
       if (input->link == nullptr) {
         continue;
       }

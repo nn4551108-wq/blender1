@@ -407,8 +407,8 @@ bool Light::has_contribution(const Scene &scene, const Object &object)
     }
   }
 
-  const Shader *effective_shader = (get_shader()) ? get_shader() : scene.default_light;
-  return !is_zero(effective_shader->emission_estimate);
+  const Shader &effective_shader = *((get_shader()) ? get_shader() : scene.default_light);
+  return !is_zero(effective_shader.emission_estimate);
 }
 
 Shader *Light::get_shader() const
@@ -470,8 +470,8 @@ void Light::copy_to_kernel(KernelLight &klight,
 {
   klight.type = light_type;
 
-  const Shader *shader = (get_shader()) ? get_shader() : scene.default_light;
-  int shader_id = scene.shader_manager->get_shader_id(*shader);
+  const Shader &shader = *((get_shader()) ? get_shader() : scene.default_light);
+  int shader_id = scene.shader_manager->get_shader_id(shader);
 
   if (!cast_shadow) {
     shader_id &= ~SHADER_CAST_SHADOW;
@@ -603,11 +603,11 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
 
     for (int i = 0; i < mesh_num_triangles; i++) {
       const int shader_index = mesh->get_shader()[i];
-      const Shader *shader = (shader_index < mesh->get_used_shaders().size()) ?
-                                 static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
-                                 scene.default_surface;
+      const Shader &shader = *((shader_index < mesh->get_used_shaders().size()) ?
+                                   static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
+                                   scene.default_surface);
 
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         num_triangles++;
       }
     }
@@ -651,11 +651,11 @@ void LightManager::device_update_distribution(const Device & /*unused*/,
     const span<const packed_float3> mesh_positions = mesh->get_position();
     for (size_t i = 0; i < mesh_num_triangles; i++) {
       const int shader_index = mesh->get_shader()[i];
-      const Shader *shader = (shader_index < mesh->get_used_shaders().size()) ?
-                                 static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
-                                 scene.default_surface;
+      const Shader &shader = *((shader_index < mesh->get_used_shaders().size()) ?
+                                   static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
+                                   scene.default_surface);
 
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         distribution[offset].totarea = totarea;
         distribution[offset].prim = i + mesh->prim_offset;
         distribution[offset].visibility_flag = visibility_flag;
@@ -818,13 +818,13 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
     if (emitter.is_triangle()) {
       /* Triangle. */
-      const Object *object = flatten.scene->objects[emitter.object_id];
-      Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
+      const Object &object = *flatten.scene->objects[emitter.object_id];
+      Mesh *mesh = static_cast<Mesh *>(object.get_geometry());
       const Shader *shader = static_cast<Shader *>(
           mesh->get_used_shaders()[mesh->get_shader()[emitter.prim_id]]);
 
       kemitter.triangle.id = emitter.prim_id + mesh->prim_offset;
-      kemitter.visibility_flag = light_object_visibility_flags(*object);
+      kemitter.visibility_flag = light_object_visibility_flags(object);
       kemitter.object_id = emitter.object_id;
       kemitter.triangle.emission_sampling = shader->emission_sampling;
       flatten.triangle_array[emitter.prim_id + flatten.object_lookup_offset[emitter.object_id]] =
@@ -847,22 +847,22 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
       /* Create instance node. One instance node will be the same as the
        * reference node, and for that it will recursively build the subtree. */
-      LightTreeNode *instance_node = emitter.root.get();
-      LightTreeNode *reference_node = instance_node->get_reference();
+      LightTreeNode &instance_node = *emitter.root.get();
+      LightTreeNode *reference_node = instance_node.get_reference();
 
       auto map_it = flatten.instances.find(reference_node);
       if (map_it == flatten.instances.end()) {
-        if (instance_node != reference_node) {
+        if (&instance_node != reference_node) {
           /* Flatten the node with the subtree first so the subsequent instances know the index.
            */
-          std::swap(instance_node->type, reference_node->type);
-          std::swap(instance_node->variant_type, reference_node->variant_type);
+          std::swap(instance_node.type, reference_node->type);
+          std::swap(instance_node.variant_type, reference_node->variant_type);
         }
-        instance_node->type &= ~LIGHT_TREE_INSTANCE;
+        instance_node.type &= ~LIGHT_TREE_INSTANCE;
       }
 
       kemitter.mesh.node_id = light_tree_flatten(
-          flatten, *instance_node, knodes, kemitters, next_node_index);
+          flatten, instance_node, knodes, kemitters, next_node_index);
 
       KernelLightTreeNode &kinstance_node = knodes[kemitter.mesh.node_id];
       kinstance_node.bit_trail = node.bit_trail;
@@ -1001,18 +1001,18 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
     assert(new_node.is_inner());
 
     /* Specialize inner node. */
-    LightTreeNode *left_node = node.get_inner().children[LightTree::left].get();
+    LightTreeNode &left_node = *node.get_inner().children[LightTree::left].get();
     LightTreeNode *right_node = node.get_inner().children[LightTree::right].get();
 
     /* Skip nodes that have only one child. We have a single bit trail for each
      * primitive, bit_skip is incremented in the child node to skip the bit for
      * this parent node. */
     LightTreeNode *only_node = nullptr;
-    if (!(left_node->light_link.set_membership & light_link_mask)) {
+    if (!(left_node.light_link.set_membership & light_link_mask)) {
       only_node = right_node;
     }
     else if (!(right_node->light_link.set_membership & light_link_mask)) {
-      only_node = left_node;
+      only_node = &left_node;
     }
     if (only_node) {
       /* Can not share the node as its bit_skip will be modified.
@@ -1030,7 +1030,7 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
     node_index = next_node_index++;
 
     const auto [left_index, left_measure] = light_tree_specialize_nodes_flatten(
-        flatten, *left_node, light_link_mask, depth + 1, knodes, next_node_index);
+        flatten, left_node, light_link_mask, depth + 1, knodes, next_node_index);
     const auto [right_index, right_measure] = light_tree_specialize_nodes_flatten(
         flatten, *right_node, light_link_mask, depth + 1, knodes, next_node_index);
 
@@ -1242,10 +1242,10 @@ void LightManager::device_update_background(Device &device,
   progress.set_status("Updating Lights", "Importance map");
 
   int2 environment_res = make_int2(0, 0);
-  Shader *shader = scene.background->get_shader(scene);
+  Shader &shader = *scene.background->get_shader(scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
-  for (ShaderNode *node : shader->graph->nodes) {
+  for (ShaderNode *node : shader.graph->nodes) {
     if (node->is_node_type(EnvironmentTextureNode::get_node_type())) {
       EnvironmentTextureNode *env = (EnvironmentTextureNode *)node;
       if (!env->handle.empty()) {
@@ -1441,11 +1441,11 @@ void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene)
 
     const Light *light = static_cast<const Light *>(object->get_geometry());
     if (light->is_portal_light()) {
-      light->copy_to_kernel(*(klights + portal_index), scene, *object);
+      light->copy_to_kernel(klights[portal_index], scene, *object);
       portal_index++;
     }
     else if (light->is_enabled) {
-      light->copy_to_kernel(*(klights + light_index), scene, *object);
+      light->copy_to_kernel(klights[light_index], scene, *object);
       light_index++;
     }
   }

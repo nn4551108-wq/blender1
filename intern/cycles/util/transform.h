@@ -636,15 +636,15 @@ ccl_device void transform_motion_array_interpolate(ccl_private Transform &tfm,
   const int step = min((int)(time * maxstep), maxstep - 1);
   const float t = time * maxstep - step;
 
-  const ccl_global DecomposedTransform *a = motion + step;
-  const ccl_global DecomposedTransform *b = motion + step + 1;
+  const ccl_global DecomposedTransform &a = motion[step];
+  const ccl_global DecomposedTransform &b = *(motion + step + 1);
 
   /* Interpolate rotation, translation and scale. */
   DecomposedTransform decomp;
-  decomp.x = quat_interpolate(a->x, b->x, t);
-  decomp.y = (1.0f - t) * a->y + t * b->y;
-  decomp.z = (1.0f - t) * a->z + t * b->z;
-  decomp.w = (1.0f - t) * a->w + t * b->w;
+  decomp.x = quat_interpolate(a.x, b.x, t);
+  decomp.y = (1.0f - t) * a.y + t * b.y;
+  decomp.z = (1.0f - t) * a.z + t * b.z;
+  decomp.w = (1.0f - t) * a.w + t * b.w;
 
   /* Compose rotation, translation, scale into matrix. */
   transform_compose(tfm, decomp);

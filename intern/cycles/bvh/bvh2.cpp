@@ -380,13 +380,13 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
 
         /* Motion curves. */
         if (hair->get_use_motion_blur()) {
-          const Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
+          const Attribute &attr_P = *hair->attributes.find(ATTR_STD_POSITION);
           const Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
 
-          if (attr_P->has_motion()) {
-            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
+          if (attr_P.has_motion()) {
+            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
               curve.bounds_grow(k,
-                                attr_P->data_span<packed_float3>(attr_step),
+                                attr_P.data_span<packed_float3>(attr_step),
                                 attr_R->data_span<float>(attr_step),
                                 bbox);
             }
@@ -405,12 +405,12 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
 
         /* Motion points. */
         if (pointcloud->get_use_motion_blur()) {
-          const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+          const Attribute &attr_P = *pointcloud->attributes.find(ATTR_STD_POSITION);
 
-          if (attr_P->has_motion()) {
+          if (attr_P.has_motion()) {
             const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
-            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
-              const float3 P = attr_P->data<packed_float3>(attr_step)[point.index];
+            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
+              const float3 P = attr_P.data<packed_float3>(attr_step)[point.index];
               const float r = attr_R->data<float>(attr_step)[point.index];
               bbox.grow(P, r);
             }
@@ -430,11 +430,11 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
 
         /* Motion triangles. */
         if (mesh->use_motion_blur) {
-          const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
+          const Attribute &attr_P = *mesh->attributes.find(ATTR_STD_POSITION);
 
-          if (attr_P->has_motion()) {
-            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
-              triangle.bounds_grow(attr_P->data_span<packed_float3>(attr_step), bbox);
+          if (attr_P.has_motion()) {
+            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
+              triangle.bounds_grow(attr_P.data_span<packed_float3>(attr_step), bbox);
             }
           }
         }
@@ -456,8 +456,8 @@ void BVH2::pack_primitives()
   for (unsigned int i = 0; i < tidx_size; i++) {
     if (pack.prim_index[i] != -1) {
       const int tob = pack.prim_object[i];
-      const Object *ob = objects[tob];
-      pack.prim_visibility[i] = ob->visibility_for_tracing();
+      const Object &ob = *objects[tob];
+      pack.prim_visibility[i] = ob.visibility_for_tracing();
     }
     else {
       pack.prim_visibility[i] = 0;

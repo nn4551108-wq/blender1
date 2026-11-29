@@ -569,34 +569,34 @@ void Scene::update_kernel_features()
     else if (object->get_is_caustics_receiver()) {
       has_caustics_receiver = true;
     }
-    Geometry *geom = object->get_geometry();
+    Geometry &geom = *object->get_geometry();
     if (use_motion) {
-      if (object->use_motion() || geom->get_use_motion_blur()) {
+      if (object->use_motion() || geom.get_use_motion_blur()) {
         kernel_features |= KERNEL_FEATURE_OBJECT_MOTION;
       }
     }
-    if (object->get_is_shadow_catcher() && !geom->is_light()) {
+    if (object->get_is_shadow_catcher() && !geom.is_light()) {
       kernel_features |= KERNEL_FEATURE_SHADOW_CATCHER;
     }
-    if (geom->is_hair()) {
-      const Hair *hair = static_cast<const Hair *>(geom);
-      kernel_features |= (hair->curve_shape == CURVE_RIBBON) ? KERNEL_FEATURE_HAIR_RIBBON :
-                                                               KERNEL_FEATURE_HAIR_THICK;
-      kernel_max_prim_count = max(kernel_max_prim_count, hair->num_segments());
+    if (geom.is_hair()) {
+      const Hair &hair = static_cast<const Hair &>(geom);
+      kernel_features |= (hair.curve_shape == CURVE_RIBBON) ? KERNEL_FEATURE_HAIR_RIBBON :
+                                                              KERNEL_FEATURE_HAIR_THICK;
+      kernel_max_prim_count = max(kernel_max_prim_count, hair.num_segments());
     }
-    else if (geom->is_pointcloud()) {
-      const PointCloud *pointcloud = static_cast<const PointCloud *>(geom);
+    else if (geom.is_pointcloud()) {
+      const PointCloud &pointcloud = static_cast<const PointCloud &>(geom);
       kernel_features |= KERNEL_FEATURE_POINTCLOUD;
-      if (pointcloud->primitive_type() & PRIMITIVE_GSPLAT) {
+      if (pointcloud.primitive_type() & PRIMITIVE_GSPLAT) {
         kernel_features |= KERNEL_FEATURE_GSPLATS;
       }
-      kernel_max_prim_count = max(kernel_max_prim_count, pointcloud->num_points());
+      kernel_max_prim_count = max(kernel_max_prim_count, pointcloud.num_points());
     }
-    else if (geom->is_mesh()) {
+    else if (geom.is_mesh()) {
       kernel_max_prim_count = max(kernel_max_prim_count,
-                                  static_cast<Mesh *>(geom)->num_triangles());
+                                  static_cast<Mesh *>(&geom)->num_triangles());
     }
-    else if (geom->is_light()) {
+    else if (geom.is_light()) {
       const Light *light = static_cast<const Light *>(object->get_geometry());
       if (light->get_use_caustics()) {
         has_caustics_light = true;
@@ -746,9 +746,9 @@ int Scene::get_max_closure_count()
 
   int max_closures = 0;
   for (int i = 0; i < shaders.size(); i++) {
-    Shader *shader = shaders[i];
-    if (shader->reference_count()) {
-      const int num_closures = shader->graph->get_num_closures();
+    Shader &shader = *shaders[i];
+    if (shader.reference_count()) {
+      const int num_closures = shader.graph->get_num_closures();
       max_closures = max(max_closures, num_closures);
     }
   }

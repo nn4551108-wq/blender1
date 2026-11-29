@@ -20,31 +20,31 @@ EdgeDice::EdgeDice(const SubdParams &params_,
                    SubdAttributeInterpolation &interpolation)
     : params(params_), interpolation(interpolation)
 {
-  Mesh *mesh = params.mesh;
+  Mesh &mesh = *params.mesh;
 
   /* Keep the coarse vertex count when tessellating an already diced mesh. */
-  mesh->num_subd_added_verts = num_verts - mesh->get_num_subd_base_verts();
-  mesh->resize_mesh(num_verts, num_triangles);
+  mesh.num_subd_added_verts = num_verts - mesh.get_num_subd_base_verts();
+  mesh.resize_mesh(num_verts, num_triangles);
 
-  mesh->attributes.add(ATTR_STD_VERTEX_NORMAL);
+  mesh.attributes.add(ATTR_STD_VERTEX_NORMAL);
 
   interpolation.setup();
 
   /* Get pointers after interpolation.setup() since it may reallocate
    * attribute buffers when setting motion steps. */
-  Attribute *attr_vN = mesh->attributes.find(ATTR_STD_VERTEX_NORMAL);
-  mesh_triangles = mesh->triangles.data();
-  mesh_shader = mesh->shader.data();
-  mesh_smooth = mesh->smooth.data();
-  mesh_P = mesh->get_position_for_write().data();
-  mesh_N = attr_vN->data_for_write<packed_normal>();
+  Attribute &attr_vN = *mesh.attributes.find(ATTR_STD_VERTEX_NORMAL);
+  mesh_triangles = mesh.triangles.data();
+  mesh_shader = mesh.shader.data();
+  mesh_smooth = mesh.smooth.data();
+  mesh_P = mesh.get_position_for_write().data();
+  mesh_N = attr_vN.data_for_write<packed_normal>();
 
   if (params.ptex) {
-    Attribute *attr_ptex_face_id = params.mesh->attributes.add(ATTR_STD_PTEX_FACE_ID);
-    Attribute *attr_ptex_uv = params.mesh->attributes.add(ATTR_STD_PTEX_UV);
+    Attribute &attr_ptex_face_id = *params.mesh->attributes.add(ATTR_STD_PTEX_FACE_ID);
+    Attribute &attr_ptex_uv = *params.mesh->attributes.add(ATTR_STD_PTEX_UV);
 
-    mesh_ptex_face_id = attr_ptex_face_id->data_for_write<float>();
-    mesh_ptex_uv = attr_ptex_uv->data_for_write<float2>();
+    mesh_ptex_face_id = attr_ptex_face_id.data_for_write<float>();
+    mesh_ptex_uv = attr_ptex_uv.data_for_write<float2>();
   }
 }
 
@@ -125,16 +125,16 @@ void EdgeDice::set_triangle(const SubPatch &sub,
 {
   assert(triangle_index * 3 < params.mesh->triangles.size());
 
-  const Patch *patch = sub.patch;
+  const Patch &patch = *sub.patch;
 
   mesh_triangles[triangle_index * 3 + 0] = v0;
   mesh_triangles[triangle_index * 3 + 1] = v1;
   mesh_triangles[triangle_index * 3 + 2] = v2;
-  mesh_shader[triangle_index] = patch->shader;
-  mesh_smooth[triangle_index] = patch->smooth;
+  mesh_shader[triangle_index] = patch.shader;
+  mesh_smooth[triangle_index] = patch.smooth;
 
   if (mesh_ptex_face_id) {
-    mesh_ptex_face_id[triangle_index] = patch->patch_index;
+    mesh_ptex_face_id[triangle_index] = patch.patch_index;
   }
   if (mesh_ptex_uv) {
     mesh_ptex_uv[triangle_index * 3 + 0] = uv0;

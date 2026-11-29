@@ -97,9 +97,9 @@ float BVHNode::computeSubtreeSAHCost(const BVHParams &p, const float probability
   float SAH = probability * p.cost(num_children(), num_triangles());
 
   for (int i = 0; i < num_children(); i++) {
-    const BVHNode *child = get_child(i);
-    SAH += child->computeSubtreeSAHCost(
-        p, probability * child->bounds.safe_area() / bounds.safe_area());
+    const BVHNode &child = *get_child(i);
+    SAH += child.computeSubtreeSAHCost(
+        p, probability * child.bounds.safe_area() / bounds.safe_area());
   }
 
   return SAH;
@@ -109,10 +109,10 @@ uint BVHNode::update_visibility()
 {
   if (!is_leaf() && visibility == 0) {
     InnerNode *inner = (InnerNode *)this;
-    BVHNode *child0 = inner->children[0].get();
-    BVHNode *child1 = inner->children[1].get();
+    BVHNode &child0 = *inner->children[0].get();
+    BVHNode &child1 = *inner->children[1].get();
 
-    visibility = child0->update_visibility() | child1->update_visibility();
+    visibility = child0.update_visibility() | child1.update_visibility();
   }
 
   return visibility;
@@ -122,12 +122,12 @@ void BVHNode::update_time()
 {
   if (!is_leaf()) {
     InnerNode *inner = (InnerNode *)this;
-    BVHNode *child0 = inner->children[0].get();
-    BVHNode *child1 = inner->children[1].get();
-    child0->update_time();
-    child1->update_time();
-    time_from = min(child0->time_from, child1->time_from);
-    time_to = max(child0->time_to, child1->time_to);
+    BVHNode &child0 = *inner->children[0].get();
+    BVHNode &child1 = *inner->children[1].get();
+    child0.update_time();
+    child1.update_time();
+    time_from = min(child0.time_from, child1.time_from);
+    time_to = max(child0.time_to, child1.time_to);
   }
 }
 

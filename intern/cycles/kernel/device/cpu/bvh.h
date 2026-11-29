@@ -203,15 +203,15 @@ ccl_device_forceinline void kernel_embree_filter_intersection_func_impl(
   const RTCHit *hit = (RTCHit *)args->hit;
   const CCLFirstHitContext *ctx = (CCLFirstHitContext *)(args->context);
   KernelGlobals kg = ctx->kg;
-  const Ray *cray = ctx->ray;
+  const Ray &cray = *ctx->ray;
 
-  if (kernel_embree_is_self_intersection(kg, *hit, *cray)) {
+  if (kernel_embree_is_self_intersection(kg, *hit, cray)) {
     *args->valid = 0;
     return;
   }
 
 #ifdef __SHADOW_LINKING__
-  if (intersection_skip_shadow_link(kg, cray->self, kernel_embree_get_hit_object(*hit))) {
+  if (intersection_skip_shadow_link(kg, cray.self, kernel_embree_get_hit_object(*hit))) {
     *args->valid = 0;
     return;
   }

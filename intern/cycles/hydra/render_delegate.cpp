@@ -375,7 +375,7 @@ HdAovDescriptor HdCyclesDelegate::GetDefaultAovDescriptor(const TfToken &name) c
 
 HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() const
 {
-  const Scene *const scene = _renderParam->session->scene.get();
+  const Scene &scene = *_renderParam->session->scene.get();
 
   HdRenderSettingDescriptorList descriptors;
 
@@ -395,10 +395,10 @@ HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() co
       VtValue(0),
   });
 
-  for (const SocketType &socket : scene->integrator->type->inputs) {
+  for (const SocketType &socket : scene.integrator->type->inputs) {
     descriptors.push_back({socket.ui_name.string(),
                            TfToken("cycles:integrator:" + socket.name.string()),
-                           GetNodeValue(scene->integrator, socket)});
+                           GetNodeValue(scene.integrator, socket)});
   }
 
   return descriptors;

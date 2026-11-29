@@ -123,8 +123,8 @@ static inline void free_object_to_mesh(const BObjectInfo &b_ob_info, blender::Me
     return;
   }
   /* Free mesh if we didn't just use the existing one. */
-  const blender::Object *object = b_ob_info.real_object;
-  if (object_get_data(*object, b_ob_info.use_adaptive_subdivision) != &mesh.id) {
+  const blender::Object &object = *b_ob_info.real_object;
+  if (object_get_data(object, b_ob_info.use_adaptive_subdivision) != &mesh.id) {
     BKE_id_free(nullptr, &mesh.id);
   }
 }

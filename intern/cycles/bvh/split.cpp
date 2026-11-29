@@ -494,30 +494,30 @@ void BVHSpatialSplit::split_object_reference(const Object &object,
                                              BoundBox &left_bounds,
                                              BoundBox &right_bounds) const
 {
-  Geometry *geom = object.get_geometry();
+  Geometry &geom = *object.get_geometry();
 
-  if (geom->is_mesh() || geom->is_volume()) {
-    const Mesh *mesh = static_cast<Mesh *>(geom);
-    for (int tri_idx = 0; tri_idx < mesh->num_triangles(); ++tri_idx) {
+  if (geom.is_mesh() || geom.is_volume()) {
+    const Mesh &mesh = static_cast<Mesh &>(geom);
+    for (int tri_idx = 0; tri_idx < mesh.num_triangles(); ++tri_idx) {
       split_triangle_primitive(
-          *mesh, &object.get_tfm(), tri_idx, dim, pos, left_bounds, right_bounds);
+          mesh, &object.get_tfm(), tri_idx, dim, pos, left_bounds, right_bounds);
     }
   }
-  else if (geom->is_hair()) {
-    const Hair *hair = static_cast<Hair *>(geom);
-    for (int curve_idx = 0; curve_idx < hair->num_curves(); ++curve_idx) {
-      const Hair::Curve curve = hair->get_curve(curve_idx);
+  else if (geom.is_hair()) {
+    const Hair &hair = static_cast<Hair &>(geom);
+    for (int curve_idx = 0; curve_idx < hair.num_curves(); ++curve_idx) {
+      const Hair::Curve curve = hair.get_curve(curve_idx);
       for (int segment_idx = 0; segment_idx < curve.num_keys - 1; ++segment_idx) {
         split_curve_primitive(
-            *hair, &object.get_tfm(), curve_idx, segment_idx, dim, pos, left_bounds, right_bounds);
+            hair, &object.get_tfm(), curve_idx, segment_idx, dim, pos, left_bounds, right_bounds);
       }
     }
   }
-  else if (geom->is_pointcloud()) {
-    const PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-    for (int point_idx = 0; point_idx < pointcloud->num_points(); ++point_idx) {
+  else if (geom.is_pointcloud()) {
+    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+    for (int point_idx = 0; point_idx < pointcloud.num_points(); ++point_idx) {
       split_point_primitive(
-          *pointcloud, &object.get_tfm(), point_idx, dim, pos, left_bounds, right_bounds);
+          pointcloud, &object.get_tfm(), point_idx, dim, pos, left_bounds, right_bounds);
     }
   }
 }

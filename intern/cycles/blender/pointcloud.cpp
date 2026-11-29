@@ -30,10 +30,10 @@ static void attr_create_motion_from_velocity(PointCloud &pointcloud,
   pointcloud.set_motion_steps(3);
 
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = pointcloud.attributes.find(ATTR_STD_POSITION);
-  Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
-  attr_P->add_motion(pointcloud);
-  attr_R->add_motion(pointcloud);
+  Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
+  Attribute &attr_R = *pointcloud.attributes.find(ATTR_STD_RADIUS);
+  attr_P.add_motion(pointcloud);
+  attr_R.add_motion(pointcloud);
   const span<const packed_float3> P = pointcloud.get_position();
   const span<const float> radius = pointcloud.get_radius();
 
@@ -41,8 +41,8 @@ static void attr_create_motion_from_velocity(PointCloud &pointcloud,
   const float motion_times[2] = {-1.0f, 1.0f};
   for (int step = 1; step <= 2; step++) {
     const float relative_time = motion_times[step - 1] * 0.5f * motion_scale;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
-    float *mR = attr_R->data_for_write<float>(step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(step);
+    float *mR = attr_R.data_for_write<float>(step);
 
     for (int i = 0; i < num_points; i++) {
       mP[i] = float3(P[i]) +
@@ -157,8 +157,9 @@ static void export_pointcloud_gsplat_attributes(
         blender::VArraySpan<blender::float3>(*sh_attribute_readers.back()));
   }
   if (!sh_attribute_readers.empty()) {
-    Attribute *attr = pointcloud.attributes.add(ATTR_STD_GSPLAT_RADIANCE_SPHERICAL_HARMONICS_REST);
-    PackedSphericalHarmonicsRest *sh_data = attr->data_for_write<PackedSphericalHarmonicsRest>();
+    Attribute &attr = *pointcloud.attributes.add(
+        ATTR_STD_GSPLAT_RADIANCE_SPHERICAL_HARMONICS_REST);
+    PackedSphericalHarmonicsRest *sh_data = attr.data_for_write<PackedSphericalHarmonicsRest>();
     parallel_for(blocked_range<size_t>(0, num_points, 32), [&](const blocked_range<size_t> &r) {
       for (size_t point_index = r.begin(); point_index != r.end(); point_index++) {
         spherical_harmonics_rest_fill_zero(sh_data[point_index]);
@@ -289,8 +290,8 @@ static void export_pointcloud(const Scene &scene,
   std::fill(shader, shader + b_positions.size(), 0);
 
   if (pointcloud.need_attribute(scene, ATTR_STD_POINT_RANDOM)) {
-    Attribute *attr_random = pointcloud.attributes.add(ATTR_STD_POINT_RANDOM);
-    float *data = attr_random->data_for_write<float>();
+    Attribute &attr_random = *pointcloud.attributes.add(ATTR_STD_POINT_RANDOM);
+    float *data = attr_random.data_for_write<float>();
     for (const int i : b_positions.index_range()) {
       data[i] = hash_uint2_to_float(i, 0);
     }
@@ -311,7 +312,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
   const bool is_gsplat = (b_pointcloud.type == blender::PointCloudType::GSplat);
 
   /* Set motion steps on position and radius attributes. */
-  Attribute *attr_P = pointcloud.attributes.find(ATTR_STD_POSITION);
+  Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
   Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
   Attribute *attr_radiance_base = is_gsplat ?
                                       pointcloud.attributes.find(ATTR_STD_GSPLAT_RADIANCE_BASE) :
@@ -322,8 +323,8 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
   const bool has_gsplat_attributes = (attr_radiance_base && attr_scale && attr_rotation);
   bool new_attribute = false;
 
-  if (!attr_P->has_motion()) {
-    attr_P->add_motion(pointcloud);
+  if (!attr_P.has_motion()) {
+    attr_P.add_motion(pointcloud);
     attr_R->add_motion(pointcloud);
     if (is_gsplat && has_gsplat_attributes) {
       attr_radiance_base->add_motion(pointcloud);
@@ -345,7 +346,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
     /* Fast path: point count unchanged, sync the whole step from Blender,
      * sharing the buffer when possible. */
     sync_attribute_motion_step_from_blender(
-        *attr_P,
+        attr_P,
         attr_step,
         b_attributes.lookup<blender::float3>("position", blender::bke::AttrDomain::Point));
     if (!sync_attribute_motion_step_from_blender(
@@ -359,7 +360,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
 
     /* If the buffer is shared from Blender and unchanged across frames, the
      * pointer matches the center step's, so the memcmp is skipped. */
-    const packed_float3 *motion_P = attr_P->data<packed_float3>(attr_step);
+    const packed_float3 *motion_P = attr_P.data<packed_float3>(attr_step);
     const packed_float3 *center_P = pointcloud.get_position().data();
     have_motion = motion_P != center_P &&
                   std::memcmp(motion_P, center_P, num_points * sizeof(packed_float3)) != 0;
@@ -371,7 +372,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
 
     const blender::VArraySpan b_radius = *b_attributes.lookup<float>(
         "radius", blender::bke::AttrDomain::Point);
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(attr_step);
     float *mR = attr_R->data_for_write<float>(attr_step);
     for (int i = 0; i < std::min<int>(num_points, b_positions.size()); i++) {
       mP[i] = make_float3(b_positions[i][0], b_positions[i][1], b_positions[i][2]);
@@ -393,7 +394,7 @@ static void export_pointcloud_motion(PointCloud &pointcloud,
   /* In case of new attribute, verify if there really was any motion. */
   if (new_attribute) {
     if (!size_matches || !have_motion) {
-      attr_P->remove_motion();
+      attr_P.remove_motion();
       attr_R->remove_motion();
       if (is_gsplat && has_gsplat_attributes) {
         attr_radiance_base->remove_motion();
@@ -424,24 +425,24 @@ void BlenderSync::sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info
   new_pointcloud.set_used_shaders(used_shaders);
 
   /* TODO: add option to filter out points in the view layer. */
-  const blender::PointCloud *b_pointcloud = blender::id_cast<blender::PointCloud *>(
+  const blender::PointCloud &b_pointcloud = *blender::id_cast<blender::PointCloud *>(
       b_ob_info.object_data);
   /* Motion blur attribute is relative to seconds, we need it relative to frames. */
   const bool need_motion = object_need_motion_attribute(b_ob_info, *scene);
   const float motion_scale = (need_motion) ? scene->motion_shutter_time() /
                                                  (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
                                              0.0f;
-  export_pointcloud(*scene, new_pointcloud, *b_pointcloud, need_motion, motion_scale);
+  export_pointcloud(*scene, new_pointcloud, b_pointcloud, need_motion, motion_scale);
 
   if (scene->need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
       pointcloud->num_points() == new_pointcloud.num_points())
   {
     new_pointcloud.set_motion_steps(2);
 
-    Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *pointcloud->attributes.find(ATTR_STD_POSITION);
     Attribute *new_attr_P = new_pointcloud.attributes.find(ATTR_STD_POSITION);
-    if (attr_P->has_motion()) {
-      new_attr_P->take_motion_from(*attr_P);
+    if (attr_P.has_motion()) {
+      new_attr_P->take_motion_from(attr_P);
     }
     else {
       new_attr_P->add_motion(new_pointcloud);
@@ -480,9 +481,9 @@ void BlenderSync::sync_pointcloud_motion(PointCloud &pointcloud,
   /* Export deformed coordinates. */
   if (ccl::BKE_object_is_deform_modified(b_ob_info, *b_scene, preview)) {
     /* PointCloud object. */
-    const blender::PointCloud *b_pointcloud = blender::id_cast<blender::PointCloud *>(
+    const blender::PointCloud &b_pointcloud = *blender::id_cast<blender::PointCloud *>(
         b_ob_info.object_data);
-    export_pointcloud_motion(pointcloud, *b_pointcloud, motion_step);
+    export_pointcloud_motion(pointcloud, b_pointcloud, motion_step);
   }
   else {
     /* No deformation on this frame, copy coordinates if other frames did have it. */

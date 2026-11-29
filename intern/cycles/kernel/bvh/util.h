@@ -88,13 +88,13 @@ ccl_device_inline float3 ray_offset(const float3 P, const float3 Ng)
 #ifndef __KERNEL_GPU__
 ccl_device int intersections_compare(const void *a, const void *b)
 {
-  const Intersection *isect_a = (const Intersection *)a;
-  const Intersection *isect_b = (const Intersection *)b;
+  const Intersection &isect_a = *(const Intersection *)a;
+  const Intersection &isect_b = *(const Intersection *)b;
 
-  if (isect_a->t < isect_b->t) {
+  if (isect_a.t < isect_b.t) {
     return -1;
   }
-  if (isect_a->t > isect_b->t) {
+  if (isect_a.t > isect_b.t) {
     return 1;
   }
   return 0;

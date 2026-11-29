@@ -119,9 +119,9 @@ std::pair<int, float> DiagSplit::T(const Patch &patch,
     Lsum_world += L;
 
     if (params.camera) {
-      Camera *cam = params.camera;
+      Camera &cam = *params.camera;
 
-      const float pixel_width = cam->world_to_raster_size((P + Plast) * 0.5f);
+      const float pixel_width = cam.world_to_raster_size((P + Plast) * 0.5f);
       L /= pixel_width;
     }
 
@@ -207,16 +207,16 @@ void DiagSplit::assign_edge_factor(SubEdge &edge,
 
 void DiagSplit::resolve_edge_factors(const SubPatch &sub)
 {
-  SubEdge *edge0 = sub.edges[0].edge;
-  SubEdge *edge1 = sub.edges[1].edge;
+  SubEdge &edge0 = *sub.edges[0].edge;
+  SubEdge &edge1 = *sub.edges[1].edge;
   SubEdge *edge2 = sub.edges[2].edge;
 
   /* Compute edge factor if not already set. */
-  if (edge0->T == 0) {
-    assign_edge_factor(*edge0, sub.patch, sub.uvs[0], sub.uvs[1], true);
+  if (edge0.T == 0) {
+    assign_edge_factor(edge0, sub.patch, sub.uvs[0], sub.uvs[1], true);
   }
-  if (edge1->T == 0) {
-    assign_edge_factor(*edge1, sub.patch, sub.uvs[1], sub.uvs[2], true);
+  if (edge1.T == 0) {
+    assign_edge_factor(edge1, sub.patch, sub.uvs[1], sub.uvs[2], true);
   }
 
   if (sub.shape == SubPatch::TRIANGLE) {
@@ -225,13 +225,13 @@ void DiagSplit::resolve_edge_factors(const SubPatch &sub)
     }
   }
   else {
-    SubEdge *edge3 = sub.edges[3].edge;
+    SubEdge &edge3 = *sub.edges[3].edge;
 
     if (edge2->T == 0) {
       assign_edge_factor(*edge2, sub.patch, sub.uvs[2], sub.uvs[3], true);
     }
-    if (edge3->T == 0) {
-      assign_edge_factor(*edge3, sub.patch, sub.uvs[3], sub.uvs[0], true);
+    if (edge3.T == 0) {
+      assign_edge_factor(edge3, sub.patch, sub.uvs[3], sub.uvs[0], true);
     }
   }
 }
@@ -248,20 +248,20 @@ float2 DiagSplit::split_edge(const Patch *patch,
     swap(uv_start, uv_end);
   }
 
-  SubEdge *edge = subedge.edge;
+  SubEdge &edge = *subedge.edge;
 
-  if (edge->must_split()) {
+  if (edge.must_split()) {
     /* Split down the middle. */
     const float2 P = 0.5f * (uv_start + uv_end);
-    if (edge->mid_vert_index == -1) {
+    if (edge.mid_vert_index == -1) {
       /* Allocate mid vertex and edges. */
-      edge->mid_vert_index = alloc_verts(1);
+      edge.mid_vert_index = alloc_verts(1);
 
       bool unused;
       SubEdge &edge_a = alloc_edge(
-          edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
+          edge.start_vert_index, edge.mid_vert_index, edge.depth + 1, unused);
       SubEdge &edge_b = alloc_edge(
-          edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
+          edge.mid_vert_index, edge.end_vert_index, edge.depth + 1, unused);
       assign_edge_factor(edge_a, patch, uv_start, P);
       assign_edge_factor(edge_b, patch, P, uv_end);
     }
@@ -270,13 +270,13 @@ float2 DiagSplit::split_edge(const Patch *patch,
     alloc_edge(subedge_a,
                subedge.start_vert_index(),
                subedge.mid_vert_index(),
-               edge->depth + 1,
+               edge.depth + 1,
                false,
                false);
     alloc_edge(subedge_b,
                subedge.mid_vert_index(),
                subedge.end_vert_index(),
-               edge->depth + 1,
+               edge.depth + 1,
                false,
                false);
 
@@ -289,46 +289,41 @@ float2 DiagSplit::split_edge(const Patch *patch,
     return P;
   }
 
-  assert(edge->T >= 2);
-  const int mid = edge->T / 2;
+  assert(edge.T >= 2);
+  const int mid = edge.T / 2;
 
   /* T is final and edge vertices are already allocated. An adjacent subpatch may not
    * split this edge. So we ensure T and vertex indices match up with the non-split edge. */
-  if (edge->mid_vert_index == -1) {
+  if (edge.mid_vert_index == -1) {
     /* Allocate mid vertex and edges. */
-    edge->mid_vert_index = edge->second_vert_index - 1 + mid;
+    edge.mid_vert_index = edge.second_vert_index - 1 + mid;
 
     bool unused;
     SubEdge &edge_a = alloc_edge(
-        edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
-    SubEdge &edge_b = alloc_edge(
-        edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
+        edge.start_vert_index, edge.mid_vert_index, edge.depth + 1, unused);
+    SubEdge &edge_b = alloc_edge(edge.mid_vert_index, edge.end_vert_index, edge.depth + 1, unused);
     edge_a.T = mid;
-    edge_b.T = edge->T - mid;
-    edge_a.second_vert_index = edge->second_vert_index;
-    edge_b.second_vert_index = edge->second_vert_index + edge_a.T;
+    edge_b.T = edge.T - mid;
+    edge_a.second_vert_index = edge.second_vert_index;
+    edge_b.second_vert_index = edge.second_vert_index + edge_a.T;
   }
 
   /* Allocate sub edges and set ownership. */
   alloc_edge(subedge_a,
              subedge.start_vert_index(),
              subedge.mid_vert_index(),
-             edge->depth + 1,
+             edge.depth + 1,
              false,
              false);
-  alloc_edge(subedge_b,
-             subedge.mid_vert_index(),
-             subedge.end_vert_index(),
-             edge->depth + 1,
-             false,
-             false);
+  alloc_edge(
+      subedge_b, subedge.mid_vert_index(), subedge.end_vert_index(), edge.depth + 1, false, false);
 
   subedge_a.own_edge = subedge.own_edge;
   subedge_b.own_edge = subedge.own_edge;
   subedge_a.own_vertex = subedge.own_vertex;
   subedge_b.own_vertex = subedge.own_edge;
 
-  const float2 P = interp(uv_start, uv_end, mid / (float)edge->T);
+  const float2 P = interp(uv_start, uv_end, mid / (float)edge.T);
   assert(P.x >= 0 && P.x <= 1.0f && P.y >= 0.0f && P.y <= 1.0f);
 
   return P;

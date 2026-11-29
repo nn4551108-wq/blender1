@@ -826,20 +826,20 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
     return nullptr;
   }
 
-  const OSLShaderInfo *info = scene.osl_manager->shader_loaded_info(hash);
+  const OSLShaderInfo &info = *scene.osl_manager->shader_loaded_info(hash);
 
   /* count number of inputs */
   size_t num_inputs = 0;
 
-  for (int i = 0; i < info->query.nparams(); i++) {
-    const OSL::OSLQuery::Parameter *param = info->query.getparam(i);
+  for (int i = 0; i < info.query.nparams(); i++) {
+    const OSL::OSLQuery::Parameter &param = *info.query.getparam(i);
 
     /* skip unsupported types */
-    if (param->varlenarray || param->isstruct || param->type.arraylen > 1) {
+    if (param.varlenarray || param.isstruct || param.type.arraylen > 1) {
       continue;
     }
 
-    if (!param->isoutput) {
+    if (!param.isoutput) {
       num_inputs++;
     }
   }
@@ -850,64 +850,64 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
   /* add new sockets from parameters */
   const set<void *> used_sockets;
 
-  for (int i = 0; i < info->query.nparams(); i++) {
-    const OSL::OSLQuery::Parameter *param = info->query.getparam(i);
+  for (int i = 0; i < info.query.nparams(); i++) {
+    const OSL::OSLQuery::Parameter &param = *info.query.getparam(i);
 
     /* skip unsupported types */
-    if (param->varlenarray || param->isstruct || param->type.arraylen > 1) {
+    if (param.varlenarray || param.isstruct || param.type.arraylen > 1) {
       continue;
     }
 
     SocketType::Type socket_type;
 
     /* Read type and default value. */
-    if (param->isclosure) {
+    if (param.isclosure) {
       socket_type = SocketType::CLOSURE;
     }
-    else if (param->type.vecsemantics != TypeDesc::NOSEMANTICS) {
-      if (param->type.vecsemantics == TypeDesc::COLOR) {
+    else if (param.type.vecsemantics != TypeDesc::NOSEMANTICS) {
+      if (param.type.vecsemantics == TypeDesc::COLOR) {
         socket_type = SocketType::COLOR;
       }
-      else if (param->type.vecsemantics == TypeDesc::POINT) {
+      else if (param.type.vecsemantics == TypeDesc::POINT) {
         socket_type = SocketType::POINT;
       }
-      else if (param->type.vecsemantics == TypeDesc::VECTOR) {
+      else if (param.type.vecsemantics == TypeDesc::VECTOR) {
         socket_type = SocketType::VECTOR;
       }
-      else if (param->type.vecsemantics == TypeDesc::NORMAL) {
+      else if (param.type.vecsemantics == TypeDesc::NORMAL) {
         socket_type = SocketType::NORMAL;
       }
       else {
         continue;
       }
 
-      if (!param->isoutput && param->validdefault) {
+      if (!param.isoutput && param.validdefault) {
         float3 *default_value = (float3 *)node.input_default_value();
-        default_value->x = param->fdefault[0];
-        default_value->y = param->fdefault[1];
-        default_value->z = param->fdefault[2];
+        default_value->x = param.fdefault[0];
+        default_value->y = param.fdefault[1];
+        default_value->z = param.fdefault[2];
       }
     }
-    else if (param->type.aggregate == TypeDesc::SCALAR) {
-      if (param->type.basetype == TypeDesc::INT) {
+    else if (param.type.aggregate == TypeDesc::SCALAR) {
+      if (param.type.basetype == TypeDesc::INT) {
         socket_type = SocketType::INT;
 
-        if (!param->isoutput && param->validdefault) {
-          *(int *)node.input_default_value() = param->idefault[0];
+        if (!param.isoutput && param.validdefault) {
+          *(int *)node.input_default_value() = param.idefault[0];
         }
       }
-      else if (param->type.basetype == TypeDesc::FLOAT) {
+      else if (param.type.basetype == TypeDesc::FLOAT) {
         socket_type = SocketType::FLOAT;
 
-        if (!param->isoutput && param->validdefault) {
-          *(float *)node.input_default_value() = param->fdefault[0];
+        if (!param.isoutput && param.validdefault) {
+          *(float *)node.input_default_value() = param.fdefault[0];
         }
       }
-      else if (param->type.basetype == TypeDesc::STRING) {
+      else if (param.type.basetype == TypeDesc::STRING) {
         socket_type = SocketType::STRING;
 
-        if (!param->isoutput && param->validdefault) {
-          *(ustring *)node.input_default_value() = param->sdefault[0];
+        if (!param.isoutput && param.validdefault) {
+          *(ustring *)node.input_default_value() = param.sdefault[0];
         }
       }
       else {
@@ -918,17 +918,17 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
       continue;
     }
 
-    if (param->isoutput) {
-      node.add_output(param->name, socket_type);
+    if (param.isoutput) {
+      node.add_output(param.name, socket_type);
     }
     else {
       /* Detect if we should leave parameter initialization to OSL, either though
        * not constant default or widget metadata. */
       int socket_flags = 0;
-      if (!param->validdefault) {
+      if (!param.validdefault) {
         socket_flags |= SocketType::LINK_OSL_INITIALIZER;
       }
-      for (const OSL::OSLQuery::Parameter &metadata : param->metadata) {
+      for (const OSL::OSLQuery::Parameter &metadata : param.metadata) {
         if (metadata.type == TypeDesc::STRING) {
           if (metadata.name == "widget" && metadata.sdefault[0] == "null") {
             socket_flags |= SocketType::LINK_OSL_INITIALIZER;
@@ -959,7 +959,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
         }
       }
 
-      node.add_input(param->name, socket_type, socket_flags);
+      node.add_input(param.name, socket_type, socket_flags);
     }
   }
 

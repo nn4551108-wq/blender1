@@ -78,9 +78,9 @@ static void free_step_buffer(Attribute::Buffer &buf,
 {
   if (element & ATTR_ELEMENT_VOXEL) {
     if (buf.data) {
-      auto *image = static_cast<ImageHandle *>(const_cast<void *>(buf.data));
-      image->~ImageHandle();
-      GuardedAllocator<ImageHandle>().deallocate(image, 1);
+      auto &image = *static_cast<ImageHandle *>(const_cast<void *>(buf.data));
+      image.~ImageHandle();
+      GuardedAllocator<ImageHandle>().deallocate(&image, 1);
     }
   }
   else if (buf.sharing_info) {

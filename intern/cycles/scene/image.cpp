@@ -479,11 +479,11 @@ void ImageManager::device_load_image(Device &device,
     return;
   }
 
-  ImageSingle *img = images[image_texture_id];
+  ImageSingle &img = *images[image_texture_id];
 
-  progress.set_status("Updating Images", "Loading " + img->loader->name());
+  progress.set_status("Updating Images", "Loading " + img.loader->name());
 
-  load_image_metadata(*img, progress);
+  load_image_metadata(img, progress);
 
   /* Metadata may be incomplete if cancelled, don't load pixels then. */
   if (progress.get_cancel()) {
@@ -491,27 +491,27 @@ void ImageManager::device_load_image(Device &device,
   }
 
   KernelImageTexture tex;
-  tex.width = img->metadata.width;
-  tex.height = img->metadata.height;
-  tex.interpolation = img->params.interpolation;
-  tex.extension = img->params.extension;
-  tex.use_transform_3d = img->metadata.use_transform_3d;
-  tex.transform_3d = img->metadata.transform_3d;
-  tex.average_color = img->metadata.average_color;
+  tex.width = img.metadata.width;
+  tex.height = img.metadata.height;
+  tex.interpolation = img.params.interpolation;
+  tex.extension = img.params.extension;
+  tex.use_transform_3d = img.metadata.use_transform_3d;
+  tex.transform_3d = img.metadata.transform_3d;
+  tex.average_color = img.metadata.average_color;
 
-  int max_dim = std::max(img->metadata.width, img->metadata.height);
+  int max_dim = std::max(img.metadata.width, img.metadata.height);
 
-  if (use_texture_cache && img->metadata.has_tiles_and_mipmaps && img->metadata.tile_size) {
+  if (use_texture_cache && img.metadata.has_tiles_and_mipmaps && img.metadata.tile_size) {
     /* Apply texture size limit by skipping the highest mip levels. */
     const int texture_limit = scene.params.texture_limit;
-    img->miplevel_offset = 0;
+    img.miplevel_offset = 0;
     while (texture_limit > 0 && max_dim > texture_limit) {
-      img->miplevel_offset++;
+      img.miplevel_offset++;
       tex.width = std::max(1, tex.width / 2);
       tex.height = std::max(1, tex.height / 2);
       max_dim /= 2;
     }
-    image_cache.load_image_tiled(img->metadata, tex);
+    image_cache.load_image_tiled(img.metadata, tex);
   }
   else {
     /* Compute texture resolution scale factor from texture size limit. */
@@ -520,8 +520,8 @@ void ImageManager::device_load_image(Device &device,
     if (texture_limit > 0 && max_dim > texture_limit) {
       texture_resolution = std::min(texture_resolution, float(texture_limit) / float(max_dim));
     }
-    img->vdb_memory = image_cache.load_image_full(
-        device, *img->loader, img->metadata, texture_resolution, tex);
+    img.vdb_memory = image_cache.load_image_full(
+        device, *img.loader, img.metadata, texture_resolution, tex);
   }
 
   /* Update image texture device data. */
@@ -529,8 +529,8 @@ void ImageManager::device_load_image(Device &device,
   scene.dscene.image_textures.tag_modified();
 
   /* Cleanup memory in image loader. */
-  img->loader->cleanup();
-  img->need_load = false;
+  img.loader->cleanup();
+  img.need_load = false;
 }
 
 void ImageManager::device_load_tiled_descriptors(Scene &scene)
@@ -564,7 +564,7 @@ void ImageManager::device_cpu_load_requested(Device &device,
                                              KernelTileDescriptor &tile_descriptor)
 {
   /* Load the tile. */
-  const ImageSingle *img = images[image_texture_id];
+  const ImageSingle &img = *images[image_texture_id];
   const KernelImageTexture &tex = scene.dscene.image_textures[image_texture_id];
   image_cache.load_requested_tile(device,
                                   scene.dscene,
@@ -573,9 +573,9 @@ void ImageManager::device_cpu_load_requested(Device &device,
                                   miplevel,
                                   x,
                                   y,
-                                  *img->loader,
-                                  img->metadata,
-                                  img->miplevel_offset);
+                                  *img.loader,
+                                  img.metadata,
+                                  img.miplevel_offset);
 }
 
 void ImageManager::device_gpu_load_requested(Device &device, DeviceQueue &queue, Scene &scene)

@@ -334,11 +334,11 @@ void HdCyclesLight::PopulateShaderGraph(const HdContainerDataSourceHandle &light
     }
   }
 
-  Shader *const shader = _light->get_shader();
-  shader->set_graph(std::move(graph));
-  shader->tag_update(*(Scene *)_light->get_owner());
+  Shader &shader = *_light->get_shader();
+  shader.set_graph(std::move(graph));
+  shader.tag_update(*(Scene *)_light->get_owner());
 
-  shader->has_surface_spatial_varying = hasSpatialVarying;
+  shader.has_surface_spatial_varying = hasSpatialVarying;
 }
 
 void HdCyclesLight::Finalize(HdRenderParam *renderParam)
