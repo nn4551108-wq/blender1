@@ -197,7 +197,7 @@ class OSLCompiler {
   }
 
   bool background;
-  Scene *scene;
+  Scene &scene;
   Progress *progress = nullptr;
   ShaderGraph *current_graph = nullptr;
 
@@ -228,7 +228,7 @@ class OSLCompiler {
   map<LayerParam, LayerParam> remapped_outputs_;
 #endif
 
-  Device *device;
+  Device &device;
   ShaderType current_type;
   Shader *current_shader;
 

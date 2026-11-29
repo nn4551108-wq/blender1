@@ -1000,11 +1000,11 @@ void OSLShaderManager::osl_image_handles(Device &device,
 /* Graph Compiler */
 
 OSLCompiler::OSLCompiler(OSL::ShadingSystem *ss, Scene *scene, Progress &progress, Device *device)
-    : scene(scene),
+    : scene(*scene),
       progress(&progress),
       services(static_cast<OSLRenderServices *>(ss->renderer())),
       ss(ss),
-      device(device)
+      device(*device)
 {
   current_type = SHADER_TYPE_SURFACE;
   current_shader = nullptr;
@@ -1137,7 +1137,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
 {
   /* load filepath */
   if (isfilepath) {
-    name = scene->osl_manager->shader_load_filepath(name);
+    name = scene.osl_manager->shader_load_filepath(name);
 
     if (name == nullptr) {
       return;
@@ -1210,7 +1210,7 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   }
 
   /* test if we shader contains specific closures */
-  const OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(name);
+  const OSLShaderInfo *info = scene.osl_manager->shader_loaded_info(name);
 
   if (current_type == SHADER_TYPE_SURFACE) {
     if (info) {
@@ -1649,7 +1649,7 @@ void OSLCompiler::compile(Shader &shader)
       }
     }
 
-    shader.osl_cache[device] = std::move(cache);
+    shader.osl_cache[&device] = std::move(cache);
 
     /* Estimate emission for MIS. */
     shader.estimate_emission();
@@ -1663,7 +1663,7 @@ void OSLCompiler::parameter_texture(const char *name, const ImageHandle &handle)
    * to get handle again. Note that this name must be unique between multiple
    * render sessions as the render services are shared. */
   const ustring filename(string_printf("@svm%d", texture_shared_unique_id++).c_str());
-  services->textures.insert({OSLUStringHash(filename), scene->image_manager.get()},
+  services->textures.insert({OSLUStringHash(filename), scene.image_manager.get()},
                             OSLTextureHandle(handle));
   parameter(name, filename);
 }
@@ -1672,7 +1672,7 @@ void OSLCompiler::parameter_texture_ies(const char *name, const int svm_slot)
 {
   /* IES light textures stored in SVM. */
   const ustring filename(string_printf("@svm%d", texture_shared_unique_id++).c_str());
-  services->textures.insert({OSLUStringHash(filename), scene->image_manager.get()},
+  services->textures.insert({OSLUStringHash(filename), scene.image_manager.get()},
                             OSLTextureHandle(OSLTextureHandleType::IES, svm_slot));
   parameter(name, filename);
 }

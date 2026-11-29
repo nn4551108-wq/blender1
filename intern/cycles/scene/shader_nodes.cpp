@@ -410,25 +410,25 @@ ShaderNodeType ImageTextureNode::shader_node_type() const
 void ImageTextureNode::update_images(const SVMCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    ImageManager &image_manager = *compiler.scene.image_manager.get();
     const bool use_cache = image_manager.get_use_texture_cache();
 
     if (!use_cache) {
-      cull_tiles(*compiler.scene, compiler.current_graph);
+      cull_tiles(compiler.scene, compiler.current_graph);
     }
 
     handle = image_manager.add_image(filename.string(), image_params(), tiles);
 
     if (use_cache && !tiles.empty() && !image_manager.get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(compiler.progress)) {
-        cull_tiles(*compiler.scene, compiler.current_graph);
+        cull_tiles(compiler.scene, compiler.current_graph);
         handle = image_manager.add_image(filename.string(), image_params(), tiles);
       }
     }
   }
 
   const ImageMetaData metadata = handle.metadata(compiler.progress);
-  if (metadata.has_tiles_and_mipmaps && compiler.scene->image_manager->get_use_texture_cache()) {
+  if (metadata.has_tiles_and_mipmaps && compiler.scene.image_manager->get_use_texture_cache()) {
     set_need_derivatives();
   }
 }
@@ -498,19 +498,19 @@ void ImageTextureNode::compile(OSLCompiler &compiler)
   tex_mapping.compile(compiler);
 
   if (handle.empty()) {
-    cull_tiles(*compiler.scene, compiler.current_graph);
-    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    cull_tiles(compiler.scene, compiler.current_graph);
+    ImageManager &image_manager = *compiler.scene.image_manager.get();
     const bool use_cache = image_manager.get_use_texture_cache();
 
     if (!use_cache) {
-      cull_tiles(*compiler.scene, compiler.current_graph);
+      cull_tiles(compiler.scene, compiler.current_graph);
     }
 
     handle = image_manager.add_image(filename.string(), image_params(), tiles);
 
     if (use_cache && !tiles.empty() && !image_manager.get_auto_texture_cache()) {
       if (!handle.all_udim_tiled(*compiler.progress)) {
-        cull_tiles(*compiler.scene, compiler.current_graph);
+        cull_tiles(compiler.scene, compiler.current_graph);
         handle = image_manager.add_image(filename.string(), image_params(), tiles);
       }
     }
@@ -621,12 +621,12 @@ void EnvironmentTextureNode::attributes(Shader &shader, AttributeRequestSet &att
 void EnvironmentTextureNode::update_images(const SVMCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    ImageManager &image_manager = *compiler.scene.image_manager.get();
     handle = image_manager.add_image(filename.string(), image_params());
   }
 
   const ImageMetaData metadata = handle.metadata(compiler.progress);
-  if (metadata.has_tiles_and_mipmaps && compiler.scene->image_manager->get_use_texture_cache()) {
+  if (metadata.has_tiles_and_mipmaps && compiler.scene.image_manager->get_use_texture_cache()) {
     set_need_derivatives();
   }
 }
@@ -666,7 +666,7 @@ void EnvironmentTextureNode::compile(SVMCompiler &compiler)
 void EnvironmentTextureNode::compile(OSLCompiler &compiler)
 {
   if (handle.empty()) {
-    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    ImageManager &image_manager = *compiler.scene.image_manager.get();
     handle = image_manager.add_image(filename.string(), image_params());
   }
 
@@ -1010,7 +1010,7 @@ void SkyTextureNode::compile(SVMCompiler &compiler)
                                    aerosol_density,
                                    ozone_density);
     /* Sky texture image parameters */
-    ImageManager *image_manager = compiler.scene->image_manager.get();
+    ImageManager *image_manager = compiler.scene.image_manager.get();
     ImageParams impar;
     impar.interpolation = INTERPOLATION_LINEAR;
     impar.extension = EXTENSION_EXTEND;
@@ -1093,7 +1093,7 @@ void SkyTextureNode::compile(OSLCompiler &compiler)
                                    aerosol_density,
                                    ozone_density);
     /* Sky texture image parameters */
-    ImageManager &image_manager = *compiler.scene->image_manager.get();
+    ImageManager &image_manager = *compiler.scene.image_manager.get();
     ImageParams impar;
     impar.interpolation = INTERPOLATION_LINEAR;
     impar.extension = EXTENSION_EXTEND;
@@ -1471,7 +1471,7 @@ void IESLightNode::get_slot()
 
 void IESLightNode::compile(SVMCompiler &compiler)
 {
-  light_manager = compiler.scene->light_manager.get();
+  light_manager = compiler.scene.light_manager.get();
   get_slot();
   ShaderInput &vector_in = *input("Vector");
 
@@ -1490,7 +1490,7 @@ void IESLightNode::compile(SVMCompiler &compiler)
 
 void IESLightNode::compile(OSLCompiler &compiler)
 {
-  light_manager = compiler.scene->light_manager.get();
+  light_manager = compiler.scene.light_manager.get();
   get_slot();
 
   tex_mapping.compile(compiler);
@@ -1910,7 +1910,7 @@ RGBToBWNode::RGBToBWNode() : ShaderNode(get_node_type()) {}
 void RGBToBWNode::constant_fold(const ConstantFolder &folder)
 {
   if (folder.all_inputs_constant()) {
-    const float val = folder.scene->shader_manager->linear_rgb_to_gray(color);
+    const float val = folder.scene.shader_manager->linear_rgb_to_gray(color);
     folder.make_constant(val);
   }
 }
@@ -2041,7 +2041,7 @@ void ConvertNode::constant_fold(const ConstantFolder &folder)
         float val;
         if (from == SocketType::COLOR) {
           /* color to scalar */
-          val = folder.scene->shader_manager->linear_rgb_to_gray(value_color);
+          val = folder.scene.shader_manager->linear_rgb_to_gray(value_color);
         }
         else {
           /* vector/point/normal to scalar */
@@ -7096,7 +7096,7 @@ void BlackbodyNode::constant_fold(const ConstantFolder &folder)
 {
   if (folder.all_inputs_constant()) {
     const float3 rgb_rec709 = svm_math_blackbody_color_rec709(temperature);
-    const float3 rgb = folder.scene->shader_manager->rec709_to_scene_linear(rgb_rec709);
+    const float3 rgb = folder.scene.shader_manager->rec709_to_scene_linear(rgb_rec709);
     folder.make_constant(max(rgb, zero_float3()));
   }
 }

@@ -21,7 +21,7 @@ class ConstantFolder {
   ShaderNode *const node;
   ShaderOutput *const output;
 
-  Scene *scene;
+  Scene &scene;
 
   ConstantFolder(ShaderGraph &graph, ShaderNode &node, ShaderOutput &output, Scene &scene);
 

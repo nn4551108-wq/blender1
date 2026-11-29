@@ -160,7 +160,7 @@ class SVMCompiler {
     return current_type;
   }
 
-  Scene *scene;
+  Scene &scene;
   Progress &progress;
   ShaderGraph *current_graph;
   ShaderNode *current_node;

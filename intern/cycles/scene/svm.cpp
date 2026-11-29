@@ -154,7 +154,7 @@ void SVMShaderManager::device_free(Device &device, DeviceScene &dscene, Scene &s
 
 /* Graph Compiler */
 
-SVMCompiler::SVMCompiler(Scene &scene, Progress &progress) : scene(&scene), progress(progress)
+SVMCompiler::SVMCompiler(Scene &scene, Progress &progress) : scene(scene), progress(progress)
 {
   max_stack_use = 0;
   current_type = SHADER_TYPE_SURFACE;
@@ -535,12 +535,12 @@ void SVMCompiler::stack_zero_incomplete_derivatives(const ShaderNode &node)
 
 uint SVMCompiler::attribute(ustring name)
 {
-  return scene->shader_manager->get_attribute_id(name);
+  return scene.shader_manager->get_attribute_id(name);
 }
 
 uint SVMCompiler::attribute(AttributeStandard std) const
 {
-  return scene->shader_manager->get_attribute_id(std);
+  return scene.shader_manager->get_attribute_id(std);
 }
 
 uint SVMCompiler::attribute_standard(ustring name)
