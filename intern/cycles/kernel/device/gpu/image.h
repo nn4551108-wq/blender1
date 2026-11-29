@@ -93,7 +93,7 @@ ccl_device_noinline
 }
 
 ccl_device float4 kernel_image_interp(KernelGlobals kg,
-                                      ccl_private ShaderData *sd,
+                                      ccl_private ShaderData &sd,
                                       const int image_texture_id,
                                       dual2 uv,
                                       const float4 missing_rgba)
@@ -115,7 +115,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
     /* Tile mapping */
     float2 xy = zero_float2();
     const KernelTileDescriptor tile_descriptor = kernel_image_tile_map(
-        kg, *sd, tex, image_texture_id, uv, xy);
+        kg, sd, tex, image_texture_id, uv, xy);
 
     if (!kernel_tile_descriptor_loaded(tile_descriptor)) {
       return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? missing_rgba : tex.average_color;
@@ -166,7 +166,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 }
 
 ccl_device_forceinline float4 kernel_image_interp_with_udim(KernelGlobals kg,
-                                                            ccl_private ShaderData *sd,
+                                                            ccl_private ShaderData &sd,
                                                             const int udim_id,
                                                             dual2 uv,
                                                             const float4 missing_rgba)

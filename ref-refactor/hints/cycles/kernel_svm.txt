@@ -1,1 +1,2 @@
 nonnull ccl::osl_shared_texture:sd  # services_shared.h:787 sd = sg->sd; sg->sd only set from non-null ShaderData* in osl.h:60 (sd dereferenced above) and camera.h:27 (camera.h:321 local storage)
+nonnull ccl::osl_shared_environment:sd  # sd = sg->sd (services_shared.h:921); environment lookups only run during shader evaluation, where sg->sd is set from a non-null ShaderData in osl.h:60 or camera.h:27, like osl_shared_texture:sd

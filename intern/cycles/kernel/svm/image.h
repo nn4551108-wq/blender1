@@ -20,7 +20,7 @@
 CCL_NAMESPACE_BEGIN
 
 ccl_device float4 svm_image_texture(KernelGlobals kg,
-                                    ccl_private ShaderData *sd,
+                                    ccl_private ShaderData &sd,
                                     const int id,
                                     const dual2 uv,
                                     const uint flags,
@@ -62,7 +62,7 @@ ccl_device_inline auto svm_node_tex_image_mapping(const Float3Type co, const uin
 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_image(KernelGlobals kg,
-                                            ccl_private ShaderData *sd,
+                                            ccl_private ShaderData &sd,
                                             ccl_private float *ccl_restrict stack,
                                             const ccl_global SVMNodeTexImage &ccl_restrict node)
 {
@@ -165,17 +165,17 @@ ccl_device_noinline void svm_node_tex_image_box(KernelGlobals kg,
   if (weight.x > 0.0f) {
     const dual2 uv = make_float2((signed_N.x < 0.0f) ? 1.0f - co.y() : co.y(), co.z());
     f += weight.x *
-         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
   if (weight.y > 0.0f) {
     const dual2 uv = make_float2((signed_N.y > 0.0f) ? 1.0f - co.x() : co.x(), co.z());
     f += weight.y *
-         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
   if (weight.z > 0.0f) {
     const dual2 uv = make_float2((signed_N.z > 0.0f) ? 1.0f - co.y() : co.y(), co.x());
     f += weight.z *
-         svm_image_texture(kg, &sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
+         svm_image_texture(kg, sd, node.id, uv, node.flags, make_float4(missing, missing_alpha));
   }
 
   if (stack_valid(node.out_offset)) {
@@ -199,7 +199,7 @@ ccl_device_inline auto svm_node_tex_environment_projection(Float3Type co, const 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_environment(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
+    ccl_private ShaderData &sd,
     ccl_private float *ccl_restrict stack,
     const ccl_global SVMNodeTexEnvironment &ccl_restrict node)
 {

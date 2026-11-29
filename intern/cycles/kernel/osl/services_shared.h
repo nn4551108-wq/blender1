@@ -791,7 +791,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
     case OSLTextureHandleType::IMAGE: {
       const dual2 uv({s, t}, {dsdx, dtdx}, {dsdy, dtdy});
       const float4 rgba = kernel_image_interp_with_udim(
-          kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
+          kg, *sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
 
       rgba_to_nchannels(rgba, nchannels, result);
 
@@ -918,7 +918,7 @@ ccl_device bool osl_shared_environment(KernelGlobals kg,
   const int image_texture_or_udim_id = OSL_TEXTURE_HANDLE_ID(texture_handle);
 
   if (type == OSLTextureHandleType::IMAGE) {
-    ccl_private ShaderData *sd = sg->sd;
+    ccl_private ShaderData &sd = *sg->sd;
     const dual3 R_dual(R, dRdx, dRdy);
     /* Environment call is always equirectangular. */
     const dual2 uv(direction_to_equirectangular(R_dual.val));

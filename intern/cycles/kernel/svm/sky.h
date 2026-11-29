@@ -137,7 +137,7 @@ ccl_device float3 geographical_to_direction(const float lat, const float lon)
 }
 
 ccl_device float3 sky_radiance_nishita(KernelGlobals kg,
-                                       ccl_private ShaderData *sd,
+                                       ccl_private ShaderData &sd,
                                        const float3 dir,
                                        const uint32_t path_flag,
                                        const float3 pixel_bottom,
@@ -184,7 +184,7 @@ ccl_device float3 sky_radiance_nishita(KernelGlobals kg,
 }
 
 ccl_device_noinline int svm_node_tex_sky(KernelGlobals kg,
-                                         ccl_private ShaderData *sd,
+                                         ccl_private ShaderData &sd,
                                          const uint32_t path_flag,
                                          ccl_private float *ccl_restrict stack,
                                          const ccl_global SVMNodeTexSky &ccl_restrict node,

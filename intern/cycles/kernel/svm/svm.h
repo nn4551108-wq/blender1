@@ -299,13 +299,13 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
           kg, sd, stack, svm_node_get<SVMNodeVectorDisplacement>(kg, offset));
       break;
       SVM_CASE(NODE_TEX_IMAGE)
-      svm_node_tex_image<float3>(kg, &sd, stack, svm_node_get<SVMNodeTexImage>(kg, offset));
+      svm_node_tex_image<float3>(kg, sd, stack, svm_node_get<SVMNodeTexImage>(kg, offset));
       break;
       SVM_CASE(NODE_TEX_IMAGE_DERIVATIVE)
       {
         const ccl_global auto &node = svm_node_get<SVMNodeTexImage>(kg, offset);
         IF_NOT_KERNEL_NODES_FEATURE (VOLUME) {
-          svm_node_tex_image<dual3>(kg, &sd, stack, node);
+          svm_node_tex_image<dual3>(kg, sd, stack, node);
         }
       }
       break;
@@ -475,20 +475,20 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       break;
       SVM_CASE(NODE_TEX_ENVIRONMENT)
       svm_node_tex_environment<float3>(
-          kg, &sd, stack, svm_node_get<SVMNodeTexEnvironment>(kg, offset));
+          kg, sd, stack, svm_node_get<SVMNodeTexEnvironment>(kg, offset));
       break;
       SVM_CASE(NODE_TEX_ENVIRONMENT_DERIVATIVE)
       {
         const ccl_global auto &node = svm_node_get<SVMNodeTexEnvironment>(kg, offset);
         IF_NOT_KERNEL_NODES_FEATURE (VOLUME) {
-          svm_node_tex_environment<dual3>(kg, &sd, stack, node);
+          svm_node_tex_environment<dual3>(kg, sd, stack, node);
         }
       }
       break;
       SVM_CASE(NODE_TEX_SKY)
       {
         const ccl_global auto &node = svm_node_get<SVMNodeTexSky>(kg, offset);
-        offset = svm_node_tex_sky(kg, &sd, path_flag, stack, node, offset);
+        offset = svm_node_tex_sky(kg, sd, path_flag, stack, node, offset);
       }
       break;
       SVM_CASE(NODE_TEX_GRADIENT)
