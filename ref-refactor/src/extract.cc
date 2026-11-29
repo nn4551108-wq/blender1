@@ -2252,10 +2252,11 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
       const auto *vd = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
       const auto *ce = dyn_cast<CallExpr>(operand);
       const bool in_macro = ece->getBeginLoc().isMacroID();
-      /* A type erased object, like callback data, as opposed to raw memory. */
+      /* An object of another type, like callback data, as opposed to raw memory. */
       const QualType operand_type = ece->getSubExprAsWritten()->getType();
       const bool from_void = operand_type->isPointerType() &&
-                             operand_type->getPointeeType()->isVoidType();
+                             !operand_type->getPointeeType()->isAnyCharacterType() &&
+                             !operand_type->getPointeeType()->isStdByteType();
       const bool handled = from_void || reference_cast(ece) &&
                            ((uo && uo->getOpcode() == UO_AddrOf) ||
                             (!in_macro && vd && var_info(vd).ref_candidate) ||
