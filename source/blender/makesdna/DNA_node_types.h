@@ -2135,6 +2135,11 @@ struct bNodeSocketValueRotation {
   float value_euler[3] = {};
 };
 
+struct bNodeSocketValueMatrix {
+  int rows = 4;
+  int columns = 4;
+};
+
 struct bNodeSocketValueRGBA {
   float value[4] = {};
 };

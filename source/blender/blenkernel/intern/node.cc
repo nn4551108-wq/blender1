@@ -1235,7 +1235,7 @@ static void write_node_socket_default_value(BlendWriter *writer, const bNodeSock
       break;
     }
     case SOCK_MATRIX:
-      /* Matrix sockets currently have no default value. */
+      writer->write_struct_cast<bNodeSocketValueMatrix>(sock->default_value);
       break;
     case SOCK_CUSTOM:
       /* Custom node sockets where default_value is defined use custom properties for storage. */
@@ -1734,7 +1734,10 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
         BLO_read_struct(reader, bNodeSocketValueIntVector, &sock->default_value);
         break;
       case SOCK_MATRIX:
-        /* Matrix sockets currently have no default value. */
+        /* Older files have no default value for matrix sockets, in which case it is allocated
+         * with the default 4x4 shape when the socket type info is set. */
+        BLO_read_struct(reader, bNodeSocketValueMatrix, &sock->default_value);
+        break;
       case SOCK_CUSTOM:
         /* Custom node sockets where default_value is defined use custom properties for storage. */
       case SOCK_SHADER:
@@ -2381,8 +2384,15 @@ static std::unique_ptr<IDProperty, idprop::IDPropertyDeleter> create_socket_meta
       }
       break;
     }
+    case SOCK_MATRIX: {
+      const auto &value = node_interface::get_socket_data_as<bNodeSocketValueMatrix>(socket);
+      if (value.rows != 4 || value.columns != 4) {
+        IDP_AddToGroup(socket_prop.get(), idprop::create("rows", value.rows).release());
+        IDP_AddToGroup(socket_prop.get(), idprop::create("columns", value.columns).release());
+      }
+      break;
+    }
     case SOCK_SHADER:
-    case SOCK_MATRIX:
     case SOCK_OBJECT:
     case SOCK_IMAGE:
     case SOCK_GEOMETRY:
@@ -3199,6 +3209,11 @@ template<> void socket_value_init_impl(bNodeSocketValueIntVector &data, const in
   data.min = INT_MIN;
   data.max = INT_MAX;
 }
+template<> void socket_value_init_impl(bNodeSocketValueMatrix &data, const int /*subtype*/)
+{
+  data.rows = 4;
+  data.columns = 4;
+}
 template<> void socket_value_init_impl(bNodeSocketValueRGBA &data, const int /*subtype*/)
 {
   static float default_value[] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -3728,9 +3743,9 @@ bool node_is_static_socket_type(const bNodeSocketType &stype)
 
 std::optional<UString> node_static_socket_type(const int type,
                                                const int subtype,
-                                               const std::optional<int> dimensions)
+                                               const std::optional<std::pair<int, int>> dimensions)
 {
-  BLI_assert(!(dimensions.has_value() && !ELEM(type, SOCK_VECTOR, SOCK_INT_VECTOR)));
+  BLI_assert(!(dimensions.has_value() && !ELEM(type, SOCK_VECTOR, SOCK_INT_VECTOR, SOCK_MATRIX)));
 
   switch (type) {
     case SOCK_FLOAT:
@@ -3783,10 +3798,23 @@ std::optional<UString> node_static_socket_type(const int type,
       return "NodeSocketBool"_ustr;
     case SOCK_ROTATION:
       return "NodeSocketRotation"_ustr;
-    case SOCK_MATRIX:
-      return "NodeSocketMatrix"_ustr;
+    case SOCK_MATRIX: {
+      /* Matrices without an explicit shape are 4x4. */
+      const auto [rows, columns] = dimensions.value_or(std::pair(4, 4));
+      BLI_assert(rows >= 2 && rows <= 4);
+      BLI_assert(columns >= 2 && columns <= 4);
+      static const UString idnames[3][3] = {
+          {"NodeSocketMatrix2x2"_ustr, "NodeSocketMatrix2x3"_ustr, "NodeSocketMatrix2x4"_ustr},
+          {"NodeSocketMatrix3x2"_ustr, "NodeSocketMatrix3x3"_ustr, "NodeSocketMatrix3x4"_ustr},
+          {"NodeSocketMatrix4x2"_ustr, "NodeSocketMatrix4x3"_ustr, "NodeSocketMatrix"_ustr},
+      };
+      if (rows < 2 || rows > 4 || columns < 2 || columns > 4) {
+        return "NodeSocketMatrix"_ustr;
+      }
+      return idnames[rows - 2][columns - 2];
+    }
     case SOCK_VECTOR:
-      if (!dimensions.has_value() || dimensions.value() == 3) {
+      if (!dimensions.has_value() || dimensions.value().first == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeSocketVectorFactor"_ustr;
@@ -3811,7 +3839,7 @@ std::optional<UString> node_static_socket_type(const int type,
             return "NodeSocketVector"_ustr;
         }
       }
-      else if (dimensions.value() == 2) {
+      else if (dimensions.value().first == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeSocketVectorFactor2D"_ustr;
@@ -3836,7 +3864,7 @@ std::optional<UString> node_static_socket_type(const int type,
             return "NodeSocketVector2D"_ustr;
         }
       }
-      else if (dimensions.value() == 4) {
+      else if (dimensions.value().first == 4) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeSocketVectorFactor4D"_ustr;
@@ -3866,7 +3894,7 @@ std::optional<UString> node_static_socket_type(const int type,
         return "NodeSocketVector"_ustr;
       }
     case SOCK_INT_VECTOR:
-      if (!dimensions.has_value() || dimensions.value() == 3) {
+      if (!dimensions.has_value() || dimensions.value().first == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
             return "NodeSocketIntVectorUnsigned3D"_ustr;
@@ -3881,7 +3909,7 @@ std::optional<UString> node_static_socket_type(const int type,
             return "NodeSocketIntVector3D"_ustr;
         }
       }
-      else if (dimensions.value() == 2) {
+      else if (dimensions.value().first == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
             return "NodeSocketIntVectorUnsigned2D"_ustr;
@@ -3948,7 +3976,7 @@ std::optional<UString> node_static_socket_type(const int type,
 }
 
 std::optional<StringRefNull> node_static_socket_interface_type_new(
-    const int type, const int subtype, const std::optional<int> dimensions)
+    const int type, const int subtype, const std::optional<std::pair<int, int>> dimensions)
 {
   switch (type) {
     case SOCK_FLOAT:
@@ -4001,10 +4029,29 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
       return "NodeTreeInterfaceSocketBool";
     case SOCK_ROTATION:
       return "NodeTreeInterfaceSocketRotation";
-    case SOCK_MATRIX:
-      return "NodeTreeInterfaceSocketMatrix";
+    case SOCK_MATRIX: {
+      /* Matrices without an explicit shape are 4x4. */
+      const auto [rows, columns] = dimensions.value_or(std::pair(4, 4));
+      BLI_assert(rows >= 2 && rows <= 4);
+      BLI_assert(columns >= 2 && columns <= 4);
+      static const char *idnames[3][3] = {
+          {"NodeTreeInterfaceSocketMatrix2x2",
+           "NodeTreeInterfaceSocketMatrix2x3",
+           "NodeTreeInterfaceSocketMatrix2x4"},
+          {"NodeTreeInterfaceSocketMatrix3x2",
+           "NodeTreeInterfaceSocketMatrix3x3",
+           "NodeTreeInterfaceSocketMatrix3x4"},
+          {"NodeTreeInterfaceSocketMatrix4x2",
+           "NodeTreeInterfaceSocketMatrix4x3",
+           "NodeTreeInterfaceSocketMatrix"},
+      };
+      if (rows < 2 || rows > 4 || columns < 2 || columns > 4) {
+        return "NodeTreeInterfaceSocketMatrix";
+      }
+      return idnames[rows - 2][columns - 2];
+    }
     case SOCK_VECTOR:
-      if (!dimensions.has_value() || dimensions.value() == 3) {
+      if (!dimensions.has_value() || dimensions.value().first == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeTreeInterfaceSocketVectorFactor";
@@ -4029,7 +4076,7 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
             return "NodeTreeInterfaceSocketVector";
         }
       }
-      else if (dimensions.value() == 2) {
+      else if (dimensions.value().first == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeTreeInterfaceSocketVectorFactor2D";
@@ -4054,7 +4101,7 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
             return "NodeTreeInterfaceSocketVector2D";
         }
       }
-      else if (dimensions.value() == 4) {
+      else if (dimensions.value().first == 4) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
             return "NodeTreeInterfaceSocketVectorFactor4D";
@@ -4084,7 +4131,7 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
         return "NodeTreeInterfaceSocketVector";
       }
     case SOCK_INT_VECTOR:
-      if (!dimensions.has_value() || dimensions.value() == 3) {
+      if (!dimensions.has_value() || dimensions.value().first == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
             return "NodeTreeInterfaceSocketIntVectorUnsigned3D";
@@ -4099,7 +4146,7 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
             return "NodeTreeInterfaceSocketIntVector3D";
         }
       }
-      else if (dimensions.value() == 2) {
+      else if (dimensions.value().first == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
             return "NodeTreeInterfaceSocketIntVectorUnsigned2D";
@@ -4766,7 +4813,7 @@ bNode *node_copy_with_mapping(bNodeTree *dst_tree,
       socket.typeinfo->get_base_cpp_value(socket.default_value, buffer);
       return true;
     case SOCK_MATRIX:
-      /* Matrix sockets currently have no default value. */
+      /* Matrix sockets only store their shape, not a value. */
       return false;
     case SOCK_STRING:
       /* Handled separately for string copies. */

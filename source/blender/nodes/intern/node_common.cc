@@ -334,7 +334,9 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
         break;
       }
       case SOCK_MATRIX: {
-        decl = &b.add_socket<decl::Matrix>(name, identifier, in_out);
+        const auto &value = node_interface::get_socket_data_as<bNodeSocketValueMatrix>(io_socket);
+        decl = &b.add_socket<decl::Matrix>(name, identifier, in_out)
+                    .dimensions(value.rows, value.columns);
         break;
       }
       case SOCK_INT: {

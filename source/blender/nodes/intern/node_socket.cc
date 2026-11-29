@@ -760,7 +760,9 @@ static void standard_node_socket_interface_from_socket(ID * /*id*/,
 void ED_init_standard_node_socket_type(bke::bNodeSocketType *);
 
 static bke::bNodeSocketType *make_standard_socket_type(
-    const eNodeSocketDatatype type, int subtype, std::optional<int> dimensions = std::nullopt)
+    const eNodeSocketDatatype type,
+    const int subtype,
+    const std::optional<std::pair<int, int>> dimensions = std::nullopt)
 {
   const UString socket_idname = *bke::node_static_socket_type(type, subtype, dimensions);
   const StringRefNull interface_idname = *bke::node_static_socket_interface_type_new(
@@ -1359,9 +1361,11 @@ static bke::bNodeSocketType *make_socket_type_rotation()
   return socktype;
 }
 
-static bke::bNodeSocketType *make_socket_type_matrix()
+static bke::bNodeSocketType *make_socket_type_matrix(const int rows, const int columns)
 {
-  bke::bNodeSocketType *socktype = make_standard_socket_type(SOCK_MATRIX, PROP_NONE);
+  bke::bNodeSocketType *socktype = make_standard_socket_type(
+      SOCK_MATRIX, PROP_NONE, std::pair(rows, columns));
+  /* All matrix shapes are currently stored and evaluated as 4x4 matrices. */
   socktype->base_cpp_type = &CPPType::get<float4x4>();
   socktype->get_base_cpp_value = [](const void * /*socket_value*/, void *r_value) {
     *static_cast<float4x4 *>(r_value) = float4x4::identity();
@@ -1871,7 +1875,8 @@ static bke::bNodeSocketType *make_socket_type_int(PropertySubType subtype)
 
 static bke::bNodeSocketType *make_socket_type_vector(PropertySubType subtype, const int dimensions)
 {
-  bke::bNodeSocketType *socktype = make_standard_socket_type(SOCK_VECTOR, subtype, dimensions);
+  bke::bNodeSocketType *socktype = make_standard_socket_type(
+      SOCK_VECTOR, subtype, std::pair(dimensions, 1));
   socktype->base_cpp_type = &CPPType::get<float3>();
   socktype->get_base_cpp_value = [](const void *socket_value, void *r_value) {
     *static_cast<float3 *>(r_value) =
@@ -1975,7 +1980,8 @@ static bke::bNodeSocketType *make_socket_type_vector(PropertySubType subtype, co
 static bke::bNodeSocketType *make_socket_type_int_vector(PropertySubType subtype,
                                                          const int dimensions)
 {
-  bke::bNodeSocketType *socktype = make_standard_socket_type(SOCK_INT_VECTOR, subtype, dimensions);
+  bke::bNodeSocketType *socktype = make_standard_socket_type(
+      SOCK_INT_VECTOR, subtype, std::pair(dimensions, 1));
   socktype->base_cpp_type = &CPPType::get<int3>();
   socktype->get_base_cpp_value = [](const void *socket_value, void *r_value) {
     *static_cast<int3 *>(r_value) =
@@ -2882,7 +2888,11 @@ void register_standard_node_socket_types()
 
   bke::node_register_socket_type(*make_socket_type_rgba());
   bke::node_register_socket_type(*make_socket_type_rotation());
-  bke::node_register_socket_type(*make_socket_type_matrix());
+  for (const int rows : {2, 3, 4}) {
+    for (const int columns : {2, 3, 4}) {
+      bke::node_register_socket_type(*make_socket_type_matrix(rows, columns));
+    }
+  }
 
   bke::node_register_socket_type(*make_socket_type_string(PROP_NONE));
   bke::node_register_socket_type(*make_socket_type_string(PROP_FILEPATH));

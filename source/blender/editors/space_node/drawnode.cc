@@ -1636,6 +1636,12 @@ static void std_node_socket_interface_draw(ID *id,
       col->prop(&ptr, "default_value", DEFAULT_FLAGS, IFACE_("Default"), ICON_NONE);
       break;
     }
+    case SOCK_MATRIX: {
+      ui::Layout *sub = &col->column(true);
+      sub->prop(&ptr, "rows", DEFAULT_FLAGS, IFACE_("Rows"), ICON_NONE);
+      sub->prop(&ptr, "columns", DEFAULT_FLAGS, IFACE_("Columns"), ICON_NONE);
+      break;
+    }
     case SOCK_BOOLEAN:
     case SOCK_ROTATION:
     case SOCK_RGBA:
@@ -1668,7 +1674,6 @@ static void std_node_socket_interface_draw(ID *id,
     }
     case SOCK_SHADER:
     case SOCK_GEOMETRY:
-    case SOCK_MATRIX:
     case SOCK_BUNDLE:
     case SOCK_DYNAMIC:
       break;

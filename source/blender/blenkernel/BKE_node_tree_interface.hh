@@ -283,6 +283,14 @@ static const bNodeSocketStaticTypeInfo node_socket_subtypes[] = {
 
     {"NodeSocketRotation", "NodeTreeInterfaceSocketRotation", SOCK_ROTATION, PROP_NONE},
     {"NodeSocketMatrix", "NodeTreeInterfaceSocketMatrix", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x2", "NodeTreeInterfaceSocketMatrix2x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x3", "NodeTreeInterfaceSocketMatrix2x3", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x4", "NodeTreeInterfaceSocketMatrix2x4", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x2", "NodeTreeInterfaceSocketMatrix3x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x3", "NodeTreeInterfaceSocketMatrix3x3", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x4", "NodeTreeInterfaceSocketMatrix3x4", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix4x2", "NodeTreeInterfaceSocketMatrix4x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix4x3", "NodeTreeInterfaceSocketMatrix4x3", SOCK_MATRIX, PROP_NONE},
 
     {"NodeSocketColor", "NodeTreeInterfaceSocketColor", SOCK_RGBA, PROP_NONE},
     {"NodeSocketString", "NodeTreeInterfaceSocketString", SOCK_STRING, PROP_NONE},

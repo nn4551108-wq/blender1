@@ -1459,10 +1459,29 @@ static void rna_def_node_socket_matrix(BlenderRNA *brna, const char *identifier)
 static void rna_def_node_socket_interface_matrix(BlenderRNA *brna, const char *identifier)
 {
   rna::StructBuilder srna = rna::add_struct(brna, identifier, "NodeTreeInterfaceSocket");
-  srna.label("Matrix Node Socket Interface")
-      .description("Matrix value socket of a node")
-      .sdna("bNodeTreeInterfaceSocket")
-      .sdna_from("bNodeTreeInterfaceSocket", nullptr);
+  srna.sdna("bNodeTreeInterfaceSocket")
+      .label("Matrix Node Socket Interface")
+      .description("Matrix value socket of a node");
+
+  srna.sdna_from("bNodeSocketValueMatrix", "socket_data");
+
+  srna.add_int("rows")
+      .sdna("rows")
+      .range(2, 4)
+      .animatable(false)
+      .label("Rows")
+      .description("Number of rows of the matrix socket")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_subtype_update");
+
+  srna.add_int("columns")
+      .sdna("columns")
+      .range(2, 4)
+      .animatable(false)
+      .label("Columns")
+      .description("Number of columns of the matrix socket")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_subtype_update");
+
+  srna.sdna_from("bNodeTreeInterfaceSocket", nullptr);
 
   rna_def_node_tree_interface_socket_builtin(srna);
 }
@@ -2505,6 +2524,14 @@ static const bNodeSocketStaticTypeInfo node_socket_subtypes[] = {
 
     {"NodeSocketRotation", "NodeTreeInterfaceSocketRotation", SOCK_ROTATION, PROP_NONE},
     {"NodeSocketMatrix", "NodeTreeInterfaceSocketMatrix", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x2", "NodeTreeInterfaceSocketMatrix2x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x3", "NodeTreeInterfaceSocketMatrix2x3", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix2x4", "NodeTreeInterfaceSocketMatrix2x4", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x2", "NodeTreeInterfaceSocketMatrix3x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x3", "NodeTreeInterfaceSocketMatrix3x3", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix3x4", "NodeTreeInterfaceSocketMatrix3x4", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix4x2", "NodeTreeInterfaceSocketMatrix4x2", SOCK_MATRIX, PROP_NONE},
+    {"NodeSocketMatrix4x3", "NodeTreeInterfaceSocketMatrix4x3", SOCK_MATRIX, PROP_NONE},
 
     {"NodeSocketColor", "NodeTreeInterfaceSocketColor", SOCK_RGBA, PROP_NONE},
     {"NodeSocketString", "NodeTreeInterfaceSocketString", SOCK_STRING, PROP_NONE},

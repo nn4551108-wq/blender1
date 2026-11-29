@@ -85,7 +85,8 @@ static void modify_subtype_except_for_storage(bNodeSocket &socket, int new_subty
 
 static void modify_subtype_except_for_storage(bNodeSocket &socket, int subtype, int dimensions)
 {
-  const UString idname = *bke::node_static_socket_type(socket.type, subtype, dimensions);
+  const UString idname = *bke::node_static_socket_type(
+      socket.type, subtype, std::pair(dimensions, 1));
   STRNCPY_UTF8(socket.idname, idname.c_str());
   bke::bNodeSocketType *socktype = bke::node_socket_type_find(idname);
   socket.typeinfo = socktype;
@@ -273,7 +274,7 @@ IntBuilder &IntBuilder::try_copy_ui_data(const SocketDeclaration &other_decl)
 bNodeSocket &Vector::build(bNodeTree &ntree, bNode &node) const
 {
   const UString idname = *bke::node_static_socket_type(
-      SOCK_VECTOR, this->subtype, this->dimensions);
+      SOCK_VECTOR, this->subtype, std::pair(this->dimensions, 1));
   bNodeSocket &socket = *bke::node_add_socket(
       ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
@@ -363,7 +364,7 @@ VectorBuilder &VectorBuilder::try_copy_ui_data(const SocketDeclaration &other_de
 bNodeSocket &IntVector::build(bNodeTree &ntree, bNode &node) const
 {
   const UString idname = *bke::node_static_socket_type(
-      SOCK_INT_VECTOR, this->subtype, this->dimensions);
+      SOCK_INT_VECTOR, this->subtype, std::pair(this->dimensions, 1));
   bNodeSocket &socket = *bke::node_add_socket(
       ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
@@ -610,9 +611,14 @@ RotationBuilder &RotationBuilder::try_copy_ui_data(const SocketDeclaration &othe
 
 bNodeSocket &Matrix::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_static_socket(
-      ntree, node, this->in_out, SOCK_MATRIX, PROP_NONE, this->identifier.ref(), this->name.ref());
+  const UString idname = *bke::node_static_socket_type(
+      SOCK_MATRIX, this->subtype, std::pair(this->rows, this->columns));
+  bNodeSocket &socket = *bke::node_add_socket(
+      ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
+  bNodeSocketValueMatrix &value = *static_cast<bNodeSocketValueMatrix *>(socket.default_value);
+  value.rows = this->rows;
+  value.columns = this->columns;
   return socket;
 }
 
@@ -622,6 +628,11 @@ bool Matrix::matches(const bNodeSocket &socket) const
     return false;
   }
   if (socket.type != SOCK_MATRIX) {
+    return false;
+  }
+  const bNodeSocketValueMatrix &value = *static_cast<const bNodeSocketValueMatrix *>(
+      socket.default_value);
+  if (value.rows != this->rows || value.columns != this->columns) {
     return false;
   }
   return true;
@@ -645,7 +656,28 @@ bNodeSocket &Matrix::update_or_build(bNodeTree &ntree, bNode &node, bNodeSocket 
     return this->build(ntree, node);
   }
   this->set_common_flags(socket);
+  bNodeSocketValueMatrix &value = *static_cast<bNodeSocketValueMatrix *>(socket.default_value);
+  if (value.rows != this->rows || value.columns != this->columns) {
+    /* Modify the matrix shape except for storage */
+    const UString idname = *bke::node_static_socket_type(
+        SOCK_MATRIX, this->subtype, std::pair(this->rows, this->columns));
+    STRNCPY_UTF8(socket.idname, idname.c_str());
+    bke::bNodeSocketType *socktype = bke::node_socket_type_find(idname);
+    socket.typeinfo = socktype;
+  }
+  value.rows = this->rows;
+  value.columns = this->columns;
   return socket;
+}
+
+MatrixBuilder &MatrixBuilder::try_copy_ui_data(const SocketDeclaration &other_decl)
+{
+  if (const Matrix *other = dynamic_cast<const Matrix *>(&other_decl)) {
+    this->decl_->rows = other->rows;
+    this->decl_->columns = other->columns;
+    this->decl_->subtype = other->subtype;
+  }
+  return *this;
 }
 
 /** \} */

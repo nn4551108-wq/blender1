@@ -243,6 +243,11 @@ class Matrix : public SocketDeclaration {
  public:
   static constexpr eNodeSocketDatatype static_socket_type = SOCK_MATRIX;
 
+  /* The shape of the matrix. Each can be 2, 3, or 4. */
+  int rows = 4;
+  int columns = 4;
+  PropertySubType subtype = PROP_NONE;
+
   friend MatrixBuilder;
 
   using Builder = MatrixBuilder;
@@ -253,7 +258,11 @@ class Matrix : public SocketDeclaration {
   bool can_connect(const bNodeSocket &socket) const override;
 };
 
-class MatrixBuilder : public SocketDeclarationBuilder<Matrix> {};
+class MatrixBuilder : public SocketDeclarationBuilder<Matrix> {
+ public:
+  MatrixBuilder &dimensions(int rows, int columns);
+  MatrixBuilder &try_copy_ui_data(const SocketDeclaration &other_decl) override;
+};
 
 class StringBuilder;
 
@@ -740,6 +749,15 @@ inline IntVectorBuilder &IntVectorBuilder::dimensions(int dimensions)
 {
   BLI_assert(dimensions >= 2 && dimensions <= 3);
   decl_->dimensions = dimensions;
+  return *this;
+}
+
+inline MatrixBuilder &MatrixBuilder::dimensions(const int rows, const int columns)
+{
+  BLI_assert(rows >= 2 && rows <= 4);
+  BLI_assert(columns >= 2 && columns <= 4);
+  decl_->rows = rows;
+  decl_->columns = columns;
   return *this;
 }
 

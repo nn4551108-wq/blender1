@@ -966,7 +966,8 @@ static bNode *create_proxy_input_node(const bNodeTreeInterfaceSocket &io_socket,
     return proxy_node;
   }
 
-  if (!src_socket.default_value) {
+  /* Matrix sockets only store their shape, not an input value. */
+  if (!src_socket.default_value || socket_type == SOCK_MATRIX) {
     /* No proxy needed if the socket type does not have input values. */
     return nullptr;
   }

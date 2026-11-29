@@ -9,6 +9,7 @@
  */
 
 #include <optional>
+#include <utility>
 
 #include "BLI_compiler_compat.hh"
 #include "BLI_function_ref.hh"
@@ -757,13 +758,13 @@ bool node_socket_is_registered(const bNodeSocket &sock);
 StringRefNull node_socket_type_label(const bNodeSocketType &stype);
 
 /* The optional dimensions argument can be provided for types that support multiple possible
- * dimensions like Vector. It is expected to be in the range [2, 4] and if not provided, 3 will be
- * assumed. */
-std::optional<UString> node_static_socket_type(int type,
-                                               int subtype,
-                                               std::optional<int> dimensions = std::nullopt);
+ * dimensions. For Vector and Integer Vector only the first value is used, as the number of
+ * components, and 3 is assumed if not provided. For Matrix it is the number of rows and columns,
+ * and 4x4 is assumed if not provided. Each value is expected to be in the range [2, 4]. */
+std::optional<UString> node_static_socket_type(
+    int type, int subtype, std::optional<std::pair<int, int>> dimensions = std::nullopt);
 std::optional<StringRefNull> node_static_socket_interface_type_new(
-    int type, int subtype, std::optional<int> dimensions = std::nullopt);
+    int type, int subtype, std::optional<std::pair<int, int>> dimensions = std::nullopt);
 
 std::optional<StringRefNull> node_static_socket_label(int type, int subtype);
 
@@ -1188,10 +1189,11 @@ inline bool socket_data_to_static_type(const eNodeSocketDatatype type, Fn &&fn)
     case SOCK_CLOSURE:
       fn.template operator()<bNodeSocketValueClosure>();
       return true;
-
+    case SOCK_MATRIX:
+      fn.template operator()<bNodeSocketValueMatrix>();
+      return true;
     case SOCK_CUSTOM:
     case SOCK_SHADER:
-    case SOCK_MATRIX:
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
     case SOCK_DYNAMIC:

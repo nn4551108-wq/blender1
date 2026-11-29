@@ -209,6 +209,7 @@ inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueIntVecto
 {
   writer->write_struct(&data);
 }
+
 inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueClosure &data)
 {
   writer->write_struct(&data);
@@ -218,6 +219,11 @@ inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueClosure 
   if (data.color_ramp) {
     writer->write_struct(data.color_ramp);
   }
+}
+
+inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMatrix &data)
+{
+  writer->write_struct(&data);
 }
 
 static void socket_data_write(BlendWriter *writer, bNodeTreeInterfaceSocket &socket)
@@ -308,6 +314,11 @@ static void socket_data_read_data(BlendDataReader *reader, bNodeTreeInterfaceSoc
 
     data_read = true;
   });
+  if (data_read && socket.socket_data == nullptr) {
+    /* Matrix sockets had no socket data in older files, so allocate it with the default shape
+     * implied by the socket type. */
+    socket.socket_data = make_socket_data(socket.socket_type);
+  }
   if (!data_read && socket.socket_data) {
     /* Not sure how this can happen exactly, but it did happen in #127855. */
     socket.socket_data = nullptr;
@@ -339,7 +350,7 @@ template<> UString socket_type_from_data_impl(const bNodeSocketValueRotation & /
 }
 template<> UString socket_type_from_data_impl(const bNodeSocketValueVector &data)
 {
-  return *bke::node_static_socket_type(SOCK_VECTOR, data.subtype, data.dimensions);
+  return *bke::node_static_socket_type(SOCK_VECTOR, data.subtype, std::pair(data.dimensions, 1));
 }
 template<> UString socket_type_from_data_impl(const bNodeSocketValueRGBA & /*data*/)
 {
@@ -395,11 +406,16 @@ template<> UString socket_type_from_data_impl(const bNodeSocketValueMenu & /*dat
 }
 template<> UString socket_type_from_data_impl(const bNodeSocketValueIntVector &data)
 {
-  return *bke::node_static_socket_type(SOCK_INT_VECTOR, data.subtype, data.dimensions);
+  return *bke::node_static_socket_type(
+      SOCK_INT_VECTOR, data.subtype, std::pair(data.dimensions, 1));
 }
 template<> UString socket_type_from_data_impl(const bNodeSocketValueClosure & /*data*/)
 {
   return *bke::node_static_socket_type(SOCK_CLOSURE, PROP_NONE);
+}
+template<> UString socket_type_from_data_impl(const bNodeSocketValueMatrix &data)
+{
+  return *bke::node_static_socket_type(SOCK_MATRIX, PROP_NONE, std::pair(data.rows, data.columns));
 }
 
 static UString socket_type_from_data(const bNodeTreeInterfaceSocket &socket)
@@ -1420,8 +1436,12 @@ static std::string get_socket_property_path(const bNodeTree &tree,
 {
   PointerRNA socket_ptr = RNA_pointer_create_discrete(
       &const_cast<bNodeTree &>(tree).id, RNA_NodeSocket, &const_cast<bNodeSocket &>(socket));
-  return *RNA_path_from_ID_to_property(&socket_ptr,
-                                       RNA_struct_find_property(&socket_ptr, prop.c_str()));
+  PropertyRNA *property = RNA_struct_find_property(&socket_ptr, prop.c_str());
+  /* Some sockets store data without exposing it as a property, like the shape of matrices. */
+  if (property == nullptr) {
+    return "";
+  }
+  return RNA_path_from_ID_to_property(&socket_ptr, property).value_or("");
 }
 
 bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
