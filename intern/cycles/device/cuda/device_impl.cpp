@@ -477,7 +477,7 @@ bool CUDADevice::load_kernels(const uint64_t kernel_features)
   }
 
   if (result == CUDA_SUCCESS) {
-    kernels.load(this);
+    kernels.load(*this);
     reserve_local_memory(kernel_features);
   }
 

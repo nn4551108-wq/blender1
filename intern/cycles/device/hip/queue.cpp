@@ -18,7 +18,7 @@ HIPDeviceQueue::HIPDeviceQueue(HIPDevice &device)
     : DeviceQueue(device), hip_device_(&device), hip_stream_(nullptr)
 {
   const HIPContextScope scope(*hip_device_);
-  hip_device_assert(hip_device_, hipStreamCreateWithFlags(&hip_stream_, hipStreamNonBlocking));
+  hip_device_assert(*hip_device_, hipStreamCreateWithFlags(&hip_stream_, hipStreamNonBlocking));
 }
 
 HIPDeviceQueue::~HIPDeviceQueue()
@@ -52,7 +52,7 @@ void HIPDeviceQueue::init_execution()
   /* Synchronize all textures and memory copies before executing task. */
   HIPContextScope scope(*hip_device_);
   hip_device_->load_image_info(nullptr);
-  hip_device_assert(hip_device_, hipDeviceSynchronize());
+  hip_device_assert(*hip_device_, hipDeviceSynchronize());
 
   debug_init_execution();
 }
@@ -77,7 +77,7 @@ bool HIPDeviceQueue::enqueue(DeviceKernel kernel,
 
   /* Update image info in case memory moved to host. */
   if (hip_device_->load_image_info(nullptr)) {
-    hip_device_assert(hip_device_, hipDeviceSynchronize());
+    hip_device_assert(*hip_device_, hipDeviceSynchronize());
     if (hip_device_->have_error()) {
       return false;
     }

@@ -71,7 +71,7 @@ bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
 
   auto set_launch_param = [&](size_t offset, size_t size, int arg) {
     cuda_device_assert(
-        cuda_device_,
+        *cuda_device_,
         cuMemcpyHtoDAsync(launch_params_ptr + offset, args.values[arg], size, cuda_stream_));
   };
 
@@ -95,7 +95,7 @@ bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
     set_launch_param(offsetof(KernelParamsOptiX, max_tile_work_size), sizeof(int32_t), 3);
   }
 
-  cuda_device_assert(cuda_device_, cuStreamSynchronize(cuda_stream_));
+  cuda_device_assert(*cuda_device_, cuStreamSynchronize(cuda_stream_));
 
   OptixPipeline pipeline = nullptr;
   OptixShaderBindingTable sbt_params = {};

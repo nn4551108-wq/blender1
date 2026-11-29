@@ -21,7 +21,7 @@ CUDADeviceQueue::CUDADeviceQueue(CUDADevice &device)
     : DeviceQueue(device), cuda_device_(&device), cuda_stream_(nullptr)
 {
   const CUDAContextScope scope(*cuda_device_);
-  cuda_device_assert(cuda_device_, cuStreamCreate(&cuda_stream_, CU_STREAM_NON_BLOCKING));
+  cuda_device_assert(*cuda_device_, cuStreamCreate(&cuda_stream_, CU_STREAM_NON_BLOCKING));
 }
 
 CUDADeviceQueue::~CUDADeviceQueue()
@@ -74,7 +74,7 @@ void CUDADeviceQueue::init_execution()
    * here to ensure all scene data is copied. */
   CUDAContextScope scope(*cuda_device_);
   cuda_device_->load_image_info(nullptr);
-  cuda_device_assert(cuda_device_, cuCtxSynchronize());
+  cuda_device_assert(*cuda_device_, cuCtxSynchronize());
 
   debug_init_execution();
 }
@@ -99,7 +99,7 @@ bool CUDADeviceQueue::enqueue(DeviceKernel kernel,
 
   /* Update image info in case integrator memory alloc caused texture to move to host. */
   if (cuda_device_->load_image_info(nullptr)) {
-    cuda_device_assert(cuda_device_, cuCtxSynchronize());
+    cuda_device_assert(*cuda_device_, cuCtxSynchronize());
     if (cuda_device_->have_error()) {
       return false;
     }

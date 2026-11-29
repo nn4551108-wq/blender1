@@ -69,10 +69,11 @@ device_ptr HIPDeviceGraphicsInterop::map()
     HIPContextScope scope(*device_);
     size_t bytes;
 
-    hip_device_assert(device_,
+    hip_device_assert(*device_,
                       hipGraphicsMapResources(1, &hip_graphics_resource_, queue_->stream()));
     hip_device_assert(
-        device_, hipGraphicsResourceGetMappedPointer(&hip_buffer, &bytes, hip_graphics_resource_));
+        *device_,
+        hipGraphicsResourceGetMappedPointer(&hip_buffer, &bytes, hip_graphics_resource_));
   }
   else {
     /* Vulkan buffer is always mapped. */
@@ -80,7 +81,7 @@ device_ptr HIPDeviceGraphicsInterop::map()
   }
 
   if (hip_buffer && need_zero_) {
-    hip_device_assert(device_, hipMemsetD8Async(hip_buffer, 0, buffer_size_, queue_->stream()));
+    hip_device_assert(*device_, hipMemsetD8Async(hip_buffer, 0, buffer_size_, queue_->stream()));
 
     need_zero_ = false;
   }
@@ -93,7 +94,7 @@ void HIPDeviceGraphicsInterop::unmap()
   if (hip_graphics_resource_) {
     HIPContextScope scope(*device_);
 
-    hip_device_assert(device_,
+    hip_device_assert(*device_,
                       hipGraphicsUnmapResources(1, &hip_graphics_resource_, queue_->stream()));
   }
 }
@@ -101,12 +102,12 @@ void HIPDeviceGraphicsInterop::unmap()
 void HIPDeviceGraphicsInterop::free()
 {
   if (hip_graphics_resource_) {
-    hip_device_assert(device_, hipGraphicsUnregisterResource(hip_graphics_resource_));
+    hip_device_assert(*device_, hipGraphicsUnregisterResource(hip_graphics_resource_));
     hip_graphics_resource_ = nullptr;
   }
 
   if (hip_external_memory_ptr_) {
-    hip_device_assert(device_, hipFree(hip_external_memory_ptr_));
+    hip_device_assert(*device_, hipFree(hip_external_memory_ptr_));
     hip_external_memory_ptr_ = 0;
   }
 

@@ -11,12 +11,12 @@ CCL_NAMESPACE_BEGIN
 
 CUDAContextScope::CUDAContextScope(CUDADevice &device) : device(&device)
 {
-  cuda_device_assert(this->device, cuCtxPushCurrent(device.cuContext));
+  cuda_device_assert(device, cuCtxPushCurrent(device.cuContext));
 }
 
 CUDAContextScope::~CUDAContextScope()
 {
-  cuda_device_assert(device, cuCtxPopCurrent(nullptr));
+  cuda_device_assert(*device, cuCtxPopCurrent(nullptr));
 }
 
 #  ifndef WITH_CUDA_DYNLOAD

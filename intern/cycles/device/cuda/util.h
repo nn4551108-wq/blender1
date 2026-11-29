@@ -32,13 +32,13 @@ class CUDAContextScope {
       CUresult result = stmt; \
       if (result != CUDA_SUCCESS) { \
         const char *name = cuewErrorString(result); \
-        cuda_device->set_error( \
-            string_printf("%s in %s (%s:%d)", name, #stmt, __FILE__, __LINE__)); \
+        (cuda_device) \
+            .set_error(string_printf("%s in %s (%s:%d)", name, #stmt, __FILE__, __LINE__)); \
       } \
     } \
     (void)0
 
-#  define cuda_assert(stmt) cuda_device_assert(this, stmt)
+#  define cuda_assert(stmt) cuda_device_assert(*this, stmt)
 
 #  ifndef WITH_CUDA_DYNLOAD
 /* Transparently implement some functions, so majority of the file does not need

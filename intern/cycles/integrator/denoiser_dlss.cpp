@@ -53,8 +53,8 @@ bool DLSSDenoiser::CUDATexture::init(Device *device, int width, int height, int 
   res_desc.res.array.hArray = (CUarray)array;
 
   cuda_device_assert(
-      device, cuTexObjectCreate((CUtexObject *)&texture_handle, &res_desc, &tex_desc, nullptr));
-  cuda_device_assert(device, cuSurfObjectCreate((CUsurfObject *)&surface_handle, &res_desc));
+      *device, cuTexObjectCreate((CUtexObject *)&texture_handle, &res_desc, &tex_desc, nullptr));
+  cuda_device_assert(*device, cuSurfObjectCreate((CUsurfObject *)&surface_handle, &res_desc));
   if (!texture_handle || !surface_handle) {
     return false;
   }

@@ -25,16 +25,16 @@ bool HIPDeviceKernels::load_kernel(HIPDevice *device,
   HIPDeviceKernel &hip_kernel = kernels_[int(kernel)];
 
   const std::string function_name = std::string("kernel_gpu_") + device_kernel_as_string(kernel);
-  hip_device_assert(device,
+  hip_device_assert(*device,
                     hipModuleGetFunction(&hip_kernel.function, hip_module, function_name.c_str()));
   if (!hip_kernel.function) {
     LOG_ERROR << "Unable to load kernel " << function_name;
     return false;
   }
 
-  hip_device_assert(device, hipFuncSetCacheConfig(hip_kernel.function, hipFuncCachePreferL1));
+  hip_device_assert(*device, hipFuncSetCacheConfig(hip_kernel.function, hipFuncCachePreferL1));
   hip_device_assert(
-      device,
+      *device,
       hipModuleOccupancyMaxPotentialBlockSize(
           &hip_kernel.min_blocks, &hip_kernel.num_threads_per_block, hip_kernel.function, 0, 0));
 

@@ -161,7 +161,7 @@ bool OptiXDenoiser::denoise_configure_if_needed(DenoiseContext &context)
     return false;
   }
 
-  cuda_device_assert(denoiser_device_, cuCtxSynchronize());
+  cuda_device_assert(*denoiser_device_, cuCtxSynchronize());
 
   is_configured_ = true;
   configured_size_ = tile_size;

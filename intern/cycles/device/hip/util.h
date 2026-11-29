@@ -33,13 +33,13 @@ class HIPContextScope {
       hipError_t result = stmt; \
       if (result != hipSuccess) { \
         const char *name = hipewErrorString(result); \
-        hip_device->set_error( \
-            string_printf("%s in %s (%s:%d)", name, #stmt, __FILE__, __LINE__)); \
+        (hip_device) \
+            .set_error(string_printf("%s in %s (%s:%d)", name, #stmt, __FILE__, __LINE__)); \
       } \
     } \
     (void)0
 
-#  define hip_assert(stmt) hip_device_assert(this, stmt)
+#  define hip_assert(stmt) hip_device_assert(*this, stmt)
 
 #  ifndef WITH_HIP_DYNLOAD
 /* Transparently implement some functions, so majority of the file does not need

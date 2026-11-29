@@ -123,10 +123,10 @@ device_ptr CUDADeviceGraphicsInterop::map()
     CUDAContextScope scope(*device_);
     size_t bytes;
 
-    cuda_device_assert(device_,
+    cuda_device_assert(*device_,
                        cuGraphicsMapResources(1, &cu_graphics_resource_, queue_->stream()));
     cuda_device_assert(
-        device_, cuGraphicsResourceGetMappedPointer(&cu_buffer, &bytes, cu_graphics_resource_));
+        *device_, cuGraphicsResourceGetMappedPointer(&cu_buffer, &bytes, cu_graphics_resource_));
   }
   else {
     /* Vulkan buffer is always mapped. */
@@ -134,7 +134,7 @@ device_ptr CUDADeviceGraphicsInterop::map()
   }
 
   if (cu_buffer && need_zero_) {
-    cuda_device_assert(device_, cuMemsetD8Async(cu_buffer, 0, buffer_size_, queue_->stream()));
+    cuda_device_assert(*device_, cuMemsetD8Async(cu_buffer, 0, buffer_size_, queue_->stream()));
 
     need_zero_ = false;
   }
@@ -147,7 +147,7 @@ void CUDADeviceGraphicsInterop::unmap()
   if (cu_graphics_resource_) {
     CUDAContextScope scope(*device_);
 
-    cuda_device_assert(device_,
+    cuda_device_assert(*device_,
                        cuGraphicsUnmapResources(1, &cu_graphics_resource_, queue_->stream()));
   }
 }
@@ -155,17 +155,17 @@ void CUDADeviceGraphicsInterop::unmap()
 void CUDADeviceGraphicsInterop::free()
 {
   if (cu_graphics_resource_) {
-    cuda_device_assert(device_, cuGraphicsUnregisterResource(cu_graphics_resource_));
+    cuda_device_assert(*device_, cuGraphicsUnregisterResource(cu_graphics_resource_));
     cu_graphics_resource_ = nullptr;
   }
 
   if (cu_external_memory_ptr_) {
-    cuda_device_assert(device_, cuMemFree(cu_external_memory_ptr_));
+    cuda_device_assert(*device_, cuMemFree(cu_external_memory_ptr_));
     cu_external_memory_ptr_ = 0;
   }
 
   if (cu_external_memory_) {
-    cuda_device_assert(device_, cuDestroyExternalMemory(cu_external_memory_));
+    cuda_device_assert(*device_, cuDestroyExternalMemory(cu_external_memory_));
     cu_external_memory_ = nullptr;
   }
 

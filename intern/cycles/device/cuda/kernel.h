@@ -30,7 +30,7 @@ class CUDADeviceKernel {
 /* Cache of CUDA kernels for each DeviceKernel. */
 class CUDADeviceKernels {
  public:
-  void load(CUDADevice *device);
+  void load(CUDADevice &device);
   const CUDADeviceKernel &get(DeviceKernel kernel) const;
   bool available(DeviceKernel kernel) const;
 
