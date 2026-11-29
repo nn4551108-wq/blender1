@@ -1908,23 +1908,46 @@ bool Extractor::inactive_member_edits(const FileID fid,
                                       const std::string &key)
 {
   const StringRef buffer = sm_.getBufferData(fid);
-  std::vector<unsigned> arrows;
+  std::vector<unsigned> arrows, derefs;
   const std::set<unsigned> &call_args = lexical_args_[key];
+  auto is_space = [](const char c) { return c == ' ' || c == '\t' || c == '\n'; };
   for (const unsigned offset : range.identifiers.at(name)) {
     if (call_args.count(offset)) {
       continue;
     }
     size_t i = offset + name.size();
-    while (i < buffer.size() && (buffer[i] == ' ' || buffer[i] == '\t')) {
+    while (i < buffer.size() && is_space(buffer[i])) {
       i++;
     }
-    if (buffer.substr(i, 2) != "->") {
+    if (buffer.substr(i, 2) == "->") {
+      arrows.push_back(unsigned(i));
+      continue;
+    }
+    /* Unary "*p", not a multiplication like "a * p" or "f() * p". */
+    size_t j = offset;
+    while (j > 0 && is_space(buffer[j - 1])) {
+      j--;
+    }
+    if (j == 0 || buffer[j - 1] != '*') {
       return false;
     }
-    arrows.push_back(unsigned(i));
+    const size_t star = j - 1;
+    while (j > 1 && is_space(buffer[j - 2])) {
+      j--;
+    }
+    const char before = j > 1 ? buffer[j - 2] : '(';
+    if (std::isalnum((unsigned char)before) || before == '_' || before == ')' || before == ']' ||
+        before == '*')
+    {
+      return false;
+    }
+    derefs.push_back(unsigned(star));
   }
   for (const unsigned offset : arrows) {
     edit(sm_.getComposedLoc(fid, offset), 2, ".", {"R:" + key});
+  }
+  for (const unsigned offset : derefs) {
+    edit(sm_.getComposedLoc(fid, offset), 1, "", {"R:" + key});
   }
   return true;
 }

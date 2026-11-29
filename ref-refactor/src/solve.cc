@@ -255,6 +255,11 @@ struct Solver::Impl {
   std::unordered_map<std::string, std::vector<std::pair<std::string, int>>> functions_by_name;
   /** Lexical calls resolved to a function, which no longer block it by name. */
   std::set<std::pair<std::string, unsigned>> resolved_calls;
+  /** Lexical calls not resolved, with their number of arguments. They only
+   * block functions with that many parameters. */
+  std::map<std::pair<std::string, unsigned>, int> unresolved_calls;
+  std::unordered_map<std::string, std::map<int, std::string>> unresolved_call_regions;
+  std::unordered_map<std::string, int> function_arity;
   void resolve_lexical_calls();
   void index_skipped_names();
   std::map<std::string, std::set<std::string>> overloads;
@@ -516,6 +521,7 @@ void Solver::Impl::add_line(const std::string &line)
     const std::string signature = str(2);
     functions_by_name[fname].emplace_back(
         str(3), int(std::count(signature.begin(), signature.end(), ';')));
+    function_arity[str(3)] = int(std::count(signature.begin(), signature.end(), ';'));
   }
   else if (type == "LC") {
     LexCall call{str(1), str(2), unsigned(std::stoul(str(3))), {}};
@@ -589,7 +595,21 @@ std::string Solver::Impl::in_inactive_code(const Slot &s) const
   /* Free functions can't be named as members, like "geom->is_mesh()". */
   if (s.class_name.empty()) {
     auto it = skipped_name_regions.find(s.fname);
-    return it != skipped_name_regions.end() ? skipped_region_ids[it->second[0]] : "";
+    if (it != skipped_name_regions.end()) {
+      return skipped_region_ids[it->second[0]];
+    }
+    /* Calls that could not be resolved, with as many arguments as parameters. */
+    auto calls = unresolved_call_regions.find(s.fname);
+    auto arity = function_arity.find(s.fkey);
+    if (calls != unresolved_call_regions.end()) {
+      for (const auto &[args, region] : calls->second) {
+        /* Fewer arguments with default arguments. */
+        if (arity == function_arity.end() || args <= arity->second) {
+          return relative_path(region);
+        }
+      }
+    }
+    return "";
   }
   /* Methods and fields, only when the class is named in the same region. */
   for (const std::string &name : {s.fname, "." + s.fname}) {
@@ -690,7 +710,11 @@ void Solver::Impl::index_skipped_names()
         const size_t comma = rest.find(',');
         const std::string offset(rest.substr(0, comma));
         rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
-        if (!resolved_calls.count({file, unsigned(std::stoul(offset))})) {
+        const std::pair<std::string, unsigned> position{file, unsigned(std::stoul(offset))};
+        if (auto call = unresolved_calls.find(position); call != unresolved_calls.end()) {
+          unresolved_call_regions[name][call->second] = id;
+        }
+        else if (!resolved_calls.count(position)) {
           remaining += (remaining.empty() ? "" : ",") + offset;
         }
       }
@@ -845,6 +869,9 @@ void Solver::Impl::resolve_lexical_calls()
     }
     if (resolved) {
       resolved_calls.insert({call.file, call.offset});
+    }
+    else {
+      unresolved_calls[{call.file, call.offset}] = int(args.size());
     }
   }
 }

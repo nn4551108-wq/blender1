@@ -7,7 +7,7 @@ struct Data {
 static int get(const Data *data)
 {
 #if 0
-  return data->a + data->b;
+  return data->a + data->b + 2 * (*data).a;
 #endif
   return data->a;
 }
