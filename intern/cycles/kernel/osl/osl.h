@@ -71,7 +71,7 @@ ccl_device_inline void shaderdata_to_shaderglobals(ccl_private ShaderData &sd,
 }
 
 ccl_device void flatten_closure_tree(KernelGlobals kg,
-                                     ccl_private ShaderData *sd,
+                                     ccl_private ShaderData &sd,
                                      const PathRayVisibility ray_visibility,
                                      const uint32_t path_flag,
                                      const ccl_private OSLClosure *closure)
@@ -135,7 +135,7 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
         static_cast<ccl_private const OSLClosureComponent *>(closure); \
     float3 albedo = one_float3(); \
     osl_closure_##lower##_setup(kg, \
-                                *sd, \
+                                sd, \
                                 ray_visibility, \
                                 path_flag, \
                                 weight * comp->weight, \
@@ -282,7 +282,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
     sd.P = globals.P;
   }
   else if (globals.Ci) {
-    flatten_closure_tree(kg, &sd, path_visibility, path_flag, globals.Ci);
+    flatten_closure_tree(kg, sd, path_visibility, path_flag, globals.Ci);
   }
 }
 

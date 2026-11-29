@@ -189,7 +189,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
 
   /* flatten closure tree */
   if (kg->osl.shader_globals.Ci) {
-    flatten_closure_tree(kg, &sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
+    flatten_closure_tree(kg, sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
   }
 }
 
@@ -273,7 +273,7 @@ void osl_eval_nodes_volume(const ThreadKernelGlobalsCPU *kg,
 
   /* flatten closure tree */
   if (kg->osl.shader_globals.Ci) {
-    flatten_closure_tree(kg, &sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
+    flatten_closure_tree(kg, sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
   }
 }
 
