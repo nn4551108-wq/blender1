@@ -128,6 +128,7 @@ class NODE_MT_gn_curve_operations_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "GeometryNodeCurveToMesh")
         self.node_operator(layout, "GeometryNodeCurveToPoints")
         self.node_operator(layout, "GeometryNodeCurvesToGreasePencil")
+        self.node_operator(layout, "GeometryNodeCurveSmoothBoolean")
         self.node_operator(layout, "GeometryNodeDeformCurvesOnSurface")
         self.node_operator(layout, "GeometryNodeFillCurve")
         self.node_operator(layout, "GeometryNodeFilletCurve")

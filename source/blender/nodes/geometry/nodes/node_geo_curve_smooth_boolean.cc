@@ -1,0 +1,1137 @@
+
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+#include "BLI_bounds.hh"
+#include "BLI_delaunay_2d.hh"
+#include "BLI_index_mask.hh"
+#include "BLI_math_geom.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_ordered_edge.hh"
+
+#include "BKE_attribute_math.hh"
+#include "BKE_curves.hh"
+#include "BKE_grease_pencil.hh"
+#include "BKE_grease_pencil_fills.hh"
+#include "BKE_instances.hh"
+
+#include "FN_field.hh"
+
+#include "GEO_foreach_geometry.hh"
+#include "GEO_join_geometries.hh"
+#include "GEO_mesh_selection.hh"
+
+#include "NOD_socket_usage_inference.hh"
+
+#include "node_geometry_util.hh"
+
+#include <queue>
+
+namespace blender::nodes::node_geo_curve_smooth_boolean_cc {
+
+namespace algo {
+
+enum class SiteType : int8_t {
+  Point = 0,
+  Line = 1,
+};
+
+constexpr int NULL_INDEX = -1;
+
+constexpr int Border_Top = -1;
+constexpr int Border_Bottom = -2;
+constexpr int Border_Left = -3;
+constexpr int Border_Right = -4;
+
+constexpr float Border_Size = 20.0f;
+
+static bool is_inside_border(const float2 p)
+{
+  if (abs(p.x) > Border_Size + 0.001f) {
+    return false;
+  }
+  if (abs(p.y) > Border_Size + 0.001f) {
+    return false;
+  }
+  return true;
+}
+
+static bool is_close(const float a, const float tol)
+{
+  return math::abs(a) < tol;
+}
+
+static bool is_point_close(const float2 a, const float2 b, const float tol = 0.0001f)
+{
+  if (!is_close(a.x - b.x, tol)) {
+    return false;
+  }
+  if (!is_close(a.y - b.y, tol)) {
+    return false;
+  }
+  return true;
+}
+
+static float2 evaluate_point_on_parabola(const float t,
+                                         const float2 L0,
+                                         const float2 L1,
+                                         const float2 F)
+{
+  const float2 L_d = L1 - L0;
+  const float2 T_d = math::normalize(math::orthogonal(L_d));
+  const float t0 = math::dot((F - L0), math::normalize(L_d));
+  const float t1 = math::dot((F - L1), math::normalize(L_d));
+  const float d = math::dot((F - L0), T_d);
+  const float t_2 = math::interpolate(t0, t1, t);
+
+  if (d == 0.0f) {
+    return float2(-100.0f, -100.0f);
+  }
+
+  return math::interpolate(L0, L1, t) + T_d * (t_2 * t_2 + d * d) / (2.0f * d);
+}
+
+class Vert {
+ public:
+  float2 co;
+};
+
+class SiteInfo {
+ public:
+  int orig_index = NULL_INDEX;
+  SiteType site_type;
+  Vert vert;
+  Vert other_vert;
+};
+
+class OutData {
+ public:
+  float2 co;
+  Set<int> share;
+};
+
+class Edge {
+ public:
+  int next_edge = NULL_INDEX;
+  int other = NULL_INDEX;
+  int start_point = NULL_INDEX;
+
+  int L0 = NULL_INDEX;
+  int L1 = NULL_INDEX;
+  int focus = NULL_INDEX;
+
+  int elem_index_i = NULL_INDEX;
+  int elem_index_j = NULL_INDEX;
+};
+
+static float2 center_3_points(const float2 p0, const float2 p1, const float2 p2)
+{
+  const float A0 = (p0[0] - p1[0]) * 2.0f;
+  const float A1 = (p0[0] - p2[0]) * 2.0f;
+  const float B0 = (p0[1] - p1[1]) * 2.0f;
+  const float B1 = (p0[1] - p2[1]) * 2.0f;
+  const float C0 = math::dot(p0 + p1, p1 - p0);
+  const float C1 = math::dot(p0 + p2, p2 - p0);
+
+  const float dem = (A0 * B1 - A1 * B0);
+
+  if (dem == 0.0f) {
+    return float2(-100.0f, -100.0f);
+  }
+
+  return float2(B0 * C1 - B1 * C0, -A0 * C1 + A1 * C0) / dem;
+}
+
+static Vector<float2> center_2_points_1_line(const float2 p0,
+                                             const float2 p1,
+                                             const float2 e00,
+                                             const float2 e01)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
+
+  if (is_point_close(p0, e00) && is_point_close(p1, e01)) {
+    return {};
+  }
+  if (is_point_close(p0, e01) && is_point_close(p1, e00)) {
+    return {};
+  }
+  if (is_point_close(p0, e00)) {
+    const float2 p = evaluate_point_on_parabola(0.0f, e00, e01, p1);
+    return {p};
+  }
+  if (is_point_close(p0, e01)) {
+    const float2 p = evaluate_point_on_parabola(1.0f, e00, e01, p1);
+    return {p};
+  }
+  if (is_point_close(p1, e00)) {
+    const float2 p = evaluate_point_on_parabola(0.0f, e00, e01, p0);
+    return {p};
+  }
+  if (is_point_close(p1, e01)) {
+    const float2 p = evaluate_point_on_parabola(1.0f, e00, e01, p0);
+    return {p};
+  }
+
+  const float x00 = math::dot(p0 - e00, D0);
+  const float y00 = math::dot(p0 - e00, T0);
+  const float x01 = math::dot(p1 - e00, D0);
+  const float y01 = math::dot(p1 - e00, T0);
+
+  const float E0x = x00 - x01;
+  const float E0y = y00 - y01;
+  const float E0z = -math::dot(float2(x00 + x01, y00 + y01), float2(x00 - x01, y00 - y01)) / 2.0f;
+
+  const float a = E0y;
+  const float b = 2.0f * (E0x * y00 - x00 * E0y);
+  const float c = x00 * x00 * E0y + y00 * y00 * E0y + 2.0f * E0z * y00;
+
+  if (a == 0.0f) {
+    return {};
+  }
+
+  if (b * b - 4.0f * a * c < 0.0f) {
+    return {};
+  }
+
+  if (b == 0.0f) {
+    const float X0 = 0.0f;
+    const float Y0 = -(E0z + X0 * E0x) / E0y;
+    return {e00 + D0 * X0 + Y0 * T0};
+  }
+
+  if (a == 0.0f) {
+    const float X0 = -c / b;
+    /* TODO */
+    const float Y0 = -(E0z + X0 * E0x) / E0y;
+    return {e00 + D0 * X0 + Y0 * T0};
+  }
+
+  const float2 X0 = float2((-b + sqrt(b * b - 4.0f * a * c)) / (2.0f * a),
+                           (-b - sqrt(b * b - 4.0f * a * c)) / (2.0f * a));
+
+  const float2 Y0 = -(E0z + X0 * E0x) / E0y;
+
+  return {e00 + D0 * X0[0] + Y0[0] * T0, e00 + D0 * X0[1] + Y0[1] * T0};
+}
+
+static Vector<float2> center_1_point_2_lines(
+    const float2 p0, const float2 e00, const float2 e01, const float2 e10, const float2 e11)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
+
+  if (is_point_close(e00, e11) && is_point_close(e01, e10)) {
+    if (is_point_close(p0, e00)) {
+      return {p0};
+    }
+    if (is_point_close(p0, e01)) {
+      return {p0};
+    }
+    return {};
+  }
+
+  const float X0 = math::dot(e10 - e00, D0);
+  const float Y0 = math::dot(e10 - e00, T0);
+  const float X1 = math::dot(e11 - e00, D0);
+  const float Y1 = math::dot(e11 - e00, T0);
+  const float x00 = math::dot(p0 - e00, D0);
+  const float y00 = math::dot(p0 - e00, T0);
+
+  const float E2x = -(Y1 - Y0);
+  const float E2y = X1 - X0;
+  const float E2z = math::dot(float2(-X0, -Y0), float2(E2x, E2y));
+
+  const float E0x = E2x;
+  const float E0y = E2y - math::length(float2(E2x, E2y));
+  const float E0z = E2z;
+
+  const float a = E0y;
+  const float b = 2.0f * (E0x * y00 - x00 * E0y);
+  const float c = x00 * x00 * E0y + y00 * y00 * E0y + 2.0f * E0z * y00;
+
+  if (a == 0.0f) {
+    return {};
+  }
+
+  if (b * b - 4.0f * a * c < 0.0f) {
+    return {};
+  }
+
+  if (b == 0.0f) {
+    const float X0_ = 0.0f;
+    const float Y0_ = -(E0z + X0_ * E0x) / E0y;
+    return {e00 + D0 * X0_ + Y0_ * T0};
+  }
+
+  if (a == 0.0f) {
+    const float X0_ = -c / b;
+    /* TODO */
+    const float Y0_ = -(E0z + X0_ * E0x) / E0y;
+    return {e00 + D0 * X0_ + Y0_ * T0};
+  }
+
+  const float2 X0_ = float2((-b + sqrt(b * b - 4.0f * a * c)) / (2.0f * a),
+                            (-b - sqrt(b * b - 4.0f * a * c)) / (2.0f * a));
+
+  const float2 Y0_ = -(E0z + X0_ * E0x) / E0y;
+
+  return {e00 + D0 * X0_[0] + Y0_[0] * T0, e00 + D0 * X0_[1] + Y0_[1] * T0};
+}
+
+static float2 center_3_lines(const float2 e00,
+                             const float2 e01,
+                             const float2 e10,
+                             const float2 e11,
+                             const float2 e20,
+                             const float2 e21)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
+  const float2 D2 = (e21 - e20) / math::length(e21 - e20);
+  const float2 T0 = math::orthogonal(D0);
+  const float2 T1 = math::orthogonal(D1);
+  const float2 T2 = math::orthogonal(D2);
+  const float E0a = T0[0];
+  const float E0b = T0[1];
+  const float E0c = math::dot(-e00, T0);
+  const float E1a = T1[0];
+  const float E1b = T1[1];
+  const float E1c = math::dot(-e10, T1);
+  const float E2a = T2[0];
+  const float E2b = T2[1];
+  const float E2c = math::dot(-e20, T2);
+
+  const float A0 = E0a - E1a;
+  const float B0 = E0b - E1b;
+  const float C0 = E0c - E1c;
+  const float A1 = E1a - E2a;
+  const float B1 = E1b - E2b;
+  const float C1 = E1c - E2c;
+
+  return float2(B0 * C1 - B1 * C0, -A0 * C1 + A1 * C0) / (A0 * B1 - A1 * B0);
+}
+
+static Vector<float2> border_2_point(const float2 p0, const float2 p1)
+{
+  const float Ex = (p0[0] - p1[0]) * 2.0f;
+  const float Ey = (p0[1] - p1[1]) * 2.0f;
+  const float Ez = math::dot(p0 + p1, p1 - p0);
+
+  Vector<float2> P0;
+
+  if (Ex != 0.0) {
+    P0.append(float2((-Border_Size * Ey - Ez) / Ex, Border_Size));
+    P0.append(float2((Border_Size * Ey - Ez) / Ex, -Border_Size));
+  }
+  if (Ey != 0.0) {
+    P0.append(float2(Border_Size, (-Border_Size * Ex - Ez) / Ey));
+    P0.append(float2(-Border_Size, (Border_Size * Ex - Ez) / Ey));
+  }
+
+  Vector<float2> P;
+
+  for (const float2 p : P0) {
+    if (is_inside_border(p)) {
+      P.append(p);
+    }
+  }
+
+  return P;
+}
+
+static Vector<float2> border_1_point_1_line(const float2 p0, const float2 e00, const float2 e01)
+{
+  Vector<float2> P0;
+
+  if (is_point_close(p0, e00)) {
+    const float Ex = p0.x - e01.x;
+    const float Ey = p0.y - e01.y;
+    const float Ez = -math::dot(p0, p0 - e01);
+
+    if (Ex != 0.0) {
+      P0.append(float2((-Border_Size * Ey - Ez) / Ex, Border_Size));
+      P0.append(float2((Border_Size * Ey - Ez) / Ex, -Border_Size));
+    }
+    if (Ey != 0.0) {
+      P0.append(float2(Border_Size, (-Border_Size * Ex - Ez) / Ey));
+      P0.append(float2(-Border_Size, (Border_Size * Ex - Ez) / Ey));
+    }
+
+    Vector<float2> P;
+    for (const float2 p : P0) {
+      if (is_inside_border(p)) {
+        P.append(p);
+      }
+    }
+    return P;
+  }
+  if (is_point_close(p0, e01)) {
+    const float Ex = p0.y - e00.x;
+    const float Ey = p0.y - e00.y;
+    const float Ez = -math::dot(p0, p0 - e00);
+
+    if (Ex != 0.0) {
+      P0.append(float2((-Border_Size * Ey - Ez) / Ex, Border_Size));
+      P0.append(float2((Border_Size * Ey - Ez) / Ex, -Border_Size));
+    }
+    if (Ey != 0.0) {
+      P0.append(float2(Border_Size, (-Border_Size * Ex - Ez) / Ey));
+      P0.append(float2(-Border_Size, (Border_Size * Ex - Ez) / Ey));
+    }
+
+    Vector<float2> P;
+    for (const float2 p : P0) {
+      if (is_inside_border(p)) {
+        P.append(p);
+      }
+    }
+    return P;
+  }
+
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
+
+  const std::array<float2, 4> border_points = {float2(-Border_Size, -Border_Size),
+                                               float2(-Border_Size, +Border_Size),
+                                               float2(+Border_Size, +Border_Size),
+                                               float2(+Border_Size, -Border_Size)};
+
+  const float x00 = math::dot(p0 - e00, D0);
+  const float y00 = math::dot(p0 - e00, T0);
+
+  for (const int i : IndexRange(4)) {
+    const float2 b0 = border_points[i];
+    const float2 b1 = border_points[(i + 1) % 4];
+
+    const float X00 = math::dot(b0 - e00, D0);
+    const float Y00 = math::dot(b0 - e00, T0);
+    const float X01 = math::dot(b1 - e00, D0);
+    const float Y01 = math::dot(b1 - e00, T0);
+
+    const float E0x = X01 - X00;
+    const float E0y = Y01 - Y00;
+    const float E0z = -math::dot(float2(X00, Y00), float2(E0x, E0y));
+
+    const float a = E0y;
+    const float b = 2.0f * (E0x * y00 - x00 * E0y);
+    const float c = x00 * x00 * E0y + y00 * y00 * E0y + 2.0f * E0z * y00;
+
+    if (a == 0.0f) {
+      continue;
+    }
+
+    if (b * b - 4.0f * a * c < 0.0f) {
+      continue;
+    }
+
+    if (b == 0.0f) {
+      const float X0_ = 0.0f;
+      const float Y0_ = -(E0z + X0_ * E0x) / E0y;
+      P0.append(e00 + D0 * X0_ + Y0_ * T0);
+    }
+
+    if (a == 0.0f) {
+      const float X0_ = -c / b;
+      /* TODO */
+      const float Y0_ = -(E0z + X0_ * E0x) / E0y;
+      P0.append(e00 + D0 * X0_ + Y0_ * T0);
+    }
+
+    const float2 X0_ = float2((-b + sqrt(b * b - 4.0f * a * c)) / (2.0f * a),
+                              (-b - sqrt(b * b - 4.0f * a * c)) / (2.0f * a));
+
+    const float2 Y0_ = -(E0z + X0_ * E0x) / E0y;
+
+    P0.append(e00 + D0 * X0_[0] + Y0_[0] * T0);
+    P0.append(e00 + D0 * X0_[1] + Y0_[1] * T0);
+  }
+
+  Vector<float2> P;
+  for (const float2 p : P0) {
+    if (is_inside_border(p)) {
+      P.append(p);
+    }
+  }
+
+  return P;
+}
+
+static Vector<float2> border_2_lines(const float2 e00,
+                                     const float2 e01,
+                                     const float2 e10,
+                                     const float2 e11)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
+  const float2 T0 = math::orthogonal(D0);
+  const float2 T1 = math::orthogonal(D1);
+
+  const float E0x = T0[0];
+  const float E0y = T0[1];
+  const float E0z = -math::dot(e00, T0);
+  const float E1x = T1[0];
+  const float E1y = T1[1];
+  const float E1z = -math::dot(e10, T1);
+
+  const float Ex = E0x - E1x;
+  const float Ey = E0y - E1y;
+  const float Ez = E0z - E1z;
+
+  Vector<float2> P0;
+
+  if (Ex != 0.0) {
+    P0.append(float2((-Border_Size * Ey - Ez) / Ex, Border_Size));
+    P0.append(float2((Border_Size * Ey - Ez) / Ex, -Border_Size));
+  }
+  if (Ey != 0.0) {
+    P0.append(float2(Border_Size, (-Border_Size * Ex - Ez) / Ey));
+    P0.append(float2(-Border_Size, (Border_Size * Ex - Ez) / Ey));
+  }
+
+  Vector<float2> P;
+
+  for (const float2 p : P0) {
+    if (is_inside_border(p)) {
+      P.append(p);
+    }
+  }
+
+  return P;
+}
+
+static std::optional<float> site_distance(const SiteInfo &site, const float2 &C)
+{
+  if (site.site_type == SiteType::Point) {
+    return math::length(site.vert.co - C);
+  }
+  BLI_assert(site.site_type == SiteType::Line);
+
+  const float2 e00 = site.vert.co;
+  const float2 e01 = site.other_vert.co;
+
+  const float l = math::distance(e01, e00);
+  const float2 D0 = (e01 - e00) / l;
+  const float2 T0 = math::orthogonal(D0);
+  const float t = math::dot(C - e00, D0);
+  const float d = math::dot(C - e00, T0);
+
+  if (is_close(d, 0.0001f)) {
+    if (is_close(t, 0.001f)) {
+      return d;
+    }
+    if (is_close(t - l, 0.001f)) {
+      return d;
+    }
+    if (t < 0.0f || t > l) {
+      return std::nullopt;
+    }
+    return 0.0f;
+  }
+  if (d < 0.0f) {
+    return std::nullopt;
+  }
+
+  if (is_close(t, 0.001f)) {
+    return d;
+  }
+  if (is_close(t - l, 0.001f)) {
+    return d;
+  }
+
+  if (t < 0.0f || t > l) {
+    return std::nullopt;
+  }
+  return d;
+}
+
+static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
+                                     const IndexMask &strokes,
+                                     const float4x4 &transform)
+{
+  const OffsetIndices<int> points_by_curve = curves.points_by_curve();
+  const Span<float3> input_positions = curves.positions();
+  const VArray<bool> input_cyclic = curves.cyclic();
+
+  Vector<SiteInfo> sites;
+
+  int orig_index = 0;
+  strokes.foreach_index([&](const int curve_i) {
+    for (const int point_i : points_by_curve[curve_i]) {
+      SiteInfo site = SiteInfo();
+      site.site_type = SiteType::Point;
+      site.vert.co = float2(math::transform_point(transform, input_positions[point_i]));
+      site.orig_index = orig_index;
+      orig_index++;
+
+      sites.append(site);
+    }
+  });
+
+  strokes.foreach_index([&](const int curve_i) {
+    const IndexRange points = points_by_curve[curve_i];
+    const bool cyclic_i = input_cyclic[curve_i];
+
+    for (const int point_i : points.drop_back(cyclic_i ? 0 : 1)) {
+      const float3 pos0 = input_positions[point_i];
+      const float3 pos1 =
+          input_positions[(point_i + 1 - points.first() + points.size()) % points.size() +
+                          points.first()];
+
+      SiteInfo site0 = SiteInfo();
+      SiteInfo site1 = SiteInfo();
+      site0.site_type = SiteType::Line;
+      site1.site_type = SiteType::Line;
+      site0.vert.co = float2(math::transform_point(transform, pos0));
+      site1.vert.co = float2(math::transform_point(transform, pos1));
+
+      site0.other_vert = site1.vert;
+      site1.other_vert = site0.vert;
+
+      site0.orig_index = orig_index;
+      orig_index++;
+      site1.orig_index = orig_index;
+      orig_index++;
+
+      sites.append(site0);
+      sites.append(site1);
+    }
+  });
+
+  return sites;
+}
+
+static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &curves,
+                                                     const IndexMask &strokes,
+                                                     const float4x4 &transform)
+{
+  Vector<SiteInfo> sites = create_sites(curves, strokes, transform);
+
+  Vector<OutData> out_points;
+
+  auto add_out_point = [&](const OutData &out) {
+    for (const int i : out_points.index_range()) {
+      const OutData &out_i = out_points[i];
+      if (is_point_close(out_i.co, out.co)) {
+        for (const int share_i : out.share) {
+          out_points[i].share.add(share_i);
+        }
+        return;
+      }
+    }
+    out_points.append(out);
+  };
+
+  for (const int i : sites.index_range()) {
+    for (const int j : sites.index_range()) {
+      for (const int k : sites.index_range()) {
+        if (i >= j) {
+          continue;
+        }
+        if (j >= k) {
+          continue;
+        }
+
+        const SiteInfo &site_i = sites[i];
+        const SiteInfo &site_j = sites[j];
+        const SiteInfo &site_k = sites[k];
+
+        Vector<float2> C;
+
+        if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point &&
+            site_k.site_type == SiteType::Point)
+        {
+          C.append(center_3_points(site_i.vert.co, site_j.vert.co, site_k.vert.co));
+        }
+
+        else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point &&
+                 site_k.site_type == SiteType::Line)
+        {
+          C.extend(center_2_points_1_line(
+              site_i.vert.co, site_j.vert.co, site_k.vert.co, site_k.other_vert.co));
+        }
+        else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line &&
+                 site_k.site_type == SiteType::Point)
+        {
+          C.extend(center_2_points_1_line(
+              site_i.vert.co, site_k.vert.co, site_j.vert.co, site_j.other_vert.co));
+        }
+        else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Point &&
+                 site_k.site_type == SiteType::Point)
+        {
+          C.extend(center_2_points_1_line(
+              site_j.vert.co, site_k.vert.co, site_i.vert.co, site_i.other_vert.co));
+        }
+
+        else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line &&
+                 site_k.site_type == SiteType::Line)
+        {
+          C.extend(center_1_point_2_lines(site_i.vert.co,
+                                          site_j.vert.co,
+                                          site_j.other_vert.co,
+                                          site_k.vert.co,
+                                          site_k.other_vert.co));
+        }
+        else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Point &&
+                 site_k.site_type == SiteType::Line)
+        {
+          C.extend(center_1_point_2_lines(site_j.vert.co,
+                                          site_i.vert.co,
+                                          site_i.other_vert.co,
+                                          site_k.vert.co,
+                                          site_k.other_vert.co));
+        }
+        else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line &&
+                 site_k.site_type == SiteType::Point)
+        {
+          C.extend(center_1_point_2_lines(site_k.vert.co,
+                                          site_i.vert.co,
+                                          site_i.other_vert.co,
+                                          site_j.vert.co,
+                                          site_j.other_vert.co));
+        }
+
+        else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line &&
+                 site_k.site_type == SiteType::Line)
+        {
+          C.append(center_3_lines(site_i.vert.co,
+                                  site_i.other_vert.co,
+                                  site_j.vert.co,
+                                  site_j.other_vert.co,
+                                  site_k.vert.co,
+                                  site_k.other_vert.co));
+        }
+
+        for (const int c_i : C.index_range()) {
+          const float2 c = C[c_i];
+
+          if (!is_inside_border(c)) {
+            continue;
+          }
+
+          const std::optional<float> d = site_distance(site_i, c);
+
+          if (!d) {
+            continue;
+          }
+
+          if (!site_distance(site_j, c) || !site_distance(site_k, c)) {
+            continue;
+          }
+
+          bool bad = false;
+
+          for (const int l : sites.index_range()) {
+            const std::optional<float> l_d = site_distance(sites[l], c);
+            if (!l_d) {
+              continue;
+            }
+            if (is_close(*l_d - *d, 0.01f)) {
+              continue;
+            }
+            if (*l_d < *d) {
+              bad = true;
+            }
+          }
+
+          if (bad) {
+            continue;
+          }
+
+          OutData out = OutData();
+          out.co = c;
+          out.share.add_multiple_new({i, j, k});
+
+          add_out_point(out);
+        }
+      }
+    }
+  }
+
+  for (const int i : sites.index_range()) {
+    for (const int j : sites.index_range()) {
+      if (i >= j) {
+        continue;
+      }
+
+      const SiteInfo &site_i = sites[i];
+      const SiteInfo &site_j = sites[j];
+
+      Vector<float2> C;
+
+      if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point) {
+        C.extend(border_2_point(site_i.vert.co, site_j.vert.co));
+      }
+
+      else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line) {
+        C.extend(border_1_point_1_line(site_i.vert.co, site_j.vert.co, site_j.other_vert.co));
+      }
+      else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Point) {
+        C.extend(border_1_point_1_line(site_j.vert.co, site_i.vert.co, site_i.other_vert.co));
+      }
+
+      else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line) {
+        C.extend(border_2_lines(
+            site_i.vert.co, site_i.other_vert.co, site_j.vert.co, site_j.other_vert.co));
+      }
+
+      for (const int c_i : C.index_range()) {
+        const float2 c = C[c_i];
+
+        const std::optional<float> d = site_distance(site_i, c);
+
+        if (!d) {
+          continue;
+        }
+
+        if (!site_distance(site_j, c)) {
+          continue;
+        }
+
+        bool bad = false;
+
+        for (const int l : sites.index_range()) {
+          const std::optional<float> l_d = site_distance(sites[l], c);
+          if (!l_d) {
+            continue;
+          }
+          if (is_close(*l_d - *d, 0.01f)) {
+            continue;
+          }
+          if (*l_d < *d) {
+            bad = true;
+          }
+        }
+
+        if (bad) {
+          continue;
+        }
+
+        OutData out = OutData();
+        out.co = c;
+        out.share.add_multiple_new({i, j});
+
+        if (is_close(c.x + Border_Size, 0.001f)) {
+          out.share.add_new(Border_Left);
+        }
+        else if (is_close(c.x - Border_Size, 0.001f)) {
+          out.share.add_new(Border_Right);
+        }
+        else if (is_close(c.y + Border_Size, 0.001f)) {
+          out.share.add_new(Border_Bottom);
+        }
+        else if (is_close(c.y - Border_Size, 0.001f)) {
+          out.share.add_new(Border_Top);
+        }
+
+        add_out_point(out);
+      }
+    }
+  }
+
+  const std::array<float2, 4> border_points = {float2(-Border_Size, -Border_Size),
+                                               float2(+Border_Size, -Border_Size),
+                                               float2(-Border_Size, +Border_Size),
+                                               float2(+Border_Size, +Border_Size)};
+  const std::array<int, 4> side_1 = {Border_Left, Border_Right, Border_Left, Border_Right};
+  const std::array<int, 4> side_2 = {Border_Bottom, Border_Bottom, Border_Top, Border_Top};
+
+  for (const int i : IndexRange(4)) {
+    int closest = NULL_INDEX;
+    std::optional<float> closest_d;
+
+    const float2 c = border_points[i];
+
+    for (const int l : sites.index_range()) {
+      const std::optional<float> l_d = site_distance(sites[l], c);
+      if (!l_d) {
+        continue;
+      }
+      if (!closest_d || *l_d < *closest_d) {
+        closest = l;
+        closest_d = l_d;
+      }
+    }
+
+    OutData out = OutData();
+    out.co = c;
+    out.share.add_new(closest);
+    out.share.add_new(side_1[i]);
+    out.share.add_new(side_2[i]);
+
+    add_out_point(out);
+  }
+
+  Vector<Edge> all_edge;
+
+  for (const int i : out_points.index_range()) {
+    for (const int j : out_points.index_range()) {
+      if (i >= j) {
+        continue;
+      }
+
+      const OutData &point_i = out_points[i];
+      const OutData &point_j = out_points[j];
+
+      Set<int> intersection;
+      for (const int value_i : point_i.share) {
+        if (point_j.share.contains(value_i)) {
+          intersection.add_new(value_i);
+        }
+      }
+
+      if (intersection.size() != 2) {
+        continue;
+      }
+
+      Edge edge0 = Edge();
+      Edge edge1 = Edge();
+      edge0.other = all_edge.size() + 1;
+      edge1.other = all_edge.size() + 0;
+
+      edge0.start_point = i;
+      edge1.start_point = j;
+
+      all_edge.append(edge0);
+      all_edge.append(edge1);
+    }
+  }
+
+  const Span<float3> input_positions = curves.positions();
+
+  Array<float2> src_positions_2d(curves.points_num());
+  for (const int point_i : curves.points_range()) {
+    src_positions_2d[point_i] = float2(math::transform_point(transform, input_positions[point_i]));
+  }
+
+  IndexMaskMemory memory;
+  const IndexMask edge_mask = IndexMask::from_predicate(
+      all_edge.index_range(), memory, [&](const int edge_index) {
+        return true;
+
+        const Edge &edge = all_edge[edge_index];
+        const Edge &edge_other = all_edge[edge.other];
+
+        const float2 co0 = out_points[edge.start_point].co;
+        const float2 co1 = out_points[edge_other.start_point].co;
+
+        const float2 co = math::interpolate(co0, co1, 0.5f);
+
+        if (!isect_point_poly_v2(co,
+                                 reinterpret_cast<const float (*)[2]>(src_positions_2d.data()),
+                                 src_positions_2d.size()))
+        {
+          return false;
+        }
+
+        for (const int point_i : curves.points_range()) {
+          if (is_point_close(src_positions_2d[point_i], co0, 0.01f) ||
+              is_point_close(src_positions_2d[point_i], co1, 0.01f))
+          {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
+  bke::CurvesGeometry dst_curves(edge_mask.size() * 2, edge_mask.size());
+
+  Array<int> out_offsets(edge_mask.size() + 1);
+
+  for (const int i : edge_mask.index_range()) {
+    out_offsets[i] = i * 2;
+  }
+
+  out_offsets.last() = edge_mask.size() * 2;
+
+  Array<float3> out_positions(edge_mask.size() * 2);
+
+  const float4x4 transform_inv = math::invert(transform);
+
+  const OffsetIndices<int> points_by_curve = curves.points_by_curve();
+  const float3 depth_point = input_positions[points_by_curve[strokes.first()].first()];
+  float depth = math::transform_point(transform, depth_point).z;
+
+  edge_mask.foreach_index([&](const int edge_index, const int pos) {
+    const Edge &edge = all_edge[edge_index];
+    const Edge &edge_other = all_edge[edge.other];
+    out_positions[pos * 2 + 0] = math::transform_point(
+        transform_inv, float3(out_points[edge.start_point].co, depth));
+    out_positions[pos * 2 + 1] = math::transform_point(
+        transform_inv, float3(out_points[edge_other.start_point].co, depth));
+  });
+
+  dst_curves.offsets_for_write().copy_from(out_offsets);
+  dst_curves.positions_for_write().copy_from(out_positions);
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  return dst_curves;
+}
+
+}  // namespace algo
+
+enum class ProjectionMode : int8_t {
+  Front = 0,
+  Side = 1,
+  Top = 2,
+  Camera = 3,
+  Direction = 4,
+};
+
+static const EnumPropertyItem projection_items[] = {
+    {int(ProjectionMode::Front), "FRONT", 0, N_("Front"), N_("Project points on to the XZ plane")},
+    {int(ProjectionMode::Side), "SIDE", 0, N_("Side"), N_("Project points on to the YZ plane")},
+    {int(ProjectionMode::Top), "TOP", 0, N_("Top"), N_("Project points on to the XY plane")},
+    {int(ProjectionMode::Camera),
+     "CAMERA",
+     0,
+     N_("Camera"),
+     N_("Project points on to the camera's view plane")},
+    {int(ProjectionMode::Direction),
+     "DIRECTION",
+     0,
+     N_("Direction"),
+     N_("Project points on to the plane formed by the direction")},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static void node_declare(NodeDeclarationBuilder &b)
+{
+  b.add_input<decl::Geometry>("Geometry"_ustr)
+      .supported_type({GeometryComponent::Type::Curve, GeometryComponent::Type::GreasePencil})
+      .description("TODO");
+  b.add_input<decl::Int>("Group ID"_ustr)
+      .evaluated_geometry_field()
+      .hide_value()
+      .structure_type(StructureType::Dynamic)
+      .default_input_type(NODE_DEFAULT_INPUT_ID_INDEX_FIELD)
+      .description("TODO");
+  b.add_input<decl::Bool>("Is Hint"_ustr)
+      .evaluated_geometry_field()
+      .hide_value()
+      .description("TODO");
+
+  b.add_input<decl::Menu>("Projection"_ustr)
+      .static_items(projection_items)
+      .default_value(MenuValue(ProjectionMode::Front))
+      .optional_label();
+  b.add_input<decl::Vector>("Direction"_ustr)
+      .default_value({0.0f, 0.0f, -1.0f})
+      .structure_type(StructureType::Single)
+      .usage_inference(
+          [](const socket_usage_inference::SocketUsageParams &params) -> std::optional<bool> {
+            return params.menu_input_may_be("Projection"_ustr, int(ProjectionMode::Direction));
+          });
+  b.add_input<decl::Object>("Camera"_ustr)
+      .optional_label()
+      .usage_inference(
+          [](const socket_usage_inference::SocketUsageParams &params) -> std::optional<bool> {
+            return params.menu_input_may_be("Projection"_ustr, int(ProjectionMode::Camera));
+          });
+
+  b.add_output<decl::Geometry>("Geometry"_ustr).propagate_all_geometry();
+}
+
+static void node_geo_exec(GeoNodeExecParams params)
+{
+  GeometrySet geometry = params.extract_input<GeometrySet>("Geometry"_ustr);
+  Field<int> group_index = params.extract_input<Field<int>>("Group ID"_ustr);
+  Field<bool> is_hint = params.extract_input<Field<bool>>("Is Hint"_ustr);
+
+  const ProjectionMode projection_mode = params.extract_input<ProjectionMode>("Projection"_ustr);
+  const Object *camera_obj = params.extract_input<Object *>("Camera"_ustr);
+  float3 direction_vector = params.extract_input<float3>("Direction"_ustr);
+
+  float4x4 viewinv = float4x4::identity();
+  switch (projection_mode) {
+    case ProjectionMode::Front:
+      viewinv = float4x4({1.0f, 0.0f, 0.0f, 0.0f},
+                         {0.0f, 0.0f, 1.0f, 0.0f},
+                         {0.0f, 1.0f, 0.0f, 0.0f},
+                         {0.0f, 0.0f, 0.0f, 1.0f});
+      break;
+    case ProjectionMode::Side:
+      viewinv = float4x4({0.0f, 0.0f, 1.0f, 0.0f},
+                         {0.0f, 1.0f, 0.0f, 0.0f},
+                         {1.0f, 0.0f, 0.0f, 0.0f},
+                         {0.0f, 0.0f, 0.0f, 1.0f});
+      break;
+    case ProjectionMode::Top:
+      viewinv = float4x4::identity();
+      break;
+    case ProjectionMode::Direction: {
+      if (math::length(direction_vector) < 1e-6f) {
+        direction_vector = float3(0.0f, 0.0f, -1.0f);
+      }
+      direction_vector = math::normalize(direction_vector);
+
+      viewinv = float4x4(math::axis_dominant_to_m3(direction_vector));
+      break;
+    }
+    case ProjectionMode::Camera:
+      if (!camera_obj) {
+        params.set_default_remaining_outputs();
+        return;
+      }
+
+      if (camera_obj->type != OB_CAMERA) {
+        params.error_message_add(NodeWarningType::Error, TIP_("Object is not a camera"));
+        params.set_default_remaining_outputs();
+        return;
+      }
+
+      /* TODO. */
+      viewinv = camera_obj->world_to_object();
+      viewinv.location() = float3(0.0f);
+      break;
+    default:
+      BLI_assert_unreachable();
+      break;
+  }
+
+  const float4x4 view = math::invert(viewinv);
+
+  auto projection_func = [&](const float3 position) {
+    return float2(math::transform_point(viewinv, position));
+  };
+
+  auto reprojection_func = [&](const float2 position) {
+    return math::transform_point(view, float3(position, 0.0f));
+  };
+
+  geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
+    if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
+      using namespace bke::greasepencil;
+
+      for (const int layer_index : grease_pencil->layers().index_range()) {
+        Drawing *drawing = grease_pencil->get_eval_drawing(grease_pencil->layer(layer_index));
+        if (drawing == nullptr) {
+          continue;
+        }
+        bke::CurvesGeometry &curves = drawing->strokes_for_write();
+        curves = algo::create_curves_center_line(curves, curves.curves_range(), viewinv);
+        drawing->tag_topology_changed();
+      }
+    }
+  });
+
+  params.set_output("Geometry"_ustr, std::move(geometry));
+}
+
+static void node_register()
+{
+  static blender::bke::bNodeType ntype;
+  geo_node_type_base(&ntype, "GeometryNodeCurveSmoothBoolean"_ustr);
+  ntype.ui_name = "Curve Smooth Boolean";
+  ntype.ui_description = "Apply a boolean operation to curves with a smoothing distance";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
+  ntype.declare = node_declare;
+  ntype.geometry_node_execute = node_geo_exec;
+  ntype.default_width = bke::NodeWidth::_160;
+  blender::bke::node_register_type(ntype);
+}
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_geo_curve_smooth_boolean_cc

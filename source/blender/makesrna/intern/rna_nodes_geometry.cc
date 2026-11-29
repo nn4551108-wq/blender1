@@ -1788,6 +1788,7 @@ void RNA_def_nodes_geometry(BlenderRNA *brna)
   define("GeometryNode", "GeometryNodeCurvePrimitiveQuadrilateral");
   define("GeometryNode", "GeometryNodeCurveQuadraticBezier");
   define("GeometryNode", "GeometryNodeCurveSetHandles", def_geo_curve_set_handle_type);
+  define("GeometryNode", "GeometryNodeCurveSmoothBoolean");
   define("GeometryNode", "GeometryNodeCurveSpiral");
   define("GeometryNode", "GeometryNodeCurveSplineType");
   define("GeometryNode", "GeometryNodeCurveStar");
