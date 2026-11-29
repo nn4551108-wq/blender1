@@ -341,9 +341,9 @@ template<> UString socket_type_from_data_impl(const bNodeSocketValueVector &data
 {
   return *bke::node_static_socket_type(SOCK_VECTOR, data.subtype, data.dimensions);
 }
-template<> UString socket_type_from_data_impl(const bNodeSocketValueRGBA & /*data*/)
+template<> UString socket_type_from_data_impl(const bNodeSocketValueRGBA & data)
 {
-  return *bke::node_static_socket_type(SOCK_RGBA, PROP_NONE);
+  return bke::node_static_color_socket_type(data.has_alpha);
 }
 template<> UString socket_type_from_data_impl(const bNodeSocketValueString &data)
 {

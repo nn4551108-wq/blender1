@@ -2029,9 +2029,10 @@ static bke::bNodeSocketType *make_socket_type_int_vector(PropertySubType subtype
   return socktype;
 }
 
-static bke::bNodeSocketType *make_socket_type_rgba()
+static bke::bNodeSocketType *make_socket_type_rgba(const bool has_alpha)
 {
-  bke::bNodeSocketType *socktype = make_standard_socket_type(SOCK_RGBA, PROP_NONE);
+  bke::bNodeSocketType *socktype = make_standard_socket_type(
+      SOCK_RGBA, PROP_NONE, has_alpha ? 4 : 3);
   socktype->base_cpp_type = &CPPType::get<ColorGeometry4f>();
   socktype->get_base_cpp_value = [](const void *socket_value, void *r_value) {
     *static_cast<ColorGeometry4f *>(
@@ -2049,7 +2050,7 @@ static bke::bNodeSocketType *make_socket_type_rgba()
                                                 const bNodeTreeInterfaceSocket &socket,
                                                 nodes::GeneratedTreeSrnaData &r_generated) {
     const auto *data = static_cast<const bNodeSocketValueRGBA *>(socket.socket_data);
-    srna.add_float_array("value", 4, PROP_COLOR)
+    srna.add_float_array("value", data->has_alpha ? 4 : 3, PROP_COLOR)
         .label(socket.name().c_str())
         .description(socket.description().c_str())
         .default_value(data->value)
@@ -2068,7 +2069,7 @@ static bke::bNodeSocketType *make_socket_type_rgba()
                                                   const bNodeTreeInterfaceSocket &socket,
                                                   nodes::GeneratedTreeSrnaData &r_generated) {
     const auto *data = static_cast<const bNodeSocketValueRGBA *>(socket.socket_data);
-    srna.add_float_array("value", 4, PROP_COLOR)
+    srna.add_float_array("value", data->has_alpha ? 4 : 3, PROP_COLOR)
         .label(socket.name().c_str())
         .description(socket.description().c_str())
         .default_value(data->value)
@@ -2088,7 +2089,7 @@ static bke::bNodeSocketType *make_socket_type_rgba()
          const bNodeTreeInterfaceSocket &socket,
          nodes::GeneratedTreeSrnaData & /*r_generated*/) {
         const auto *data = static_cast<const bNodeSocketValueRGBA *>(socket.socket_data);
-        PropertyRNA *property = srna.add_float_array("value", 4, PROP_COLOR)
+        PropertyRNA *property = srna.add_float_array("value", data->has_alpha ? 4 : 3, PROP_COLOR)
                                     .label(socket.name().c_str())
                                     .description(socket.description().c_str())
                                     .default_value(data->value)
@@ -2880,7 +2881,8 @@ void register_standard_node_socket_types()
   bke::node_register_socket_type(*make_socket_type_int_vector(PROP_PERCENTAGE, 3));
   bke::node_register_socket_type(*make_socket_type_int_vector(PROP_PIXEL, 3));
 
-  bke::node_register_socket_type(*make_socket_type_rgba());
+  bke::node_register_socket_type(*make_socket_type_rgba(true));
+  bke::node_register_socket_type(*make_socket_type_rgba(false));
   bke::node_register_socket_type(*make_socket_type_rotation());
   bke::node_register_socket_type(*make_socket_type_matrix());
 

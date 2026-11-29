@@ -497,11 +497,16 @@ BoolBuilder &BoolBuilder::try_copy_ui_data(const SocketDeclaration &other_decl)
 
 bNodeSocket &Color::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_static_socket(
-      ntree, node, this->in_out, SOCK_RGBA, PROP_NONE, this->identifier.ref(), this->name.ref());
+  const UString idname = bke::node_static_color_socket_type(this->has_alpha);
+  bNodeSocket &socket = *bke::node_add_socket(
+      ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
   bNodeSocketValueRGBA &value = *static_cast<bNodeSocketValueRGBA *>(socket.default_value);
   copy_v4_v4(value.value, this->default_value);
+  if (!this->has_alpha) {
+    value.value[3] = 1.0f;
+  }
+  value.has_alpha = this->has_alpha;
   return socket;
 }
 
@@ -511,6 +516,11 @@ bool Color::matches(const bNodeSocket &socket) const
     return false;
   }
   if (socket.type != SOCK_RGBA) {
+    return false;
+  }
+  const bNodeSocketValueRGBA &value = *static_cast<const bNodeSocketValueRGBA *>(
+      socket.default_value);
+  if (static_cast<bool>(value.has_alpha) != this->has_alpha) {
     return false;
   }
   return true;
@@ -531,6 +541,18 @@ bNodeSocket &Color::update_or_build(bNodeTree &ntree, bNode &node, bNodeSocket &
     return this->build(ntree, node);
   }
   this->set_common_flags(socket);
+  bNodeSocketValueRGBA &value = *static_cast<bNodeSocketValueRGBA *>(socket.default_value);
+  if (static_cast<bool>(value.has_alpha) != this->has_alpha) {
+    /* Modify the alpha channel of the color socket, except for storage purposes. */
+    const UString idname = bke::node_static_color_socket_type(has_alpha);
+    STRNCPY_UTF8(socket.idname, idname.c_str());
+    bke::bNodeSocketType *socktype = bke::node_socket_type_find(idname);
+    socket.typeinfo = socktype;
+  }
+  if (!this->has_alpha) {
+    value.value[3] = 1.0f;
+  }
+  value.has_alpha = this->has_alpha;
   return socket;
 }
 
@@ -538,6 +560,7 @@ ColorBuilder &ColorBuilder::try_copy_ui_data(const SocketDeclaration &other_decl
 {
   if (const Color *other = dynamic_cast<const Color *>(&other_decl)) {
     this->decl_->default_value = other->default_value;
+    this->decl_->has_alpha = other->has_alpha;
   }
   return *this;
 }

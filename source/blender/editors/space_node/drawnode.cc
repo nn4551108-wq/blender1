@@ -1636,9 +1636,13 @@ static void std_node_socket_interface_draw(ID *id,
       col->prop(&ptr, "default_value", DEFAULT_FLAGS, IFACE_("Default"), ICON_NONE);
       break;
     }
+    case SOCK_RGBA: {
+      col->prop(&ptr, "has_alpha", DEFAULT_FLAGS, IFACE_("Has Alpha"), ICON_NONE);
+      col->prop(&ptr, "default_value", DEFAULT_FLAGS, IFACE_("Default"), ICON_NONE);
+      break;
+    }
     case SOCK_BOOLEAN:
     case SOCK_ROTATION:
-    case SOCK_RGBA:
     case SOCK_OBJECT:
     case SOCK_COLLECTION:
     case SOCK_IMAGE:

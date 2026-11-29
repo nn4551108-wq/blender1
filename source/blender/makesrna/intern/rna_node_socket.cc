@@ -686,7 +686,8 @@ void rna_NodeSocketStandard_color_default(PointerRNA *ptr, PropertyRNA * /*prop*
 {
   bNodeSocket *sock = static_cast<bNodeSocket *>(ptr->data);
   if (!sock->runtime->declaration) {
-    std::fill_n(r_values, 4, 0.0f);
+    const bool has_alpha = sock->default_value_typed<bNodeSocketValueRGBA>()->has_alpha;
+    std::fill_n(r_values, has_alpha ? 4 : 3, 0.0f);
     return;
   }
   auto *decl = static_cast<const nodes::decl::Color *>(sock->runtime->declaration);
@@ -696,7 +697,7 @@ void rna_NodeSocketStandard_color_default(PointerRNA *ptr, PropertyRNA * /*prop*
 #    pragma GCC diagnostic ignored "-Warray-bounds"
 #  endif
 
-  std::copy_n(&decl->default_value[0], 4, r_values);
+  std::copy_n(&decl->default_value[0], decl->has_alpha ? 4 : 3, r_values);
 
 #  if defined(__GNUC__) && !defined(__clang__)
 #    pragma GCC diagnostic pop
@@ -1627,16 +1628,18 @@ static void rna_def_node_socket_interface_int_vector(BlenderRNA *brna,
   rna_def_node_tree_interface_socket_builtin(srna);
 }
 
-static void rna_def_node_socket_color(BlenderRNA *brna, const char *identifier)
+static void rna_def_node_socket_color(BlenderRNA *brna,
+                                      const char *identifier,
+                                      const bool has_alpha)
 {
   rna::StructBuilder srna = rna::add_struct(brna, identifier, "NodeSocketStandard");
   srna.label("Color Node Socket")
-      .description("RGBA color socket of a node")
+      .description(has_alpha ? "RGBA color socket of a node" : "RGB color socket of a node")
       .icon(ICON_NODE_SOCKET_RGBA)
       .sdna("bNodeSocket")
       .sdna_from("bNodeSocketValueRGBA", "default_value");
 
-  srna.add_float_array("default_value", 4, PROP_COLOR)
+  srna.add_float_array("default_value", has_alpha ? 4 : 3, PROP_COLOR)
       .sdna("value")
       .ui_name_func("rna_NodeSocketStandard_name_func")
       .ui_description_func("rna_NodeSocketStandard_description_func")
@@ -1647,15 +1650,24 @@ static void rna_def_node_socket_color(BlenderRNA *brna, const char *identifier)
   srna.sdna_from("bNodeSocket", nullptr);
 }
 
-static void rna_def_node_socket_interface_color(BlenderRNA *brna, const char *identifier)
+static void rna_def_node_socket_interface_color(BlenderRNA *brna,
+                                                const char *identifier,
+                                                const bool has_alpha)
 {
   rna::StructBuilder srna = rna::add_struct(brna, identifier, "NodeTreeInterfaceSocket");
   srna.label("Color Node Socket Interface")
-      .description("RGBA color socket of a node")
+      .description(has_alpha ? "RGBA color socket of a node" : "RGB color socket of a node")
       .sdna("bNodeTreeInterfaceSocket")
       .sdna_from("bNodeSocketValueRGBA", "socket_data");
 
-  srna.add_float_array("default_value", 4, PROP_COLOR)
+  srna.add_bool("has_alpha")
+      .sdna("has_alpha", 1)
+      .animatable(false)
+      .label("Has Alpha")
+      .description("Whether the color socket has an alpha channel")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_subtype_update");
+
+  srna.add_float_array("default_value", has_alpha ? 4 : 3, PROP_COLOR)
       .sdna("value")
       .animatable(false)
       .label("Default Value")
@@ -2507,6 +2519,7 @@ static const bNodeSocketStaticTypeInfo node_socket_subtypes[] = {
     {"NodeSocketMatrix", "NodeTreeInterfaceSocketMatrix", SOCK_MATRIX, PROP_NONE},
 
     {"NodeSocketColor", "NodeTreeInterfaceSocketColor", SOCK_RGBA, PROP_NONE},
+    {"NodeSocketColorNoAlpha", "NodeTreeInterfaceSocketColorNoAlpha", SOCK_RGBA, PROP_NONE},
     {"NodeSocketString", "NodeTreeInterfaceSocketString", SOCK_STRING, PROP_NONE},
     {"NodeSocketStringFilePath",
      "NodeTreeInterfaceSocketStringFilePath",
@@ -2571,7 +2584,7 @@ static void rna_def_node_socket_subtypes(BlenderRNA *brna)
         }
         break;
       case SOCK_RGBA:
-        rna_def_node_socket_color(brna, identifier);
+        rna_def_node_socket_color(brna, identifier, !StringRef(identifier).endswith("NoAlpha"));
         break;
       case SOCK_STRING:
         rna_def_node_socket_string(brna, identifier, info.subtype);
@@ -2678,7 +2691,8 @@ void rna_def_node_socket_interface_subtypes(BlenderRNA *brna)
         }
         break;
       case SOCK_RGBA:
-        rna_def_node_socket_interface_color(brna, identifier);
+        rna_def_node_socket_interface_color(
+            brna, identifier, !StringRef(identifier).endswith("NoAlpha"));
         break;
       case SOCK_STRING:
         rna_def_node_socket_interface_string(brna, identifier, info.subtype);

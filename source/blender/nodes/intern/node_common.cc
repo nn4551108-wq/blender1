@@ -314,7 +314,9 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
       }
       case SOCK_RGBA: {
         const auto &value = node_interface::get_socket_data_as<bNodeSocketValueRGBA>(io_socket);
-        decl = &b.add_socket<decl::Color>(name, identifier, in_out).default_value(value.value);
+        decl = &b.add_socket<decl::Color>(name, identifier, in_out)
+                    .default_value(value.value)
+                    .has_alpha(value.has_alpha);
         break;
       }
       case SOCK_SHADER: {

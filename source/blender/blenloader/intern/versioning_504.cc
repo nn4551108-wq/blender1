@@ -14,6 +14,7 @@
 #include "DNA_image_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
+#include "DNA_node_tree_interface_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
@@ -32,6 +33,7 @@
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_node_tree_interface.hh"
 #include "BKE_paint.hh"
 #include "BKE_screen.hh"
 
@@ -209,6 +211,36 @@ static void version_float_socket_precision(Main &bmain)
     });
   }
   FOREACH_NODETREE_END;
+}
+
+/* Color sockets can now be without an alpha channel, so mark existing color sockets as having
+ * an alpha channel. */
+static void do_version_color_sockets_has_alpha(bNodeTree &node_tree)
+{
+  node_tree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
+    if (item.item_type != NodeTreeInterfaceItemType::Socket) {
+      return true;
+    }
+    bNodeTreeInterfaceSocket &interface_socket =
+        bke::node_interface::get_item_as<bNodeTreeInterfaceSocket>(item);
+    const bke::bNodeSocketType *typeinfo = bke::node_socket_type_find(
+        interface_socket.socket_type);
+    if (typeinfo && typeinfo->type == SOCK_RGBA && interface_socket.socket_data) {
+      bke::node_interface::get_socket_data_as<bNodeSocketValueRGBA>(interface_socket).has_alpha =
+          true;
+    }
+    return true;
+  });
+
+  for (bNode &node : node_tree.nodes) {
+    for (ListBaseT<bNodeSocket> *sockets : {&node.inputs, &node.outputs}) {
+      for (bNodeSocket &socket : *sockets) {
+        if (socket.type == SOCK_RGBA && socket.default_value) {
+          socket.default_value_typed<bNodeSocketValueRGBA>()->has_alpha = true;
+        }
+      }
+    }
+  }
 }
 
 void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
@@ -422,6 +454,13 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
           }
         }
       }
+    }
+    FOREACH_NODETREE_END;
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 17)) {
+    FOREACH_NODETREE_BEGIN (bmain, node_tree, id) {
+      do_version_color_sockets_has_alpha(*node_tree);
     }
     FOREACH_NODETREE_END;
   }

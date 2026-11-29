@@ -196,6 +196,7 @@ class Color : public SocketDeclaration {
   static constexpr eNodeSocketDatatype static_socket_type = SOCK_RGBA;
 
   ColorGeometry4f default_value{0.8f, 0.8f, 0.8f, 1.0f};
+  bool has_alpha = true;
 
   friend ColorBuilder;
 
@@ -210,6 +211,7 @@ class Color : public SocketDeclaration {
 class ColorBuilder : public SocketDeclarationBuilder<Color> {
  public:
   ColorBuilder &default_value(const ColorGeometry4f value);
+  ColorBuilder &has_alpha(bool has_alpha);
   ColorBuilder &try_copy_ui_data(const SocketDeclaration &other_decl) override;
 };
 
@@ -782,6 +784,12 @@ inline BoolBuilder &BoolBuilder::default_value(const bool value)
 inline ColorBuilder &ColorBuilder::default_value(const ColorGeometry4f value)
 {
   decl_->default_value = value;
+  return *this;
+}
+
+inline ColorBuilder &ColorBuilder::has_alpha(const bool has_alpha)
+{
+  decl_->has_alpha = has_alpha;
   return *this;
 }
 

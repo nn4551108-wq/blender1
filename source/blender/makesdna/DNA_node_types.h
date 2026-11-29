@@ -2137,6 +2137,8 @@ struct bNodeSocketValueRotation {
 
 struct bNodeSocketValueRGBA {
   float value[4] = {};
+  char has_alpha = 1;
+  char _pad[3] = {};
 };
 
 struct bNodeSocketValueString {

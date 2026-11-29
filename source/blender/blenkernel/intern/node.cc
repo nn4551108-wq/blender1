@@ -2295,9 +2295,14 @@ static std::unique_ptr<IDProperty, idprop::IDPropertyDeleter> create_socket_meta
     }
     case SOCK_RGBA: {
       const auto &value = node_interface::get_socket_data_as<bNodeSocketValueRGBA>(socket);
+      if (!value.has_alpha) {
+        IDP_AddToGroup(socket_prop.get(), idprop::create_bool("has_alpha", false).release());
+      }
       if (create_default_value_properties) {
-        IDP_AddToGroup(socket_prop.get(),
-                       idprop::create("default_value", Span(value.value, 4)).release());
+        IDP_AddToGroup(
+            socket_prop.get(),
+            idprop::create("default_value", Span(value.value, value.has_alpha ? 4 : 3))
+                .release());
         if (socket.default_attribute_name) {
           IDP_AddToGroup(
               socket_prop.get(),
@@ -3203,6 +3208,7 @@ template<> void socket_value_init_impl(bNodeSocketValueRGBA &data, const int /*s
 {
   static float default_value[] = {0.0f, 0.0f, 0.0f, 1.0f};
   copy_v4_v4(data.value, default_value);
+  data.has_alpha = true;
 }
 template<> void socket_value_init_impl(bNodeSocketValueString &data, const int subtype)
 {
@@ -3730,7 +3736,7 @@ std::optional<UString> node_static_socket_type(const int type,
                                                const int subtype,
                                                const std::optional<int> dimensions)
 {
-  BLI_assert(!(dimensions.has_value() && !ELEM(type, SOCK_VECTOR, SOCK_INT_VECTOR)));
+  BLI_assert(!(dimensions.has_value() && !ELEM(type, SOCK_VECTOR, SOCK_INT_VECTOR, SOCK_RGBA)));
 
   switch (type) {
     case SOCK_FLOAT:
@@ -3901,6 +3907,14 @@ std::optional<UString> node_static_socket_type(const int type,
         return "NodeSocketIntVector3D"_ustr;
       }
     case SOCK_RGBA:
+      /* Colors have an alpha channel unless 3 dimensions are requested. */
+      if (!dimensions.has_value() || dimensions.value() == 4) {
+        return "NodeSocketColor"_ustr;
+      }
+      if (dimensions.value() == 3) {
+        return "NodeSocketColorNoAlpha"_ustr;
+      }
+      BLI_assert_unreachable();
       return "NodeSocketColor"_ustr;
     case SOCK_STRING:
       switch (PropertySubType(subtype)) {
@@ -3945,6 +3959,16 @@ std::optional<UString> node_static_socket_type(const int type,
       break;
   }
   return std::nullopt;
+}
+
+UString node_static_color_socket_type(const bool has_alpha)
+{
+  return *node_static_socket_type(SOCK_RGBA, PROP_NONE, has_alpha ? 4 : 3);
+}
+
+StringRefNull node_static_color_socket_interface_type(const bool has_alpha)
+{
+  return *node_static_socket_interface_type_new(SOCK_RGBA, PROP_NONE, has_alpha ? 4 : 3);
 }
 
 std::optional<StringRefNull> node_static_socket_interface_type_new(
@@ -4119,6 +4143,14 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
         return "NodeTreeInterfaceSocketIntVector3D";
       }
     case SOCK_RGBA:
+      /* Colors have an alpha channel unless 3 dimensions are requested. */
+      if (!dimensions.has_value() || dimensions.value() == 4) {
+        return "NodeTreeInterfaceSocketColor";
+      }
+      if (dimensions.value() == 3) {
+        return "NodeTreeInterfaceSocketColorNoAlpha";
+      }
+      BLI_assert_unreachable();
       return "NodeTreeInterfaceSocketColor";
     case SOCK_STRING:
       switch (PropertySubType(subtype)) {

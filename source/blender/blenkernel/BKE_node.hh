@@ -758,12 +758,17 @@ StringRefNull node_socket_type_label(const bNodeSocketType &stype);
 
 /* The optional dimensions argument can be provided for types that support multiple possible
  * dimensions like Vector. It is expected to be in the range [2, 4] and if not provided, 3 will be
- * assumed. */
+ * assumed. For Color it is either 3 for RGB or 4 for RGBA, and 4 is assumed if not provided. */
 std::optional<UString> node_static_socket_type(int type,
                                                int subtype,
                                                std::optional<int> dimensions = std::nullopt);
 std::optional<StringRefNull> node_static_socket_interface_type_new(
     int type, int subtype, std::optional<int> dimensions = std::nullopt);
+
+/* Color sockets can be with or without an alpha channel. Colors with alpha use the base color
+ * socket type. */
+UString node_static_color_socket_type(bool has_alpha);
+StringRefNull node_static_color_socket_interface_type(bool has_alpha);
 
 std::optional<StringRefNull> node_static_socket_label(int type, int subtype);
 
