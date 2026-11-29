@@ -658,7 +658,7 @@ void CUDADevice::mem_copy_to(device_memory &mem)
       generic_alloc(mem);
       generic_copy_to(mem);
     }
-    else if (mem.is_resident(this)) {
+    else if (mem.is_resident(*this)) {
       generic_copy_to(mem);
     }
   }
@@ -698,7 +698,7 @@ void CUDADevice::mem_copy_from(
     return;
   }
 
-  if (mem.is_shared(this) && mem.host_pointer == mem.shared_pointer) {
+  if (mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer) {
     return;
   }
 
@@ -717,7 +717,7 @@ void CUDADevice::mem_zero(device_memory &mem)
     return;
   }
 
-  if (mem.is_shared(this) && mem.host_pointer == mem.shared_pointer) {
+  if (mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer) {
     memset(mem.host_pointer, 0, mem.memory_size());
     return;
   }
@@ -774,7 +774,7 @@ void CUDADevice::const_copy_to(const char *name, void *host, const size_t size)
 
 void CUDADevice::global_alloc(device_memory &mem)
 {
-  if (mem.is_resident(this)) {
+  if (mem.is_resident(*this)) {
     generic_alloc(mem);
     generic_copy_to(mem);
   }
@@ -788,7 +788,7 @@ void CUDADevice::global_copy_to(device_memory &mem)
     generic_alloc(mem);
     generic_copy_to(mem);
   }
-  else if (mem.is_resident(this)) {
+  else if (mem.is_resident(*this)) {
     generic_copy_to(mem);
   }
 
@@ -797,7 +797,7 @@ void CUDADevice::global_copy_to(device_memory &mem)
 
 void CUDADevice::global_free(device_memory &mem)
 {
-  if (mem.is_resident(this) && mem.device_pointer) {
+  if (mem.is_resident(*this) && mem.device_pointer) {
     generic_free(mem);
   }
 }
@@ -891,7 +891,7 @@ void CUDADevice::image_alloc(device_image &mem)
 
   Mem *cmem = nullptr;
 
-  if (!mem.is_resident(this)) {
+  if (!mem.is_resident(*this)) {
     thread_scoped_lock lock(device_mem_map_mutex);
     cmem = &device_mem_map[&mem];
     cmem->texobject = 0;
@@ -906,7 +906,7 @@ void CUDADevice::image_alloc(device_image &mem)
       return;
     }
 
-    if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
+    if (!(mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer)) {
       const CUDA_MEMCPY2D param = tex_2d_copy_param(mem, pitch_alignment);
       cuda_assert(cuMemcpy2DUnaligned(&param));
     }
@@ -918,7 +918,7 @@ void CUDADevice::image_alloc(device_image &mem)
       return;
     }
 
-    if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
+    if (!(mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer)) {
       cuda_assert(cuMemcpyHtoD(mem.device_pointer, mem.host_pointer, mem.memory_size()));
     }
   }
@@ -980,7 +980,7 @@ void CUDADevice::image_copy_to(device_image &mem)
     /* Not yet allocated on device. */
     image_alloc(mem);
   }
-  else if (!mem.is_resident(this)) {
+  else if (!mem.is_resident(*this)) {
     /* Peering with another device, may still need to create image info and object. */
     bool image_allocated = false;
     {
@@ -992,7 +992,7 @@ void CUDADevice::image_copy_to(device_image &mem)
       image_alloc(mem);
     }
   }
-  else if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
+  else if (!(mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer)) {
     /* Resident and fully allocated, only copy. */
     if (mem.data_height > 0) {
       CUDAContextScope scope(*this);
@@ -1029,7 +1029,7 @@ void CUDADevice::image_free(device_image &mem)
     cuTexObjectDestroy(cmem.texobject);
   }
 
-  if (!mem.is_resident(this)) {
+  if (!mem.is_resident(*this)) {
     /* Do not free memory here, since it was allocated on a different device. */
     device_mem_map.erase(device_mem_map.find(&mem));
   }

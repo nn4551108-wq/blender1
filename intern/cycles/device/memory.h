@@ -287,8 +287,8 @@ class device_memory {
   void swap_device(Device *new_device, const size_t new_device_size, device_ptr new_device_ptr);
   void restore_device();
 
-  bool is_resident(Device *sub_device) const;
-  bool is_shared(const Device *sub_device) const;
+  bool is_resident(Device &sub_device) const;
+  bool is_shared(const Device &sub_device) const;
 
   /* No copying and allowed.
    *

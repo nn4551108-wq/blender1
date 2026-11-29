@@ -188,7 +188,7 @@ void CUDADeviceQueue::zero_to_device(device_memory &mem)
   }
 
   /* Zero memory on device. */
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, cuda_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *cuda_device_);
   assert(d_ptr != 0);
 
   const CUDAContextScope scope(*cuda_device_);
@@ -214,11 +214,11 @@ void CUDADeviceQueue::copy_to_device(device_memory &mem)
     }
   }
 
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, cuda_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *cuda_device_);
   assert(d_ptr != 0);
   assert(mem.host_pointer != nullptr);
 
-  if (mem.is_shared(cuda_device_) && mem.host_pointer == mem.shared_pointer) {
+  if (mem.is_shared(*cuda_device_) && mem.host_pointer == mem.shared_pointer) {
     return;
   }
 
@@ -240,7 +240,7 @@ void CUDADeviceQueue::copy_from_device(device_memory &mem)
   assert(mem.device_pointer != 0);
   assert(mem.host_pointer != nullptr);
 
-  if (mem.is_shared(cuda_device_) && mem.host_pointer == mem.shared_pointer) {
+  if (mem.is_shared(*cuda_device_) && mem.host_pointer == mem.shared_pointer) {
     return;
   }
 
@@ -260,7 +260,7 @@ void *CUDADeviceQueue::copy_from_device_synchronized(device_memory &mem, vector<
 
   storage.resize(mem.memory_size());
 
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, cuda_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *cuda_device_);
   assert(d_ptr != 0);
 
   const CUDAContextScope scope(*cuda_device_);

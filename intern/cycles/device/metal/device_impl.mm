@@ -818,7 +818,7 @@ void MetalDevice::mem_copy_to(device_memory &mem)
       generic_copy_to(mem);
     }
   }
-  else if (mem.is_resident(this)) {
+  else if (mem.is_resident(*this)) {
     if (mem.type == MEM_GLOBAL) {
       generic_copy_to(mem);
     }
@@ -1046,7 +1046,7 @@ void MetalDevice::const_copy_to(const char *name, void *host, const size_t size)
 
 void MetalDevice::global_alloc(device_memory &mem)
 {
-  if (mem.is_resident(this)) {
+  if (mem.is_resident(*this)) {
     generic_alloc(mem);
     generic_copy_to(mem);
   }
@@ -1056,7 +1056,7 @@ void MetalDevice::global_alloc(device_memory &mem)
 
 void MetalDevice::global_free(device_memory &mem)
 {
-  if (mem.is_resident(this) && mem.device_pointer) {
+  if (mem.is_resident(*this) && mem.device_pointer) {
     generic_free(mem);
   }
 }
@@ -1289,7 +1289,7 @@ void MetalDevice::image_alloc(device_image &mem)
 
 void MetalDevice::image_copy_to(device_image &mem)
 {
-  if (mem.is_resident(this)) {
+  if (mem.is_resident(*this)) {
     const size_t src_pitch = mem.data_width * datatype_size(mem.data_type) * mem.data_elements;
 
     if (mem.data_height > 0) {

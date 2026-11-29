@@ -598,9 +598,9 @@ void Device::mem_or_from_device(device_memory &mem)
   mem.host_pointer = combined;
 }
 
-device_ptr Device::mem_device_ptr(const device_memory &mem, const Device *sub_device)
+device_ptr Device::mem_device_ptr(const device_memory &mem, const Device &sub_device)
 {
-  assert(sub_device == this);
+  assert(&sub_device == this);
   (void)sub_device;
   return mem.device_pointer;
 }
@@ -722,7 +722,7 @@ void GPUDevice::move_textures_to_host(size_t size, const size_t headroom, const 
 
       /* Can only move textures allocated on this device (and not those from peer devices).
        * And need to ignore memory that is already on the host. */
-      if (!mem.is_resident(this) || mem.is_shared(this)) {
+      if (!mem.is_resident(*this) || mem.is_shared(*this)) {
         continue;
       }
 
@@ -896,19 +896,19 @@ GPUDevice::Mem *GPUDevice::generic_alloc(device_memory &mem, const size_t pitch_
 
 void GPUDevice::generic_free(device_memory &mem)
 {
-  if (!(mem.device_pointer && mem.is_resident(this))) {
+  if (!(mem.device_pointer && mem.is_resident(*this))) {
     return;
   }
 
   /* Host pointer should already have been freed at this point. If not we might
    * end up freeing shared memory and can't recover original host memory. */
-  assert(mem.host_pointer == nullptr || mem.move_to_host || !mem.is_shared(this));
+  assert(mem.host_pointer == nullptr || mem.move_to_host || !mem.is_shared(*this));
 
   const thread_scoped_lock lock(device_mem_map_mutex);
   DCHECK(device_mem_map.find(&mem) != device_mem_map.end());
 
   /* For host mapped memory, reference counting is used to safely free it. */
-  if (mem.is_shared(this)) {
+  if (mem.is_shared(*this)) {
     assert(mem.shared_counter > 0);
     if (--mem.shared_counter == 0) {
       if (mem.host_pointer == mem.shared_pointer) {
@@ -946,14 +946,14 @@ void GPUDevice::generic_copy_to(device_memory &mem)
   /* If not host mapped, the current device only uses device memory allocated by backend
    * device allocation regardless of mem.host_pointer and mem.shared_pointer, and should
    * copy data from mem.host_pointer. */
-  if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
+  if (!(mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer)) {
     copy_host_to_device((void *)mem.device_pointer, mem.host_pointer, mem.memory_size());
   }
 }
 
 bool GPUDevice::is_shared(const void *shared_pointer,
                           const device_ptr device_pointer,
-                          const Device * /*sub_device*/)
+                          const Device & /*sub_device*/)
 {
   return (shared_pointer && device_pointer &&
           (device_ptr)shared_to_device_pointer(shared_pointer) == device_pointer);

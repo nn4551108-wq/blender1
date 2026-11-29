@@ -730,7 +730,7 @@ void MetalDeviceQueue::copy_to_device(device_memory &mem)
       metal_device_->mem_alloc(mem);
     }
 
-    assert(mem.device->mem_device_ptr(mem, metal_device_) != 0);
+    assert(mem.device->mem_device_ptr(mem, *metal_device_) != 0);
     assert(mem.host_pointer != nullptr);
     /* No need to copy - Apple Silicon has Unified Memory Architecture. */
   }
@@ -751,7 +751,7 @@ void *MetalDeviceQueue::copy_from_device_synchronized(device_memory &mem,
   /* Wait until kernels have finished before returning from unified memory. */
   synchronize();
 
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, metal_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *metal_device_);
   return (d_ptr) ? reinterpret_cast<MetalDevice::MetalMem *>(d_ptr)->hostPtr : nullptr;
 }
 

@@ -190,12 +190,12 @@ void device_memory::restore_device()
   device_pointer = original_device_ptr;
 }
 
-bool device_memory::is_resident(Device *sub_device) const
+bool device_memory::is_resident(Device &sub_device) const
 {
   return device->is_resident(device_pointer, sub_device);
 }
 
-bool device_memory::is_shared(const Device *sub_device) const
+bool device_memory::is_shared(const Device &sub_device) const
 {
   return device->is_shared(shared_pointer, device_pointer, sub_device);
 }

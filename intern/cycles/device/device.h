@@ -268,15 +268,15 @@ class Device {
   /* Called after kernel texture setup, and prior to integrator state setup. */
   virtual void optimize_for_scene(Scene * /*scene*/) {}
 
-  virtual bool is_resident(device_ptr /*key*/, Device *sub_device)
+  virtual bool is_resident(device_ptr /*key*/, Device &sub_device)
   {
     /* Memory is always resident if this is not a multi device, regardless of whether the pointer
      * is valid or not (since it may not have been allocated yet). */
-    return sub_device == this;
+    return &sub_device == this;
   }
 
   /* Return the real device pointer for mem on the given sub_device. */
-  virtual device_ptr mem_device_ptr(const device_memory &mem, const Device *sub_device);
+  virtual device_ptr mem_device_ptr(const device_memory &mem, const Device &sub_device);
 
   virtual bool check_peer_access(Device * /*peer_device*/)
   {
@@ -292,7 +292,7 @@ class Device {
 
   virtual bool is_shared(const void * /*shared_pointer*/,
                          const device_ptr /*device_pointer*/,
-                         const Device * /*sub_device*/)
+                         const Device & /*sub_device*/)
   {
     return false;
   }
@@ -454,7 +454,7 @@ class GPUDevice : public Device {
   virtual void shared_free(void *shared_pointer, const size_t size) = 0;
   bool is_shared(const void *shared_pointer,
                  const device_ptr device_pointer,
-                 const Device *sub_device) override;
+                 const Device &sub_device) override;
   /* This function should return device pointer corresponding to shared pointer, which
    * is host buffer, allocated in `shared_alloc`. */
   virtual void *shared_to_device_pointer(const void *shared_pointer) = 0;

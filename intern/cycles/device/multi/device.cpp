@@ -328,9 +328,9 @@ class MultiDevice : public Device {
     return devices.back().device->get_cpu_osl_memory();
   }
 
-  device_ptr mem_device_ptr(const device_memory &mem, const Device *sub_device) override
+  device_ptr mem_device_ptr(const device_memory &mem, const Device &sub_device) override
   {
-    if (mem.device == sub_device) {
+    if (mem.device == &sub_device) {
       return mem.device_pointer;
     }
 
@@ -340,7 +340,7 @@ class MultiDevice : public Device {
     }
 
     for (SubDevice &sub : devices) {
-      if (sub.device.get() == sub_device) {
+      if (sub.device.get() == &sub_device) {
         /* Memory may be owned by a peer device when distributing memory across devices. */
         const SubDevice &owner_sub = *find_matching_mem_device(key, sub);
         return ptr_map_find(owner_sub, key);
@@ -359,11 +359,11 @@ class MultiDevice : public Device {
     }
   }
 
-  bool is_resident(device_ptr key, Device *sub_device) override
+  bool is_resident(device_ptr key, Device &sub_device) override
   {
     for (SubDevice &sub : devices) {
-      if (sub.device.get() == sub_device) {
-        return find_matching_mem_device(key, sub)->device.get() == sub_device;
+      if (sub.device.get() == &sub_device) {
+        return find_matching_mem_device(key, sub)->device.get() == &sub_device;
       }
     }
     return false;
@@ -512,8 +512,7 @@ class MultiDevice : public Device {
       mem.device_pointer = (existing_key) ? ptr_map_find(owner_sub, existing_key) : 0;
       mem.device_size = existing_size;
 
-      if (!owner_sub.device->is_shared(
-              mem.shared_pointer, mem.device_pointer, owner_sub.device.get()))
+      if (!owner_sub.device->is_shared(mem.shared_pointer, mem.device_pointer, *owner_sub.device))
       {
         owner_sub.device->mem_move_to_host(mem);
         ptr_map_set(owner_sub, key, mem.device_pointer);
@@ -534,21 +533,21 @@ class MultiDevice : public Device {
 
   bool is_shared(const void *shared_pointer,
                  const device_ptr key,
-                 const Device *sub_device) override
+                 const Device &sub_device) override
   {
     if (key == 0) {
       return false;
     }
 
     for (SubDevice &sub : devices) {
-      if (sub.device.get() == sub_device) {
+      if (sub.device.get() == &sub_device) {
         /* Memory may be owned by a peer device when distributing memory across devices. */
         SubDevice &owner_sub = *find_matching_mem_device(key, sub);
         const device_ptr ptr = ptr_map_find(owner_sub, key);
         if (ptr == 0) {
           return false;
         }
-        return owner_sub.device->is_shared(shared_pointer, ptr, owner_sub.device.get());
+        return owner_sub.device->is_shared(shared_pointer, ptr, *owner_sub.device);
       }
     }
 

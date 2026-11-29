@@ -551,7 +551,7 @@ void HIPDevice::mem_copy_to(device_memory &mem)
       generic_alloc(mem);
       generic_copy_to(mem);
     }
-    else if (mem.is_resident(this)) {
+    else if (mem.is_resident(*this)) {
       generic_copy_to(mem);
     }
   }
@@ -602,7 +602,7 @@ void HIPDevice::mem_zero(device_memory &mem)
     return;
   }
 
-  if (!(mem.is_shared(this) && mem.host_pointer == mem.shared_pointer)) {
+  if (!(mem.is_shared(*this) && mem.host_pointer == mem.shared_pointer)) {
     const HIPContextScope scope(*this);
     hip_assert(hipMemsetD8((hipDeviceptr_t)mem.device_pointer, 0, mem.memory_size()));
   }
@@ -652,7 +652,7 @@ void HIPDevice::const_copy_to(const char *name, void *host, const size_t size)
 
 void HIPDevice::global_alloc(device_memory &mem)
 {
-  if (mem.is_resident(this)) {
+  if (mem.is_resident(*this)) {
     generic_alloc(mem);
     generic_copy_to(mem);
   }
@@ -666,7 +666,7 @@ void HIPDevice::global_copy_to(device_memory &mem)
     generic_alloc(mem);
     generic_copy_to(mem);
   }
-  else if (mem.is_resident(this)) {
+  else if (mem.is_resident(*this)) {
     generic_copy_to(mem);
   }
 
@@ -675,7 +675,7 @@ void HIPDevice::global_copy_to(device_memory &mem)
 
 void HIPDevice::global_free(device_memory &mem)
 {
-  if (mem.is_resident(this) && mem.device_pointer) {
+  if (mem.is_resident(*this) && mem.device_pointer) {
     generic_free(mem);
   }
 }
@@ -764,7 +764,7 @@ void HIPDevice::image_alloc(device_image &mem)
 
   Mem *cmem = nullptr;
 
-  if (!mem.is_resident(this)) {
+  if (!mem.is_resident(*this)) {
     thread_scoped_lock lock(device_mem_map_mutex);
     cmem = &device_mem_map[&mem];
     cmem->texobject = 0;
@@ -852,7 +852,7 @@ void HIPDevice::image_copy_to(device_image &mem)
     /* Not yet allocated on device. */
     image_alloc(mem);
   }
-  else if (!mem.is_resident(this)) {
+  else if (!mem.is_resident(*this)) {
     /* Peering with another device, may still need to create image info and object. */
     bool image_allocated = false;
     {
@@ -901,7 +901,7 @@ void HIPDevice::image_free(device_image &mem)
     hipTexObjectDestroy(cmem.texobject);
   }
 
-  if (!mem.is_resident(this)) {
+  if (!mem.is_resident(*this)) {
     /* Do not free memory here, since it was allocated on a different device. */
     device_mem_map.erase(device_mem_map.find(&mem));
   }

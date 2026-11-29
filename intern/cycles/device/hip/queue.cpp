@@ -157,7 +157,7 @@ void HIPDeviceQueue::zero_to_device(device_memory &mem)
   }
 
   /* Zero memory on device. */
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, hip_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *hip_device_);
   assert(d_ptr != 0);
 
   const HIPContextScope scope(*hip_device_);
@@ -183,7 +183,7 @@ void HIPDeviceQueue::copy_to_device(device_memory &mem)
     }
   }
 
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, hip_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *hip_device_);
   assert(d_ptr != 0);
   assert(mem.host_pointer != nullptr);
 
@@ -221,7 +221,7 @@ void *HIPDeviceQueue::copy_from_device_synchronized(device_memory &mem, vector<u
 
   storage.resize(mem.memory_size());
 
-  device_ptr d_ptr = mem.device->mem_device_ptr(mem, hip_device_);
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, *hip_device_);
   assert(d_ptr != 0);
 
   const HIPContextScope scope(*hip_device_);
