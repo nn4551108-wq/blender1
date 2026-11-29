@@ -22,16 +22,16 @@ static_assert(sizeof(ShaderClosure) >= sizeof(DiffuseBsdf), "DiffuseBsdf is too 
 
 /* DIFFUSE */
 
-ccl_device void bsdf_diffuse_setup(ccl_private ShaderData *sd,
+ccl_device void bsdf_diffuse_setup(ccl_private ShaderData &sd,
                                    const float3 N,
                                    const Spectrum weight)
 {
   ccl_private DiffuseBsdf *bsdf = (ccl_private DiffuseBsdf *)bsdf_alloc(
-      *sd, sizeof(DiffuseBsdf), weight);
+      sd, sizeof(DiffuseBsdf), weight);
   if (bsdf) {
     bsdf->N = N;
     bsdf->type = CLOSURE_BSDF_DIFFUSE_ID;
-    sd->runtime_flag |= (SR_BSDF | SR_BSDF_HAS_EVAL);
+    sd.runtime_flag |= (SR_BSDF | SR_BSDF_HAS_EVAL);
   }
 }
 

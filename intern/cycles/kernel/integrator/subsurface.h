@@ -166,7 +166,7 @@ ccl_device void subsurface_shader_data_setup(KernelGlobals kg, ccl_private Shade
   sd.num_closure_left = kernel_data.max_closures;
 
   const Spectrum weight = one_spectrum();
-  bsdf_diffuse_setup(&sd, N, weight);
+  bsdf_diffuse_setup(sd, N, weight);
 }
 
 ccl_device_inline bool subsurface_scatter(KernelGlobals kg, IntegratorState state)

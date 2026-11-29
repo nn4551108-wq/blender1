@@ -81,12 +81,12 @@ ccl_device float svm_ao(
     ray.dD = differential_zero_compact();
 
     if (flags & NODE_AO_ONLY_LOCAL) {
-      if (!scene_intersect_local(kg, &ray, nullptr, sd.object, nullptr, 0)) {
+      if (!scene_intersect_local(kg, ray, nullptr, sd.object, nullptr, 0)) {
         unoccluded++;
       }
     }
     else {
-      if (!scene_intersect_shadow(kg, &ray, PATH_RAY_VISIBILITY_SHADOW_OPAQUE)) {
+      if (!scene_intersect_shadow(kg, ray, PATH_RAY_VISIBILITY_SHADOW_OPAQUE)) {
         unoccluded++;
       }
     }

@@ -184,7 +184,7 @@ ccl_device_inline void bsdf_thin_subsurface_setup(ccl_private ShaderData &sd,
   }
 
   if (diffuse_roughness_is_almost_zero(roughness)) {
-    bsdf_diffuse_setup(&sd, N, reflection_weight);
+    bsdf_diffuse_setup(sd, N, reflection_weight);
     bsdf_translucent_setup(sd, N, transmission_weight);
     return;
   }

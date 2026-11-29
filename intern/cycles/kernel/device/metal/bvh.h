@@ -166,11 +166,11 @@ ccl_device_forceinline float curve_ribbon_v(KernelGlobals kg,
 /* Scene intersection. */
 
 ccl_device_intersect bool scene_intersect(KernelGlobals kg,
-                                          const ccl_private Ray *ray,
+                                          const ccl_private Ray &ray,
                                           const uint visibility,
-                                          ccl_private Intersection *isect)
+                                          ccl_private Intersection &isect)
 {
-  metal::raytracing::ray r(ray->P, ray->D, ray->tmin, ray->tmax);
+  metal::raytracing::ray r(ray.P, ray.D, ray.tmin, ray.tmax);
   metalrt_intersector_type metalrt_intersect;
   metalrt_intersect.force_opacity(metal::raytracing::forced_opacity::non_opaque);
   metalrt_intersect.assume_geometry_type(
@@ -183,8 +183,8 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   typename metalrt_intersector_type::result_type intersection;
 
   MetalRTIntersectionPayload payload;
-  payload.self_prim = ray->self.prim;
-  payload.self_object = ray->self.object;
+  payload.self_prim = ray.self.prim;
+  payload.self_object = ray.self.object;
   payload.visibility = visibility;
 
   uint ray_mask = visibility & 0xFF;
@@ -196,7 +196,7 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   intersection = metalrt_intersect.intersect(r,
                                              metal_ancillaries->accel_struct,
                                              ray_mask,
-                                             ray->time,
+                                             ray.time,
                                              metal_ancillaries->ift_default,
                                              payload);
 #else
@@ -205,19 +205,19 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
 #endif
 
   if (intersection.type == metal::raytracing::intersection_type::none) {
-    isect->t = ray->tmax;
-    isect->type = PRIMITIVE_NONE;
+    isect.t = ray.tmax;
+    isect.type = PRIMITIVE_NONE;
 
     return false;
   }
 
-  isect->object = intersection.instance_id;
-  isect->t = intersection.distance;
+  isect.object = intersection.instance_id;
+  isect.t = intersection.distance;
   if (intersection.type == metal::raytracing::intersection_type::triangle) {
-    isect->prim = intersection.primitive_id + intersection.user_instance_id;
-    isect->type = kernel_data_fetch(objects, intersection.instance_id).primitive_type;
-    isect->u = intersection.triangle_barycentric_coord.x;
-    isect->v = intersection.triangle_barycentric_coord.y;
+    isect.prim = intersection.primitive_id + intersection.user_instance_id;
+    isect.type = kernel_data_fetch(objects, intersection.instance_id).primitive_type;
+    isect.u = intersection.triangle_barycentric_coord.x;
+    isect.v = intersection.triangle_barycentric_coord.y;
   }
 #ifdef __HAIR__
   else if (kernel_data.bvh.have_curves &&
@@ -225,21 +225,21 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   {
     int prim = intersection.primitive_id + intersection.user_instance_id;
     const KernelCurveSegment segment = kernel_data_fetch(curve_segments, prim);
-    isect->prim = segment.prim;
-    isect->type = segment.type;
-    isect->u = intersection.curve_parameter;
+    isect.prim = segment.prim;
+    isect.type = segment.type;
+    isect.u = intersection.curve_parameter;
 
     if ((segment.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) {
-      isect->v = curve_ribbon_v(kg,
-                                intersection.curve_parameter,
-                                intersection.distance,
-                                ray,
-                                intersection.instance_id,
-                                segment.prim,
-                                segment.type);
+      isect.v = curve_ribbon_v(kg,
+                               intersection.curve_parameter,
+                               intersection.distance,
+                               &ray,
+                               intersection.instance_id,
+                               segment.prim,
+                               segment.type);
     }
     else {
-      isect->v = 0.0f;
+      isect.v = 0.0f;
     }
   }
 #endif /* __HAIR__ */
@@ -247,10 +247,10 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   else if (kernel_data.bvh.have_points &&
            intersection.type == metal::raytracing::intersection_type::bounding_box)
   {
-    isect->prim = intersection.primitive_id + intersection.user_instance_id;
-    isect->type = kernel_data_fetch(objects, intersection.instance_id).primitive_type;
-    isect->u = 0.0f;
-    isect->v = 0.0f;
+    isect.prim = intersection.primitive_id + intersection.user_instance_id;
+    isect.type = kernel_data_fetch(objects, intersection.instance_id).primitive_type;
+    isect.u = 0.0f;
+    isect.v = 0.0f;
   }
 #endif /* __POINTCLOUD__ */
 
@@ -258,10 +258,10 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
 }
 
 ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  const uint visibility)
 {
-  metal::raytracing::ray r(ray->P, ray->D, ray->tmin, ray->tmax);
+  metal::raytracing::ray r(ray.P, ray.D, ray.tmin, ray.tmax);
   metalrt_intersector_type metalrt_intersect;
   metalrt_intersect.force_opacity(metal::raytracing::forced_opacity::non_opaque);
   metalrt_intersect.assume_geometry_type(
@@ -276,7 +276,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
   metalrt_intersect.accept_any_intersection(true);
 
   MetalRTIntersectionShadowPayload payload;
-  payload.self = ray->self;
+  payload.self = ray.self;
   payload.visibility = visibility;
 
   uint ray_mask = visibility & 0xFF;
@@ -288,7 +288,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
   intersection = metalrt_intersect.intersect(r,
                                              metal_ancillaries->accel_struct,
                                              ray_mask,
-                                             ray->time,
+                                             ray.time,
                                              metal_ancillaries->ift_shadow,
                                              payload);
 #else
@@ -301,7 +301,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 #ifdef __BVH_LOCAL__
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
-                                                const ccl_private Ray *ray,
+                                                const ccl_private Ray &ray,
                                                 ccl_private LocalIntersection *local_isect,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
@@ -309,7 +309,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 {
   uint primitive_id_offset = kernel_data_fetch(object_prim_offset, local_object);
 
-  metal::raytracing::ray r(ray->P, ray->D, ray->tmin, ray->tmax);
+  metal::raytracing::ray r(ray.P, ray.D, ray.tmin, ray.tmax);
 
 #  if defined(__METALRT_MOTION__)
   metalrt_intersector_type metalrt_intersect;
@@ -330,7 +330,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 
   if (single_hit) {
     MetalRTIntersectionLocalPayload_single_hit payload;
-    payload.self_prim = ray->self.prim - primitive_id_offset;
+    payload.self_prim = ray.self.prim - primitive_id_offset;
 
 #  if defined(__METALRT_MOTION__)
     /* We can't skip over the top-level BVH in the motion blur case, so still need to do
@@ -340,13 +340,13 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     intersection = metalrt_intersect.intersect(r,
                                                metal_ancillaries->accel_struct,
                                                ~0,
-                                               ray->time,
+                                               ray.time,
                                                metal_ancillaries->ift_local_single_hit_mblur,
                                                payload);
 #  else
     /* We only need custom intersection filtering (i.e. non_opaque) if we are performing a
      * self-primitive intersection check. */
-    metalrt_intersect.force_opacity((ray->self.prim == PRIM_NONE) ?
+    metalrt_intersect.force_opacity((ray.self.prim == PRIM_NONE) ?
                                         metal::raytracing::forced_opacity::opaque :
                                         metal::raytracing::forced_opacity::non_opaque);
     intersection = metalrt_intersect.intersect(
@@ -382,7 +382,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   }
   else {
     MetalRTIntersectionLocalPayload payload;
-    payload.self_prim = ray->self.prim - primitive_id_offset;
+    payload.self_prim = ray.self.prim - primitive_id_offset;
     payload.max_hits = max_hits;
     payload.num_hits = 0;
     if (lcg_state) {
@@ -402,7 +402,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     intersection = metalrt_intersect.intersect(r,
                                                metal_ancillaries->accel_struct,
                                                ~0,
-                                               ray->time,
+                                               ray.time,
                                                metal_ancillaries->ift_local_mblur,
                                                payload);
 #  else
@@ -456,9 +456,9 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 
 #ifdef __TRANSPARENT_SHADOWS__
 ccl_device_intersect void scene_intersect_shadow_all_metalrt(
-    const ccl_private Ray *ray, ccl_private BVHShadowAllPayload &ccl_restrict payload)
+    const ccl_private Ray &ray, ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
-  metal::raytracing::ray r(ray->P, ray->D, ray->tmin, ray->tmax);
+  metal::raytracing::ray r(ray.P, ray.D, ray.tmin, ray.tmax);
   metalrt_intersector_type metalrt_intersect;
   metalrt_intersect.force_opacity(metal::raytracing::forced_opacity::non_opaque);
   metalrt_intersect.assume_geometry_type(
@@ -479,7 +479,7 @@ ccl_device_intersect void scene_intersect_shadow_all_metalrt(
   intersection = metalrt_intersect.intersect(r,
                                              metal_ancillaries->accel_struct,
                                              ray_mask,
-                                             ray->time,
+                                             ray.time,
                                              metal_ancillaries->ift_shadow_all,
                                              payload);
 #  else
@@ -493,11 +493,11 @@ ccl_device_intersect void scene_intersect_shadow_all_metalrt(
 
 #ifdef __VOLUME__
 ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  ccl_private Intersection *isect,
                                                  const uint visibility)
 {
-  metal::raytracing::ray r(ray->P, ray->D, ray->tmin, ray->tmax);
+  metal::raytracing::ray r(ray.P, ray.D, ray.tmin, ray.tmax);
   metalrt_intersector_type metalrt_intersect;
   metalrt_intersect.force_opacity(metal::raytracing::forced_opacity::non_opaque);
   metalrt_intersect.set_geometry_cull_mode(metal::raytracing::geometry_cull_mode::bounding_box |
@@ -510,7 +510,7 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
                                      metal::raytracing::geometry_type::none));
 
   MetalRTIntersectionShadowPayload payload;
-  payload.self = ray->self;
+  payload.self = ray.self;
   payload.visibility = visibility;
 
   uint ray_mask = visibility & 0xFF;
@@ -524,7 +524,7 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   intersection = metalrt_intersect.intersect(r,
                                              metal_ancillaries->accel_struct,
                                              ray_mask,
-                                             ray->time,
+                                             ray.time,
                                              metal_ancillaries->ift_volume,
                                              payload);
 #  else

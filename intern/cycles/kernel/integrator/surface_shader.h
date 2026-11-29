@@ -1295,7 +1295,7 @@ ccl_device void surface_shader_eval(KernelGlobals kg,
       sd->runtime_flag |= SR_EMISSION;
     }
     else {
-      bsdf_diffuse_setup(sd, sd->N, make_spectrum(0.8f));
+      bsdf_diffuse_setup(*sd, sd->N, make_spectrum(0.8f));
     }
 #endif
   }

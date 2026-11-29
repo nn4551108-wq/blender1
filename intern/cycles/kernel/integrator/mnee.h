@@ -493,7 +493,7 @@ ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
       bool projection_success = false;
       for (int isect_count = 0; isect_count < MNEE_MAX_INTERSECTION_COUNT; isect_count++) {
         const bool hit = scene_intersect(
-            kg, &projection_ray, PATH_RAY_VISIBILITY_TRANSMIT, &projection_isect);
+            kg, projection_ray, PATH_RAY_VISIBILITY_TRANSMIT, projection_isect);
         if (!hit) {
           break;
         }
@@ -877,7 +877,7 @@ mnee_path_contribution(KernelGlobals kg,
 
     /* Check visibility. */
     probe_ray.D = normalize_len(v.p - probe_ray.P, probe_ray.tmax);
-    if (scene_intersect(kg, &probe_ray, PATH_RAY_VISIBILITY_TRANSMIT, &probe_isect)) {
+    if (scene_intersect(kg, probe_ray, PATH_RAY_VISIBILITY_TRANSMIT, probe_isect)) {
       const int hit_object = (probe_isect.object == OBJECT_NONE) ?
                                  kernel_data_fetch(prim_object, probe_isect.prim) :
                                  probe_isect.object;
@@ -992,7 +992,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
   int vertex_count = 0;
   bool has_dispersion = false;
   for (int isect_count = 0; isect_count < MNEE_MAX_INTERSECTION_COUNT; isect_count++) {
-    const bool hit = scene_intersect(kg, &probe_ray, PATH_RAY_VISIBILITY_TRANSMIT, &probe_isect);
+    const bool hit = scene_intersect(kg, probe_ray, PATH_RAY_VISIBILITY_TRANSMIT, probe_isect);
     if (!hit) {
       break;
     }

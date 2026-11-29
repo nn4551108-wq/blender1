@@ -146,15 +146,15 @@ extern "C" __global__ void __anyhit__kernel_optix_local_hit()
     return optixIgnoreIntersection();
   }
 
-  Intersection *isect = &local_isect->hits[hit_index];
-  isect->t = isect_t;
-  isect->prim = prim;
-  isect->object = get_object_id();
-  isect->type = kernel_data_fetch(objects, isect->object).primitive_type;
+  Intersection &isect = local_isect->hits[hit_index];
+  isect.t = isect_t;
+  isect.prim = prim;
+  isect.object = get_object_id();
+  isect.type = kernel_data_fetch(objects, isect.object).primitive_type;
 
   const float2 barycentrics = optixGetTriangleBarycentrics();
-  isect->u = barycentrics.x;
-  isect->v = barycentrics.y;
+  isect.u = barycentrics.x;
+  isect.v = barycentrics.y;
 
   /* Record geometric normal. */
   const int position_offset = kernel_data_fetch(objects, object).position_offset;
@@ -391,9 +391,9 @@ extern "C" __global__ void __intersection__point()
 /* Scene intersection. */
 
 ccl_device_intersect bool scene_intersect(KernelGlobals kg,
-                                          const ccl_private Ray *ray,
+                                          const ccl_private Ray &ray,
                                           const uint visibility,
-                                          ccl_private Intersection *isect)
+                                          ccl_private Intersection &isect)
 {
   /* Note: some registers have hardcoded meaning.
    * Be careful when changing the values here. See the note at the top of this file for more
@@ -404,8 +404,8 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   uint p3 = 0;
   uint p4 = visibility;
   uint p5 = PRIMITIVE_NONE;
-  uint p6 = pointer_pack_to_uint_0(ray);
-  uint p7 = pointer_pack_to_uint_1(ray);
+  uint p6 = pointer_pack_to_uint_0(&ray);
+  uint p7 = pointer_pack_to_uint_1(&ray);
 
   uint ray_mask = visibility & 0xFF;
   uint ray_flags = OPTIX_RAY_FLAG_ENFORCE_ANYHIT;
@@ -417,11 +417,11 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   }
 
   optixTrace(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
-             ray->P,
-             ray->D,
-             ray->tmin,
-             ray->tmax,
-             ray->time,
+             ray.P,
+             ray.D,
+             ray.tmin,
+             ray.tmax,
+             ray.time,
              ray_mask,
              ray_flags,
              0, /* SBT offset for PG_HITD */
@@ -436,18 +436,18 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
              p6,
              p7);
 
-  isect->t = __uint_as_float(p0);
-  isect->u = __uint_as_float(p1);
-  isect->v = __uint_as_float(p2);
-  isect->prim = p3;
-  isect->object = p4;
-  isect->type = p5;
+  isect.t = __uint_as_float(p0);
+  isect.u = __uint_as_float(p1);
+  isect.v = __uint_as_float(p2);
+  isect.prim = p3;
+  isect.object = p4;
+  isect.type = p5;
 
   return p5 != PRIMITIVE_NONE;
 }
 
 ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  const uint visibility)
 {
   /* Note: some registers have hardcoded meaning.
@@ -459,8 +459,8 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
   uint p3 = 0;
   uint p4 = visibility;
   uint p5 = PRIMITIVE_NONE;
-  uint p6 = pointer_pack_to_uint_0(ray);
-  uint p7 = pointer_pack_to_uint_1(ray);
+  uint p6 = pointer_pack_to_uint_0(&ray);
+  uint p7 = pointer_pack_to_uint_1(&ray);
 
   uint ray_mask = visibility & 0xFF;
   uint ray_flags = OPTIX_RAY_FLAG_ENFORCE_ANYHIT;
@@ -472,11 +472,11 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
   }
 
   optixTraverse(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
-                ray->P,
-                ray->D,
-                ray->tmin,
-                ray->tmax,
-                ray->time,
+                ray.P,
+                ray.D,
+                ray.tmin,
+                ray.tmax,
+                ray.time,
                 ray_mask,
                 ray_flags,
                 0, /* SBT offset for PG_HITD */
@@ -497,7 +497,7 @@ ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
 #ifdef __BVH_LOCAL__
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
-                                                const ccl_private Ray *ray,
+                                                const ccl_private Ray &ray,
                                                 ccl_private LocalIntersection *local_isect,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
@@ -511,8 +511,8 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   uint p2 = pointer_pack_to_uint_0(local_isect);
   uint p3 = pointer_pack_to_uint_1(local_isect);
   uint p4 = local_object;
-  uint p6 = pointer_pack_to_uint_0(ray);
-  uint p7 = pointer_pack_to_uint_1(ray);
+  uint p6 = pointer_pack_to_uint_0(&ray);
+  uint p7 = pointer_pack_to_uint_1(&ray);
 
   /* Is set to zero on miss or if ray is aborted, so can be used as return value. */
   uint p5 = max_hits;
@@ -521,11 +521,11 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     local_isect->num_hits = 0; /* Initialize hit count to zero. */
   }
   optixTraverse(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
-                ray->P,
-                ray->D,
-                ray->tmin,
-                ray->tmax,
-                ray->time,
+                ray.P,
+                ray.D,
+                ray.tmin,
+                ray.tmax,
+                ray.time,
                 0xFF,
                 /* Need to always call into __anyhit__kernel_optix_local_hit. */
                 OPTIX_RAY_FLAG_ENFORCE_ANYHIT,
@@ -547,7 +547,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 
 #ifdef __TRANSPARENT_SHADOWS__
 ccl_device_intersect void scene_intersect_shadow_all_optix(
-    const ccl_private Ray *ccl_restrict ray,
+    const ccl_private Ray &ccl_restrict ray,
     const uint ray_visibility,
     ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
@@ -560,8 +560,8 @@ ccl_device_intersect void scene_intersect_shadow_all_optix(
   uint p3 = 0;
   uint p4 = ray_visibility;
   uint p5 = 0;
-  uint p6 = pointer_pack_to_uint_0(ray);
-  uint p7 = pointer_pack_to_uint_1(ray);
+  uint p6 = pointer_pack_to_uint_0(&ray);
+  uint p7 = pointer_pack_to_uint_1(&ray);
 
   uint ray_mask = ray_visibility & 0xFF;
   if (0 == ray_mask && (ray_visibility & ~0xFF) != 0) {
@@ -569,11 +569,11 @@ ccl_device_intersect void scene_intersect_shadow_all_optix(
   }
 
   optixTraverse(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
-                ray->P,
-                ray->D,
-                ray->tmin,
-                ray->tmax,
-                ray->time,
+                ray.P,
+                ray.D,
+                ray.tmin,
+                ray.tmax,
+                ray.time,
                 ray_mask,
                 /* Need to always call into __anyhit__kernel_optix_shadow_all_hit. */
                 OPTIX_RAY_FLAG_ENFORCE_ANYHIT,
@@ -593,7 +593,7 @@ ccl_device_intersect void scene_intersect_shadow_all_optix(
 
 #ifdef __VOLUME__
 ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  ccl_private Intersection *isect,
                                                  const uint visibility)
 {
@@ -606,8 +606,8 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   uint p3 = 0;
   uint p4 = visibility;
   uint p5 = PRIMITIVE_NONE;
-  uint p6 = pointer_pack_to_uint_0(ray);
-  uint p7 = pointer_pack_to_uint_1(ray);
+  uint p6 = pointer_pack_to_uint_0(&ray);
+  uint p7 = pointer_pack_to_uint_1(&ray);
 
   uint ray_mask = visibility & 0xFF;
   if (0 == ray_mask && (visibility & ~0xFF) != 0) {
@@ -615,11 +615,11 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   }
 
   optixTrace(intersection_ray_valid(ray) ? kernel_data.device_bvh : 0,
-             ray->P,
-             ray->D,
-             ray->tmin,
-             ray->tmax,
-             ray->time,
+             ray.P,
+             ray.D,
+             ray.tmin,
+             ray.tmax,
+             ray.time,
              ray_mask,
              /* Need to always call into __anyhit__kernel_optix_volume_test. */
              OPTIX_RAY_FLAG_ENFORCE_ANYHIT,

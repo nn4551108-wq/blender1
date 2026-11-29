@@ -29,7 +29,7 @@ extern "C" __global__ void __raygen__kernel_optix_integrator_init_from_camera()
   const int path_index = tile->path_index_offset + tile_work_index;
 
   uint x, y, sample;
-  get_work_pixel(tile, tile_work_index, &x, &y, &sample);
+  get_work_pixel(*tile, tile_work_index, x, y, sample);
 
   integrator_init_from_camera(nullptr, path_index, tile, kernel_params.render_buffer, x, y, sample);
 }

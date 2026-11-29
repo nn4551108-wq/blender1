@@ -587,7 +587,7 @@ bool OSLRenderServices::trace(TraceOpt &options,
 
   if (options.traceset == DeviceStrings::u_traceset_only_local) {
     LocalIntersection local_isect;
-    scene_intersect_local(kg, &ray, &local_isect, sd->object, nullptr, 1);
+    scene_intersect_local(kg, ray, &local_isect, sd->object, nullptr, 1);
     if (local_isect.num_hits > 0) {
       tracedata->isect = local_isect.hits[0];
       tracedata->hit = true;
@@ -600,7 +600,7 @@ bool OSLRenderServices::trace(TraceOpt &options,
     if (options.traceset == DeviceStrings::u_traceset_raycast) {
       visibility = PATH_RAY_VISIBILITY_RAYCAST;
     }
-    tracedata->hit = scene_intersect(kg, &ray, visibility, &tracedata->isect);
+    tracedata->hit = scene_intersect(kg, ray, visibility, tracedata->isect);
     if (tracedata->hit) {
       tracedata->self_hit = tracedata->isect.object == sd->object;
     }

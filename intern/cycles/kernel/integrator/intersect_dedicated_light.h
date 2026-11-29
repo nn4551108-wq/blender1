@@ -52,7 +52,7 @@ ccl_device int shadow_linking_pick_mesh_intersection(KernelGlobals kg,
     current_isect.object = OBJECT_NONE;
     current_isect.prim = PRIM_NONE;
 
-    const bool hit = scene_intersect(kg, &ray, visibility, &current_isect);
+    const bool hit = scene_intersect(kg, ray, visibility, current_isect);
     if (!hit) {
       break;
     }

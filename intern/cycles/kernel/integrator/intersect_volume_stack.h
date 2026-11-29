@@ -44,7 +44,7 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
 #  ifdef __VOLUME_RECORD_ALL__
   Intersection hits[2 * MAX_VOLUME_STACK_SIZE + 1];
   const uint num_hits = scene_intersect_volume(
-      kg, &volume_ray, hits, 2 * volume_stack_size, visibility);
+      kg, volume_ray, hits, 2 * volume_stack_size, visibility);
   if (num_hits > 0) {
     Intersection *isect = hits;
 
@@ -63,7 +63,7 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
   Intersection isect;
   int step = 0;
   while (step < 2 * volume_stack_size &&
-         scene_intersect_volume(kg, &volume_ray, &isect, visibility))
+         scene_intersect_volume(kg, volume_ray, &isect, visibility))
   {
     /* Ignore self, SSS itself already enters and exits the object. */
     if (isect.object != volume_ray.self.object) {
@@ -124,7 +124,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
 #  ifdef __VOLUME_RECORD_ALL__
   Intersection hits[2 * MAX_VOLUME_STACK_SIZE + 1];
   const uint num_hits = scene_intersect_volume(
-      kg, &volume_ray, hits, 2 * volume_stack_size, visibility);
+      kg, volume_ray, hits, 2 * volume_stack_size, visibility);
   if (num_hits > 0) {
     int enclosed_volumes[MAX_VOLUME_STACK_SIZE];
     Intersection *isect = hits;
@@ -174,7 +174,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
          step < 2 * volume_stack_size)
   {
     Intersection isect;
-    if (!scene_intersect_volume(kg, &volume_ray, &isect, visibility)) {
+    if (!scene_intersect_volume(kg, volume_ray, &isect, visibility)) {
       break;
     }
 

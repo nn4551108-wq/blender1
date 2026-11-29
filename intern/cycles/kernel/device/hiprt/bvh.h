@@ -357,13 +357,13 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
     return true; /* Continue search. */
   }
 
-  Intersection *isect = &payload.local_isect->hits[hit_index];
-  isect->t = hit.t;
-  isect->u = hit.uv.x;
-  isect->v = hit.uv.y;
-  isect->prim = prim;
-  isect->object = object_id;
-  isect->type = primitive_type;
+  Intersection &isect = payload.local_isect->hits[hit_index];
+  isect.t = hit.t;
+  isect.u = hit.uv.x;
+  isect.v = hit.uv.y;
+  isect.prim = prim;
+  isect.object = object_id;
+  isect.type = primitive_type;
 
   payload.local_isect->Ng[hit_index] = hit.normal;
 
@@ -456,19 +456,19 @@ HIPRT_DEVICE bool filterFunc(const uint geom_type,
  */
 
 ccl_device_intersect bool scene_intersect(KernelGlobals kg,
-                                          const ccl_private Ray *ray,
+                                          const ccl_private Ray &ray,
                                           const uint visibility,
-                                          ccl_private Intersection *isect)
+                                          ccl_private Intersection &isect)
 {
-  isect->t = ray->tmax;
-  isect->u = 0.0f;
-  isect->v = 0.0f;
-  isect->prim = PRIM_NONE;
-  isect->object = OBJECT_NONE;
-  isect->type = PRIMITIVE_NONE;
+  isect.t = ray.tmax;
+  isect.u = 0.0f;
+  isect.v = 0.0f;
+  isect.prim = PRIM_NONE;
+  isect.object = OBJECT_NONE;
+  isect.type = PRIMITIVE_NONE;
   if (!intersection_ray_valid(ray)) {
-    isect->t = ray->tmax;
-    isect->type = PRIMITIVE_NONE;
+    isect.t = ray.tmax;
+    isect.type = PRIMITIVE_NONE;
     return false;
   }
 
@@ -477,12 +477,12 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   }
 
   hiprtRay ray_hip;
-  set_hiprt_ray(*ray, ray_hip);
+  set_hiprt_ray(ray, ray_hip);
 
   BVHPayload payload;
-  payload.ray_self = ray->self;
+  payload.ray_self = ray.self;
   payload.ray_visibility = visibility;
-  payload.ray_time = ray->time;
+  payload.ray_time = ray.time;
 
   Stack stack(kg->global_stack_buffer, kg->shared_stack);
   Instance_Stack instance_stack;
@@ -498,7 +498,7 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
                                                    &payload,
                                                    kernel_params.table_closest_intersect,
                                                    0 /* RAY_TYPE */,
-                                                   ray->time);
+                                                   ray.time);
     hit = traversal.getNextHit();
   }
   else {
@@ -511,13 +511,13 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
                                                     &payload,
                                                     kernel_params.table_closest_intersect,
                                                     0 /* RAY_TYPE */,
-                                                    ray->time);
+                                                    ray.time);
 
     hit = traversal.getNextHit();
   }
 
   if (hit.hasHit()) {
-    set_intersect_point(hit, isect);
+    set_intersect_point(hit, &isect);
     return true;
   }
 
@@ -525,17 +525,17 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
 }
 
 ccl_device_intersect bool scene_intersect_shadow(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  const uint visibility)
 {
   Intersection isect;
-  return scene_intersect(kg, ray, visibility, &isect);
+  return scene_intersect(kg, ray, visibility, isect);
 }
 
 #ifdef __BVH_LOCAL__
 template<bool single_hit = false>
 ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
-                                                const ccl_private Ray *ray,
+                                                const ccl_private Ray &ray,
                                                 ccl_private LocalIntersection *local_isect,
                                                 const int local_object,
                                                 ccl_private uint *lcg_state,
@@ -557,28 +557,28 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
     return false;
   }
 
-  float3 P = ray->P;
-  float3 dir = bvh_clamp_direction(ray->D);
+  float3 P = ray.P;
+  float3 dir = bvh_clamp_direction(ray.D);
   float3 idir = bvh_inverse_direction(dir);
 
   const uint object_flag = kernel_data_fetch(object_flag, local_object);
   if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
 #  ifdef __OBJECT_MOTION__
-    bvh_instance_motion_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_motion_push(kg, local_object, &ray, &P, &dir, &idir);
 #  else
-    bvh_instance_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_push(kg, local_object, &ray, &P, &dir, &idir);
 #  endif
   }
 
   hiprtRay ray_hip;
   ray_hip.origin = P;
   ray_hip.direction = dir;
-  ray_hip.maxT = ray->tmax;
-  ray_hip.minT = ray->tmin;
+  ray_hip.maxT = ray.tmax;
+  ray_hip.minT = ray.tmin;
 
   LocalPayload payload = {0};
-  payload.self = ray->self;
-  payload.ray_time = ray->time;
+  payload.self = ray.self;
+  payload.ray_time = ray.time;
   payload.local_object = local_object;
   payload.max_hits = max_hits;
   payload.lcg_state = lcg_state;
@@ -619,11 +619,11 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
 #ifdef __TRANSPARENT_SHADOWS__
 ccl_device_inline void scene_intersect_shadow_all_hiprt(
     KernelGlobals kg,
-    const ccl_private Ray *ccl_restrict ray,
+    const ccl_private Ray &ccl_restrict ray,
     ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
   hiprtRay ray_hip;
-  set_hiprt_ray(*ray, ray_hip);
+  set_hiprt_ray(ray, ray_hip);
 
   Stack stack(kg->global_stack_buffer, kg->shared_stack);
   Instance_Stack instance_stack;
@@ -637,7 +637,7 @@ ccl_device_inline void scene_intersect_shadow_all_hiprt(
                                                  &payload,
                                                  kernel_params.table_shadow_intersect,
                                                  1 /* RAY_TYPE */,
-                                                 ray->time);
+                                                 ray.time);
 
   const hiprtHit hit = traversal.getNextHit();
   (void)hit;
@@ -646,11 +646,11 @@ ccl_device_inline void scene_intersect_shadow_all_hiprt(
 
 #ifdef __VOLUME__
 ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
-                                                 const ccl_private Ray *ray,
+                                                 const ccl_private Ray &ray,
                                                  ccl_private Intersection *isect,
                                                  const uint visibility)
 {
-  isect->t = ray->tmax;
+  isect->t = ray.tmax;
   isect->u = 0.0f;
   isect->v = 0.0f;
   isect->prim = PRIM_NONE;
@@ -662,12 +662,12 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   }
 
   hiprtRay ray_hip;
-  set_hiprt_ray(*ray, ray_hip);
+  set_hiprt_ray(ray, ray_hip);
 
   BVHPayload payload;
-  payload.ray_self = ray->self;
+  payload.ray_self = ray.self;
   payload.ray_visibility = visibility;
-  payload.ray_time = ray->time;
+  payload.ray_time = ray.time;
 
   Stack stack(kg->global_stack_buffer, kg->shared_stack);
   Instance_Stack instance_stack;
@@ -681,7 +681,7 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
                                                   &payload,
                                                   kernel_params.table_volume_intersect,
                                                   3 /* RAY_TYPE */,
-                                                  ray->time);
+                                                  ray.time);
 
   const hiprtHit hit = traversal.getNextHit();
   if (hit.hasHit()) {

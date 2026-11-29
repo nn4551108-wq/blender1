@@ -69,14 +69,14 @@ ccl_device bool svm_raycast(KernelGlobals kg,
   Intersection isect;
   if (only_local) {
     LocalIntersection local_isect;
-    scene_intersect_local(kg, &ray, &local_isect, sd.object, nullptr, 1);
+    scene_intersect_local(kg, ray, &local_isect, sd.object, nullptr, 1);
     if (local_isect.num_hits == 0) {
       return false;
     }
     isect = local_isect.hits[0];
   }
   else {
-    if (!scene_intersect(kg, &ray, PATH_RAY_VISIBILITY_RAYCAST, &isect)) {
+    if (!scene_intersect(kg, ray, PATH_RAY_VISIBILITY_RAYCAST, isect)) {
       return false;
     }
   }

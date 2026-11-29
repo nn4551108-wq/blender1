@@ -41,7 +41,7 @@ ccl_device bool integrate_intersect_shadow_opaque(KernelGlobals kg,
                                          PATH_RAY_VISIBILITY_SHADOW_OPAQUE) |
                                      PATH_RAY_VISIBILITY_SHADOW_OPAQUE;
 
-  const bool opaque_hit = scene_intersect_shadow(kg, ray, visibility & opaque_mask);
+  const bool opaque_hit = scene_intersect_shadow(kg, *ray, visibility & opaque_mask);
 
   /* Only record the number of hits if nothing was hit, so that the shadow shading kernel does not
    * consider any intersections. There is no need to write anything to the state if the hit is
@@ -111,7 +111,7 @@ ccl_device_inline void sort_shadow_intersections(IntegratorShadowState state, ui
 
 ccl_device bool integrate_intersect_shadow_transparent(KernelGlobals kg,
                                                        IntegratorShadowState state,
-                                                       const ccl_private Ray *ray,
+                                                       const ccl_private Ray &ray,
                                                        const uint visibility)
 {
   /* Limit the number hits to the max transparent bounces allowed and the size that we
@@ -164,7 +164,7 @@ ccl_device void integrator_intersect_shadow(KernelGlobals kg, IntegratorShadowSt
   /* TODO: compile different kernels depending on this? Especially for OptiX
    * conditional trace calls are bad. */
   const bool opaque_hit = (kernel_data.integrator.transparent_shadows) ?
-                              integrate_intersect_shadow_transparent(kg, state, &ray, visibility) :
+                              integrate_intersect_shadow_transparent(kg, state, ray, visibility) :
                               integrate_intersect_shadow_opaque(kg, state, &ray, visibility);
 #else
   const bool opaque_hit = integrate_intersect_shadow_opaque(kg, state, &ray, visibility);

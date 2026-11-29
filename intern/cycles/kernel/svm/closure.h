@@ -527,7 +527,7 @@ ccl_device
       const float diffuse_roughness = saturatef(stack_load(stack, data.diffuse_roughness));
       const Spectrum diffuse_weight = base_color * (1.0f - subsurface_weight) * weight;
       if (diffuse_roughness_is_almost_zero(diffuse_roughness)) {
-        bsdf_diffuse_setup(&sd, N, diffuse_weight);
+        bsdf_diffuse_setup(sd, N, diffuse_weight);
       }
       else {
         bsdf_oren_nayar_setup(sd, N, diffuse_weight, diffuse_roughness, base_color);
@@ -724,7 +724,7 @@ ccl_device
         const Spectrum base_spectrum_color = rgb_to_spectrum(base.color);
         const Spectrum diffuse_weight = base_spectrum_color * (1.0f - subsurface.weight) * weight;
         if (diffuse_roughness_is_almost_zero(base.roughness)) {
-          bsdf_diffuse_setup(&sd, N, diffuse_weight);
+          bsdf_diffuse_setup(sd, N, diffuse_weight);
         }
         else {
           bsdf_oren_nayar_setup(sd, N, diffuse_weight, base.roughness, base_spectrum_color);
@@ -741,7 +741,7 @@ ccl_device
       const Spectrum weight = closure_weight * mix_weight;
       const float roughness = stack_load(stack, bsdf_data.roughness);
       if (diffuse_roughness_is_almost_zero(roughness)) {
-        bsdf_diffuse_setup(&sd, N, weight);
+        bsdf_diffuse_setup(sd, N, weight);
       }
       else {
         const Spectrum color = saturate(rgb_to_spectrum(stack_load(stack, bsdf_data.color)));

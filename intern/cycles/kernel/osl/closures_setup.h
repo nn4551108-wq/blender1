@@ -89,7 +89,7 @@ ccl_device void osl_closure_diffuse_setup(KernelGlobals kg,
   }
 
   const float3 N = safe_normalize_fallback(closure->N, sd->N);
-  bsdf_diffuse_setup(sd, N, rgb_to_spectrum(weight));
+  bsdf_diffuse_setup(*sd, N, rgb_to_spectrum(weight));
 }
 
 /* Deprecated form, will be removed in OSL 2.0. */
