@@ -527,7 +527,7 @@ static void read_layer_samples(vector<MergeImage> &images,
   for (auto &image : images) {
     const ImageSpec &in_spec = image.in->spec();
 
-    for (auto &layer : image.layers) {
+    for (const auto &layer : image.layers) {
       const bool initialize = (!layer_samples.contains(layer.name));
       auto &current_layer_samples = layer_samples[layer.name];
 

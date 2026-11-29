@@ -273,10 +273,10 @@ NodeType *NodeType::add(const char *name_, CreateFunc create_, Type type_, const
 
   types()[name] = NodeType(type_, base_);
 
-  NodeType *type = &types()[name];
-  type->name = name;
-  type->create = create_;
-  return type;
+  NodeType &type = types()[name];
+  type.name = name;
+  type.create = create_;
+  return &type;
 }
 
 const NodeType *NodeType::find(ustring name)

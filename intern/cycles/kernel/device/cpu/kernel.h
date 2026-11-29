@@ -20,7 +20,7 @@ struct IntegratorStateCPU;
 struct KernelGlobalsCPU;
 struct KernelData;
 
-void kernel_const_copy(KernelGlobalsCPU *kg, const char *name, void *host, const size_t size);
+void kernel_const_copy(KernelGlobalsCPU &kg, const char *name, void *host, const size_t size);
 void kernel_global_memory_copy(KernelGlobalsCPU *kg,
                                const char *name,
                                void *mem,

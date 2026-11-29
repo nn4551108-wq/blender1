@@ -157,7 +157,7 @@ void DedicatedTaskPool::cancel()
   do_cancel = false;
 }
 
-bool DedicatedTaskPool::canceled()
+bool DedicatedTaskPool::canceled() const
 {
   return do_cancel;
 }

@@ -93,7 +93,7 @@ void CPUDevice::mem_alloc(device_memory &mem)
 
     if (mem.type == MEM_DEVICE_ONLY) {
       size_t alignment = MIN_ALIGNMENT_DEVICE_MEMORY;
-      void *data = util_aligned_malloc(mem.memory_size(), alignment);
+      const void *data = util_aligned_malloc(mem.memory_size(), alignment);
       mem.device_pointer = (device_ptr)data;
     }
     else {
@@ -184,16 +184,16 @@ void CPUDevice::const_copy_to(const char *name, void *host, const size_t size)
     /* Update scene handle (since it is different for each device on multi devices).
      * This must be a raw pointer copy since at some points during scene update this
      * pointer may be invalid. */
-    KernelData *const data = (KernelData *)host;
-    data->device_bvh = embree_traversable;
+    KernelData &data = *(KernelData *)host;
+    data.device_bvh = embree_traversable;
   }
 #endif
 
   /* Update both the main one, and the per-thread globals in case of updates during
    * render from e.g. the texture cache. */
-  kernel_const_copy(&kernel_globals, name, host, size);
+  kernel_const_copy(kernel_globals, name, host, size);
   for (ThreadKernelGlobalsCPU &kg : kernel_thread_globals_) {
-    kernel_const_copy(&kg, name, host, size);
+    kernel_const_copy(kg, name, host, size);
   }
 }
 
@@ -286,19 +286,19 @@ void CPUDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
       bvh->params.bvh_layout == BVH_LAYOUT_MULTI_HIPRT_EMBREE ||
       bvh->params.bvh_layout == BVH_LAYOUT_MULTI_EMBREEGPU_EMBREE)
   {
-    BVHEmbree *const bvh_embree = static_cast<BVHEmbree *>(bvh);
+    BVHEmbree &bvh_embree = *static_cast<BVHEmbree *>(bvh);
     if (refit) {
-      bvh_embree->refit(progress);
+      bvh_embree.refit(progress);
     }
     else {
-      bvh_embree->build(progress, &stats, embree_device);
+      bvh_embree.build(progress, &stats, embree_device);
     }
 
     if (bvh->params.top_level) {
 #  if RTC_VERSION >= 40400
-      embree_traversable = rtcGetSceneTraversable(bvh_embree->scene);
+      embree_traversable = rtcGetSceneTraversable(bvh_embree.scene);
 #  else
-      embree_traversable = bvh_embree->scene;
+      embree_traversable = bvh_embree.scene;
 #  endif
     }
   }

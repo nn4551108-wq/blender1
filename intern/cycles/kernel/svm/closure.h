@@ -98,8 +98,8 @@ ccl_device_inline int svm_node_closure_bsdf_skip(int offset, const uint type)
  * layers after emission. */
 ccl_device_inline Spectrum
 principled_bsdf_emission(KernelGlobals kg,
-                         ccl_private ShaderData *sd,
-                         ccl_private float *ccl_restrict stack,
+                         ccl_private ShaderData &sd,
+                         ccl_private const float *ccl_restrict stack,
                          const ccl_global SVMNodePrincipledBsdfData &data,
                          const float3 N,
                          const PathRayVisibility ray_visibility,
@@ -126,7 +126,7 @@ principled_bsdf_emission(KernelGlobals kg,
         max(stack_load(stack, data.sheen_tint), zero_float3()));
     const float sheen_roughness = saturatef(stack_load(stack, data.sheen_roughness));
     const float3 coat_normal = safe_normalize_fallback(
-        stack_load_float3_default(stack, data.coat_normal_offset, N), sd->N);
+        stack_load_float3_default(stack, data.coat_normal_offset, N), sd.N);
     const float3 sheen_N = safe_normalize(mix(N, coat_normal, saturatef(coat_weight)));
 
     const Spectrum closure_weight = sheen_weight * weight;
@@ -143,7 +143,7 @@ principled_bsdf_emission(KernelGlobals kg,
     coat.tint = rgb_to_spectrum(max(stack_load(stack, data.coat_tint), zero_float3()));
     coat.ior = fmaxf(stack_load(stack, data.coat_ior), 1.0f);
     coat.N = safe_normalize_fallback(stack_load_float3_default(stack, data.coat_normal_offset, N),
-                                     sd->N);
+                                     sd.N);
     coat.roughness = saturatef(stack_load(stack, data.coat_roughness));
     coat.weight = coat_weight;
 
@@ -165,7 +165,7 @@ principled_bsdf_emission(KernelGlobals kg,
 /* Compute emission attenuated by coat and sheen for OpenPBR BSDF, and return the weight of the
  * layers after emission. */
 ccl_device_inline Spectrum openpbr_bsdf_emission(KernelGlobals kg,
-                                                 ccl_private ShaderData *sd,
+                                                 ccl_private ShaderData &sd,
                                                  const ccl_private float *ccl_restrict stack,
                                                  const ccl_global SVMNodeOpenPBRBsdfData &data,
                                                  ccl_private Coat &coat,
@@ -225,8 +225,8 @@ ccl_device_noinline
 ccl_device
 #endif
     int svm_node_closure_bsdf(KernelGlobals kg,
-                              ccl_private ShaderData *sd,
-                              ccl_private float *ccl_restrict stack,
+                              ccl_private ShaderData &sd,
+                              ccl_private const float *ccl_restrict stack,
                               Spectrum closure_weight,
                               const ccl_global SVMNodeClosureBsdf &ccl_restrict node,
                               const PathRayVisibility ray_visibility,
@@ -257,10 +257,10 @@ ccl_device
     switch (type) {
       case CLOSURE_BSDF_PRINCIPLED_ID: {
         const ccl_global SVMNodePrincipledBsdfData &data = svm_node_get<SVMNodePrincipledBsdfData>(
-            kg, &offset);
+            kg, offset);
 
-        float3 N = stack_load_float3_default(stack, data.normal_offset, sd->N);
-        N = safe_normalize_fallback(N, sd->N);
+        float3 N = stack_load_float3_default(stack, data.normal_offset, sd.N);
+        N = safe_normalize_fallback(N, sd.N);
 
         principled_bsdf_emission(kg, sd, stack, data, N, ray_visibility, path_flag, mix_weight);
 
@@ -268,7 +268,7 @@ ccl_device
       }
       case CLOSURE_BSDF_OPEN_PBR_ID: {
         const ccl_global SVMNodeOpenPBRBsdfData &data = svm_node_get<SVMNodeOpenPBRBsdfData>(
-            kg, &offset);
+            kg, offset);
 
         const float3 N = openpbr_geometry_normal(sd, data, stack);
         Coat coat = openpbr_coat(data, stack, N);
@@ -291,10 +291,10 @@ ccl_device
   switch (type) {
     case CLOSURE_BSDF_PRINCIPLED_ID: {
       const ccl_global SVMNodePrincipledBsdfData &data = svm_node_get<SVMNodePrincipledBsdfData>(
-          kg, &offset);
+          kg, offset);
 
-      float3 N = stack_load_float3_default(stack, data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       Spectrum weight = principled_bsdf_emission(
           kg, sd, stack, data, N, ray_visibility, path_flag, mix_weight);
@@ -362,9 +362,9 @@ ccl_device
             fresnel->thin_film = thinfilm;
 
             /* setup bsdf */
-            sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+            sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
             const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
-            bsdf_microfacet_setup_fresnel_f82_tint(kg, bsdf, sd->wi, fresnel, f82, is_multiggx);
+            bsdf_microfacet_setup_fresnel_f82_tint(kg, *bsdf, sd.wi, fresnel, f82, is_multiggx);
           }
         }
         /* Attenuate other components */
@@ -401,7 +401,7 @@ ccl_device
                                     nullptr;
 
             if (bsdf && fresnel) {
-              const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
+              const bool backfacing = (sd.runtime_flag & SR_BACKFACING);
               bsdf->N = valid_reflection_N;
               bsdf->T = T;
               bsdf->alpha_x = alpha_x;
@@ -426,11 +426,11 @@ ccl_device
               }
 
               /* setup bsdf */
-              sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+              sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
               const bool is_multiggx = (distribution ==
                                         CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
               bsdf_microfacet_setup_fresnel_generalized_schlick(
-                  kg, bsdf, sd->wi, fresnel, is_multiggx);
+                  kg, *bsdf, sd.wi, *fresnel, is_multiggx);
             }
           }
         }
@@ -473,13 +473,13 @@ ccl_device
           fresnel->thin_film = thinfilm;
 
           /* setup bsdf */
-          sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
           const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
           bsdf_microfacet_setup_fresnel_generalized_schlick(
-              kg, bsdf, sd->wi, fresnel, is_multiggx);
+              kg, *bsdf, sd.wi, *fresnel, is_multiggx);
 
           /* Attenuate lower layers */
-          const Spectrum albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
+          const Spectrum albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
           weight = closure_layering_weight(albedo, weight);
         }
       }
@@ -516,7 +516,7 @@ ccl_device
             }
 
             /* setup bsdf */
-            sd->runtime_flag |= bssrdf_setup(sd, bssrdf, path_flag, subsurface_method);
+            sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, subsurface_method);
           }
         }
       }
@@ -527,7 +527,7 @@ ccl_device
       const float diffuse_roughness = saturatef(stack_load(stack, data.diffuse_roughness));
       const Spectrum diffuse_weight = base_color * (1.0f - subsurface_weight) * weight;
       if (diffuse_roughness_is_almost_zero(diffuse_roughness)) {
-        bsdf_diffuse_setup(*sd, N, diffuse_weight);
+        bsdf_diffuse_setup(sd, N, diffuse_weight);
       }
       else {
         bsdf_oren_nayar_setup(sd, N, diffuse_weight, diffuse_roughness, base_color);
@@ -536,8 +536,8 @@ ccl_device
       break;
     }
     case CLOSURE_BSDF_OPEN_PBR_ID: {
-      const ccl_global SVMNodeOpenPBRBsdfData &data = svm_node_get<SVMNodeOpenPBRBsdfData>(
-          kg, &offset);
+      const ccl_global SVMNodeOpenPBRBsdfData &data = svm_node_get<SVMNodeOpenPBRBsdfData>(kg,
+                                                                                           offset);
 
       const float3 N = openpbr_geometry_normal(sd, data, stack);
       Coat coat = openpbr_coat(data, stack, N);
@@ -549,7 +549,7 @@ ccl_device
       const FresnelThinFilm thin_film = openpbr_thinfilm(data, stack);
 
       const bool thin_wall = stack_load(stack, data.geometry_thin_walled);
-      const bool backfacing = (sd->runtime_flag & SR_BACKFACING) && !thin_wall;
+      const bool backfacing = (sd.runtime_flag & SR_BACKFACING) && !thin_wall;
 
       const Base base = openpbr_base(data, stack);
       const Transmission transmission = openpbr_transmission(data, stack);
@@ -557,11 +557,11 @@ ccl_device
       const Subsurface subsurface = openpbr_subsurface(data, stack);
 
       weight *= openpbr_coat_darkening(
-          data, stack, N, sd->wi, base, coat, transmission, specular, subsurface);
+          data, stack, N, sd.wi, base, coat, transmission, specular, subsurface);
 
       float3 geometry_tangent;
       const float2 specular_alpha = openpbr_specular_roughness(
-          data, stack, &geometry_tangent, specular.roughness, coat);
+          data, stack, geometry_tangent, specular.roughness, coat);
       const float3 valid_reflection_N = maybe_ensure_valid_specular_reflection(sd, N);
 
 #ifdef __CAUSTICS_TRICKS__
@@ -599,8 +599,8 @@ ccl_device
             fresnel->thin_film = thin_film;
 
             /* setup bsdf */
-            sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
-            bsdf_microfacet_setup_fresnel_f82_tint(kg, bsdf, sd->wi, fresnel, f82, is_multiggx);
+            sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
+            bsdf_microfacet_setup_fresnel_f82_tint(kg, *bsdf, sd.wi, fresnel, f82, is_multiggx);
           }
         }
 
@@ -654,7 +654,7 @@ ccl_device
                 }
                 fresnel->tint = {specular_tint, transmission_color};
                 bsdf_dielectric_tint_setup(
-                    kg, bsdf, sd, fresnel, reflective_caustics, refractive_caustics);
+                    kg, *bsdf, sd, *fresnel, reflective_caustics, refractive_caustics);
               }
             }
           }
@@ -682,10 +682,10 @@ ccl_device
           fresnel->thin_film = thin_film;
           fresnel->tint = {specular.color, black};
           bsdf_dielectric_tint_setup(
-              kg, bsdf, sd, fresnel, reflective_caustics, refractive_caustics);
+              kg, *bsdf, sd, *fresnel, reflective_caustics, refractive_caustics);
 
           /* Attenuate lower layers */
-          const Spectrum albedo = closure_layer_albedo(kg, sd, (ccl_private ShaderClosure *)bsdf);
+          const Spectrum albedo = closure_layer_albedo(kg, sd, *(ccl_private ShaderClosure *)bsdf);
           weight = closure_layering_weight(albedo, weight);
         }
       }
@@ -713,7 +713,7 @@ ccl_device
             bssrdf->anisotropy = subsurface.anisotropy;
 
             /* setup bsdf */
-            sd->runtime_flag |= bssrdf_setup(sd, bssrdf, path_flag, subsurface_method);
+            sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, subsurface_method);
           }
         }
       }
@@ -724,7 +724,7 @@ ccl_device
         const Spectrum base_spectrum_color = rgb_to_spectrum(base.color);
         const Spectrum diffuse_weight = base_spectrum_color * (1.0f - subsurface.weight) * weight;
         if (diffuse_roughness_is_almost_zero(base.roughness)) {
-          bsdf_diffuse_setup(*sd, N, diffuse_weight);
+          bsdf_diffuse_setup(sd, N, diffuse_weight);
         }
         else {
           bsdf_oren_nayar_setup(sd, N, diffuse_weight, base.roughness, base_spectrum_color);
@@ -734,14 +734,14 @@ ccl_device
     }
     case CLOSURE_BSDF_DIFFUSE_ID: {
       const ccl_global SVMNodeDiffuseBsdfData &bsdf_data = svm_node_get<SVMNodeDiffuseBsdfData>(
-          kg, &offset);
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+          kg, offset);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       const float roughness = stack_load(stack, bsdf_data.roughness);
       if (diffuse_roughness_is_almost_zero(roughness)) {
-        bsdf_diffuse_setup(*sd, N, weight);
+        bsdf_diffuse_setup(sd, N, weight);
       }
       else {
         const Spectrum color = saturate(rgb_to_spectrum(stack_load(stack, bsdf_data.color)));
@@ -751,9 +751,9 @@ ccl_device
     }
     case CLOSURE_BSDF_TRANSLUCENT_ID: {
       const ccl_global SVMNodeSimpleBsdfData &bsdf_data = svm_node_get<SVMNodeSimpleBsdfData>(
-          kg, &offset);
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+          kg, offset);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       /* FIXME(weizhen): `maybe_ensure_valid_specular_reflection` should only be applied to glossy
@@ -762,7 +762,7 @@ ccl_device
       break;
     }
     case CLOSURE_BSDF_TRANSPARENT_ID: {
-      svm_node_get<SVMNodeSimpleBsdfData>(kg, &offset);
+      svm_node_get<SVMNodeSimpleBsdfData>(kg, offset);
       const Spectrum weight = closure_weight * mix_weight;
       bsdf_transparent_setup(sd, weight, path_flag);
       break;
@@ -770,7 +770,7 @@ ccl_device
     case CLOSURE_BSDF_PHYSICAL_CONDUCTOR:
     case CLOSURE_BSDF_F82_CONDUCTOR: {
       const ccl_global SVMNodeMetallicBsdfData &cdata = svm_node_get<SVMNodeMetallicBsdfData>(
-          kg, &offset);
+          kg, offset);
 
 #ifdef __CAUSTICS_TRICKS__
       if (!kernel_data.integrator.caustics_reflective &&
@@ -783,8 +783,8 @@ ccl_device
           sd, sizeof(MicrofacetBsdf), rgb_to_spectrum(make_float3(mix_weight)));
 
       if (bsdf != nullptr) {
-        float3 N = stack_load_float3_default(stack, cdata.normal_offset, sd->N);
-        N = safe_normalize_fallback(N, sd->N);
+        float3 N = stack_load_float3_default(stack, cdata.normal_offset, sd.N);
+        N = safe_normalize_fallback(N, sd.N);
         const float3 valid_reflection_N = maybe_ensure_valid_specular_reflection(sd, N);
         const float anisotropy = saturatef(stack_load(stack, cdata.anisotropy));
         const float roughness = saturatef(stack_load(stack, cdata.roughness));
@@ -814,10 +814,10 @@ ccl_device
         const ClosureType distribution = cdata.distribution;
         /* Setup BSDF */
         if (distribution == CLOSURE_BSDF_MICROFACET_BECKMANN_ID) {
-          sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
         }
         else {
-          sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
         }
 
         const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
@@ -838,7 +838,7 @@ ccl_device
           const float3 k = max(stack_load(stack, cdata.edge_tint_k), zero_float3());
 
           fresnel->ior = {rgb_to_spectrum(n), rgb_to_spectrum(k)};
-          bsdf_microfacet_setup_fresnel_conductor(kg, bsdf, sd->wi, fresnel, is_multiggx);
+          bsdf_microfacet_setup_fresnel_conductor(kg, *bsdf, sd.wi, fresnel, is_multiggx);
         }
         else {
           ccl_private FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)closure_alloc_extra(
@@ -857,16 +857,16 @@ ccl_device
 
           fresnel->f0 = rgb_to_spectrum(color);
           const Spectrum f82 = rgb_to_spectrum(tint);
-          bsdf_microfacet_setup_fresnel_f82_tint(kg, bsdf, sd->wi, fresnel, f82, is_multiggx);
+          bsdf_microfacet_setup_fresnel_f82_tint(kg, *bsdf, sd.wi, fresnel, f82, is_multiggx);
         }
       }
       break;
     }
     case CLOSURE_BSDF_RAY_PORTAL_ID: {
       const ccl_global SVMNodeRayPortalBsdfData &bsdf_data =
-          svm_node_get<SVMNodeRayPortalBsdfData>(kg, &offset);
+          svm_node_get<SVMNodeRayPortalBsdfData>(kg, offset);
       const Spectrum weight = closure_weight * mix_weight;
-      const float3 position = stack_load_float3_default(stack, bsdf_data.position_offset, sd->P);
+      const float3 position = stack_load_float3_default(stack, bsdf_data.position_offset, sd.P);
       const float3 direction = stack_load(stack, bsdf_data.direction);
       bsdf_ray_portal_setup(sd, weight, position, direction);
       break;
@@ -876,7 +876,7 @@ ccl_device
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
     case CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID: {
       const ccl_global SVMNodeGlossyBsdfData &bsdf_data = svm_node_get<SVMNodeGlossyBsdfData>(
-          kg, &offset);
+          kg, offset);
 
 #ifdef __CAUSTICS_TRICKS__
       if (!kernel_data.integrator.caustics_reflective &&
@@ -885,8 +885,8 @@ ccl_device
         break;
       }
 #endif
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
@@ -930,16 +930,16 @@ ccl_device
 
       /* setup bsdf */
       if (type == CLOSURE_BSDF_MICROFACET_BECKMANN_ID) {
-        sd->runtime_flag |= bsdf_microfacet_beckmann_setup(bsdf);
+        sd.runtime_flag |= bsdf_microfacet_beckmann_setup(*bsdf);
       }
       else if (type == CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID) {
-        sd->runtime_flag |= bsdf_ashikhmin_shirley_setup(bsdf);
+        sd.runtime_flag |= bsdf_ashikhmin_shirley_setup(*bsdf);
       }
       else {
-        sd->runtime_flag |= bsdf_microfacet_ggx_setup(bsdf);
+        sd.runtime_flag |= bsdf_microfacet_ggx_setup(*bsdf);
         if (type == CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID) {
           const Spectrum color = max(rgb_to_spectrum(stack_load(stack, bsdf_data.color)), black);
-          bsdf_microfacet_setup_fresnel_constant(kg, bsdf, sd->wi, color);
+          bsdf_microfacet_setup_fresnel_constant(kg, *bsdf, sd.wi, color);
         }
       }
 
@@ -948,7 +948,7 @@ ccl_device
     case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
     case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID: {
       const ccl_global SVMNodeRefractionBsdfData &bsdf_data =
-          svm_node_get<SVMNodeRefractionBsdfData>(kg, &offset);
+          svm_node_get<SVMNodeRefractionBsdfData>(kg, offset);
 
 #ifdef __CAUSTICS_TRICKS__
       if (!kernel_data.integrator.caustics_refractive &&
@@ -957,8 +957,8 @@ ccl_device
         break;
       }
 #endif
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
@@ -969,7 +969,7 @@ ccl_device
         bsdf->T = zero_float3();
 
         float eta = fmaxf(stack_load(stack, bsdf_data.ior), 1e-5f);
-        eta = (sd->runtime_flag & SR_BACKFACING) ? 1.0f / eta : eta;
+        eta = (sd.runtime_flag & SR_BACKFACING) ? 1.0f / eta : eta;
 
         /* setup bsdf */
         const float roughness = sqr(stack_load(stack, bsdf_data.roughness));
@@ -978,10 +978,10 @@ ccl_device
         bsdf->ior = eta;
 
         if (type == CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID) {
-          sd->runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_beckmann_refraction_setup(*bsdf);
         }
         else {
-          sd->runtime_flag |= bsdf_microfacet_ggx_refraction_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_refraction_setup(*bsdf);
         }
       }
 
@@ -991,7 +991,7 @@ ccl_device
     case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
     case CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID: {
       const ccl_global SVMNodeGlassBsdfData &bsdf_data = svm_node_get<SVMNodeGlassBsdfData>(
-          kg, &offset);
+          kg, offset);
 
 #ifdef __CAUSTICS_TRICKS__
       const bool reflective_caustics = (kernel_data.integrator.caustics_reflective ||
@@ -1006,8 +1006,8 @@ ccl_device
       const bool refractive_caustics = true;
 #endif
 
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const float thinfilm_thickness = stack_load(stack, bsdf_data.thin_film_thickness);
       const float thinfilm_ior = fmaxf(stack_load(stack, bsdf_data.thin_film_ior), 1e-5f);
@@ -1048,7 +1048,7 @@ ccl_device
         }
 
         const float ior = fmaxf(stack_load(stack, bsdf_data.ior), 1e-5f);
-        bsdf->ior = (sd->runtime_flag & SR_BACKFACING) ? 1.0f / ior : ior;
+        bsdf->ior = (sd.runtime_flag & SR_BACKFACING) ? 1.0f / ior : ior;
 
         fresnel->f0 = make_float3(F0_from_ior(ior));
         fresnel->f90 = white;
@@ -1056,26 +1056,26 @@ ccl_device
         const Spectrum color = max(rgb_to_spectrum(stack_load(stack, bsdf_data.color)), black);
         fresnel->tint = {float(reflective_caustics) * color, float(refractive_caustics) * color};
         fresnel->thin_film.thickness = thinfilm_thickness;
-        fresnel->thin_film.ior = (sd->runtime_flag & SR_BACKFACING) ? thinfilm_ior / ior :
-                                                                      thinfilm_ior;
+        fresnel->thin_film.ior = (sd.runtime_flag & SR_BACKFACING) ? thinfilm_ior / ior :
+                                                                     thinfilm_ior;
         fresnel->thin_film.weight = 1.0f;
         /* setup bsdf */
         if (type == CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID) {
-          sd->runtime_flag |= bsdf_microfacet_beckmann_glass_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_beckmann_glass_setup(*bsdf);
         }
         else {
-          sd->runtime_flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
+          sd.runtime_flag |= bsdf_microfacet_ggx_glass_setup(*bsdf);
         }
         const bool is_multiggx = (type == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
-        bsdf_microfacet_setup_fresnel_generalized_schlick(kg, bsdf, sd->wi, fresnel, is_multiggx);
+        bsdf_microfacet_setup_fresnel_generalized_schlick(kg, *bsdf, sd.wi, *fresnel, is_multiggx);
       }
       break;
     }
     case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID: {
       const ccl_global SVMNodeSimpleBsdfData &bsdf_data = svm_node_get<SVMNodeSimpleBsdfData>(
-          kg, &offset);
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+          kg, offset);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       ccl_private VelvetBsdf *bsdf = (ccl_private VelvetBsdf *)bsdf_alloc(
@@ -1085,15 +1085,15 @@ ccl_device
         bsdf->N = N;
 
         bsdf->sigma = saturatef(stack_load(stack, bsdf_data.param1));
-        sd->runtime_flag |= bsdf_ashikhmin_velvet_setup(bsdf);
+        sd.runtime_flag |= bsdf_ashikhmin_velvet_setup(*bsdf);
       }
       break;
     }
     case CLOSURE_BSDF_SHEEN_ID: {
       const ccl_global SVMNodeSimpleBsdfData &bsdf_data = svm_node_get<SVMNodeSimpleBsdfData>(
-          kg, &offset);
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+          kg, offset);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const float roughness = saturatef(stack_load(stack, bsdf_data.param1));
       bsdf_sheen_setup(kg, sd, make_spectrum(mix_weight), closure_weight, N, roughness);
@@ -1102,7 +1102,7 @@ ccl_device
     case CLOSURE_BSDF_GLOSSY_TOON_ID:
     case CLOSURE_BSDF_DIFFUSE_TOON_ID: {
       const ccl_global SVMNodeToonBsdfData &bsdf_data = svm_node_get<SVMNodeToonBsdfData>(kg,
-                                                                                          &offset);
+                                                                                          offset);
 
 #ifdef __CAUSTICS_TRICKS__
       if (type == CLOSURE_BSDF_GLOSSY_TOON_ID && !kernel_data.integrator.caustics_reflective &&
@@ -1111,8 +1111,8 @@ ccl_device
         break;
       }
 #endif
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       ccl_private ToonBsdf *bsdf = (ccl_private ToonBsdf *)bsdf_alloc(
@@ -1124,10 +1124,10 @@ ccl_device
         bsdf->smooth = stack_load(stack, bsdf_data.smooth);
 
         if (type == CLOSURE_BSDF_DIFFUSE_TOON_ID) {
-          sd->runtime_flag |= bsdf_diffuse_toon_setup(bsdf);
+          sd.runtime_flag |= bsdf_diffuse_toon_setup(*bsdf);
         }
         else {
-          sd->runtime_flag |= bsdf_glossy_toon_setup(bsdf);
+          sd.runtime_flag |= bsdf_glossy_toon_setup(*bsdf);
         }
       }
       break;
@@ -1135,7 +1135,7 @@ ccl_device
     case CLOSURE_BSDF_HAIR_CHIANG_ID:
     case CLOSURE_BSDF_HAIR_HUANG_ID: {
       const ccl_global SVMNodePrincipledHairBsdfData &hdata =
-          svm_node_get<SVMNodePrincipledHairBsdfData>(kg, &offset);
+          svm_node_get<SVMNodePrincipledHairBsdfData>(kg, offset);
 
 #if defined(__HAIR__) && defined(__PRINCIPLED_HAIR__)
       const Spectrum weight = closure_weight * mix_weight;
@@ -1224,7 +1224,7 @@ ccl_device
           bsdf->eta = ior;
           bsdf->sigma = sigma;
 
-          sd->runtime_flag |= bsdf_hair_chiang_setup(sd, bsdf);
+          sd.runtime_flag |= bsdf_hair_chiang_setup(sd, *bsdf);
         }
       }
       else {
@@ -1255,17 +1255,17 @@ ccl_device
 
           /* For camera ray, check if the hair covers more than one pixel, in which case a
            * nearfield model is needed to prevent ribbon-like appearance. */
-          if ((ray_visibility & PATH_RAY_VISIBILITY_CAMERA) && (sd->type & PRIMITIVE_CURVE)) {
+          if ((ray_visibility & PATH_RAY_VISIBILITY_CAMERA) && (sd.type & PRIMITIVE_CURVE)) {
             /* Interpolate radius between curve keys. */
-            const KernelCurve kcurve = kernel_data_fetch(curves, sd->prim);
-            const int k0 = kcurve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+            const KernelCurve kcurve = kernel_data_fetch(curves, sd.prim);
+            const int k0 = kcurve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
             const int k1 = k0 + 1;
-            const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+            const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
             const float radius = mix(kernel_data_fetch(curve_keys, position_offset + k0).w,
                                      kernel_data_fetch(curve_keys, position_offset + k1).w,
-                                     sd->u);
+                                     sd.u);
 
-            bsdf->extra->pixel_coverage = 0.5f * sd->dP / radius;
+            bsdf->extra->pixel_coverage = 0.5f * sd.dP / radius;
           }
 
           bsdf->aspect_ratio = stack_load(stack, hdata.aspect_ratio);
@@ -1281,7 +1281,7 @@ ccl_device
           bsdf->eta = ior;
           bsdf->sigma = sigma;
 
-          sd->runtime_flag |= bsdf_hair_huang_setup(sd, bsdf, path_flag);
+          sd.runtime_flag |= bsdf_hair_huang_setup(sd, *bsdf, path_flag);
         }
       }
 #else
@@ -1292,7 +1292,7 @@ ccl_device
     case CLOSURE_BSDF_HAIR_REFLECTION_ID:
     case CLOSURE_BSDF_HAIR_TRANSMISSION_ID: {
       const ccl_global SVMNodeHairBsdfData &bsdf_data = svm_node_get<SVMNodeHairBsdfData>(kg,
-                                                                                          &offset);
+                                                                                          offset);
 
 #ifdef __HAIR__
       const Spectrum weight = closure_weight * mix_weight;
@@ -1301,7 +1301,7 @@ ccl_device
           sd, sizeof(HairBsdf), weight);
 
       if (bsdf) {
-        bsdf->N = maybe_ensure_valid_specular_reflection(sd, sd->N);
+        bsdf->N = maybe_ensure_valid_specular_reflection(sd, sd.N);
         bsdf->roughness1 = stack_load(stack, bsdf_data.roughness1);
         bsdf->roughness2 = stack_load(stack, bsdf_data.roughness2);
         bsdf->offset = -stack_load(stack, bsdf_data.offset);
@@ -1309,19 +1309,19 @@ ccl_device
         if (stack_valid(bsdf_data.tangent_offset)) {
           bsdf->T = normalize(stack_load_float3(stack, bsdf_data.tangent_offset));
         }
-        else if (!(sd->type & PRIMITIVE_CURVE)) {
-          bsdf->T = normalize(sd->dPdv);
+        else if (!(sd.type & PRIMITIVE_CURVE)) {
+          bsdf->T = normalize(sd.dPdv);
           bsdf->offset = 0.0f;
         }
         else {
-          bsdf->T = normalize(sd->dPdu);
+          bsdf->T = normalize(sd.dPdu);
         }
 
         if (type == CLOSURE_BSDF_HAIR_REFLECTION_ID) {
-          sd->runtime_flag |= bsdf_hair_reflection_setup(bsdf);
+          sd.runtime_flag |= bsdf_hair_reflection_setup(*bsdf);
         }
         else {
-          sd->runtime_flag |= bsdf_hair_transmission_setup(bsdf);
+          sd.runtime_flag |= bsdf_hair_transmission_setup(*bsdf);
         }
       }
 #else
@@ -1335,10 +1335,10 @@ ccl_device
     case CLOSURE_BSSRDF_RANDOM_WALK_ID:
     case CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID:
     case CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID: {
-      const ccl_global SVMNodeBssrdfData &bsdf_data = svm_node_get<SVMNodeBssrdfData>(kg, &offset);
+      const ccl_global SVMNodeBssrdfData &bsdf_data = svm_node_get<SVMNodeBssrdfData>(kg, offset);
 #ifdef __SUBSURFACE__
-      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd->N);
-      N = safe_normalize_fallback(N, sd->N);
+      float3 N = stack_load_float3_default(stack, bsdf_data.normal_offset, sd.N);
+      N = safe_normalize_fallback(N, sd.N);
 
       const Spectrum weight = closure_weight * mix_weight;
       ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, weight);
@@ -1352,7 +1352,7 @@ ccl_device
         bssrdf->alpha = saturatef(stack_load(stack, bsdf_data.roughness));
         bssrdf->anisotropy = stack_load(stack, bsdf_data.anisotropy);
 
-        sd->runtime_flag |= bssrdf_setup(sd, bssrdf, path_flag, type);
+        sd.runtime_flag |= bssrdf_setup(sd, *bssrdf, path_flag, type);
       }
 #else
       (void)bsdf_data;
@@ -1362,15 +1362,15 @@ ccl_device
     }
     default:
       /* Unknown closure type, skip the minimum data payload. */
-      svm_node_get<SVMNodeSimpleBsdfData>(kg, &offset);
+      svm_node_get<SVMNodeSimpleBsdfData>(kg, offset);
       break;
   }
 
   return offset;
 }
 
-ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *sd,
-                                                        ccl_private float *stack,
+ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData &sd,
+                                                        ccl_private const float *stack,
                                                         Spectrum weight,
                                                         const uint type,
                                                         const SVMInputFloat param1,
@@ -1382,7 +1382,7 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *
           bsdf_alloc(sd, sizeof(HenyeyGreensteinVolume), weight);
       if (volume) {
         volume->g = stack_load(stack, param1);
-        sd->runtime_flag |= volume_henyey_greenstein_setup(volume);
+        sd.runtime_flag |= volume_henyey_greenstein_setup(*volume);
       }
     } break;
     case CLOSURE_VOLUME_FOURNIER_FORAND_ID: {
@@ -1391,14 +1391,14 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *
       if (volume) {
         const float IOR = stack_load(stack, param1);
         const float B = stack_load(stack, param_extra);
-        sd->runtime_flag |= volume_fournier_forand_setup(volume, B, IOR);
+        sd.runtime_flag |= volume_fournier_forand_setup(*volume, B, IOR);
       }
     } break;
     case CLOSURE_VOLUME_RAYLEIGH_ID: {
       ccl_private RayleighVolume *volume = (ccl_private RayleighVolume *)bsdf_alloc(
           sd, sizeof(RayleighVolume), weight);
       if (volume) {
-        sd->runtime_flag |= volume_rayleigh_setup(volume);
+        sd.runtime_flag |= volume_rayleigh_setup(*volume);
       }
       break;
     }
@@ -1408,7 +1408,7 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *
       if (volume) {
         volume->g = stack_load(stack, param1);
         volume->alpha = stack_load(stack, param_extra);
-        sd->runtime_flag |= volume_draine_setup(volume);
+        sd.runtime_flag |= volume_draine_setup(*volume);
       }
     } break;
     case CLOSURE_VOLUME_MIE_ID: {
@@ -1417,19 +1417,19 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *
       float g_D;
       float alpha;
       float mixture;
-      phase_mie_fitted_parameters(d, &g_HG, &g_D, &alpha, &mixture);
+      phase_mie_fitted_parameters(d, g_HG, g_D, alpha, mixture);
       ccl_private HenyeyGreensteinVolume *hg = (ccl_private HenyeyGreensteinVolume *)bsdf_alloc(
           sd, sizeof(HenyeyGreensteinVolume), weight * (1.0f - mixture));
       if (hg) {
         hg->g = g_HG;
-        sd->runtime_flag |= volume_henyey_greenstein_setup(hg);
+        sd.runtime_flag |= volume_henyey_greenstein_setup(*hg);
       }
       ccl_private DraineVolume *draine = (ccl_private DraineVolume *)bsdf_alloc(
           sd, sizeof(DraineVolume), weight * mixture);
       if (draine) {
         draine->g = g_D;
         draine->alpha = alpha;
-        sd->runtime_flag |= volume_draine_setup(draine);
+        sd.runtime_flag |= volume_draine_setup(*draine);
       }
     } break;
     default: {
@@ -1442,8 +1442,8 @@ ccl_device_inline void svm_alloc_closure_volume_scatter(ccl_private ShaderData *
 template<ShaderType shader_type>
 ccl_device_noinline void svm_node_closure_volume(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     Spectrum closure_weight,
     const ccl_global SVMNodeClosureVolume &ccl_restrict node)
 {
@@ -1459,7 +1459,7 @@ ccl_device_noinline void svm_node_closure_volume(
   }
 
   float density = stack_load(stack, node.density);
-  density = mix_weight * fmaxf(density, 0.0f) * object_volume_density(kg, sd->object);
+  density = mix_weight * fmaxf(density, 0.0f) * object_volume_density(kg, sd.object);
 
   /* Compute scattering coefficient. */
   Spectrum weight = closure_weight;
@@ -1484,8 +1484,8 @@ ccl_device_noinline void svm_node_closure_volume(
 template<ShaderType shader_type>
 ccl_device_noinline void svm_node_volume_coefficients(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     Spectrum scatter_coeffs,
     const ccl_global SVMNodeVolumeCoefficients &ccl_restrict node,
     const PathRayVisibility path_visibility,
@@ -1503,7 +1503,7 @@ ccl_device_noinline void svm_node_volume_coefficients(
   }
 
   /* Compute scattering coefficient. */
-  const float weight = mix_weight * object_volume_density(kg, sd->object);
+  const float weight = mix_weight * object_volume_density(kg, sd.object);
 
   /* Add closure for volume scattering. */
   if (!is_zero(scatter_coeffs) && CLOSURE_IS_VOLUME_SCATTER(node.closure_type)) {
@@ -1532,8 +1532,8 @@ ccl_device_noinline void svm_node_volume_coefficients(
 template<ShaderType shader_type>
 ccl_device_noinline void svm_node_principled_volume(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     const Spectrum closure_weight,
     const ccl_global SVMNodePrincipledVolume &ccl_restrict node,
     const PathRayVisibility path_visibility,
@@ -1552,7 +1552,7 @@ ccl_device_noinline void svm_node_principled_volume(
   }
 
   /* Compute density. */
-  const float weight = mix_weight * object_volume_density(kg, sd->object);
+  const float weight = mix_weight * object_volume_density(kg, sd.object);
   float primitive_density = 1.0f;
   float density = stack_load(stack, node.density);
   density = weight * fmaxf(density, 0.0f);
@@ -1561,7 +1561,7 @@ ccl_device_noinline void svm_node_principled_volume(
     /* Density and color attribute lookup if available. */
     const AttributeDescriptor attr_density = find_attribute(kg, sd, node.attr_density);
     if (is_attribute_found(attr_density)) {
-      primitive_density = primitive_volume_attribute<float>(kg, sd, attr_density, true);
+      primitive_density = primitive_volume_attribute<float>(kg, &sd, attr_density, true);
       density = fmaxf(density * primitive_density, 0.0f);
     }
   }
@@ -1572,7 +1572,7 @@ ccl_device_noinline void svm_node_principled_volume(
 
     const AttributeDescriptor attr_color = find_attribute(kg, sd, node.attr_color);
     if (is_attribute_found(attr_color)) {
-      color *= rgb_to_spectrum(primitive_volume_attribute<float3>(kg, sd, attr_color, true));
+      color *= rgb_to_spectrum(primitive_volume_attribute<float3>(kg, &sd, attr_color, true));
     }
 
     /* Add closure for volume scattering. */
@@ -1581,7 +1581,7 @@ ccl_device_noinline void svm_node_principled_volume(
     if (volume) {
       const float anisotropy = stack_load(stack, node.anisotropy);
       volume->g = anisotropy;
-      sd->runtime_flag |= volume_henyey_greenstein_setup(volume);
+      sd.runtime_flag |= volume_henyey_greenstein_setup(*volume);
     }
 
     /* Add extinction weight. */
@@ -1615,7 +1615,7 @@ ccl_device_noinline void svm_node_principled_volume(
     /* Add flame temperature from attribute if available. */
     const AttributeDescriptor attr_temperature = find_attribute(kg, sd, node.attr_temperature);
     if (is_attribute_found(attr_temperature)) {
-      const float temperature = primitive_volume_attribute<float>(kg, sd, attr_temperature, true);
+      const float temperature = primitive_volume_attribute<float>(kg, &sd, attr_temperature, true);
       T *= fmaxf(temperature, 0.0f);
     }
 
@@ -1638,8 +1638,8 @@ ccl_device_noinline void svm_node_principled_volume(
 
 ccl_device_noinline void svm_node_closure_emission(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     Spectrum closure_weight,
     const ccl_global SVMNodeClosureEmission &ccl_restrict node,
     const PathRayVisibility path_visibility,
@@ -1657,20 +1657,20 @@ ccl_device_noinline void svm_node_closure_emission(
     weight *= mix_weight;
   }
 
-  if (sd->runtime_flag & SR_IS_VOLUME_SHADER_EVAL) {
+  if (sd.runtime_flag & SR_IS_VOLUME_SHADER_EVAL) {
     if ((path_visibility & PATH_RAY_VISIBILITY_SHADOW) || (path_flag & PATH_RAY_EXTINCTION)) {
       /* Don't need emission for shadows and extinction. */
       return;
     }
-    weight *= object_volume_density(kg, sd->object);
+    weight *= object_volume_density(kg, sd.object);
   }
 
   emission_setup(sd, weight);
 }
 
 ccl_device_noinline void svm_node_closure_background(
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     Spectrum closure_weight,
     const ccl_global SVMNodeClosureBackground &ccl_restrict node)
 {
@@ -1690,8 +1690,8 @@ ccl_device_noinline void svm_node_closure_background(
 }
 
 ccl_device_noinline void svm_node_closure_holdout(
-    ccl_private ShaderData *sd,
-    ccl_private float *ccl_restrict stack,
+    ccl_private ShaderData &sd,
+    ccl_private const float *ccl_restrict stack,
     Spectrum closure_weight,
     const ccl_global SVMNodeClosureHoldout &ccl_restrict node)
 {
@@ -1708,31 +1708,31 @@ ccl_device_noinline void svm_node_closure_holdout(
     closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, closure_weight);
   }
 
-  sd->runtime_flag |= SR_HOLDOUT;
+  sd.runtime_flag |= SR_HOLDOUT;
 }
 
 /* Closure Nodes */
 
-ccl_device void svm_node_closure_set_weight(ccl_private Spectrum *closure_weight,
+ccl_device void svm_node_closure_set_weight(ccl_private Spectrum &closure_weight,
                                             const ccl_global SVMNodeClosureSetWeight &ccl_restrict
                                                 node)
 {
-  *closure_weight = rgb_to_spectrum(node.rgb);
+  closure_weight = rgb_to_spectrum(node.rgb);
 }
 
-ccl_device void svm_node_closure_weight(ccl_private float *ccl_restrict stack,
-                                        ccl_private Spectrum *closure_weight,
+ccl_device void svm_node_closure_weight(ccl_private const float *ccl_restrict stack,
+                                        ccl_private Spectrum &closure_weight,
                                         const ccl_global SVMNodeClosureWeight &ccl_restrict node)
 {
-  *closure_weight = rgb_to_spectrum(stack_load_float3(stack, node.weight_offset));
+  closure_weight = rgb_to_spectrum(stack_load_float3(stack, node.weight_offset));
 }
 
-ccl_device void svm_node_emission_weight(ccl_private float *ccl_restrict stack,
-                                         ccl_private Spectrum *closure_weight,
+ccl_device void svm_node_emission_weight(ccl_private const float *ccl_restrict stack,
+                                         ccl_private Spectrum &closure_weight,
                                          const ccl_global SVMNodeEmissionWeight &ccl_restrict node)
 {
   const float strength = stack_load(stack, node.strength);
-  *closure_weight = rgb_to_spectrum(stack_load(stack, node.color)) * strength;
+  closure_weight = rgb_to_spectrum(stack_load(stack, node.color)) * strength;
 }
 
 ccl_device_noinline void svm_node_mix_closure(
@@ -1755,12 +1755,12 @@ ccl_device_noinline void svm_node_mix_closure(
 
 /* (Bump) normal */
 
-ccl_device void svm_node_set_normal(ccl_private ShaderData *sd,
+ccl_device void svm_node_set_normal(ccl_private ShaderData &sd,
                                     ccl_private float *ccl_restrict stack,
                                     const ccl_global SVMNodeClosureSetNormal &ccl_restrict node)
 {
   const float3 normal = stack_load_float3(stack, node.direction_offset);
-  sd->N = normal;
+  sd.N = normal;
   stack_store_float3(stack, node.normal_offset, normal);
 }
 

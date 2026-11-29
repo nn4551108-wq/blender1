@@ -89,12 +89,12 @@ void Device::build_bvh(BVH *bvh, Progress &progress, bool refit)
 {
   assert(bvh->params.bvh_layout == BVH_LAYOUT_BVH2);
 
-  BVH2 *const bvh2 = static_cast<BVH2 *>(bvh);
+  BVH2 &bvh2 = *static_cast<BVH2 *>(bvh);
   if (refit) {
-    bvh2->refit(progress);
+    bvh2.refit(progress);
   }
   else {
-    bvh2->build(progress, &stats);
+    bvh2.build(progress, stats);
   }
 }
 
@@ -598,7 +598,7 @@ void Device::mem_or_from_device(device_memory &mem)
   mem.host_pointer = combined;
 }
 
-device_ptr Device::mem_device_ptr(const device_memory &mem, Device *sub_device)
+device_ptr Device::mem_device_ptr(const device_memory &mem, const Device *sub_device)
 {
   assert(sub_device == this);
   (void)sub_device;
@@ -718,7 +718,7 @@ void GPUDevice::move_textures_to_host(size_t size, const size_t headroom, const 
     thread_scoped_lock lock(device_mem_map_mutex);
     for (MemMap::value_type &pair : device_mem_map) {
       device_memory &mem = *pair.first;
-      Mem *cmem = &pair.second;
+      const Mem &cmem = pair.second;
 
       /* Can only move textures allocated on this device (and not those from peer devices).
        * And need to ignore memory that is already on the host. */
@@ -731,7 +731,7 @@ void GPUDevice::move_textures_to_host(size_t size, const size_t headroom, const 
       const bool is_image = is_texture && (mem.data_height > 1);
 
       /* Can't move this type of memory. */
-      if (!is_texture || cmem->array || (mem.flags & MEM_FLAG_NO_HOST_FALLBACK)) {
+      if (!is_texture || cmem.array || (mem.flags & MEM_FLAG_NO_HOST_FALLBACK)) {
         continue;
       }
 
@@ -953,7 +953,7 @@ void GPUDevice::generic_copy_to(device_memory &mem)
 
 bool GPUDevice::is_shared(const void *shared_pointer,
                           const device_ptr device_pointer,
-                          Device * /*sub_device*/)
+                          const Device * /*sub_device*/)
 {
   return (shared_pointer && device_pointer &&
           (device_ptr)shared_to_device_pointer(shared_pointer) == device_pointer);

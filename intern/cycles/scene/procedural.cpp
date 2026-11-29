@@ -12,7 +12,7 @@ CCL_NAMESPACE_BEGIN
 
 NODE_ABSTRACT_DEFINE(Procedural)
 {
-  NodeType *type = NodeType::add("procedural_base", nullptr);
+  const NodeType *type = NodeType::add("procedural_base", nullptr);
   return *type;
 }
 
@@ -27,7 +27,7 @@ ProceduralManager::ProceduralManager()
 
 ProceduralManager::~ProceduralManager() = default;
 
-void ProceduralManager::update(Scene *scene, Progress &progress)
+void ProceduralManager::update(Scene &scene, Progress &progress)
 {
   if (!need_update()) {
     return;
@@ -35,13 +35,13 @@ void ProceduralManager::update(Scene *scene, Progress &progress)
 
   progress.set_status("Updating Procedurals");
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->procedurals.times.add_entry({"update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->procedurals.times.add_entry({"update", time});
     }
   });
 
-  for (Procedural *procedural : scene->procedurals) {
+  for (const Procedural *procedural : scene.procedurals) {
     if (progress.get_cancel()) {
       return;
     }

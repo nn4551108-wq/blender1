@@ -21,8 +21,8 @@ CCL_NAMESPACE_BEGIN
 
 /* Object Split */
 
-BVHObjectSplit::BVHObjectSplit(BVHBuild *builder,
-                               BVHSpatialStorage *storage,
+BVHObjectSplit::BVHObjectSplit(const BVHBuild &builder,
+                               BVHSpatialStorage &storage,
                                const BVHRange &range,
                                vector<BVHReference> &references,
                                const float nodeSAH,
@@ -33,7 +33,7 @@ BVHObjectSplit::BVHObjectSplit(BVHBuild *builder,
       num_left(0),
       left_bounds(BoundBox::empty),
       right_bounds(BoundBox::empty),
-      storage_(storage),
+      storage_(&storage),
       references_(&references),
       unaligned_heuristic_(unaligned_heuristic),
       aligned_space_(aligned_space)
@@ -43,12 +43,8 @@ BVHObjectSplit::BVHObjectSplit(BVHBuild *builder,
 
   for (int dim = 0; dim < 3; dim++) {
     /* Sort references. */
-    bvh_reference_sort(range.start(),
-                       range.end(),
-                       *references_,
-                       dim,
-                       unaligned_heuristic_,
-                       aligned_space_);
+    bvh_reference_sort(
+        range.start(), range.end(), *references_, dim, unaligned_heuristic_, aligned_space_);
 
     // Resize must be called after every bvh_reference_sort, as sorting may use a task pool for
     // large ranges. This may cause another BVHObjectSplit to use and resize the storage on the
@@ -71,9 +67,8 @@ BVHObjectSplit::BVHObjectSplit(BVHBuild *builder,
       left_bounds.grow(prim_bounds);
       right_bounds = storage_->right_bounds[i - 1];
 
-      const float sah = nodeSAH + left_bounds.safe_area() * builder->params.primitive_cost(i) +
-                        right_bounds.safe_area() *
-                            builder->params.primitive_cost(range.size() - i);
+      const float sah = nodeSAH + left_bounds.safe_area() * builder.params.primitive_cost(i) +
+                        right_bounds.safe_area() * builder.params.primitive_cost(range.size() - i);
 
       if (sah < min_sah) {
         min_sah = sah;
@@ -88,16 +83,12 @@ BVHObjectSplit::BVHObjectSplit(BVHBuild *builder,
   }
 }
 
-void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &range)
+void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &range) const
 {
   assert(!references_->empty());
   /* sort references according to split */
-  bvh_reference_sort(range.start(),
-                     range.end(),
-                     *references_,
-                     this->dim,
-                     unaligned_heuristic_,
-                     aligned_space_);
+  bvh_reference_sort(
+      range.start(), range.end(), *references_, this->dim, unaligned_heuristic_, aligned_space_);
 
   BoundBox effective_left_bounds;
   BoundBox effective_right_bounds;
@@ -127,7 +118,7 @@ void BVHObjectSplit::split(BVHRange &left, BVHRange &right, const BVHRange &rang
 /* Spatial Split */
 
 BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
-                                 BVHSpatialStorage *storage,
+                                 BVHSpatialStorage &storage,
                                  const BVHRange &range,
                                  vector<BVHReference> &references,
                                  const float nodeSAH,
@@ -136,7 +127,7 @@ BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
     : sah(FLT_MAX),
       dim(0),
       pos(0.0f),
-      storage_(storage),
+      storage_(&storage),
       references_(&references),
       unaligned_heuristic_(unaligned_heuristic),
       aligned_space_(aligned_space)
@@ -231,7 +222,7 @@ BVHSpatialSplit::BVHSpatialSplit(const BVHBuild &builder,
   }
 }
 
-void BVHSpatialSplit::split(BVHBuild *builder,
+void BVHSpatialSplit::split(const BVHBuild &builder,
                             BVHRange &left,
                             BVHRange &right,
                             const BVHRange &range)
@@ -280,7 +271,7 @@ void BVHSpatialSplit::split(BVHBuild *builder,
                                 refs[left_end].prim_type());
     BVHReference lref;
     BVHReference rref;
-    split_reference(*builder, lref, rref, curr_ref, this->dim, this->pos);
+    split_reference(builder, lref, rref, curr_ref, this->dim, this->pos);
 
     /* compute SAH for duplicate/unsplit candidates. */
     BoundBox lub = left_bounds;   // Unsplit to left:     new left-hand bounds.
@@ -293,10 +284,10 @@ void BVHSpatialSplit::split(BVHBuild *builder,
     ldb.grow(lref.bounds());
     rdb.grow(rref.bounds());
 
-    const float lac = builder->params.primitive_cost(left_end - left_start);
-    const float rac = builder->params.primitive_cost(right_end - right_start);
-    const float lbc = builder->params.primitive_cost(left_end - left_start + 1);
-    const float rbc = builder->params.primitive_cost(right_end - right_start + 1);
+    const float lac = builder.params.primitive_cost(left_end - left_start);
+    const float rac = builder.params.primitive_cost(right_end - right_start);
+    const float lbc = builder.params.primitive_cost(left_end - left_start + 1);
+    const float rbc = builder.params.primitive_cost(right_end - right_start + 1);
 
     const float unsplitLeftSAH = lub.safe_area() * lbc + right_bounds.safe_area() * rac;
     const float unsplitRightSAH = left_bounds.safe_area() * lac + rub.safe_area() * rbc;
@@ -341,16 +332,16 @@ void BVHSpatialSplit::split(BVHBuild *builder,
   right = BVHRange(right_bounds, right_start, right_end - right_start);
 }
 
-void BVHSpatialSplit::split_triangle_primitive(const Mesh *mesh,
+void BVHSpatialSplit::split_triangle_primitive(const Mesh &mesh,
                                                const Transform *tfm,
                                                const int prim_index,
                                                const int dim,
                                                const float pos,
                                                BoundBox &left_bounds,
-                                               BoundBox &right_bounds)
+                                               BoundBox &right_bounds) const
 {
-  const Mesh::Triangle t = mesh->get_triangle(prim_index);
-  const span<const packed_float3> verts = mesh->get_position();
+  const Mesh::Triangle t = mesh.get_triangle(prim_index);
+  const span<const packed_float3> verts = mesh.get_position();
   float3 v1 = tfm ? transform_point(tfm, verts[t.v[2]]) : float3(verts[t.v[2]]);
   v1 = get_unaligned_point(v1);
 
@@ -380,20 +371,20 @@ void BVHSpatialSplit::split_triangle_primitive(const Mesh *mesh,
   }
 }
 
-void BVHSpatialSplit::split_curve_primitive(const Hair *hair,
+void BVHSpatialSplit::split_curve_primitive(const Hair &hair,
                                             const Transform *tfm,
                                             const int prim_index,
                                             const int segment_index,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   /* curve split: NOTE - Currently ignores curve width and needs to be fixed. */
-  const Hair::Curve curve = hair->get_curve(prim_index);
+  const Hair::Curve curve = hair.get_curve(prim_index);
   const int k0 = curve.first_key + segment_index;
   const int k1 = k0 + 1;
-  const span<const packed_float3> curve_keys = hair->get_position();
+  const span<const packed_float3> curve_keys = hair.get_position();
   float3 v0 = curve_keys[k0];
   float3 v1 = curve_keys[k1];
 
@@ -432,18 +423,18 @@ void BVHSpatialSplit::split_curve_primitive(const Hair *hair,
   }
 }
 
-void BVHSpatialSplit::split_point_primitive(const PointCloud *pointcloud,
+void BVHSpatialSplit::split_point_primitive(const PointCloud &pointcloud,
                                             const Transform *tfm,
                                             const int prim_index,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   /* No real splitting support for points, assume they are small enough for it
    * not to matter. */
-  float3 point = float3(pointcloud->get_position()[prim_index]);
-  const float radius = pointcloud->get_radius()[prim_index];
+  float3 point = float3(pointcloud.get_position()[prim_index]);
+  const float radius = pointcloud.get_radius()[prim_index];
 
   if (tfm != nullptr) {
     point = transform_point(tfm, point);
@@ -460,21 +451,21 @@ void BVHSpatialSplit::split_point_primitive(const PointCloud *pointcloud,
 }
 
 void BVHSpatialSplit::split_triangle_reference(const BVHReference &ref,
-                                               const Mesh *mesh,
+                                               const Mesh &mesh,
                                                const int dim,
                                                const float pos,
                                                BoundBox &left_bounds,
-                                               BoundBox &right_bounds)
+                                               BoundBox &right_bounds) const
 {
   split_triangle_primitive(mesh, nullptr, ref.prim_index(), dim, pos, left_bounds, right_bounds);
 }
 
 void BVHSpatialSplit::split_curve_reference(const BVHReference &ref,
-                                            const Hair *hair,
+                                            const Hair &hair,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   split_curve_primitive(hair,
                         nullptr,
@@ -487,46 +478,46 @@ void BVHSpatialSplit::split_curve_reference(const BVHReference &ref,
 }
 
 void BVHSpatialSplit::split_point_reference(const BVHReference &ref,
-                                            const PointCloud *pointcloud,
+                                            const PointCloud &pointcloud,
                                             const int dim,
                                             const float pos,
                                             BoundBox &left_bounds,
-                                            BoundBox &right_bounds)
+                                            BoundBox &right_bounds) const
 {
   split_point_primitive(
       pointcloud, nullptr, ref.prim_index(), dim, pos, left_bounds, right_bounds);
 }
 
-void BVHSpatialSplit::split_object_reference(const Object *object,
+void BVHSpatialSplit::split_object_reference(const Object &object,
                                              const int dim,
                                              const float pos,
                                              BoundBox &left_bounds,
-                                             BoundBox &right_bounds)
+                                             BoundBox &right_bounds) const
 {
-  Geometry *geom = object->get_geometry();
+  Geometry &geom = *object.get_geometry();
 
-  if (geom->is_mesh() || geom->is_volume()) {
-    Mesh *mesh = static_cast<Mesh *>(geom);
-    for (int tri_idx = 0; tri_idx < mesh->num_triangles(); ++tri_idx) {
+  if (geom.is_mesh() || geom.is_volume()) {
+    const Mesh &mesh = static_cast<Mesh &>(geom);
+    for (int tri_idx = 0; tri_idx < mesh.num_triangles(); ++tri_idx) {
       split_triangle_primitive(
-          mesh, &object->get_tfm(), tri_idx, dim, pos, left_bounds, right_bounds);
+          mesh, &object.get_tfm(), tri_idx, dim, pos, left_bounds, right_bounds);
     }
   }
-  else if (geom->is_hair()) {
-    Hair *hair = static_cast<Hair *>(geom);
-    for (int curve_idx = 0; curve_idx < hair->num_curves(); ++curve_idx) {
-      const Hair::Curve curve = hair->get_curve(curve_idx);
+  else if (geom.is_hair()) {
+    const Hair &hair = static_cast<Hair &>(geom);
+    for (int curve_idx = 0; curve_idx < hair.num_curves(); ++curve_idx) {
+      const Hair::Curve curve = hair.get_curve(curve_idx);
       for (int segment_idx = 0; segment_idx < curve.num_keys - 1; ++segment_idx) {
         split_curve_primitive(
-            hair, &object->get_tfm(), curve_idx, segment_idx, dim, pos, left_bounds, right_bounds);
+            hair, &object.get_tfm(), curve_idx, segment_idx, dim, pos, left_bounds, right_bounds);
       }
     }
   }
-  else if (geom->is_pointcloud()) {
-    PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-    for (int point_idx = 0; point_idx < pointcloud->num_points(); ++point_idx) {
+  else if (geom.is_pointcloud()) {
+    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+    for (int point_idx = 0; point_idx < pointcloud.num_points(); ++point_idx) {
       split_point_primitive(
-          pointcloud, &object->get_tfm(), point_idx, dim, pos, left_bounds, right_bounds);
+          pointcloud, &object.get_tfm(), point_idx, dim, pos, left_bounds, right_bounds);
     }
   }
 }
@@ -536,7 +527,7 @@ void BVHSpatialSplit::split_reference(const BVHBuild &builder,
                                       BVHReference &right,
                                       const BVHReference &ref,
                                       const int dim,
-                                      const float pos)
+                                      const float pos) const
 {
   /* Initialize bounding-boxes. */
   BoundBox left_bounds = BoundBox::empty;
@@ -546,19 +537,19 @@ void BVHSpatialSplit::split_reference(const BVHBuild &builder,
   const Object *ob = builder.objects[ref.prim_object()];
 
   if (ref.prim_type() & PRIMITIVE_TRIANGLE) {
-    Mesh *mesh = static_cast<Mesh *>(ob->get_geometry());
+    const Mesh &mesh = *static_cast<Mesh *>(ob->get_geometry());
     split_triangle_reference(ref, mesh, dim, pos, left_bounds, right_bounds);
   }
   else if (ref.prim_type() & PRIMITIVE_CURVE) {
-    Hair *hair = static_cast<Hair *>(ob->get_geometry());
+    const Hair &hair = *static_cast<Hair *>(ob->get_geometry());
     split_curve_reference(ref, hair, dim, pos, left_bounds, right_bounds);
   }
   else if (ref.prim_type() & PRIMITIVE_ANY_POINT) {
-    PointCloud *pointcloud = static_cast<PointCloud *>(ob->get_geometry());
+    const PointCloud &pointcloud = *static_cast<PointCloud *>(ob->get_geometry());
     split_point_reference(ref, pointcloud, dim, pos, left_bounds, right_bounds);
   }
   else {
-    split_object_reference(ob, dim, pos, left_bounds, right_bounds);
+    split_object_reference(*ob, dim, pos, left_bounds, right_bounds);
   }
 
   /* intersect with original bounds. */

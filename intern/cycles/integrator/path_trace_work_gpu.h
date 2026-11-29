@@ -24,9 +24,9 @@ struct KernelWorkTile;
  * This implementation suits best devices which have a lot of integrator states, such as GPU. */
 class PathTraceWorkGPU : public PathTraceWork {
  public:
-  PathTraceWorkGPU(Device *device,
-                   Film *film,
-                   DeviceScene *device_scene,
+  PathTraceWorkGPU(Device &device,
+                   Film &film,
+                   DeviceScene &device_scene,
                    const bool *cancel_requested_flag);
 
   void alloc_work_memory() override;
@@ -37,10 +37,10 @@ class PathTraceWorkGPU : public PathTraceWork {
                       const int samples_num,
                       const int sample_offset) override;
 
-  void copy_to_display(PathTraceDisplay *display,
+  void copy_to_display(PathTraceDisplay &display,
                        PassMode pass_mode,
                        const int num_samples) override;
-  void destroy_gpu_resources(PathTraceDisplay *display) override;
+  void destroy_gpu_resources(PathTraceDisplay &display) override;
 
   bool copy_render_buffers_from_device() override;
   bool copy_render_buffers_to_device() override;
@@ -87,15 +87,15 @@ class PathTraceWorkGPU : public PathTraceWork {
   int num_active_main_paths_paths();
 
   /* Check whether graphics interop can be used for the PathTraceDisplay update. */
-  bool should_use_graphics_interop(PathTraceDisplay *display);
+  bool should_use_graphics_interop(const PathTraceDisplay &display);
 
   /* Naive implementation of the `copy_to_display()` which performs film conversion on the
    * device, then copies pixels to the host and pushes them to the `display`. */
-  void copy_to_display_naive(PathTraceDisplay *display, PassMode pass_mode, const int num_samples);
+  void copy_to_display_naive(PathTraceDisplay &display, PassMode pass_mode, const int num_samples);
 
   /* Implementation of `copy_to_display()` which uses driver's OpenGL/GPU interoperability
    * functionality, avoiding copy of pixels to the host. */
-  bool copy_to_display_interop(PathTraceDisplay *display,
+  bool copy_to_display_interop(PathTraceDisplay &display,
                                PassMode pass_mode,
                                const int num_samples);
 
@@ -114,11 +114,11 @@ class PathTraceWorkGPU : public PathTraceWork {
   int shadow_catcher_count_possible_splits();
 
   /* Kernel properties. */
-  bool kernel_uses_sorting(DeviceKernel kernel);
-  bool kernel_creates_shadow_paths(DeviceKernel kernel);
-  bool kernel_creates_ao_paths(DeviceKernel kernel);
-  bool kernel_is_shadow_path(DeviceKernel kernel);
-  int kernel_max_active_main_path_index(DeviceKernel kernel);
+  bool kernel_uses_sorting(DeviceKernel kernel) const;
+  bool kernel_creates_shadow_paths(DeviceKernel kernel) const;
+  bool kernel_creates_ao_paths(DeviceKernel kernel) const;
+  bool kernel_is_shadow_path(DeviceKernel kernel) const;
+  int kernel_max_active_main_path_index(DeviceKernel kernel) const;
 
   /* Integrator queue. */
   unique_ptr<DeviceQueue> queue_;

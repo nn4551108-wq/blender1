@@ -14,7 +14,7 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device_noinline void svm_node_vector_transform(
     KernelGlobals kg,
-    ccl_private ShaderData *sd,
+    ccl_private const ShaderData &sd,
     ccl_private float *ccl_restrict stack,
     const ccl_global SVMNodeVectorTransform &ccl_restrict node)
 {
@@ -25,7 +25,7 @@ ccl_device_noinline void svm_node_vector_transform(
   const NodeVectorTransformConvertSpace to = node.convert_to;
 
   Transform tfm;
-  const bool is_object = (sd->object != OBJECT_NONE);
+  const bool is_object = (sd.object != OBJECT_NONE);
   const bool is_normal = (type == NODE_VECTOR_TRANSFORM_TYPE_NORMAL);
   const bool is_direction = (type == NODE_VECTOR_TRANSFORM_TYPE_VECTOR);
 
@@ -34,7 +34,7 @@ ccl_device_noinline void svm_node_vector_transform(
     if (to == NODE_VECTOR_TRANSFORM_CONVERT_SPACE_CAMERA) {
       if (is_normal) {
         tfm = kernel_data.cam.cameratoworld;
-        in = normalize(transform_direction_transposed(&tfm, in));
+        in = normalize(transform_direction_transposed(tfm, in));
       }
       else {
         tfm = kernel_data.cam.worldtocamera;
@@ -43,13 +43,13 @@ ccl_device_noinline void svm_node_vector_transform(
     }
     else if (to == NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT && is_object) {
       if (is_normal) {
-        object_inverse_normal_transform(kg, sd, &in);
+        object_inverse_normal_transform(kg, sd, in);
       }
       else if (is_direction) {
-        object_inverse_dir_transform(kg, sd, &in);
+        object_inverse_dir_transform(kg, sd, in);
       }
       else {
-        object_inverse_position_transform(kg, sd, &in);
+        object_inverse_position_transform(kg, &sd, &in);
       }
     }
   }
@@ -61,7 +61,7 @@ ccl_device_noinline void svm_node_vector_transform(
     {
       if (is_normal) {
         tfm = kernel_data.cam.worldtocamera;
-        in = normalize(transform_direction_transposed(&tfm, in));
+        in = normalize(transform_direction_transposed(tfm, in));
       }
       else {
         tfm = kernel_data.cam.cameratoworld;
@@ -70,13 +70,13 @@ ccl_device_noinline void svm_node_vector_transform(
     }
     if (to == NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT && is_object) {
       if (is_normal) {
-        object_inverse_normal_transform(kg, sd, &in);
+        object_inverse_normal_transform(kg, sd, in);
       }
       else if (is_direction) {
-        object_inverse_dir_transform(kg, sd, &in);
+        object_inverse_dir_transform(kg, sd, in);
       }
       else {
-        object_inverse_position_transform(kg, sd, &in);
+        object_inverse_position_transform(kg, &sd, &in);
       }
     }
   }
@@ -88,19 +88,19 @@ ccl_device_noinline void svm_node_vector_transform(
         is_object)
     {
       if (is_normal) {
-        object_normal_transform(kg, sd, &in);
+        object_normal_transform(kg, sd, in);
       }
       else if (is_direction) {
-        object_dir_transform(kg, sd, &in);
+        object_dir_transform(kg, sd, in);
       }
       else {
-        object_position_transform(kg, sd, &in);
+        object_position_transform(kg, sd, in);
       }
     }
     if (to == NODE_VECTOR_TRANSFORM_CONVERT_SPACE_CAMERA) {
       if (is_normal) {
         tfm = kernel_data.cam.cameratoworld;
-        in = normalize(transform_direction_transposed(&tfm, in));
+        in = normalize(transform_direction_transposed(tfm, in));
       }
       else {
         tfm = kernel_data.cam.worldtocamera;

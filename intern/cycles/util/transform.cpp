@@ -69,13 +69,13 @@ float4 transform_to_quat(const Transform &tfm)
   return qt;
 }
 
-static void transform_decompose(DecomposedTransform *decomp, const Transform *tfm)
+static void transform_decompose(DecomposedTransform &decomp, const Transform &tfm)
 {
   /* extract translation */
-  decomp->y = make_float4(tfm->x.w, tfm->y.w, tfm->z.w, 0.0f);
+  decomp.y = make_float4(tfm.x.w, tfm.y.w, tfm.z.w, 0.0f);
 
   /* extract rotation */
-  Transform M = *tfm;
+  Transform M = tfm;
   M.x.w = 0.0f;
   M.y.w = 0.0f;
   M.z.w = 0.0f;
@@ -110,17 +110,17 @@ static void transform_decompose(DecomposedTransform *decomp, const Transform *tf
     R = R * transform_scale(-1.0f, -1.0f, -1.0f);
   }
 
-  decomp->x = transform_to_quat(R);
+  decomp.x = transform_to_quat(R);
 
   /* extract scale and pack it */
   Transform scale = transform_inverse(R) * M;
-  decomp->y.w = scale.x.x;
-  decomp->z = make_float4(scale.x.y, scale.x.z, scale.y.x, scale.y.y);
-  decomp->w = make_float4(scale.y.z, scale.z.x, scale.z.y, scale.z.z);
+  decomp.y.w = scale.x.x;
+  decomp.z = make_float4(scale.x.y, scale.x.z, scale.y.x, scale.y.y);
+  decomp.w = make_float4(scale.y.z, scale.z.x, scale.z.y, scale.z.z);
 #else
-  float3 colx = transform_get_column(&M, 0);
-  float3 coly = transform_get_column(&M, 1);
-  float3 colz = transform_get_column(&M, 2);
+  float3 colx = transform_get_column(M, 0);
+  float3 coly = transform_get_column(M, 1);
+  float3 colz = transform_get_column(M, 2);
 
   /* extract scale and shear first */
   float3 scale;
@@ -138,20 +138,20 @@ static void transform_decompose(DecomposedTransform *decomp, const Transform *tf
   scale.z = len(colz);
   colz = safe_divide(colz, scale.z);
 
-  transform_set_column(&M, 0, colx);
-  transform_set_column(&M, 1, coly);
-  transform_set_column(&M, 2, colz);
+  transform_set_column(M, 0, colx);
+  transform_set_column(M, 1, coly);
+  transform_set_column(M, 2, colz);
 
   if (transform_negative_scale(M)) {
     scale *= -1.0f;
     M = M * transform_scale(-1.0f, -1.0f, -1.0f);
   }
 
-  decomp->x = transform_to_quat(M);
+  decomp.x = transform_to_quat(M);
 
-  decomp->y.w = scale.x;
-  decomp->z = make_float4(shear.z, shear.y, 0.0f, scale.y);
-  decomp->w = make_float4(shear.x, 0.0f, 0.0f, scale.z);
+  decomp.y.w = scale.x;
+  decomp.z = make_float4(shear.z, shear.y, 0.0f, scale.y);
+  decomp.w = make_float4(shear.x, 0.0f, 0.0f, scale.z);
 #endif
 }
 
@@ -161,7 +161,7 @@ void transform_motion_decompose(DecomposedTransform *decomp,
 {
   /* Decompose and correct rotation. */
   for (size_t i = 0; i < size; i++) {
-    transform_decompose(decomp + i, motion + i);
+    transform_decompose(decomp[i], motion[i]);
 
     if (i > 0) {
       /* Ensure rotation around shortest angle, negated quaternions are the same

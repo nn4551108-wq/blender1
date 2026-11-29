@@ -22,12 +22,11 @@ shadow_linking_light_eval_from_intersection(KernelGlobals kg,
                                             const float3 N,
                                             const uint32_t path_flag)
 {
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
-  const LightType type = LightType(klight->type);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+  const LightType type = LightType(klight.type);
 
-  return (type == LIGHT_SUN) ?
-             sun_light_eval_from_intersection(klight, ray.D) :
-             light_eval_from_intersection(kg, &isect, ray.P, ray.D, N, path_flag);
+  return (type == LIGHT_SUN) ? sun_light_eval_from_intersection(klight, ray.D) :
+                               light_eval_from_intersection(kg, isect, ray.P, ray.D, N, path_flag);
 }
 
 ccl_device_inline float shadow_linking_light_sample_mis_weight(
@@ -54,28 +53,28 @@ ccl_device_inline float shadow_linking_light_sample_mis_weight(
  * intersection corresponds to a point on an emitter. */
 ccl_device void shadow_linking_setup_ray_from_intersection(
     IntegratorState state,
-    ccl_private Ray *ccl_restrict ray,
-    const ccl_private Intersection *ccl_restrict isect)
+    ccl_private Ray &ccl_restrict ray,
+    const ccl_private Intersection &ccl_restrict isect)
 {
   /* The ray->tmin follows the value configured at the surface bounce.
    * it is the same for the continued main path and for this shadow ray. There is no need to push
    * it forward here. */
 
-  ray->tmax = isect->t;
+  ray.tmax = isect.t;
 
   /* Use the same self intersection primitives as the main path.
    * Those are copied to the dedicated storage from the main intersection after the surface bounce,
    * but before the main intersection is re-used to find light to trace a ray to. */
-  ray->self.object = INTEGRATOR_STATE(state, shadow_link, last_isect_object);
-  ray->self.prim = INTEGRATOR_STATE(state, shadow_link, last_isect_prim);
+  ray.self.object = INTEGRATOR_STATE(state, shadow_link, last_isect_object);
+  ray.self.prim = INTEGRATOR_STATE(state, shadow_link, last_isect_prim);
 
-  ray->self.light_object = isect->object;
-  ray->self.light_prim = isect->prim;
+  ray.self.light_object = isect.object;
+  ray.self.light_prim = isect.prim;
 }
 
 ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
                                            IntegratorState state,
-                                           ccl_private Ray &ccl_restrict ray,
+                                           ccl_private const Ray &ccl_restrict ray,
                                            ccl_private Intersection &ccl_restrict isect,
                                            ccl_private float &ccl_restrict light_weight,
                                            ccl_private float &mis_weight,
@@ -92,9 +91,9 @@ ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
     return SHADER_EVAL_EMPTY;
   }
 
-  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
+  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
 
-  if (!is_light_shader_visible_to_path(klight->shader_id, path_visibility, path_flag)) {
+  if (!is_light_shader_visible_to_path(klight.shader_id, path_visibility, path_flag)) {
     return false;
   }
 
@@ -104,8 +103,8 @@ ccl_device bool shadow_linking_shade_light(KernelGlobals kg,
 
   light_weight = light_eval.eval_fac * mis_weight *
                  INTEGRATOR_STATE(state, shadow_link, dedicated_light_weight);
-  light_group = object_lightgroup(kg, klight->object_id);
-  shader_id = klight->shader_id;
+  light_group = object_lightgroup(kg, klight.object_id);
+  shader_id = klight.shader_id;
 
   return SHADER_EVAL_OK;
 }
@@ -118,7 +117,7 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
                                                       ccl_private int &ccl_restrict shader_id)
 {
   ShaderDataTinyStorage emission_sd_storage;
-  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
 
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
@@ -126,7 +125,7 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
   integrate_surface_shader_setup(kg, state, emission_sd);
 
 #  ifdef __VOLUME__
-  if (emission_sd->shader_flag & SD_HAS_ONLY_VOLUME) {
+  if (emission_sd.shader_flag & SD_HAS_ONLY_VOLUME) {
     return SHADER_EVAL_EMPTY;
   }
 #  endif
@@ -135,8 +134,8 @@ ccl_device bool shadow_linking_shade_surface_emission(KernelGlobals kg,
       kg, state, path_visibility, path_flag, emission_sd);
 
   light_weight = mis_weight * INTEGRATOR_STATE(state, shadow_link, dedicated_light_weight);
-  light_group = object_lightgroup(kg, emission_sd->object);
-  shader_id = emission_sd->shader;
+  light_group = object_lightgroup(kg, emission_sd.object);
+  shader_id = emission_sd.shader;
 
   return SHADER_EVAL_OK;
 }
@@ -149,7 +148,7 @@ ccl_device void shadow_linking_shade(KernelGlobals kg, IntegratorState state)
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &ray);
+  integrator_state_read_ray(state, ray);
 
   float light_weight = 0.0f;
   float mis_weight = 1.0f;
@@ -181,14 +180,14 @@ ccl_device void shadow_linking_shade(KernelGlobals kg, IntegratorState state)
     return;
   }
 
-  shadow_linking_setup_ray_from_intersection(state, &ray, &isect);
+  shadow_linking_setup_ray_from_intersection(state, ray, isect);
 
   /* Branch off shadow kernel. */
   IntegratorShadowState shadow_state = integrate_direct_light_shadow_init_common(
-      kg, state, &ray, light_eval, light_group, 0, is_constant_light_shader);
+      kg, state, ray, light_eval, light_group, 0, is_constant_light_shader);
 
   if (!is_constant_light_shader) {
-    integrator_state_write_shadow_light_isect(shadow_state, &isect);
+    integrator_state_write_shadow_light_isect(shadow_state, isect);
   }
 
   /* The light is accumulated from the shade_surface kernel, which will make the clamping decision
@@ -225,9 +224,10 @@ ccl_device void shadow_linking_shade(KernelGlobals kg, IntegratorState state)
 
 #endif /* __SHADOW_LINKING__ */
 
-ccl_device void integrator_shade_dedicated_light(KernelGlobals kg,
-                                                 IntegratorState state,
-                                                 ccl_global float *ccl_restrict /*render_buffer*/)
+ccl_device void integrator_shade_dedicated_light(
+    KernelGlobals kg,
+    IntegratorState state,
+    ccl_global const float *ccl_restrict /*render_buffer*/)
 {
   PROFILING_INIT(kg, PROFILING_SHADE_DEDICATED_LIGHT);
 

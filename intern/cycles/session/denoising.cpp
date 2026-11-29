@@ -161,8 +161,8 @@ bool DenoiseImageLayer::match_channels(const std::vector<string> &channelnames,
 
 /* Denoise Task */
 
-DenoiseTask::DenoiseTask(Device *device, DenoiserPipeline *denoiser, const int frame)
-    : denoiser(denoiser), device(device), frame(frame), current_layer(0), buffers(device)
+DenoiseTask::DenoiseTask(Device &device, DenoiserPipeline &denoiser, const int frame)
+    : denoiser(&denoiser), device(&device), frame(frame), current_layer(0), buffers(&device)
 {
 }
 
@@ -276,7 +276,7 @@ bool DenoiseTask::exec()
     /* Copy denoised pixels from device. */
     buffers.buffer.copy_from_device();
 
-    float *result = buffers.buffer.data();
+    const float *result = buffers.buffer.data();
     float *out = image.pixels.data();
 
     const DenoiseImageLayer &layer = image.layers[current_layer];
@@ -402,7 +402,7 @@ bool DenoiseImage::parse_channels(const ImageSpec &in_spec, string &error)
 
 void DenoiseImage::read_pixels(const DenoiseImageLayer &layer,
                                const BufferParams &params,
-                               float *input_pixels)
+                               float *input_pixels) const
 {
   /* Pixels from center file have already been loaded into pixels.
    * We copy a subset into the device input buffer with channels reshuffled. */
@@ -465,14 +465,14 @@ bool DenoiseImage::read_previous_pixels(const DenoiseImageLayer &layer,
   return true;
 }
 
-bool DenoiseImage::read_pixels(ImageInput *in)
+bool DenoiseImage::read_pixels(ImageInput &in)
 {
   /* For multi-part EXR each subimage contains a pass, so we'll read them all. */
   const int num_subimages = in_spec.get_int_attribute("oiio:subimages", 1);
   vector<string> channelnames;
   vector<int> num_channels_subimage;
   for (int s = 0; s < num_subimages; s++) {
-    const ImageSpec spec = in->spec(s);
+    const ImageSpec spec = in.spec(s);
     num_channels_subimage.push_back(spec.nchannels);
     for (const string &name : spec.channelnames) {
       channelnames.push_back(name);
@@ -486,13 +486,13 @@ bool DenoiseImage::read_pixels(ImageInput *in)
   const int64_t xstride = int64_t(num_channels) * sizeof(float);
   size_t channel_offset = 0;
   for (size_t s = 0; s < num_channels_subimage.size(); s++) {
-    if (!in->read_image(s,
-                        0,
-                        0,
-                        num_channels_subimage[s],
-                        TypeDesc::FLOAT,
-                        pixels.data() + channel_offset,
-                        xstride))
+    if (!in.read_image(s,
+                       0,
+                       0,
+                       num_channels_subimage[s],
+                       TypeDesc::FLOAT,
+                       pixels.data() + channel_offset,
+                       xstride))
     {
       return false;
     }
@@ -500,7 +500,7 @@ bool DenoiseImage::read_pixels(ImageInput *in)
   }
 
   /* Update in_spec to reflect the flattened channel list for use in parse_channels. */
-  in->seek_subimage(0, 0);
+  in.seek_subimage(0, 0);
   in_spec.channelnames = channelnames;
   in_spec.nchannels = num_channels;
   in_spec.channelformats.clear();
@@ -526,7 +526,7 @@ bool DenoiseImage::load(const string &in_filepath, string &error)
   width = in_spec.width;
   height = in_spec.height;
 
-  if (!read_pixels(in.get())) {
+  if (!read_pixels(*in.get())) {
     error = "Failed to read image: " + in_filepath;
     return false;
   }
@@ -638,7 +638,8 @@ bool DenoiseImage::save_output(const string &out_filepath, string &error)
 
 /* File pattern handling and outer loop over frames */
 
-DenoiserPipeline::DenoiserPipeline(DeviceInfo &denoiser_device_info, const DenoiseParams &params)
+DenoiserPipeline::DenoiserPipeline(const DeviceInfo &denoiser_device_info,
+                                   const DenoiseParams &params)
 {
   /* Initialize task scheduler. */
   TaskScheduler::init();
@@ -651,7 +652,7 @@ DenoiserPipeline::DenoiserPipeline(DeviceInfo &denoiser_device_info, const Denoi
   device_cpu_info(cpu_devices);
   cpu_device = device_cpu_create(cpu_devices[0], device->stats, device->profiler, true);
 
-  denoiser = Denoiser::create(device.get(), cpu_device.get(), params, GraphicsInteropDevice());
+  denoiser = Denoiser::create(*device.get(), cpu_device.get(), params, GraphicsInteropDevice());
   if (denoiser) {
     denoiser->load_kernels(nullptr);
   }
@@ -682,7 +683,7 @@ bool DenoiserPipeline::run()
     }
 
     /* Execute task. */
-    DenoiseTask task(device.get(), this, frame);
+    DenoiseTask task(*device.get(), *this, frame);
     if (!task.load()) {
       error = task.error;
       return false;

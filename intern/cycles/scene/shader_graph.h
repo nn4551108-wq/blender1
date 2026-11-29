@@ -147,13 +147,13 @@ class ShaderNode : public Node {
   explicit ShaderNode(const NodeType &type);
   ShaderNode(const ShaderNode &other);
 
-  void create_inputs_outputs(const NodeType *type);
+  void create_inputs_outputs(const NodeType &type);
 
   /** Socket by name, which must exist. */
   ShaderInput *input(const char *name);
-  ShaderOutput *output(const char *name);
-  ShaderInput *input(ustring name);
-  ShaderOutput *output(ustring name);
+  ShaderOutput &output(const char *name);
+  ShaderInput &input(ustring name);
+  ShaderOutput &output(ustring name);
 
   /** Socket by name, null if there is none. */
   ShaderInput *find_input(const char *name);
@@ -162,13 +162,13 @@ class ShaderNode : public Node {
   ShaderOutput *find_output(ustring name);
 
   virtual ShaderNode &clone(ShaderGraph &graph) const = 0;
-  virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
-  virtual void global_attributes(Shader *shader, AttributeRequestSet *attributes);
+  virtual void attributes(Shader &shader, AttributeRequestSet &attributes);
+  virtual void global_attributes(const Shader &shader, AttributeRequestSet &attributes) const;
   virtual void compile(SVMCompiler &compiler) = 0;
   virtual void compile(OSLCompiler &compiler) = 0;
 
   /* Expand node into additional nodes. */
-  virtual void expand(ShaderGraph * /* graph */) {}
+  virtual void expand(ShaderGraph & /* graph */) {}
 
   /* ** Node optimization ** */
   /* Check whether the node can be replaced with single constant. */
@@ -177,7 +177,7 @@ class ShaderNode : public Node {
   /* Simplify settings used by artists to the ones which are simpler to
    * evaluate in the kernel but keep the final result unchanged.
    */
-  virtual void simplify_settings(Scene * /*scene*/) {};
+  virtual void simplify_settings(const Scene & /*scene*/) {};
 
   virtual bool has_surface_emission()
   {
@@ -203,15 +203,15 @@ class ShaderNode : public Node {
   {
     return false;
   }
-  virtual bool has_spatial_varying()
+  virtual bool has_spatial_varying() const
   {
     return false;
   }
-  virtual bool has_attribute_dependency()
+  virtual bool has_attribute_dependency() const
   {
     return false;
   }
-  virtual bool has_volume_support()
+  virtual bool has_volume_support() const
   {
     return false;
   }
@@ -264,7 +264,7 @@ class ShaderNode : public Node {
   }
 
   /* Get closure ID to which the node compiles into. */
-  virtual ClosureType get_closure_type()
+  virtual ClosureType get_closure_type() const
   {
     return CLOSURE_NONE_ID;
   }
@@ -278,7 +278,7 @@ class ShaderNode : public Node {
    * NOTE: If some node can't be de-duplicated for whatever reason it
    * is to be handled in the subclass.
    */
-  virtual bool equals(const ShaderNode &other);
+  virtual bool equals(const ShaderNode &other) const;
 
   /* Helps to avoid adding input link to the node after the node is already added to SVM. */
   bool added_to_svm = false;
@@ -361,14 +361,14 @@ class ShaderGraph : public NodeOwner {
   void connect(ShaderOutput *from, ShaderInput *to);
   void disconnect(ShaderOutput *from);
   void disconnect(ShaderInput *to);
-  void relink(ShaderInput *from, ShaderInput *to);
-  void relink(ShaderOutput *from, ShaderOutput *to);
-  void relink(ShaderNode *node, ShaderOutput *from, ShaderOutput *to);
+  void relink(ShaderInput &from, ShaderInput &to);
+  void relink(const ShaderOutput &from, ShaderOutput *to);
+  void relink(ShaderNode &node, const ShaderOutput &from, ShaderOutput *to);
 
   void remove_proxy_nodes();
   void compute_displacement_hash();
-  void simplify(Scene *scene);
-  void finalize(Scene *scene, bool do_bump = false, bool bump_in_object_space = false);
+  void simplify(Scene &scene);
+  void finalize(Scene &scene, bool do_bump = false, bool bump_in_object_space = false);
   bool has_volume_connected();
 
   int get_num_closures();
@@ -385,18 +385,18 @@ class ShaderGraph : public NodeOwner {
   }
 
   /* Create OSL node from class and add it to the shader graph. */
-  template<typename T, typename... Args> T *create_osl_node(void *node_memory, Args &&...args)
+  template<typename T, typename... Args> T &create_osl_node(void *node_memory, Args &&...args)
   {
     T *node_ptr = new (node_memory) T(args...);
     unique_ptr<T> node(node_ptr);
     this->add_node(std::move(node));
-    return node_ptr;
+    return *node_ptr;
   }
 
   /* Create node from node type and add it to the shader graph. */
-  ShaderNode *create_node(const NodeType *node_type)
+  ShaderNode *create_node(const NodeType &node_type)
   {
-    unique_ptr<Node> node = node_type->create(*node_type);
+    unique_ptr<Node> node = node_type.create(node_type);
     unique_ptr<ShaderNode> shader_node(static_cast<ShaderNode *>(node.release()));
     ShaderNode *shader_node_ptr = shader_node.get();
     this->add_node(std::move(shader_node));
@@ -408,21 +408,21 @@ class ShaderGraph : public NodeOwner {
 
   void add_node(unique_ptr<ShaderNode> &&node);
 
-  void find_dependencies(ShaderNodeSet &dependencies, ShaderInput *input);
+  void find_dependencies(ShaderNodeSet &dependencies, ShaderInput &input) const;
   void clear_nodes();
-  void copy_nodes(ShaderNodeSet &nodes, ShaderNodeMap &nnodemap);
+  void copy_nodes(const ShaderNodeSet &nodes, ShaderNodeMap &nnodemap);
 
-  void break_cycles(ShaderNode *node, vector<bool> &visited, vector<bool> &on_stack);
+  void break_cycles(ShaderNode &node, vector<bool> &visited, vector<bool> &on_stack);
   void bump_from_displacement(bool use_object_space);
   void refine_bump_nodes();
   void expand();
   void default_inputs(bool do_osl);
-  void transform_multi_closure(ShaderNode *node, ShaderOutput *weight_out, bool volume);
+  void transform_multi_closure(ShaderNode &node, ShaderOutput *weight_out, bool volume);
 
   /* Graph simplification routines. */
-  void clean(Scene *scene);
-  void constant_fold(Scene *scene);
-  void simplify_settings(Scene *scene);
+  void clean(Scene &scene);
+  void constant_fold(Scene &scene);
+  void simplify_settings(const Scene &scene);
   void deduplicate_nodes();
   void optimize_volume_output();
 };

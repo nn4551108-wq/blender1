@@ -62,7 +62,7 @@ template<typename NanoBuildT> class NanoToOpenVDBMask {
     return this->template processNode<NanoNode1, OpenNode1>(node);
   }
 
-  template<typename NanoLeafT> OpenNode0 *process(const NanoLeafT *node);
+  template<typename NanoLeafT> OpenNode0 *process(const NanoLeafT *node) const;
 };
 
 template<typename NanoBuildT>
@@ -102,12 +102,12 @@ template<typename T>
 template<typename SrcNodeT, typename DstNodeT>
 DstNodeT *NanoToOpenVDBMask<T>::processNode(const SrcNodeT *srcNode)
 {
-  DstNodeT *dstNode = new DstNodeT(); /* Un-initialized for fast construction. */
-  dstNode->setOrigin(srcNode->origin());
+  DstNodeT &dstNode = *new DstNodeT(); /* Un-initialized for fast construction. */
+  dstNode.setOrigin(srcNode->origin());
   const auto &childMask = srcNode->childMask();
-  const_cast<typename DstNodeT::NodeMaskType &>(dstNode->getValueMask()) = srcNode->valueMask();
-  const_cast<typename DstNodeT::NodeMaskType &>(dstNode->getChildMask()) = childMask;
-  auto *dstTable = const_cast<typename DstNodeT::UnionType *>(dstNode->getTable());
+  const_cast<typename DstNodeT::NodeMaskType &>(dstNode.getValueMask()) = srcNode->valueMask();
+  const_cast<typename DstNodeT::NodeMaskType &>(dstNode.getChildMask()) = childMask;
+  auto *dstTable = const_cast<typename DstNodeT::UnionType *>(dstNode.getTable());
   auto *srcData = srcNode->data();
   std::vector<std::pair<uint32_t, const typename SrcNodeT::ChildNodeType *>> childNodes;
   const auto childCount = childMask.countOn();
@@ -131,20 +131,20 @@ DstNodeT *NanoToOpenVDBMask<T>::processNode(const SrcNodeT *srcNode)
   nanovdb::forEach(0, childCount, 1, kernel);
 #  endif
 
-  return dstNode;
+  return &dstNode;
 }
 
 template<typename T>
 template<typename NanoLeafT>
 inline typename NanoToOpenVDBMask<T>::OpenNode0 *NanoToOpenVDBMask<T>::process(
-    const NanoLeafT *srcNode)
+    const NanoLeafT *srcNode) const
 {
   static_assert(std::is_same_v<NanoLeafT, NanoNode0>, "NanoToOpenVDBMask wrong leaf type");
-  OpenNode0 *dstNode = new OpenNode0(); /* Un-initialized for fast construction. */
-  dstNode->setOrigin(srcNode->origin());
-  dstNode->setValueMask(srcNode->valueMask());
+  OpenNode0 &dstNode = *new OpenNode0(); /* Un-initialized for fast construction. */
+  dstNode.setOrigin(srcNode->origin());
+  dstNode.setValueMask(srcNode->valueMask());
 
-  return dstNode;
+  return &dstNode;
 }
 
 struct NanoToOpenVDBMaskOp {

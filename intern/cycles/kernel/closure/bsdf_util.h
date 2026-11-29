@@ -401,16 +401,16 @@ ccl_device float3 ensure_valid_specular_reflection(const float3 Ng, const float3
 
 /* Do not call #ensure_valid_specular_reflection if the primitive type is curve or if the geometry
  * normal and the shading normal is the same. */
-ccl_device float3 maybe_ensure_valid_specular_reflection(ccl_private ShaderData *sd,
+ccl_device float3 maybe_ensure_valid_specular_reflection(ccl_private const ShaderData &sd,
                                                          const float3 N)
 {
-  if ((sd->shader_flag & SD_USE_BUMP_MAP_CORRECTION) == 0) {
+  if ((sd.shader_flag & SD_USE_BUMP_MAP_CORRECTION) == 0) {
     return N;
   }
-  if ((sd->type & PRIMITIVE_CURVE) || isequal(sd->Ng, N)) {
+  if ((sd.type & PRIMITIVE_CURVE) || isequal(sd.Ng, N)) {
     return N;
   }
-  return ensure_valid_specular_reflection(sd->Ng, sd->wi, N);
+  return ensure_valid_specular_reflection(sd.Ng, sd.wi, N);
 }
 
 /* Principled Hair albedo and absorption coefficients. */

@@ -48,7 +48,7 @@ template<typename T> class CacheHandle {
 
     ~Internal()
     {
-      limiter_.unregister(this);
+      limiter_.unregister(*this);
       delete_resource();
     }
 
@@ -134,12 +134,12 @@ template<typename T> class CacheLimiter {
   friend class CacheHandleGuard<T>;
 
   /* When handle is deleted. */
-  void unregister(typename CacheHandle<T>::Internal *handle)
+  void unregister(typename CacheHandle<T>::Internal &handle)
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (handle->in_lru_list_) {
-      lru_list_.erase(handle->lru_iterator_);
-      handle->in_lru_list_ = false;
+    if (handle.in_lru_list_) {
+      lru_list_.erase(handle.lru_iterator_);
+      handle.in_lru_list_ = false;
     }
   }
 

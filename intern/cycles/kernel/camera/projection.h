@@ -282,76 +282,76 @@ ccl_device float2 direction_to_equiangular_cubemap_face(const float3 dir)
   return make_float2(u, v);
 }
 
-ccl_device_inline float3 panorama_to_direction(ccl_constant KernelCamera *cam,
+ccl_device_inline float3 panorama_to_direction(ccl_constant KernelCamera &cam,
                                                const float u,
                                                float v)
 {
-  switch (cam->panorama_type) {
+  switch (cam.panorama_type) {
     case PANORAMA_EQUIRECTANGULAR:
-      return equirectangular_range_to_direction(u, v, cam->equirectangular_range);
+      return equirectangular_range_to_direction(u, v, cam.equirectangular_range);
     case PANORAMA_EQUIANGULAR_CUBEMAP_FACE:
       return equiangular_cubemap_face_to_direction(u, v);
     case PANORAMA_MIRRORBALL:
       return mirrorball_to_direction(u, v);
     case PANORAMA_FISHEYE_EQUIDISTANT:
-      return fisheye_equidistant_to_direction(u, v, cam->fisheye_fov);
+      return fisheye_equidistant_to_direction(u, v, cam.fisheye_fov);
     case PANORAMA_FISHEYE_LENS_POLYNOMIAL:
       return fisheye_lens_polynomial_to_direction(u,
                                                   v,
-                                                  cam->fisheye_lens_polynomial_bias,
-                                                  cam->fisheye_lens_polynomial_coefficients,
-                                                  cam->fisheye_fov,
-                                                  cam->sensorwidth,
-                                                  cam->sensorheight);
+                                                  cam.fisheye_lens_polynomial_bias,
+                                                  cam.fisheye_lens_polynomial_coefficients,
+                                                  cam.fisheye_fov,
+                                                  cam.sensorwidth,
+                                                  cam.sensorheight);
     case PANORAMA_CENTRAL_CYLINDRICAL:
-      return central_cylindrical_to_direction(u, v, cam->central_cylindrical_range);
+      return central_cylindrical_to_direction(u, v, cam.central_cylindrical_range);
     case PANORAMA_FISHEYE_EQUISOLID:
     default:
       return fisheye_equisolid_to_direction(
-          u, v, cam->fisheye_lens, cam->fisheye_fov, cam->sensorwidth, cam->sensorheight);
+          u, v, cam.fisheye_lens, cam.fisheye_fov, cam.sensorwidth, cam.sensorheight);
   }
 }
 
-ccl_device_inline float2 direction_to_panorama(ccl_constant KernelCamera *cam, const float3 dir)
+ccl_device_inline float2 direction_to_panorama(ccl_constant KernelCamera &cam, const float3 dir)
 {
-  switch (cam->panorama_type) {
+  switch (cam.panorama_type) {
     case PANORAMA_EQUIRECTANGULAR:
-      return direction_to_equirectangular_range(dir, cam->equirectangular_range);
+      return direction_to_equirectangular_range(dir, cam.equirectangular_range);
     case PANORAMA_EQUIANGULAR_CUBEMAP_FACE:
       return direction_to_equiangular_cubemap_face(dir);
     case PANORAMA_MIRRORBALL:
       return direction_to_mirrorball(dir);
     case PANORAMA_FISHEYE_EQUIDISTANT:
-      return direction_to_fisheye_equidistant(dir, cam->fisheye_fov);
+      return direction_to_fisheye_equidistant(dir, cam.fisheye_fov);
     case PANORAMA_FISHEYE_LENS_POLYNOMIAL:
       return direction_to_fisheye_lens_polynomial(dir,
-                                                  cam->fisheye_lens_polynomial_bias,
-                                                  cam->fisheye_lens_polynomial_coefficients,
-                                                  cam->sensorwidth,
-                                                  cam->sensorheight);
+                                                  cam.fisheye_lens_polynomial_bias,
+                                                  cam.fisheye_lens_polynomial_coefficients,
+                                                  cam.sensorwidth,
+                                                  cam.sensorheight);
     case PANORAMA_CENTRAL_CYLINDRICAL:
-      return direction_to_central_cylindrical(dir, cam->central_cylindrical_range);
+      return direction_to_central_cylindrical(dir, cam.central_cylindrical_range);
     case PANORAMA_FISHEYE_EQUISOLID:
     default:
       return direction_to_fisheye_equisolid(
-          dir, cam->fisheye_lens, cam->sensorwidth, cam->sensorheight);
+          dir, cam.fisheye_lens, cam.sensorwidth, cam.sensorheight);
   }
 }
 
-ccl_device_inline void spherical_stereo_transform(ccl_constant KernelCamera *cam,
-                                                  ccl_private float3 *P,
-                                                  ccl_private float3 *D)
+ccl_device_inline void spherical_stereo_transform(ccl_constant KernelCamera &cam,
+                                                  ccl_private float3 &P,
+                                                  ccl_private float3 &D)
 {
-  float interocular_offset = cam->interocular_offset;
+  float interocular_offset = cam.interocular_offset;
 
   /* Interocular offset of zero means either non stereo, or stereo without
    * spherical stereo. */
   kernel_assert(interocular_offset != 0.0f);
 
-  if (cam->pole_merge_angle_to > 0.0f) {
-    const float pole_merge_angle_from = cam->pole_merge_angle_from;
-    const float pole_merge_angle_to = cam->pole_merge_angle_to;
-    const float altitude = fabsf(safe_asinf((*D).z));
+  if (cam.pole_merge_angle_to > 0.0f) {
+    const float pole_merge_angle_from = cam.pole_merge_angle_from;
+    const float pole_merge_angle_to = cam.pole_merge_angle_to;
+    const float altitude = fabsf(safe_asinf((D).z));
     if (altitude > pole_merge_angle_to) {
       interocular_offset = 0.0f;
     }
@@ -364,18 +364,18 @@ ccl_device_inline void spherical_stereo_transform(ccl_constant KernelCamera *cam
   }
 
   const float3 up = make_float3(0.0f, 0.0f, 1.0f);
-  const float3 side = normalize(cross(*D, up));
+  const float3 side = normalize(cross(D, up));
   const float3 stereo_offset = side * interocular_offset;
 
-  *P += stereo_offset;
+  P += stereo_offset;
 
   /* Convergence distance is FLT_MAX in the case of parallel convergence mode,
    * no need to modify direction in this case either. */
-  const float convergence_distance = cam->convergence_distance;
+  const float convergence_distance = cam.convergence_distance;
 
   if (convergence_distance != FLT_MAX) {
-    const float3 screen_offset = convergence_distance * (*D);
-    *D = normalize(screen_offset - stereo_offset);
+    const float3 screen_offset = convergence_distance * (D);
+    D = normalize(screen_offset - stereo_offset);
   }
 }
 

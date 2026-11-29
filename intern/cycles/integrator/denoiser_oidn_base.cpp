@@ -15,7 +15,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-OIDNDenoiserBase::OIDNDenoiserBase(Denoiser *denoiser) : denoiser_(denoiser) {}
+OIDNDenoiserBase::OIDNDenoiserBase(Denoiser &denoiser) : denoiser_(&denoiser) {}
 
 OIDNFilter OIDNDenoiserBase::new_filter()
 {

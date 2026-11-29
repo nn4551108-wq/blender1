@@ -156,17 +156,17 @@ bool HIPDevice::check_peer_access(Device *peer_device)
     return false;
   }
 
-  HIPDevice *const peer_device_hip = static_cast<HIPDevice *>(peer_device);
+  HIPDevice &peer_device_hip = *static_cast<HIPDevice *>(peer_device);
 
   int can_access = 0;
-  hip_assert(hipDeviceCanAccessPeer(&can_access, hipDevice, peer_device_hip->hipDevice));
+  hip_assert(hipDeviceCanAccessPeer(&can_access, hipDevice, peer_device_hip.hipDevice));
   if (can_access == 0) {
     return false;
   }
 
   // Ensure array access over the link is possible as well (for 3D images)
   hip_assert(hipDeviceGetP2PAttribute(
-      &can_access, hipDevP2PAttrHipArrayAccessSupported, hipDevice, peer_device_hip->hipDevice));
+      &can_access, hipDevP2PAttrHipArrayAccessSupported, hipDevice, peer_device_hip.hipDevice));
   if (can_access == 0) {
     return false;
   }
@@ -174,7 +174,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
   // Enable peer access in both directions
   {
     const HIPContextScope scope(this);
-    hipError_t result = hipCtxEnablePeerAccess(peer_device_hip->hipContext, 0);
+    hipError_t result = hipCtxEnablePeerAccess(peer_device_hip.hipContext, 0);
     if (result != hipSuccess) {
       set_error(string_printf("Failed to enable peer access on HIP context (%s)",
                               hipewErrorString(result)));
@@ -182,7 +182,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
     }
   }
   {
-    const HIPContextScope scope(peer_device_hip);
+    const HIPContextScope scope(&peer_device_hip);
     hipError_t result = hipCtxEnablePeerAccess(hipContext, 0);
     if (result != hipSuccess) {
       set_error(string_printf("Failed to enable peer access on HIP context (%s)",
@@ -194,7 +194,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
   return true;
 }
 
-bool HIPDevice::use_adaptive_compilation()
+bool HIPDevice::use_adaptive_compilation() const
 {
   return DebugFlags().hip.adaptive_compile;
 }

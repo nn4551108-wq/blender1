@@ -24,15 +24,15 @@
 CCL_NAMESPACE_BEGIN
 
 /* Check whether given device is single (not a MultiDevice). */
-static bool is_single_device(const Device *device)
+static bool is_single_device(const Device &device)
 {
-  if (device->info.type == DEVICE_MULTI) {
+  if (device.info.type == DEVICE_MULTI) {
     /* Assume multi-device is never created with a single sub-device.
      * If one requests such configuration it should be checked on the session level. */
     return false;
   }
 
-  if (!device->info.multi_devices.empty()) {
+  if (!device.info.multi_devices.empty()) {
     /* Some configurations will use multi_devices, but keep the type of an individual device.
      * This does simplify checks for homogeneous setups, but here we really need a single device.
      */
@@ -44,13 +44,13 @@ static bool is_single_device(const Device *device)
 
 /* Find best suitable device to perform denoiser on. Will iterate over possible sub-devices of
  * multi-device. */
-static Device *find_best_device(Device *device,
+static Device *find_best_device(Device &device,
                                 const DenoiserType type,
                                 const GraphicsInteropDevice &interop_device)
 {
   Device *best_device = nullptr;
 
-  device->foreach_device([&](Device *sub_device) {
+  device.foreach_device([&](Device *sub_device) {
     if ((sub_device->info.denoisers & type) == 0) {
       return;
     }
@@ -115,7 +115,7 @@ bool use_dlss_denoiser(Device *denoiser_device, const DenoiseParams &params)
 #endif
 }
 
-DenoiseParams get_effective_denoise_params(Device *denoiser_device,
+DenoiseParams get_effective_denoise_params(Device &denoiser_device,
                                            Device *cpu_fallback_device,
                                            const DenoiseParams &params,
                                            const GraphicsInteropDevice &interop_device,
@@ -128,7 +128,7 @@ DenoiseParams get_effective_denoise_params(Device *denoiser_device,
   single_denoiser_device = nullptr;
   if (is_single_device(denoiser_device)) {
     /* Simple case: denoising happens on a single device. */
-    single_denoiser_device = denoiser_device;
+    single_denoiser_device = &denoiser_device;
   }
   else {
     /* Find best device from the ones which are proposed for denoising.
@@ -160,7 +160,7 @@ DenoiseParams get_effective_denoise_params(Device *denoiser_device,
   return effective_denoise_params;
 }
 
-unique_ptr<Denoiser> Denoiser::create(Device *denoiser_device,
+unique_ptr<Denoiser> Denoiser::create(Device &denoiser_device,
                                       Device *cpu_fallback_device,
                                       const DenoiseParams &params,
                                       const GraphicsInteropDevice &interop_device)

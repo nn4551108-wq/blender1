@@ -110,7 +110,7 @@ static void scene_init()
   else
 #endif
   {
-    xml_read_file(options.scene, options.filepath.c_str());
+    xml_read_file(*options.scene, options.filepath.c_str());
   }
 
   /* Camera width/height override? */
@@ -157,9 +157,9 @@ static void session_init()
   scene_init();
 
   /* add pass for output. */
-  Pass *pass = options.scene->create_node<Pass>();
-  pass->set_name(ustring(options.output_pass.c_str()));
-  pass->set_type(PASS_COMBINED);
+  Pass &pass = *options.scene->create_node<Pass>();
+  pass.set_name(ustring(options.output_pass.c_str()));
+  pass.set_type(PASS_COMBINED);
 
   options.session->reset(options.session_params, session_buffer_params());
   options.session->start();
@@ -178,7 +178,7 @@ static void session_exit()
 }
 
 #ifdef WITH_CYCLES_STANDALONE_GUI
-static void display_info(Progress &progress)
+static void display_info(const Progress &progress)
 {
   static double latency = 0.0;
   static double last = 0;
@@ -362,16 +362,16 @@ static void keyboard(unsigned char key)
 }
 #endif
 
-static void parse_int(OIIO::cspan<const char *> argv, int *i)
+static void parse_int(OIIO::cspan<const char *> argv, int &i)
 {
   assert(argv.size() == 2);
-  *i = atoi(argv[1]);
+  i = atoi(argv[1]);
 }
 
-static void parse_string(OIIO::cspan<const char *> argv, std::string *s)
+static void parse_string(OIIO::cspan<const char *> argv, std::string &s)
 {
   assert(argv.size() == 2);
-  *s = argv[1];
+  s = argv[1];
 }
 
 static void options_parse(const int argc, const char **argv)
@@ -412,39 +412,39 @@ static void options_parse(const int argc, const char **argv)
   ap.usage("cycles [options] file.xml");
   ap.arg("filename").hidden().action([&](auto argv) { options.filepath = argv[0]; });
   ap.arg("--device %s:DEVICE").help("Devices to use: " + device_names).action([&](auto argv) {
-    parse_string(argv, &devicename);
+    parse_string(argv, devicename);
   });
 #ifdef WITH_OSL
   ap.arg("--shadingsys %s:SHADINGSYSTEM")
       .help("Shading system to use: svm, osl")
-      .action([&](auto argv) { parse_string(argv, &ssname); });
+      .action([&](auto argv) { parse_string(argv, ssname); });
 #endif
   ap.arg("--background", &options.session_params.background)
       .help("Render in background, without user interface");
   ap.arg("--quiet", &options.quiet).help("In background mode, don't print progress messages");
   ap.arg("--samples %d:SAMPLES").help("Number of samples to render").action([&](auto argv) {
-    parse_int(argv, &options.session_params.samples);
+    parse_int(argv, options.session_params.samples);
   });
   ap.arg("--output %s:OUTPUT").help("File path to write output image").action([&](auto argv) {
-    parse_string(argv, &options.output_filepath);
+    parse_string(argv, options.output_filepath);
   });
   ap.arg("--threads %d:THREADS").help("CPU Rendering Threads").action([&](auto argv) {
-    parse_int(argv, &options.session_params.threads);
+    parse_int(argv, options.session_params.threads);
   });
   ap.arg("--width %d:WIDTH").help("Image width in pixelx").action([&](auto argv) {
-    parse_int(argv, &options.width);
+    parse_int(argv, options.width);
   });
   ap.arg("--height %d:HEIGHT").help("Image height in pixel").action([&](auto argv) {
-    parse_int(argv, &options.height);
+    parse_int(argv, options.height);
   });
   ap.arg("--tile-size %d:TILE_SIZE").help("Tile size in pixels").action([&](auto argv) {
-    parse_int(argv, &options.session_params.tile_size);
+    parse_int(argv, options.session_params.tile_size);
   });
   ap.arg("--list-devices", &list).help("List information about all available devices");
   ap.arg("--profile", &profile).help("Enable profile logging");
   ap.arg("--log-level %s:LEVEL")
       .help("Log verbosity: fatal, error, warning, info, stats, debug")
-      .action([&](auto argv) { parse_string(argv, &log_level); });
+      .action([&](auto argv) { parse_string(argv, log_level); });
   ap.arg("--help", &help).help("Print help message");
   ap.arg("--version", &version).help("Print version number");
 

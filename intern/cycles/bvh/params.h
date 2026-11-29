@@ -160,12 +160,12 @@ class BVHParams {
     return n * sah_node_cost;
   }
 
-  __forceinline bool small_enough_for_leaf(const int size, const int level)
+  __forceinline bool small_enough_for_leaf(const int size, const int level) const
   {
     return (size <= min_leaf_size || level >= MAX_DEPTH);
   }
 
-  bool use_motion_steps()
+  bool use_motion_steps() const
   {
     return num_motion_curve_steps > 0 || num_motion_triangle_steps > 0 ||
            num_motion_point_steps > 0;

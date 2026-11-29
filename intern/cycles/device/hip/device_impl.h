@@ -49,7 +49,7 @@ class HIPDevice : public GPUDevice {
 
   bool check_peer_access(Device *peer_device) override;
 
-  bool use_adaptive_compilation();
+  bool use_adaptive_compilation() const;
 
   string compile_kernel_get_common_cflags(uint64_t kernel_features);
 

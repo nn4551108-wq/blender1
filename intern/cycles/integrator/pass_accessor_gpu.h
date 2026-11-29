@@ -15,7 +15,7 @@ class DeviceQueue;
 /* Pass accessor implementation for GPU side. */
 class PassAccessorGPU : public PassAccessor {
  public:
-  PassAccessorGPU(DeviceQueue *queue,
+  PassAccessorGPU(DeviceQueue &queue,
                   const PassAccessInfo &pass_access_info,
                   const float exposure,
                   int num_samples);

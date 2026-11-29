@@ -24,7 +24,7 @@ void Profiler::run()
   auto start_time = std::chrono::system_clock::now();
   while (!do_stop_worker) {
     thread_scoped_lock lock(mutex);
-    for (ProfilingState *state : states) {
+    for (const ProfilingState *state : states) {
       const uint32_t cur_event = state->event;
       const int32_t cur_shader = state->shader;
       const int32_t cur_object = state->object;
@@ -130,7 +130,7 @@ void Profiler::remove_state(ProfilingState *state)
   }
 }
 
-uint64_t Profiler::get_event(ProfilingEvent event)
+uint64_t Profiler::get_event(ProfilingEvent event) const
 {
   assert(worker == nullptr);
   if (event_samples.empty()) {
@@ -140,7 +140,7 @@ uint64_t Profiler::get_event(ProfilingEvent event)
   return event_samples[event];
 }
 
-bool Profiler::get_shader(const int shader, uint64_t &samples, uint64_t &hits)
+bool Profiler::get_shader(const int shader, uint64_t &samples, uint64_t &hits) const
 {
   assert(worker == nullptr);
   if (shader_samples.empty()) {
@@ -157,7 +157,7 @@ bool Profiler::get_shader(const int shader, uint64_t &samples, uint64_t &hits)
   return true;
 }
 
-bool Profiler::get_object(const int object, uint64_t &samples, uint64_t &hits)
+bool Profiler::get_object(const int object, uint64_t &samples, uint64_t &hits) const
 {
   assert(worker == nullptr);
   if (object_samples.empty()) {

@@ -45,10 +45,10 @@ class PathTrace {
  public:
   /* Render scheduler is used to report timing information and access things like start/finish
    * sample. */
-  PathTrace(Device *device,
+  PathTrace(Device &device,
             Device *denoise_device,
-            Film *film,
-            DeviceScene *device_scene,
+            Film &film,
+            DeviceScene &device_scene,
             RenderScheduler &render_scheduler,
             TileManager &tile_manager);
   ~PathTrace();
@@ -66,7 +66,7 @@ class PathTrace {
   /* Check whether now it is a good time to reset rendering.
    * Used to avoid very often resets in the viewport, giving it a chance to draw intermediate
    * render result. */
-  bool ready_to_reset();
+  bool ready_to_reset() const;
 
   void reset(const BufferParams &full_params,
              const BufferParams &big_tile_params,
@@ -80,7 +80,7 @@ class PathTrace {
    *
    * The path tracer writes to this object, and then at a convenient moment runs
    * progress_update_cb() callback. */
-  void set_progress(Progress *progress);
+  void set_progress(Progress &progress);
 
   /* NOTE: This is a blocking call. Meaning, it will not return until given number of samples are
    * rendered (or until rendering is requested to be canceled). */
@@ -128,11 +128,11 @@ class PathTrace {
 
   /* Copy happens via CPU side buffer: data will be copied from every device of the path trace, and
    * the data will be copied to the device of the given render buffers. */
-  void copy_to_render_buffers(RenderBuffers *render_buffers);
+  void copy_to_render_buffers(RenderBuffers &render_buffers);
 
   /* Copy happens via CPU side buffer: data will be copied from the device of the given render
    * buffers and will be copied to all devices of the path trace. */
-  void copy_from_render_buffers(RenderBuffers *render_buffers);
+  void copy_from_render_buffers(RenderBuffers &render_buffers);
 
   /* Copy render buffers of the big tile from the device to host.
    * Return true if all copies are successful. */
@@ -155,7 +155,8 @@ class PathTrace {
                               const PassAccessor::Destination &destination);
 
   /* Set pass data for baking. */
-  bool set_render_tile_pixels(PassAccessor &pass_accessor, const PassAccessor::Source &source);
+  bool set_render_tile_pixels(const PassAccessor &pass_accessor,
+                              const PassAccessor::Source &source);
 
   /* Check whether denoiser was run and denoised passes are available. */
   bool has_denoised_result() const;
@@ -212,7 +213,7 @@ class PathTrace {
    * Note that some steps might modify the work, forcing some steps to happen within this iteration
    * of rendering. */
   void init_render_buffers(const RenderWork &render_work);
-  void path_trace(RenderWork &render_work);
+  void path_trace(const RenderWork &render_work);
   void adaptive_sample(RenderWork &render_work);
   void denoise(const RenderWork &render_work);
   void denoise_volume_guiding_buffers(const RenderWork &render_work, const bool has_volume);
@@ -232,11 +233,11 @@ class PathTrace {
   void guiding_prepare_structures();
 
   /* Get number of samples in the current state of the render buffers. */
-  int get_num_samples_in_buffer();
+  int get_num_samples_in_buffer() const;
 
   /* Check whether user requested to cancel rendering, so that path tracing is to be finished as
    * soon as possible. */
-  bool is_cancel_requested();
+  bool is_cancel_requested() const;
 
   /* Write the big tile render buffer via the write callback. */
   void tile_buffer_write();

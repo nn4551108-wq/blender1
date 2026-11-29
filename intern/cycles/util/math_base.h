@@ -322,12 +322,12 @@ ccl_device_forceinline bool isfinite_safe(const float f)
   return isfinite(f);
 }
 #else
-template<typename T> ccl_device_inline uint pointer_pack_to_uint_0(T *ptr)
+template<typename T> ccl_device_inline uint pointer_pack_to_uint_0(const T *ptr)
 {
   return ((uint64_t)ptr) & 0xFFFFFFFF;
 }
 
-template<typename T> ccl_device_inline uint pointer_pack_to_uint_1(T *ptr)
+template<typename T> ccl_device_inline uint pointer_pack_to_uint_1(const T *ptr)
 {
   return (((uint64_t)ptr) >> 32) & 0xFFFFFFFF;
 }

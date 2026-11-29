@@ -89,9 +89,9 @@ ccl_device_forceinline bool curve_ribbon_accept(KernelGlobals kg,
   if (!(kernel_data_fetch(object_flag, object) & SD_OBJECT_TRANSFORM_APPLIED)) {
     float3 idir;
 #  if defined(__METALRT_MOTION__)
-    bvh_instance_motion_push(nullptr, object, ray, &ray_P, &ray_D, &idir);
+    bvh_instance_motion_push(nullptr, object, *ray, ray_P, ray_D, idir);
 #  else
-    bvh_instance_push(nullptr, object, ray, &ray_P, &ray_D, &idir);
+    bvh_instance_push(nullptr, object, *ray, ray_P, ray_D, idir);
 #  endif
   }
 
@@ -140,9 +140,9 @@ ccl_device_forceinline float curve_ribbon_v(KernelGlobals kg,
   if (!(kernel_data_fetch(object_flag, object) & SD_OBJECT_TRANSFORM_APPLIED)) {
     float3 idir;
 #  if defined(__METALRT_MOTION__)
-    bvh_instance_motion_push(nullptr, object, ray, &ray_P, &ray_D, &idir);
+    bvh_instance_motion_push(nullptr, object, *ray, ray_P, ray_D, idir);
 #  else
-    bvh_instance_push(nullptr, object, ray, &ray_P, &ray_D, &idir);
+    bvh_instance_push(nullptr, object, *ray, ray_P, ray_D, idir);
 #  endif
   }
 

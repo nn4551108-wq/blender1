@@ -20,13 +20,15 @@ SceneAttributes::SceneAttributes() : Node(get_node_type()) {}
 
 SceneAttributes::~SceneAttributes() = default;
 
-void SceneAttributes::device_update(Device * /*device*/, DeviceScene *dscene, Scene * /*scene*/)
+void SceneAttributes::device_update(const Device & /*device*/,
+                                    DeviceScene &dscene,
+                                    const Scene & /*scene*/)
 {
   if (!is_modified()) {
     return;
   }
-  dscene->data.scene_time.time = time;
-  dscene->data.scene_time.frame = frame;
+  dscene.data.scene_time.time = time;
+  dscene.data.scene_time.frame = frame;
 
   clear_modified();
 }
@@ -41,13 +43,13 @@ void SceneAttributes::clear_modified()
   Node::clear_modified();
 }
 
-void SceneAttributes::device_free(Device * /*unused*/,
-                                  DeviceScene * /*udscene*/,
-                                  bool /*force_free*/)
+void SceneAttributes::device_free(const Device & /*unused*/,
+                                  const DeviceScene & /*udscene*/,
+                                  bool /*force_free*/) const
 {
 }
 
-void SceneAttributes::tag_update(Scene * /*scene*/, const uint32_t flag)
+void SceneAttributes::tag_update(const Scene & /*scene*/, const uint32_t flag)
 {
   if (flag == UPDATE_ALL) {
     tag_modified();

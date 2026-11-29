@@ -126,7 +126,7 @@ class NamedSampleCountStats {
  public:
   NamedSampleCountStats();
 
-  string full_report(const int indent_level = 0);
+  string full_report(const int indent_level = 0) const;
   void add(const ustring &name, const uint64_t samples, const uint64_t hits);
 
   using entry_map = unordered_map<ustring, NamedSampleCountPair>;
@@ -177,7 +177,7 @@ class ImageStats {
   ImageStats();
 
   /* Generate full human-readable report. */
-  string full_report(const int indent_level = 0);
+  string full_report(const int indent_level = 0) const;
 
   /* Full image statistics. */
   NamedSizeStats full_images;
@@ -201,7 +201,7 @@ class RenderStats {
   string full_report();
 
   /* Collect kernel sampling information from Stats. */
-  void collect_profiling(Scene *scene, Profiler &prof);
+  void collect_profiling(const Scene &scene, const Profiler &prof);
 
   bool has_profiling;
 

@@ -23,7 +23,7 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device bool svm_raycast(KernelGlobals kg,
                             ConstIntegratorState /*state*/,
-                            ccl_private ShaderData *sd,
+                            ccl_private const ShaderData &sd,
                             const float3 position,
                             const float3 direction,
                             const float distance,
@@ -32,7 +32,7 @@ ccl_device bool svm_raycast(KernelGlobals kg,
                             ccl_private ShaderData &hit_sd)
 {
   /* Early out if no sampling needed. */
-  if (distance <= 0.0f || sd->object == OBJECT_NONE) {
+  if (distance <= 0.0f || sd.object == OBJECT_NONE) {
     return false;
   }
 
@@ -46,10 +46,10 @@ ccl_device bool svm_raycast(KernelGlobals kg,
   if (bump_filter_width > 0.0f) {
     /* If evaluating for bump mapping at a shifted position, increase min distance by slightly more
      * than the shift distance to avoid self intersections. */
-    tmin = bump_filter_width * sd->dP * 1.1f;
+    tmin = bump_filter_width * sd.dP * 1.1f;
   }
   else {
-    avoid_self_intersection = isequal(position, sd->P);
+    avoid_self_intersection = isequal(position, sd.P);
   }
 
   /* Create ray. */
@@ -58,9 +58,9 @@ ccl_device bool svm_raycast(KernelGlobals kg,
   ray.D = direction;
   ray.tmin = tmin;
   ray.tmax = distance;
-  ray.time = sd->time;
-  ray.self.object = avoid_self_intersection ? sd->object : OBJECT_NONE;
-  ray.self.prim = avoid_self_intersection ? sd->prim : PRIM_NONE;
+  ray.time = sd.time;
+  ray.self.object = avoid_self_intersection ? sd.object : OBJECT_NONE;
+  ray.self.prim = avoid_self_intersection ? sd.prim : PRIM_NONE;
   ray.self.light_object = OBJECT_NONE;
   ray.self.light_prim = PRIM_NONE;
   ray.dP = differential_zero_compact();
@@ -69,7 +69,7 @@ ccl_device bool svm_raycast(KernelGlobals kg,
   Intersection isect;
   if (only_local) {
     LocalIntersection local_isect;
-    scene_intersect_local(kg, ray, &local_isect, sd->object, nullptr, 1);
+    scene_intersect_local(kg, ray, &local_isect, sd.object, nullptr, 1);
     if (local_isect.num_hits == 0) {
       return false;
     }
@@ -81,7 +81,7 @@ ccl_device bool svm_raycast(KernelGlobals kg,
     }
   }
 
-  shader_setup_from_ray(kg, &hit_sd, &ray, &isect);
+  shader_setup_from_ray(kg, hit_sd, ray, isect);
 
   return true;
 }
@@ -90,13 +90,13 @@ ccl_device_inline void svm_raycast_attr_eval_and_store(
     KernelGlobals kg,
     ccl_private float *stack,
     ccl_global const SVMNodeAttr &attribute_node,
-    ccl_private ShaderData &hit_sd)
+    ccl_private const ShaderData &hit_sd)
 {
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
-  const AttributeDescriptor desc = svm_node_attr_init(kg, &hit_sd, attribute_node, &type);
+  const AttributeDescriptor desc = svm_node_attr_init(kg, hit_sd, attribute_node, type);
 
   const float3 data = svm_node_attr_surface_eval<float3>(
-      kg, &hit_sd, stack, attribute_node, type, desc);
+      kg, hit_sd, stack, attribute_node, type, desc);
   svm_node_attr_store(type, stack, attribute_node.out_offset, data);
 }
 
@@ -108,7 +108,7 @@ ccl_device_noinline
 #  endif
     int svm_node_raycast(KernelGlobals kg,
                          ConstIntegratorGenericState state,
-                         ccl_private ShaderData *sd,
+                         ccl_private const ShaderData &sd,
                          ccl_private float *ccl_restrict stack,
                          const ccl_global SVMNodeRaycast &ccl_restrict node,
                          int offset)
@@ -139,7 +139,7 @@ ccl_device_noinline
                     hit_sd))
     {
       is_hit = 1.0f;
-      is_self_hit = (sd->object == hit_sd.object) ? 1.0f : 0.0f;
+      is_self_hit = (sd.object == hit_sd.object) ? 1.0f : 0.0f;
       hit_distance = hit_sd.ray_length;
       hit_position = position + direction * hit_distance;
       hit_normal = hit_sd.N;
@@ -149,7 +149,7 @@ ccl_device_noinline
         (void)node_type;
         kernel_assert(node_type == NODE_ATTR);
 
-        const ccl_global auto &attribute_node = svm_node_get<SVMNodeAttr>(kg, &offset);
+        const ccl_global auto &attribute_node = svm_node_get<SVMNodeAttr>(kg, offset);
         svm_raycast_attr_eval_and_store(kg, stack, attribute_node, hit_sd);
       }
     }
@@ -161,7 +161,7 @@ ccl_device_noinline
       (void)node_type;
       kernel_assert(node_type == NODE_ATTR);
 
-      const ccl_global auto &attribute_node = svm_node_get<SVMNodeAttr>(kg, &offset);
+      const ccl_global auto &attribute_node = svm_node_get<SVMNodeAttr>(kg, offset);
       svm_node_attr_store(
           attribute_node.output_type, stack, attribute_node.out_offset, make_zero<float3>());
     }

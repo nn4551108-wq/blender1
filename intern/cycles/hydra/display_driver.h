@@ -16,7 +16,7 @@ HDCYCLES_NAMESPACE_OPEN_SCOPE
 
 class HdCyclesDisplayDriver final : public CCL_NS::DisplayDriver {
  public:
-  HdCyclesDisplayDriver(HdCyclesSession *renderParam, Hgi *hgi);
+  HdCyclesDisplayDriver(HdCyclesSession &renderParam, Hgi *hgi);
   ~HdCyclesDisplayDriver() override;
 
  private:
@@ -32,7 +32,7 @@ class HdCyclesDisplayDriver final : public CCL_NS::DisplayDriver {
   CCL_NS::half4 *map_texture_buffer() override;
   void unmap_texture_buffer() override;
 
-  GraphicsInteropDevice graphics_interop_get_device() override;
+  GraphicsInteropDevice graphics_interop_get_device() const override;
   void graphics_interop_update_buffer() override;
 
   void graphics_interop_activate() override;

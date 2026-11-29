@@ -36,49 +36,49 @@ ccl_device Spectrum bsdf_burley_get_intensity(const float roughness,
   return make_spectrum(M_1_PI_F * NdotL * mix(1.0f, F90, fl) * mix(1.0f, F90, fv));
 }
 
-ccl_device int bsdf_burley_setup(ccl_private BurleyBsdf *bsdf, const float roughness)
+ccl_device int bsdf_burley_setup(ccl_private BurleyBsdf &bsdf, const float roughness)
 {
-  bsdf->type = CLOSURE_BSDF_BURLEY_ID;
-  bsdf->roughness = saturatef(roughness);
+  bsdf.type = CLOSURE_BSDF_BURLEY_ID;
+  bsdf.roughness = saturatef(roughness);
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
-ccl_device Spectrum bsdf_burley_eval(ccl_private const ShaderClosure *sc,
+ccl_device Spectrum bsdf_burley_eval(ccl_private const ShaderClosure &sc,
                                      const float3 wi,
                                      const float3 wo,
-                                     ccl_private float *pdf)
+                                     ccl_private float &pdf)
 {
-  ccl_private const BurleyBsdf *bsdf = (ccl_private const BurleyBsdf *)sc;
+  ccl_private const BurleyBsdf &bsdf = (ccl_private const BurleyBsdf &)sc;
 
-  const float cosNO = dot(bsdf->N, wo);
+  const float cosNO = dot(bsdf.N, wo);
   if (cosNO > 0.0f) {
-    *pdf = cosNO * M_1_PI_F;
-    return bsdf_burley_get_intensity(bsdf->roughness, bsdf->N, wi, wo);
+    pdf = cosNO * M_1_PI_F;
+    return bsdf_burley_get_intensity(bsdf.roughness, bsdf.N, wi, wo);
   }
-  *pdf = 0.0f;
+  pdf = 0.0f;
   return zero_spectrum();
 }
 
-ccl_device int bsdf_burley_sample(ccl_private const ShaderClosure *sc,
+ccl_device int bsdf_burley_sample(ccl_private const ShaderClosure &sc,
                                   float3 Ng,
                                   float3 wi,
                                   float2 rand,
-                                  ccl_private Spectrum *eval,
-                                  ccl_private float3 *wo,
-                                  ccl_private float *pdf)
+                                  ccl_private Spectrum &eval,
+                                  ccl_private float3 &wo,
+                                  ccl_private float &pdf)
 {
-  ccl_private const BurleyBsdf *bsdf = (ccl_private const BurleyBsdf *)sc;
-  float3 N = bsdf->N;
+  ccl_private const BurleyBsdf &bsdf = (ccl_private const BurleyBsdf &)sc;
+  float3 N = bsdf.N;
 
   // distribution over the hemisphere
   sample_cos_hemisphere(N, rand, wo, pdf);
 
-  if (dot(Ng, *wo) > 0.0f) {
-    *eval = bsdf_burley_get_intensity(bsdf->roughness, bsdf->N, wi, *wo);
+  if (dot(Ng, wo) > 0.0f) {
+    eval = bsdf_burley_get_intensity(bsdf.roughness, bsdf.N, wi, wo);
   }
   else {
-    *pdf = 0.0f;
-    *eval = zero_spectrum();
+    pdf = 0.0f;
+    eval = zero_spectrum();
   }
   return LABEL_REFLECT | LABEL_DIFFUSE;
 }

@@ -141,7 +141,7 @@ ccl_device_inline float to_phi(const float gamma, const float b)
   }
   float sin_gamma;
   float cos_gamma;
-  fast_sincosf(gamma, &sin_gamma, &cos_gamma);
+  fast_sincosf(gamma, sin_gamma, cos_gamma);
   return atan2f(b * sin_gamma, cos_gamma);
 }
 
@@ -152,7 +152,7 @@ ccl_device_inline float to_gamma(const float phi, const float b)
   }
   float sin_phi;
   float cos_phi;
-  fast_sincosf(phi, &sin_phi, &cos_phi);
+  fast_sincosf(phi, sin_phi, cos_phi);
   return atan2f(sin_phi, b * cos_phi);
 }
 
@@ -165,7 +165,7 @@ ccl_device_inline float phi_to_h(const float phi, const float b, const float3 wi
   }
 
   float sin_gamma, cos_gamma;
-  fast_sincosf(to_gamma(phi, b), &sin_gamma, &cos_gamma);
+  fast_sincosf(to_gamma(phi, b), sin_gamma, cos_gamma);
   const float2 sin_cos_phi_i = sincos_phi(wi);
   return -sin_cos_phi_i.y * sin_gamma + b * sin_cos_phi_i.x * cos_gamma;
 }
@@ -185,7 +185,7 @@ ccl_device_inline float d_gamma_d_h(const float2 sincos_phi_i, const float gamma
   }
 
   float sin_gamma, cos_gamma;
-  fast_sincosf(gamma, &sin_gamma, &cos_gamma);
+  fast_sincosf(gamma, sin_gamma, cos_gamma);
   return safe_divide(1.0f, sincos_phi_i.y * cos_gamma + b * sincos_phi_i.x * sin_gamma);
 }
 
@@ -195,7 +195,7 @@ ccl_device_inline float2 to_point(const float gamma, const float b)
 {
   float sin_gamma;
   float cos_gamma;
-  fast_sincosf(gamma, &sin_gamma, &cos_gamma);
+  fast_sincosf(gamma, sin_gamma, cos_gamma);
   return make_float2(sin_gamma, b * cos_gamma);
 }
 
@@ -209,8 +209,8 @@ ccl_device_inline float3 sphg_dir(const float theta, const float gamma, const fl
   float sin_phi;
   float cos_phi;
 
-  fast_sincosf(theta, &sin_theta, &cos_theta);
-  fast_sincosf(gamma, &sin_gamma, &cos_gamma);
+  fast_sincosf(theta, sin_theta, cos_theta);
+  fast_sincosf(gamma, sin_gamma, cos_gamma);
 
   if (is_circular(b) || fabsf(cos_gamma) < 1e-6f) {
     sin_phi = sin_gamma;
@@ -230,79 +230,79 @@ ccl_device_inline float arc_length(const float e2, const float gamma)
   return e2 == 0 ? 1.0f : sqrtf(1.0f - e2 * sqr(sinf(gamma)));
 }
 
-ccl_device_inline bool is_nearfield(const ccl_private HuangHairBSDF *bsdf)
+ccl_device_inline bool is_nearfield(const ccl_private HuangHairBSDF &bsdf)
 {
-  return bsdf->extra->radius > bsdf->extra->pixel_coverage;
+  return bsdf.extra->radius > bsdf.extra->pixel_coverage;
 }
 
 /** \} */
 
 #ifdef __HAIR__
 /* Set up the hair closure. */
-ccl_device int bsdf_hair_huang_setup(ccl_private ShaderData *sd,
-                                     ccl_private HuangHairBSDF *bsdf,
+ccl_device int bsdf_hair_huang_setup(ccl_private ShaderData &sd,
+                                     ccl_private HuangHairBSDF &bsdf,
                                      const uint32_t path_flag)
 {
-  bsdf->type = CLOSURE_BSDF_HAIR_HUANG_ID;
+  bsdf.type = CLOSURE_BSDF_HAIR_HUANG_ID;
 
-  bsdf->roughness = clamp(bsdf->roughness, 0.001f, 1.0f);
+  bsdf.roughness = clamp(bsdf.roughness, 0.001f, 1.0f);
 
   /* Negate to keep it consistent with principled hair BSDF. */
-  bsdf->tilt = -bsdf->tilt;
+  bsdf.tilt = -bsdf.tilt;
 
   /* Compute local frame. The Y axis is aligned with the curve tangent; the X axis is perpendicular
    * to the ray direction for circular cross-sections, or aligned with the major axis for
    * elliptical cross-sections. */
-  bsdf->extra->Y = safe_normalize(sd->dPdu);
-  const float3 X = safe_normalize(cross(sd->dPdu, sd->wi));
+  bsdf.extra->Y = safe_normalize(sd.dPdu);
+  const float3 X = safe_normalize(cross(sd.dPdu, sd.wi));
 
   /* h from -1..0..1 means the rays goes from grazing the hair, to hitting it at the center, to
    * grazing the other edge. This is the cosine of the angle between `sd->N` and `X`. */
-  bsdf->h = ((sd->type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd->v : -dot(X, sd->N);
+  bsdf.h = ((sd.type & PRIMITIVE_CURVE) == PRIMITIVE_CURVE_RIBBON) ? -sd.v : -dot(X, sd.N);
 
-  kernel_assert(fabsf(bsdf->h) < 1.0f + 1e-4f);
-  kernel_assert(isfinite_safe(bsdf->h));
+  kernel_assert(fabsf(bsdf.h) < 1.0f + 1e-4f);
+  kernel_assert(isfinite_safe(bsdf.h));
 
-  if (bsdf->aspect_ratio != 1.0f && (sd->type & PRIMITIVE_CURVE)) {
+  if (bsdf.aspect_ratio != 1.0f && (sd.type & PRIMITIVE_CURVE)) {
     /* Adjust `bsdf->N` to be orthogonal to `sd->dPdu`. */
-    bsdf->N = safe_normalize(cross(sd->dPdu, safe_normalize(cross(bsdf->N, sd->dPdu))));
+    bsdf.N = safe_normalize(cross(sd.dPdu, safe_normalize(cross(bsdf.N, sd.dPdu))));
     /* Align local frame with the curve normal. */
-    if (bsdf->aspect_ratio > 1.0f) {
+    if (bsdf.aspect_ratio > 1.0f) {
       /* Switch major and minor axis. */
-      bsdf->aspect_ratio = 1.0f / bsdf->aspect_ratio;
-      const float3 minor_axis = safe_normalize(cross(sd->dPdu, bsdf->N));
-      bsdf->N = safe_normalize(cross(minor_axis, sd->dPdu));
+      bsdf.aspect_ratio = 1.0f / bsdf.aspect_ratio;
+      const float3 minor_axis = safe_normalize(cross(sd.dPdu, bsdf.N));
+      bsdf.N = safe_normalize(cross(minor_axis, sd.dPdu));
     }
   }
   else {
     /* Align local frame with the ray direction so that `phi_i == 0`. */
-    bsdf->N = X;
+    bsdf.N = X;
   }
 
   /* Fill extra closure. */
-  if (is_zero(bsdf->N) || !isfinite_safe(bsdf->N)) {
+  if (is_zero(bsdf.N) || !isfinite_safe(bsdf.N)) {
     /* Construct arbitrary local coordinate system. The implementation should ensure smooth
      * transition along the hair shaft. */
-    make_orthonormals(bsdf->extra->Y, &bsdf->extra->Z, &bsdf->N);
+    make_orthonormals(bsdf.extra->Y, bsdf.extra->Z, bsdf.N);
   }
   else {
-    bsdf->extra->Z = safe_normalize(cross(bsdf->N, sd->dPdu));
+    bsdf.extra->Z = safe_normalize(cross(bsdf.N, sd.dPdu));
   }
 
-  const float3 I = to_local(sd->wi, bsdf->N, bsdf->extra->Y, bsdf->extra->Z);
-  bsdf->extra->wi = I;
-  bsdf->extra->e2 = 1.0f - sqr(bsdf->aspect_ratio);
-  bsdf->extra->radius = bsdf->extra->e2 == 0 ?
-                            1.0f :
-                            sqrtf(1.0f - bsdf->extra->e2 * sqr(I.x) / (sqr(I.x) + sqr(I.z)));
+  const float3 I = to_local(sd.wi, bsdf.N, bsdf.extra->Y, bsdf.extra->Z);
+  bsdf.extra->wi = I;
+  bsdf.extra->e2 = 1.0f - sqr(bsdf.aspect_ratio);
+  bsdf.extra->radius = bsdf.extra->e2 == 0 ?
+                           1.0f :
+                           sqrtf(1.0f - bsdf.extra->e2 * sqr(I.x) / (sqr(I.x) + sqr(I.z)));
 
   /* Treat as transparent material if intersection lies outside of the projected radius. */
-  if (fabsf(bsdf->h) >= bsdf->extra->radius) {
+  if (fabsf(bsdf.h) >= bsdf.extra->radius) {
     /* Remove allocated closures. */
-    sd->num_closure--;
-    sd->num_closure_left += 2;
+    sd.num_closure--;
+    sd.num_closure_left += 2;
     /* Allocate transparent closure. */
-    bsdf_transparent_setup(sd, bsdf->weight, path_flag);
+    bsdf_transparent_setup(sd, bsdf.weight, path_flag);
     return 0;
   }
 
@@ -335,7 +335,7 @@ ccl_device_inline float3 sample_wh(const float roughness,
   /* Coordinate transformation for microfacet sampling. */
   float3 s;
   float3 t;
-  make_orthonormals(wm, &s, &t);
+  make_orthonormals(wm, s, t);
 
   const float3 wi_wm = to_local(wi, s, t, wm);
   const float3 wh_wm = microfacet_ggx_sample_vndf(wi_wm, roughness, roughness, rand);
@@ -367,22 +367,22 @@ ccl_device_inline float bsdf_Go(const float alpha2, const float cos_NI, const fl
 }
 
 ccl_device Spectrum bsdf_hair_huang_eval_r(KernelGlobals kg,
-                                           const ccl_private ShaderClosure *sc,
+                                           const ccl_private ShaderClosure &sc,
                                            const float3 wi,
                                            const float3 wo)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private const HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  if (bsdf->extra->R <= 0.0f) {
+  if (bsdf.extra->R <= 0.0f) {
     return zero_float3();
   }
 
   /* Get minor axis, assuming major axis is 1. */
-  const float b = bsdf->aspect_ratio;
+  const float b = bsdf.aspect_ratio;
 
   const float3 wh = normalize(wi + wo);
 
-  const float roughness = bsdf->roughness;
+  const float roughness = bsdf.roughness;
   const float roughness2 = sqr(roughness);
 
   const float2 sincos_phi_i = sincos_phi(wi);
@@ -390,7 +390,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_r(KernelGlobals kg,
   /* Maximal sample resolution. */
   float res = roughness * 0.7f;
 
-  const float h_range = bsdf->extra->h.length();
+  const float h_range = bsdf.extra->h.length();
 
   /* Number of intervals should be even. */
   const size_t intervals = 2 * (size_t)ceilf(h_range / res * 0.5f);
@@ -401,9 +401,9 @@ ccl_device Spectrum bsdf_hair_huang_eval_r(KernelGlobals kg,
   /* Integrate using Composite Simpson's 1/3 rule. */
   float integral = 0.0f;
   for (size_t i = 0; i <= intervals; i++) {
-    const float h = bsdf->extra->h.min + i * res;
+    const float h = bsdf.extra->h.min + i * res;
     const float gamma_m = h_to_gamma(h, b, wi);
-    const float3 wm = sphg_dir(bsdf->tilt, gamma_m, b);
+    const float3 wm = sphg_dir(bsdf.tilt, gamma_m, b);
 
     if (microfacet_visible(wi, wo, make_float3(wm.x, 0.0f, wm.z), wh)) {
       const float jacobian = d_gamma_d_h(sincos_phi_i, gamma_m, b);
@@ -411,17 +411,17 @@ ccl_device Spectrum bsdf_hair_huang_eval_r(KernelGlobals kg,
       const float cos_mi = dot(wm, wi);
       const float G = bsdf_G<MicrofacetType::GGX>(roughness2, cos_mi, dot(wm, wo));
       integral += weight * bsdf_D<MicrofacetType::GGX>(roughness2, dot(wm, wh)) * G *
-                  arc_length(bsdf->extra->e2, gamma_m) *
-                  bsdf_hair_huang_energy_scale(kg, cos_mi, sqrtf(roughness), bsdf->eta);
+                  arc_length(bsdf.extra->e2, gamma_m) *
+                  bsdf_hair_huang_energy_scale(kg, cos_mi, sqrtf(roughness), bsdf.eta);
     }
   }
 
   /* Simpson coefficient */
   integral *= (2.0f / 3.0f * res);
 
-  const float F = fresnel_dielectric_cos(dot(wi, wh), bsdf->eta);
+  const float F = fresnel_dielectric_cos(dot(wi, wh), bsdf.eta);
 
-  return make_spectrum(bsdf->extra->R * 0.25f * F * integral);
+  return make_spectrum(bsdf.extra->R * 0.25f * F * integral);
 }
 
 /* Approximate components beyond TRT (starting TRRT) by summing up a geometric series. Attenuations
@@ -437,32 +437,32 @@ ccl_device Spectrum bsdf_hair_huang_eval_trrt(const float T, const float R, cons
 /* Evaluate components beyond R using numerical integration. TT and TRT are computed via combined
  * Monte Carlo-Simpson integration; components beyond TRRT are integrated via Simpson's method. */
 ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
-                                                  const ccl_private ShaderClosure *sc,
+                                                  const ccl_private ShaderClosure &sc,
                                                   const float3 wi,
                                                   const float3 wo,
                                                   ccl_private uint *rng_quadrature)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private const HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  if (bsdf->extra->TT <= 0.0f && bsdf->extra->TRT <= 0.0f) {
+  if (bsdf.extra->TT <= 0.0f && bsdf.extra->TRT <= 0.0f) {
     return zero_spectrum();
   }
 
   /* Get minor axis, assuming major axis is 1. */
-  const float b = bsdf->aspect_ratio;
+  const float b = bsdf.aspect_ratio;
 
-  const Spectrum mu_a = bsdf->sigma;
-  const float eta = bsdf->eta;
+  const Spectrum mu_a = bsdf.sigma;
+  const float eta = bsdf.eta;
   const float inv_eta = 1.0f / eta;
 
-  const float roughness = bsdf->roughness;
+  const float roughness = bsdf.roughness;
   const float roughness2 = sqr(roughness);
   const float sqrt_roughness = sqrtf(roughness);
 
   const float2 sincos_phi_i = sincos_phi(wi);
 
   float res = roughness * 0.8f;
-  const float h_range = bsdf->extra->h.length();
+  const float h_range = bsdf.extra->h.length();
   const size_t intervals = 2 * (size_t)ceilf(h_range / res * 0.5f);
   res = h_range / intervals;
 
@@ -470,10 +470,10 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
   Spectrum S_trt = zero_spectrum();
   Spectrum S_trrt = zero_spectrum();
   for (size_t i = 0; i <= intervals; i++) {
-    const float h = bsdf->extra->h.min + i * res;
+    const float h = bsdf.extra->h.min + i * res;
     const float gamma_mi = h_to_gamma(h, b, wi);
 
-    const float3 wmi = sphg_dir(bsdf->tilt, gamma_mi, b);
+    const float3 wmi = sphg_dir(bsdf.tilt, gamma_mi, b);
     const float3 wmi_ = sphg_dir(0.0f, gamma_mi, b);
 
     /* Sample `wh1`. */
@@ -495,7 +495,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
     const float3 wt = refract_angle(wi, wh1, cos_theta_t1, inv_eta);
     const float phi_t = dir_phi(wt);
     const float gamma_mt = 2.0f * to_phi(phi_t, b) - gamma_mi;
-    const float3 wmt = sphg_dir(-bsdf->tilt, gamma_mt, b);
+    const float3 wmt = sphg_dir(-bsdf.tilt, gamma_mt, b);
     const float3 wmt_ = sphg_dir(0.0f, gamma_mt, b);
 
     const float cos_mo1 = dot(-wt, wmi);
@@ -516,7 +516,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
     const float scale2 = bsdf_hair_huang_energy_scale(kg, cos_mi2, sqrt_roughness, inv_eta);
 
     /* TT */
-    if (bsdf->extra->TT > 0.0f) {
+    if (bsdf.extra->TT > 0.0f) {
       if (dot(wo, wt) >= inv_eta - 1e-5f) { /* Total internal reflection otherwise. */
         float3 wh2 = -wt + inv_eta * wo;
         const float rcp_norm_wh2 = 1.0f / len(wh2);
@@ -535,14 +535,14 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
                                   cos_mi1 * cos_hi2 * cos_ho2 * sqr(rcp_norm_wh2);
 
           if (isfinite_safe(result)) {
-            S_tt += bsdf->extra->TT * result * arc_length(bsdf->extra->e2, gamma_mt);
+            S_tt += bsdf.extra->TT * result * arc_length(bsdf.extra->e2, gamma_mt);
           }
         }
       }
     }
 
     /* TRT and beyond. */
-    if (bsdf->extra->TRT > 0.0f) {
+    if (bsdf.extra->TRT > 0.0f) {
       /* Sample `wh2`. */
       const float2 sample2 = make_float2(lcg_step_float(rng_quadrature),
                                          lcg_step_float(rng_quadrature));
@@ -566,7 +566,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
 
       const float phi_tr = dir_phi(wtr);
       const float gamma_mtr = gamma_mi - 2.0f * (to_phi(phi_t, b) - to_phi(phi_tr, b)) + M_PI_F;
-      const float3 wmtr = sphg_dir(-bsdf->tilt, gamma_mtr, b);
+      const float3 wmtr = sphg_dir(-bsdf.tilt, gamma_mtr, b);
       const float3 wmtr_ = sphg_dir(0.0f, gamma_mtr, b);
 
       float3 wh3 = wtr + inv_eta * wo;
@@ -602,7 +602,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
                               sqr(rcp_norm_wh3);
 
       if (isfinite_safe(result)) {
-        S_trt += bsdf->extra->TRT * result * arc_length(bsdf->extra->e2, gamma_mtr);
+        S_trt += bsdf.extra->TRT * result * arc_length(bsdf.extra->e2, gamma_mtr);
       }
 
       S_trrt += weight * bsdf_hair_huang_eval_trrt(T1, R2, A_t);
@@ -613,7 +613,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
    * production path tracing](https://doi.org/10.1145/2775280.2792559) by Chiang, Matt Jen-Yuan, et
    * al. */
   const float M = longitudinal_scattering(
-      sin_theta(wi), cos_theta(wi), sin_theta(wo), cos_theta(wo), 4.0f * bsdf->roughness);
+      sin_theta(wi), cos_theta(wi), sin_theta(wo), cos_theta(wo), 4.0f * bsdf.roughness);
   const float N = M_1_2PI_F;
 
   const float simpson_coeff = 2.0f / 3.0f * res;
@@ -622,38 +622,38 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
 }
 
 ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
-                                      const ccl_private ShaderClosure *sc,
-                                      ccl_private ShaderData *sd,
+                                      const ccl_private ShaderClosure &sc,
+                                      ccl_private ShaderData &sd,
                                       const float3 rand,
-                                      ccl_private Spectrum *eval,
-                                      ccl_private float3 *wo,
-                                      ccl_private float *pdf,
-                                      ccl_private float2 *sampled_roughness)
+                                      ccl_private Spectrum &eval,
+                                      ccl_private float3 &wo,
+                                      ccl_private float &pdf,
+                                      ccl_private float2 &sampled_roughness)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  const float roughness = bsdf->roughness;
-  *sampled_roughness = make_float2(roughness, roughness);
+  const float roughness = bsdf.roughness;
+  sampled_roughness = make_float2(roughness, roughness);
 
-  kernel_assert(fabsf(bsdf->h) < bsdf->extra->radius);
+  kernel_assert(fabsf(bsdf.h) < bsdf.extra->radius);
 
   /* Generate samples. */
   float sample_lobe = rand.x;
   const float sample_h = rand.y;
-  const float2 sample_h1 = make_float2(rand.z, lcg_step_float(&sd->lcg_state));
-  const float2 sample_h2 = make_float2(lcg_step_float(&sd->lcg_state),
-                                       lcg_step_float(&sd->lcg_state));
-  const float2 sample_h3 = make_float2(lcg_step_float(&sd->lcg_state),
-                                       lcg_step_float(&sd->lcg_state));
+  const float2 sample_h1 = make_float2(rand.z, lcg_step_float(&sd.lcg_state));
+  const float2 sample_h2 = make_float2(lcg_step_float(&sd.lcg_state),
+                                       lcg_step_float(&sd.lcg_state));
+  const float2 sample_h3 = make_float2(lcg_step_float(&sd.lcg_state),
+                                       lcg_step_float(&sd.lcg_state));
 
   /* Get `wi` in local coordinate. */
-  const float3 wi = bsdf->extra->wi;
+  const float3 wi = bsdf.extra->wi;
 
   /* Get minor axis, assuming major axis is 1. */
-  const float b = bsdf->aspect_ratio;
+  const float b = bsdf.aspect_ratio;
 
   /* Sample `h` for farfield model, as the computed intersection might have numerical issues. */
-  const float h_div_r = is_nearfield(bsdf) ? bsdf->h / bsdf->extra->radius :
+  const float h_div_r = is_nearfield(bsdf) ? bsdf.h / bsdf.extra->radius :
                                              (sample_h * 2.0f - 1.0f);
   const float gamma_mi = h_to_gamma(h_div_r, b, wi);
 
@@ -663,13 +663,13 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
   /* Mesonormal. */
   float st;
   float ct;
-  fast_sincosf(bsdf->tilt, &st, &ct);
+  fast_sincosf(bsdf.tilt, st, ct);
   const float3 wmi = make_float3(wmi_.x * ct, st, wmi_.z * ct);
   const float cos_mi1 = dot(wmi, wi);
 
   if (cos_mi1 < 0.0f || dot(wmi_, wi) < 0.0f) {
     /* Macro/mesonormal invisible. */
-    *pdf = 0.0f;
+    pdf = 0.0f;
     return LABEL_NONE;
   }
 
@@ -681,23 +681,23 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
 
   /* Ensure that this is a valid sample. */
   if (!microfacet_visible(wi, wmi_, wh1)) {
-    *pdf = 0.0f;
+    pdf = 0.0f;
     return LABEL_NONE;
   }
 
   float cos_theta_t1;
-  const float R1 = fresnel_dielectric(dot(wi, wh1), bsdf->eta, &cos_theta_t1);
-  const float scale1 = bsdf_hair_huang_energy_scale(kg, cos_mi1, sqrt_roughness, bsdf->eta);
-  const float R = bsdf->extra->R * R1 * scale1 * microfacet_visible(wr, wmi_, wh1) *
+  const float R1 = fresnel_dielectric(dot(wi, wh1), bsdf.eta, &cos_theta_t1);
+  const float scale1 = bsdf_hair_huang_energy_scale(kg, cos_mi1, sqrt_roughness, bsdf.eta);
+  const float R = bsdf.extra->R * R1 * scale1 * microfacet_visible(wr, wmi_, wh1) *
                   bsdf_Go(roughness2, cos_mi1, dot(wmi, wr));
 
   /* Sample TT lobe. */
-  const float inv_eta = 1.0f / bsdf->eta;
+  const float inv_eta = 1.0f / bsdf.eta;
   const float3 wt = refract_angle(wi, wh1, cos_theta_t1, inv_eta);
   const float phi_t = dir_phi(wt);
 
   const float gamma_mt = 2.0f * to_phi(phi_t, b) - gamma_mi;
-  const float3 wmt = sphg_dir(-bsdf->tilt, gamma_mt, b);
+  const float3 wmt = sphg_dir(-bsdf.tilt, gamma_mt, b);
   const float3 wmt_ = sphg_dir(0.0f, gamma_mt, b);
 
   const float3 wh2 = sample_wh(roughness, -wt, wmt, sample_h2);
@@ -715,7 +715,7 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
   const float cos_mi2 = dot(-wt, wmt);
 
   if (cos_mi2 > 0.0f && microfacet_visible(-wt, wmi_, wh1) && microfacet_visible(-wt, wmt_, wh2)) {
-    const Spectrum mu_a = bsdf->sigma;
+    const Spectrum mu_a = bsdf.sigma;
     const Spectrum A_t = exp(mu_a / cos_theta(wt) *
                              (is_circular(b) ?
                                   2.0f * cosf(phi_t - gamma_mi) :
@@ -727,23 +727,23 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
     const float T2 = 1.0f - R2;
     const float scale2 = bsdf_hair_huang_energy_scale(kg, cos_mi2, sqrt_roughness, inv_eta);
 
-    wtt = refract_angle(-wt, wh2, cos_theta_t2, bsdf->eta);
+    wtt = refract_angle(-wt, wh2, cos_theta_t2, bsdf.eta);
 
     if (dot(wmt, -wtt) > 0.0f && T2 > 0.0f && microfacet_visible(-wtt, wmt_, wh2)) {
-      TT = bsdf->extra->TT * T1 * A_t * T2 * scale2 * bsdf_Go(roughness2, cos_mi2, dot(wmt, -wtt));
+      TT = bsdf.extra->TT * T1 * A_t * T2 * scale2 * bsdf_Go(roughness2, cos_mi2, dot(wmt, -wtt));
     }
 
     /* Sample TRT lobe. */
     const float phi_tr = dir_phi(wtr);
     const float gamma_mtr = gamma_mi - 2.0f * (to_phi(phi_t, b) - to_phi(phi_tr, b)) + M_PI_F;
-    wmtr = sphg_dir(-bsdf->tilt, gamma_mtr, b);
+    wmtr = sphg_dir(-bsdf.tilt, gamma_mtr, b);
 
     wh3 = sample_wh(roughness, wtr, wmtr, sample_h3);
 
     float cos_theta_t3;
     const float R3 = fresnel_dielectric(dot(wtr, wh3), inv_eta, &cos_theta_t3);
 
-    wtrt = refract_angle(wtr, wh3, cos_theta_t3, bsdf->eta);
+    wtrt = refract_angle(wtr, wh3, cos_theta_t3, bsdf.eta);
 
     const float cos_mi3 = dot(wmtr, wtr);
     if (cos_mi3 > 0.0f) {
@@ -759,7 +759,7 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
       const float T3 = 1.0f - R3;
 
       if (T3 > 0.0f && microfacet_visible(wtr, -wtrt, make_float3(wmtr.x, 0.0f, wmtr.z), wh3)) {
-        TRT = bsdf->extra->TRT * TR * make_spectrum(T3) *
+        TRT = bsdf.extra->TRT * TR * make_spectrum(T3) *
               bsdf_Go(roughness2, cos_mi3, dot(wmtr, -wtrt));
       }
 
@@ -768,20 +768,20 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
        * Matt Jen-Yuan, et al. */
 
       /* Sample `theta_o`. */
-      const float rand_theta = max(lcg_step_float(&sd->lcg_state), 1e-5f);
+      const float rand_theta = max(lcg_step_float(&sd.lcg_state), 1e-5f);
       const float fac = 1.0f +
-                        4.0f * bsdf->roughness *
-                            logf(rand_theta + (1.0f - rand_theta) * expf(-0.5f / bsdf->roughness));
+                        4.0f * bsdf.roughness *
+                            logf(rand_theta + (1.0f - rand_theta) * expf(-0.5f / bsdf.roughness));
       const float sin_theta_o = -fac * sin_theta(wi) +
-                                cos_from_sin(fac) *
-                                    cosf(M_2PI_F * lcg_step_float(&sd->lcg_state)) * cos_theta(wi);
+                                cos_from_sin(fac) * cosf(M_2PI_F * lcg_step_float(&sd.lcg_state)) *
+                                    cos_theta(wi);
       const float cos_theta_o = cos_from_sin(sin_theta_o);
 
       /* Sample `phi_o`. */
-      const float phi_o = M_2PI_F * lcg_step_float(&sd->lcg_state);
+      const float phi_o = M_2PI_F * lcg_step_float(&sd.lcg_state);
       float sin_phi_o;
       float cos_phi_o;
-      fast_sincosf(phi_o, &sin_phi_o, &cos_phi_o);
+      fast_sincosf(phi_o, sin_phi_o, cos_phi_o);
 
       /* Compute outgoing direction. */
       wtrrt = make_float3(sin_phi_o * cos_theta_o, sin_theta_o, cos_phi_o * cos_theta_o);
@@ -805,7 +805,7 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
   const float total_energy = r + tt + trt + trrt;
 
   if (total_energy == 0.0f) {
-    *pdf = 0.0f;
+    pdf = 0.0f;
     return LABEL_NONE;
   }
 
@@ -814,50 +814,50 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
   sample_lobe *= total_energy;
   if (sample_lobe < r) {
     local_O = wr;
-    *eval = make_spectrum(total_energy);
+    eval = make_spectrum(total_energy);
   }
   else if (sample_lobe < (r + tt)) {
     local_O = wtt;
-    *eval = TT / tt * total_energy;
+    eval = TT / tt * total_energy;
   }
   else if (sample_lobe < (r + tt + trt)) {
     local_O = wtrt;
-    *eval = TRT / trt * total_energy;
+    eval = TRT / trt * total_energy;
   }
   else {
     local_O = wtrrt;
-    *eval = TRRT / trrt * make_spectrum(total_energy);
+    eval = TRRT / trrt * make_spectrum(total_energy);
   }
 
   /* Transform `wo` to global coordinate system. */
-  *wo = to_global(local_O, bsdf->N, bsdf->extra->Y, bsdf->extra->Z);
+  wo = to_global(local_O, bsdf.N, bsdf.extra->Y, bsdf.extra->Z);
 
   /* Ensure the same pdf is returned for BSDF and emitter sampling. The importance sampling pdf is
    * already factored in the value so this value is only used for MIS. */
-  *pdf = 1.0f;
+  pdf = 1.0f;
 
   return LABEL_GLOSSY | LABEL_REFLECT;
 }
 
 ccl_device Spectrum bsdf_hair_huang_eval(KernelGlobals kg,
-                                         ccl_private ShaderData *sd,
-                                         const ccl_private ShaderClosure *sc,
+                                         ccl_private ShaderData &sd,
+                                         const ccl_private ShaderClosure &sc,
                                          const float3 wo,
-                                         ccl_private float *pdf)
+                                         ccl_private float &pdf)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  kernel_assert(fabsf(bsdf->h) < bsdf->extra->radius);
+  kernel_assert(fabsf(bsdf.h) < bsdf.extra->radius);
 
   /* Transform `wi`/`wo` from global coordinate system to local. */
-  const float3 local_I = bsdf->extra->wi;
-  const float3 local_O = to_local(wo, bsdf->N, bsdf->extra->Y, bsdf->extra->Z);
+  const float3 local_I = bsdf.extra->wi;
+  const float3 local_O = to_local(wo, bsdf.N, bsdf.extra->Y, bsdf.extra->Z);
 
   /* TODO: better estimation of the pdf */
-  *pdf = 1.0f;
+  pdf = 1.0f;
 
   /* Early detection of `dot(wo, wmo) < 0`. */
-  const float tan_tilt = tanf(bsdf->tilt);
+  const float tan_tilt = tanf(bsdf.tilt);
   if (tan_tilt * tan_theta(local_O) < -1.0f) {
     return zero_spectrum();
   }
@@ -868,8 +868,8 @@ ccl_device Spectrum bsdf_hair_huang_eval(KernelGlobals kg,
     /* Early detection of `dot(wi, wmi) < 0`. */
     return zero_spectrum();
   }
-  const float r = bsdf->extra->radius;
-  const float b = bsdf->aspect_ratio;
+  const float r = bsdf.extra->radius;
+  const float b = bsdf.aspect_ratio;
   const float phi_i = is_circular(b) ? 0.0f : dir_phi(local_I);
 
   Interval<float> h = {phi_to_h(phi_i + half_span, b, local_I),
@@ -883,9 +883,9 @@ ccl_device Spectrum bsdf_hair_huang_eval(KernelGlobals kg,
      * Inspired by [An Efficient and Practical Near and Far Field Fur Reflectance Model]
      * (https://sites.cs.ucsb.edu/~lingqi/publications/paper_fur2.pdf) by Ling-Qi Yan, Henrik Wann
      * Jensen and Ravi Ramamoorthi. */
-    const float half_pixel = bsdf->extra->pixel_coverage;
+    const float half_pixel = bsdf.extra->pixel_coverage;
     const Interval<float> nearfield_h = intervals_intersection(
-        Interval<float>{-r, r}, {bsdf->h - half_pixel, bsdf->h + half_pixel});
+        Interval<float>{-r, r}, {bsdf.h - half_pixel, bsdf.h + half_pixel});
 
     dh = nearfield_h.length() / r;
     h = intervals_intersection(h, nearfield_h);
@@ -903,35 +903,35 @@ ccl_device Spectrum bsdf_hair_huang_eval(KernelGlobals kg,
     return zero_spectrum();
   }
 
-  bsdf->extra->h = h;
+  bsdf.extra->h = h;
 
   const float projected_area = cos_theta(local_I) * dh;
 
   return (bsdf_hair_huang_eval_r(kg, sc, local_I, local_O) +
-          bsdf_hair_huang_eval_residual(kg, sc, local_I, local_O, &sd->lcg_state)) /
+          bsdf_hair_huang_eval_residual(kg, sc, local_I, local_O, &sd.lcg_state)) /
          projected_area;
 }
 
 /* Implements Filter Glossy by capping the effective roughness. */
-ccl_device void bsdf_hair_huang_blur(ccl_private ShaderClosure *sc, const float roughness)
+ccl_device void bsdf_hair_huang_blur(ccl_private ShaderClosure &sc, const float roughness)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  bsdf->roughness = fmaxf(roughness, bsdf->roughness);
+  bsdf.roughness = fmaxf(roughness, bsdf.roughness);
 }
 
 /* Hair Albedo. Computed by summing up geometric series, assuming circular cross-section and
  * specular reflection. */
-ccl_device Spectrum bsdf_hair_huang_albedo(const ccl_private ShaderData * /*sd*/,
-                                           const ccl_private ShaderClosure *sc)
+ccl_device Spectrum bsdf_hair_huang_albedo(const ccl_private ShaderData & /*sd*/,
+                                           const ccl_private ShaderClosure &sc)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private const HuangHairBSDF &bsdf = (ccl_private HuangHairBSDF &)sc;
 
-  const float3 wmi = make_float3(bsdf->h, 0.0f, cos_from_sin(bsdf->h));
+  const float3 wmi = make_float3(bsdf.h, 0.0f, cos_from_sin(bsdf.h));
   float cos_t;
-  const float f = fresnel_dielectric(dot(wmi, bsdf->extra->wi), bsdf->eta, &cos_t);
-  const float3 wt = refract_angle(bsdf->extra->wi, wmi, cos_t, 1.0f / bsdf->eta);
-  const Spectrum A = exp(2.0f * bsdf->sigma * cos_t / (1.0f - sqr(wt.y)));
+  const float f = fresnel_dielectric(dot(wmi, bsdf.extra->wi), bsdf.eta, &cos_t);
+  const float3 wt = refract_angle(bsdf.extra->wi, wmi, cos_t, 1.0f / bsdf.eta);
+  const Spectrum A = exp(2.0f * bsdf.sigma * cos_t / (1.0f - sqr(wt.y)));
 
   return safe_divide(A - 2.0f * f * A + f, one_spectrum() - f * A);
 }

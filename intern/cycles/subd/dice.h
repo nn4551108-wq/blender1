@@ -72,13 +72,13 @@ class EdgeDice {
   void add_grid_triangles_and_stitch(const SubPatch &sub, const int Mu, const int Mv);
   void add_triangle_strip(const SubPatch &sub, const int left_edge, const int right_edge);
 
-  float3 eval_projected(const SubPatch &sub, const float2 uv);
+  float3 eval_projected(const SubPatch &sub, const float2 uv) const;
 
   void tri_set_sides(const SubPatch &sub);
   void quad_set_sides(const SubPatch &sub);
 
-  float quad_area(const float3 &a, const float3 &b, const float3 &c, const float3 &d);
-  float scale_factor(const SubPatch &sub, const int Mu, const int Mv);
+  float quad_area(const float3 &a, const float3 &b, const float3 &c, const float3 &d) const;
+  float scale_factor(const SubPatch &sub, const int Mu, const int Mv) const;
 };
 
 CCL_NAMESPACE_END

@@ -81,9 +81,9 @@ class Profiler {
   void add_state(ProfilingState *state);
   void remove_state(ProfilingState *state);
 
-  uint64_t get_event(ProfilingEvent event);
-  bool get_shader(const int shader, uint64_t &samples, uint64_t &hits);
-  bool get_object(const int object, uint64_t &samples, uint64_t &hits);
+  uint64_t get_event(ProfilingEvent event) const;
+  bool get_shader(const int shader, uint64_t &samples, uint64_t &hits) const;
+  bool get_object(const int object, uint64_t &samples, uint64_t &hits) const;
 
   bool active() const;
 

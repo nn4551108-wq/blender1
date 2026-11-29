@@ -101,7 +101,7 @@ class Attribute {
   void resize(const size_t num_elements);
 
   /* Allocate or free motion steps, matching the geometry's motion_steps. */
-  void add_motion(const Geometry *geom);
+  void add_motion(const Geometry &geom);
   void remove_motion();
   bool has_motion() const
   {
@@ -124,8 +124,8 @@ class Attribute {
                               ImplicitSharingInfo sharing_info);
 
   size_t data_sizeof() const;
-  static size_t element_size(Geometry *geom, AttributeElement element, AttributePrimitive prim);
-  size_t buffer_size(Geometry *geom, AttributePrimitive prim) const;
+  static size_t element_size(Geometry &geom, AttributeElement element, AttributePrimitive prim);
+  size_t buffer_size(Geometry &geom, AttributePrimitive prim) const;
 
   /* Typed data access. */
   template<typename T = void> const T *data(const int step = 0) const
@@ -195,7 +195,7 @@ class Attribute {
   char *data_for_write_buffer(const int step);
 
  public:
-  void zero_data(void *dst);
+  void zero_data(void *dst) const;
 
   void set_data_from(Attribute &&other);
 
@@ -209,11 +209,11 @@ class Attribute {
   static ustring osl_name(AttributeStandard std);
   static ustring osl_name(ustring name);
 
-  bool matches_standard(const Geometry *geometry, AttributeStandard std) const;
+  bool matches_standard(const Geometry &geometry, AttributeStandard std) const;
 
   static AttrKernelDataType kernel_type(const Attribute &attr);
 
-  void get_uv_tiles(Geometry *geom, AttributePrimitive prim, unordered_set<int> &tiles) const;
+  void get_uv_tiles(Geometry &geom, AttributePrimitive prim, unordered_set<int> &tiles) const;
 };
 
 /* Attribute Set
@@ -228,7 +228,7 @@ class AttributeSet {
   AttributePrimitive prim;
   list<Attribute> attributes;
 
-  AttributeSet(Geometry *geometry, AttributePrimitive prim);
+  AttributeSet(Geometry &geometry, AttributePrimitive prim);
   AttributeSet(AttributeSet &&) = default;
   ~AttributeSet();
 
@@ -239,7 +239,7 @@ class AttributeSet {
                         const void *data,
                         int size,
                         ImplicitSharingInfo sharing_info);
-  Attribute *add_from(Attribute &&other);
+  Attribute &add_from(Attribute &&other);
   Attribute *find(ustring name) const;
   void remove(ustring name);
 
@@ -254,10 +254,10 @@ class AttributeSet {
 
   Attribute &copy(const Attribute &attr);
 
-  Attribute *find(AttributeRequest &req);
+  Attribute *find(const AttributeRequest &req) const;
   Attribute *find_matching(const Attribute &other);
 
-  void remove(Attribute *attribute);
+  void remove(const Attribute &attribute);
 
   void remove(list<Attribute>::iterator it);
 

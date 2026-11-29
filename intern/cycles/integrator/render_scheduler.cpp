@@ -316,8 +316,8 @@ RenderWork RenderScheduler::get_render_work()
       render_work.resolution_divider *= denoiser_params_.upscale_factor;
     }
 
-    if (!set_postprocess_render_work(&render_work)) {
-      set_full_frame_render_work(&render_work);
+    if (!set_postprocess_render_work(render_work)) {
+      set_full_frame_render_work(render_work);
     }
 
     if (!render_work) {
@@ -392,7 +392,7 @@ RenderWork RenderScheduler::get_render_work()
   render_work.display.use_denoised_result = denoiser_ready_to_display;
 
   if (done()) {
-    set_postprocess_render_work(&render_work);
+    set_postprocess_render_work(render_work);
   }
 
   update_state_for_render_work(render_work);
@@ -421,7 +421,7 @@ void RenderScheduler::update_state_for_render_work(const RenderWork &render_work
   state_.full_frame_was_written |= render_work.full.write;
 }
 
-bool RenderScheduler::set_postprocess_render_work(RenderWork *render_work)
+bool RenderScheduler::set_postprocess_render_work(RenderWork &render_work)
 {
   if (state_.postprocess_work_scheduled) {
     return false;
@@ -431,28 +431,28 @@ bool RenderScheduler::set_postprocess_render_work(RenderWork *render_work)
   bool any_scheduled = false;
 
   if (need_schedule_cryptomatte_) {
-    render_work->cryptomatte.postprocess = true;
+    render_work.cryptomatte.postprocess = true;
     any_scheduled = true;
   }
 
   if (denoiser_params_.use && !state_.last_work_tile_was_denoised) {
-    render_work->tile.denoise = !tile_manager_.has_multiple_tiles();
+    render_work.tile.denoise = !tile_manager_.has_multiple_tiles();
     any_scheduled = true;
   }
 
   if (!state_.tile_result_was_written) {
-    render_work->tile.write = true;
+    render_work.tile.write = true;
     any_scheduled = true;
   }
 
   if (any_scheduled) {
-    render_work->display.update = true;
+    render_work.display.update = true;
   }
 
   return any_scheduled;
 }
 
-void RenderScheduler::set_full_frame_render_work(RenderWork *render_work)
+void RenderScheduler::set_full_frame_render_work(RenderWork &render_work)
 {
   if (state_.full_frame_work_scheduled) {
     return;
@@ -474,7 +474,7 @@ void RenderScheduler::set_full_frame_render_work(RenderWork *render_work)
 
   state_.full_frame_work_scheduled = true;
 
-  render_work->full.write = true;
+  render_work.full.write = true;
 }
 
 /* Knowing time which it took to complete a task at the current resolution divider approximate how
@@ -1032,7 +1032,7 @@ float RenderScheduler::work_adaptive_threshold() const
   return max(state_.adaptive_sampling_threshold, adaptive_sampling_.threshold);
 }
 
-bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display)
+bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display) const
 {
   delayed = false;
   ready_to_display = true;
@@ -1094,7 +1094,7 @@ bool RenderScheduler::work_need_denoise(bool &delayed, bool &ready_to_display)
   return !delayed;
 }
 
-bool RenderScheduler::work_need_update_display(const bool denoiser_delayed)
+bool RenderScheduler::work_need_update_display(const bool denoiser_delayed) const
 {
   if (headless_) {
     /* Force disable display update in headless mode. There will be nothing to display the
@@ -1264,13 +1264,14 @@ bool RenderScheduler::is_denoiser_interactive() const
   return denoiser_params_.use && denoiser_params_.type == DENOISER_DLSS;
 }
 
-bool RenderScheduler::work_is_usable_for_first_render_estimation(const RenderWork &render_work)
+bool RenderScheduler::work_is_usable_for_first_render_estimation(
+    const RenderWork &render_work) const
 {
   return render_work.resolution_divider == pixel_size_ &&
          render_work.path_trace.start_sample == sample_offset_;
 }
 
-bool RenderScheduler::work_report_reset_average(const RenderWork &render_work)
+bool RenderScheduler::work_report_reset_average(const RenderWork &render_work) const
 {
   /* When rendering at a non-final resolution divider time average is not very useful because it
    * will either bias average down (due to lower render times on the smaller images) or will give
@@ -1308,7 +1309,7 @@ void RenderScheduler::check_time_limit_reached()
  */
 
 int RenderScheduler::calculate_resolution_divider_for_time(const double desired_time,
-                                                           const double actual_time)
+                                                           const double actual_time) const
 {
   const double ratio_between_times = actual_time / desired_time;
 

@@ -80,7 +80,7 @@ void HdCyclesCamera::Sync(HdSceneDelegate *sceneDelegate,
   if (*dirtyBits & DirtyBits::DirtyTransform) {
     HdXformSchema xformSchema = HdXformSchema::GetFromParent(primDs);
     if (auto matrixDs = xformSchema.GetMatrix()) {
-      SampleTyped<GfMatrix4d, 2>(matrixDs, shutterOpen, shutterClose, &_transformSamples);
+      SampleTyped<GfMatrix4d, 2>(matrixDs, shutterOpen, shutterClose, _transformSamples);
       bool transform_found = false;
       for (size_t i = 0; i < _transformSamples.count; ++i) {
         if (_transformSamples.times[i] == 0.0f) {
@@ -176,7 +176,7 @@ void HdCyclesCamera::Finalize(HdRenderParam *renderParam)
   HdCamera::Finalize(renderParam);
 }
 
-void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam, Camera *cam) const
+void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam, Camera &cam) const
 {
   ApplyCameraSettings(renderParam, _data, _windowPolicy, cam);
 
@@ -186,25 +186,25 @@ void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam, Camera *cam
   for (size_t i = 0; i < _transformSamples.count; ++i) {
     motion[i] = convert_camera_transform(_transformSamples.values[i], metersPerUnit);
   }
-  cam->set_motion(motion);
+  cam.set_motion(motion);
 }
 
 void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam,
                                          const GfCamera &dataUnconformedWindow,
                                          CameraUtilConformWindowPolicy windowPolicy,
-                                         Camera *cam)
+                                         Camera &cam)
 {
-  const float width = cam->get_full_width();
-  const float height = cam->get_full_height();
+  const float width = cam.get_full_width();
+  const float height = cam.get_full_height();
 
   auto data = dataUnconformedWindow;
   CameraUtilConformWindow(&data, windowPolicy, width / height);
 
   if (data.GetProjection() == GfCamera::Orthographic) {
-    cam->set_camera_type(CAMERA_ORTHOGRAPHIC);
+    cam.set_camera_type(CAMERA_ORTHOGRAPHIC);
   }
   else {
-    cam->set_camera_type(CAMERA_PERSPECTIVE);
+    cam.set_camera_type(CAMERA_PERSPECTIVE);
   }
 
   const float metersPerUnit = static_cast<HdCyclesSession *>(renderParam)->GetStageMetersPerUnit();
@@ -215,33 +215,33 @@ void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam,
     viewplane *= 2.0 / viewplane.GetSize()[1];  // Normalize viewplane
     focalLength = data.GetFocalLength() * GfCamera::FOCAL_LENGTH_UNIT * metersPerUnit;
 
-    cam->set_fov(GfDegreesToRadians(data.GetFieldOfView(GfCamera::FOVVertical)));
+    cam.set_fov(GfDegreesToRadians(data.GetFieldOfView(GfCamera::FOVVertical)));
   }
 
-  cam->set_sensorwidth(data.GetHorizontalAperture() * GfCamera::APERTURE_UNIT * metersPerUnit);
-  cam->set_sensorheight(data.GetVerticalAperture() * GfCamera::APERTURE_UNIT * metersPerUnit);
+  cam.set_sensorwidth(data.GetHorizontalAperture() * GfCamera::APERTURE_UNIT * metersPerUnit);
+  cam.set_sensorheight(data.GetVerticalAperture() * GfCamera::APERTURE_UNIT * metersPerUnit);
 
-  cam->set_nearclip(data.GetClippingRange().GetMin() * metersPerUnit);
-  cam->set_farclip(data.GetClippingRange().GetMax() * metersPerUnit);
+  cam.set_nearclip(data.GetClippingRange().GetMin() * metersPerUnit);
+  cam.set_farclip(data.GetClippingRange().GetMax() * metersPerUnit);
 
-  cam->set_viewplane_left(viewplane.GetMin()[0]);
-  cam->set_viewplane_right(viewplane.GetMax()[0]);
-  cam->set_viewplane_bottom(viewplane.GetMin()[1]);
-  cam->set_viewplane_top(viewplane.GetMax()[1]);
+  cam.set_viewplane_left(viewplane.GetMin()[0]);
+  cam.set_viewplane_right(viewplane.GetMax()[0]);
+  cam.set_viewplane_bottom(viewplane.GetMin()[1]);
+  cam.set_viewplane_top(viewplane.GetMax()[1]);
 
   if (data.GetFStop() != 0.0f) {
-    cam->set_focaldistance(data.GetFocusDistance() * metersPerUnit);
-    cam->set_aperturesize(focalLength / (2.0f * data.GetFStop()));
+    cam.set_focaldistance(data.GetFocusDistance() * metersPerUnit);
+    cam.set_aperturesize(focalLength / (2.0f * data.GetFStop()));
   }
 
-  cam->set_matrix(convert_camera_transform(data.GetTransform(), metersPerUnit));
+  cam.set_matrix(convert_camera_transform(data.GetTransform(), metersPerUnit));
 }
 
 void HdCyclesCamera::ApplyCameraSettings(HdRenderParam *renderParam,
                                          const GfMatrix4d &worldToViewMatrix,
                                          const GfMatrix4d &projectionMatrix,
                                          const std::vector<GfVec4d> & /*clipPlanes*/,
-                                         Camera *cam)
+                                         Camera &cam)
 {
   GfCamera data;
   data.SetFromViewAndProjectionMatrix(worldToViewMatrix, projectionMatrix);

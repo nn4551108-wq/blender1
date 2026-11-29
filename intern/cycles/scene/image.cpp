@@ -104,8 +104,8 @@ bool ImageHandle::empty() const
 int ImageHandle::num_tiles() const
 {
   if (image_texture && image_texture->type == ImageTexture::UDIM) {
-    ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-    return udim->tiles.size();
+    const ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+    return udim.tiles.size();
   }
 
   return 0;
@@ -115,14 +115,14 @@ ImageMetaData ImageHandle::metadata(Progress &progress)
 {
   if (image_texture) {
     if (image_texture->type == ImageTexture::SINGLE) {
-      ImageSingle *img = static_cast<ImageSingle *>(image_texture);
+      ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
       manager->load_image_metadata(img, progress);
-      const thread_scoped_lock image_lock(img->mutex);
-      return img->metadata;
+      const thread_scoped_lock image_lock(img.mutex);
+      return img.metadata;
     }
     if (image_texture->type == ImageTexture::UDIM) {
-      ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-      return udim->tiles[0].second.metadata(progress);
+      ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+      return udim.tiles[0].second.metadata(progress);
     }
   }
 
@@ -132,8 +132,8 @@ ImageMetaData ImageHandle::metadata(Progress &progress)
 bool ImageHandle::all_udim_tiled(Progress &progress)
 {
   if (image_texture && image_texture->type == ImageTexture::UDIM) {
-    ImageUDIM *udim = static_cast<ImageUDIM *>(image_texture);
-    for (auto &tile : udim->tiles) {
+    ImageUDIM &udim = *static_cast<ImageUDIM *>(image_texture);
+    for (auto &tile : udim.tiles) {
       if (!tile.second.metadata(progress).has_tiles_and_mipmaps) {
         return false;
       }
@@ -160,8 +160,8 @@ device_image *ImageHandle::vdb_image_memory() const
     return nullptr;
   }
 
-  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
-  return img->vdb_memory;
+  ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
+  return img.vdb_memory;
 }
 
 VDBImageLoader *ImageHandle::vdb_loader() const
@@ -170,8 +170,8 @@ VDBImageLoader *ImageHandle::vdb_loader() const
     return nullptr;
   }
 
-  ImageSingle *img = static_cast<ImageSingle *>(image_texture);
-  ImageLoader *loader = img->loader.get();
+  ImageSingle &img = *static_cast<ImageSingle *>(image_texture);
+  ImageLoader *loader = img.loader.get();
   if (loader == nullptr) {
     return nullptr;
   }
@@ -224,7 +224,7 @@ ImageManager::ImageManager(const DeviceInfo & /*info*/, const SceneParams &param
 
 ImageManager::~ImageManager()
 {
-  for (ImageSingle *img : images) {
+  for (const ImageSingle *img : images) {
     assert(!img);
     (void)img;
   }
@@ -236,7 +236,7 @@ bool ImageManager::set_animation_frame_update(const int frame)
     const thread_scoped_lock device_lock(images_mutex);
     animation_frame = frame;
 
-    for (ImageSingle *img : images) {
+    for (const ImageSingle *img : images) {
       if (img && img->params.animated) {
         return true;
       }
@@ -246,14 +246,14 @@ bool ImageManager::set_animation_frame_update(const int frame)
   return false;
 }
 
-void ImageManager::load_image_metadata(ImageSingle *img, Progress &progress)
+void ImageManager::load_image_metadata(ImageSingle &img, Progress &progress)
 {
-  if (!img->need_metadata) {
+  if (!img.need_metadata) {
     return;
   }
 
-  const thread_scoped_lock image_lock(img->mutex);
-  if (!img->need_metadata) {
+  const thread_scoped_lock image_lock(img.mutex);
+  if (!img.need_metadata) {
     return;
   }
 
@@ -266,35 +266,35 @@ void ImageManager::load_image_metadata(ImageSingle *img, Progress &progress)
     const ImageLoaderParams params = {.use_texture_cache = use_texture_cache,
                                       .auto_texture_cache = auto_texture_cache,
                                       .texture_cache_path = texture_cache_path,
-                                      .colorspace = img->params.colorspace,
-                                      .alpha_type = img->params.alpha_type,
+                                      .colorspace = img.params.colorspace,
+                                      .alpha_type = img.params.alpha_type,
                                       .load_failure_num = load_failure_num,
                                       .tx_failure_num = tx_failure_num,
                                       .metadata_incomplete = metadata_incomplete};
 
-    ImageMetaData &metadata = img->metadata;
+    ImageMetaData &metadata = img.metadata;
     metadata = ImageMetaData();
-    metadata.colorspace = img->params.colorspace;
+    metadata.colorspace = img.params.colorspace;
 
-    if (img->loader->load_metadata(metadata, params, progress)) {
+    if (img.loader->load_metadata(metadata, params, progress)) {
       assert(metadata.type != IMAGE_DATA_NUM_TYPES);
     }
     else {
       metadata.type = IMAGE_DATA_TYPE_BYTE4;
     }
 
-    metadata.finalize(img->params.alpha_type);
+    metadata.finalize(img.params.alpha_type);
 
     /* Load again next update if cancelled, tx generation might be incomplete. */
     if (!metadata_incomplete) {
-      img->need_metadata = false;
+      img.need_metadata = false;
     }
   });
 }
 
 ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
 {
-  ImageSingle *image = add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
+  ImageSingle *image = &add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
   return ImageHandle(image, this);
 }
 
@@ -318,12 +318,12 @@ ImageHandle ImageManager::add_image(const string &filename,
     const int v = ((tile - 1001) / 10);
     string_replace(tile_filename, "<UVTILE>", string_printf("u%d_v%d", u + 1, v + 1));
 
-    ImageSingle *image = add_image_texture(
+    ImageSingle *image = &add_image_texture(
         make_unique<OIIOImageLoader>(tile_filename), params, false);
     udim_tiles.emplace_back(tile, ImageHandle(image, this));
   }
 
-  ImageUDIM *udim = add_image_texture(std::move(udim_tiles));
+  ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
   return ImageHandle(udim, this);
 }
 
@@ -331,7 +331,7 @@ ImageHandle ImageManager::add_image(unique_ptr<ImageLoader> &&loader,
                                     const ImageParams &params,
                                     const bool builtin)
 {
-  ImageSingle *image = add_image_texture(std::move(loader), params, builtin);
+  ImageSingle *image = &add_image_texture(std::move(loader), params, builtin);
   return ImageHandle(image, this);
 }
 
@@ -343,17 +343,17 @@ ImageHandle ImageManager::add_image(vector<unique_ptr<ImageLoader>> &&loaders,
   for (unique_ptr<ImageLoader> &loader : loaders) {
     unique_ptr<ImageLoader> local_loader;
     std::swap(loader, local_loader);
-    ImageSingle *image = add_image_texture(std::move(local_loader), params, true);
-    udim_tiles.emplace_back(image->loader->get_tile_number(), ImageHandle(image, this));
+    ImageSingle &image = add_image_texture(std::move(local_loader), params, true);
+    udim_tiles.emplace_back(image.loader->get_tile_number(), ImageHandle(&image, this));
   }
 
-  ImageUDIM *udim = add_image_texture(std::move(udim_tiles));
+  ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
   return ImageHandle(udim, this);
 }
 
 /* ImageManager */
 
-ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
+ImageSingle &ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
                                              const ImageParams &params,
                                              const bool builtin)
 {
@@ -364,7 +364,7 @@ ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
   for (image_texture_id = 0; image_texture_id < images.size(); image_texture_id++) {
     ImageSingle *img = images[image_texture_id];
     if (img && ImageLoader::equals(img->loader.get(), loader.get()) && img->params == params) {
-      return img;
+      return *img;
     }
   }
 
@@ -391,10 +391,10 @@ ImageSingle *ImageManager::add_image_texture(unique_ptr<ImageLoader> &&loader,
 
   tag_update();
 
-  return images[image_texture_id];
+  return *images[image_texture_id];
 }
 
-ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles)
+ImageUDIM &ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &&tiles)
 {
   const thread_scoped_lock device_lock(images_mutex);
 
@@ -403,7 +403,7 @@ ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &
   for (image_texture_id = 0; image_texture_id < image_udims.size(); image_texture_id++) {
     ImageUDIM *udim = image_udims[image_texture_id];
     if (udim && udim->tiles == tiles) {
-      return udim;
+      return *udim;
     }
   }
 
@@ -430,25 +430,25 @@ ImageUDIM *ImageManager::add_image_texture(vector<std::pair<int, ImageHandle>> &
 
   tag_update();
 
-  return image_udims[image_texture_id];
+  return *image_udims[image_texture_id];
 }
 
-void ImageManager::device_resize_image_textures(Scene *scene)
+void ImageManager::device_resize_image_textures(Scene &scene)
 {
   const thread_scoped_lock device_lock(device_mutex);
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
 
   if (dscene.image_textures.size() < images.size()) {
     dscene.image_textures.resize(images.size());
   }
 }
 
-void ImageManager::device_copy_image_textures(Device *device, Scene *scene)
+void ImageManager::device_copy_image_textures(Device &device, Scene &scene)
 {
-  image_cache.copy_to_device(scene->dscene);
+  image_cache.copy_to_device(scene.dscene);
 
   const thread_scoped_lock device_lock(device_mutex);
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
 
   dscene.image_textures.copy_to_device_if_modified();
   dscene.image_texture_udims.copy_to_device_if_modified();
@@ -456,22 +456,22 @@ void ImageManager::device_copy_image_textures(Device *device, Scene *scene)
   dscene.image_textures.clear_modified();
   dscene.image_texture_udims.clear_modified();
 
-  device->set_image_cache_func(
-      [this, device, scene](size_t image_texture_id,
-                            int miplevel,
-                            int x,
-                            int y,
-                            KernelTileDescriptor &tile_descriptor) {
+  device.set_image_cache_func(
+      [this, &device, &scene](size_t image_texture_id,
+                              int miplevel,
+                              int x,
+                              int y,
+                              KernelTileDescriptor &tile_descriptor) {
         this->device_cpu_load_requested(
             device, scene, image_texture_id, miplevel, x, y, tile_descriptor);
       },
-      [this, device, scene](DeviceQueue &queue) {
+      [this, &device, &scene](DeviceQueue &queue) {
         this->device_gpu_load_requested(device, queue, scene);
       });
 }
 
-void ImageManager::device_load_image(Device *device,
-                                     Scene *scene,
+void ImageManager::device_load_image(Device &device,
+                                     Scene &scene,
                                      const size_t image_texture_id,
                                      Progress &progress)
 {
@@ -479,9 +479,9 @@ void ImageManager::device_load_image(Device *device,
     return;
   }
 
-  ImageSingle *img = images[image_texture_id];
+  ImageSingle &img = *images[image_texture_id];
 
-  progress.set_status("Updating Images", "Loading " + img->loader->name());
+  progress.set_status("Updating Images", "Loading " + img.loader->name());
 
   load_image_metadata(img, progress);
 
@@ -491,72 +491,72 @@ void ImageManager::device_load_image(Device *device,
   }
 
   KernelImageTexture tex;
-  tex.width = img->metadata.width;
-  tex.height = img->metadata.height;
-  tex.interpolation = img->params.interpolation;
-  tex.extension = img->params.extension;
-  tex.use_transform_3d = img->metadata.use_transform_3d;
-  tex.transform_3d = img->metadata.transform_3d;
-  tex.average_color = img->metadata.average_color;
+  tex.width = img.metadata.width;
+  tex.height = img.metadata.height;
+  tex.interpolation = img.params.interpolation;
+  tex.extension = img.params.extension;
+  tex.use_transform_3d = img.metadata.use_transform_3d;
+  tex.transform_3d = img.metadata.transform_3d;
+  tex.average_color = img.metadata.average_color;
 
-  int max_dim = std::max(img->metadata.width, img->metadata.height);
+  int max_dim = std::max(img.metadata.width, img.metadata.height);
 
-  if (use_texture_cache && img->metadata.has_tiles_and_mipmaps && img->metadata.tile_size) {
+  if (use_texture_cache && img.metadata.has_tiles_and_mipmaps && img.metadata.tile_size) {
     /* Apply texture size limit by skipping the highest mip levels. */
-    const int texture_limit = scene->params.texture_limit;
-    img->miplevel_offset = 0;
+    const int texture_limit = scene.params.texture_limit;
+    img.miplevel_offset = 0;
     while (texture_limit > 0 && max_dim > texture_limit) {
-      img->miplevel_offset++;
+      img.miplevel_offset++;
       tex.width = std::max(1, tex.width / 2);
       tex.height = std::max(1, tex.height / 2);
       max_dim /= 2;
     }
-    image_cache.load_image_tiled(img->metadata, tex);
+    image_cache.load_image_tiled(img.metadata, tex);
   }
   else {
     /* Compute texture resolution scale factor from texture size limit. */
-    float texture_resolution = scene->params.texture_resolution;
-    const int texture_limit = scene->params.texture_limit;
+    float texture_resolution = scene.params.texture_resolution;
+    const int texture_limit = scene.params.texture_limit;
     if (texture_limit > 0 && max_dim > texture_limit) {
       texture_resolution = std::min(texture_resolution, float(texture_limit) / float(max_dim));
     }
-    img->vdb_memory = image_cache.load_image_full(
-        *device, *img->loader, img->metadata, texture_resolution, tex);
+    img.vdb_memory = image_cache.load_image_full(
+        device, *img.loader, img.metadata, texture_resolution, tex);
   }
 
   /* Update image texture device data. */
-  scene->dscene.image_textures[image_texture_id] = tex;
-  scene->dscene.image_textures.tag_modified();
+  scene.dscene.image_textures[image_texture_id] = tex;
+  scene.dscene.image_textures.tag_modified();
 
   /* Cleanup memory in image loader. */
-  img->loader->cleanup();
-  img->need_load = false;
+  img.loader->cleanup();
+  img.need_load = false;
 }
 
-void ImageManager::device_load_tiled_descriptors(Scene *scene)
+void ImageManager::device_load_tiled_descriptors(Scene &scene)
 {
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
   image_cache.load_image_tiled_descriptors(
       dscene, {dscene.image_textures.data(), dscene.image_textures.size()});
 }
 
-void ImageManager::device_free_image(Scene *scene, size_t image_texture_id)
+void ImageManager::device_free_image(Scene &scene, size_t image_texture_id)
 {
-  ImageSingle *img = images[image_texture_id];
+  const ImageSingle *img = images[image_texture_id];
   if (img == nullptr) {
     return;
   }
 
   if (!img->need_load) {
-    const KernelImageTexture &tex = scene->dscene.image_textures[image_texture_id];
-    image_cache.free_image(scene->dscene, tex);
+    const KernelImageTexture &tex = scene.dscene.image_textures[image_texture_id];
+    image_cache.free_image(scene.dscene, tex);
   }
 
   images.steal(image_texture_id);
 }
 
-void ImageManager::device_cpu_load_requested(Device *device,
-                                             Scene *scene,
+void ImageManager::device_cpu_load_requested(Device &device,
+                                             Scene &scene,
                                              size_t image_texture_id,
                                              int miplevel,
                                              int x,
@@ -564,23 +564,23 @@ void ImageManager::device_cpu_load_requested(Device *device,
                                              KernelTileDescriptor &tile_descriptor)
 {
   /* Load the tile. */
-  const ImageSingle *img = images[image_texture_id];
-  const KernelImageTexture &tex = scene->dscene.image_textures[image_texture_id];
-  image_cache.load_requested_tile(*device,
-                                  scene->dscene,
+  const ImageSingle &img = *images[image_texture_id];
+  const KernelImageTexture &tex = scene.dscene.image_textures[image_texture_id];
+  image_cache.load_requested_tile(device,
+                                  scene.dscene,
                                   tex,
                                   tile_descriptor,
                                   miplevel,
                                   x,
                                   y,
-                                  *img->loader,
-                                  img->metadata,
-                                  img->miplevel_offset);
+                                  *img.loader,
+                                  img.metadata,
+                                  img.miplevel_offset);
 }
 
-void ImageManager::device_gpu_load_requested(Device *device, DeviceQueue &queue, Scene *scene)
+void ImageManager::device_gpu_load_requested(Device &device, DeviceQueue &queue, Scene &scene)
 {
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
 
   /* Copy tile access state from the device, using either the storage or just a pointer to
    * existing allocation for unified memory. */
@@ -593,7 +593,7 @@ void ImageManager::device_gpu_load_requested(Device *device, DeviceQueue &queue,
     for (size_t i = r.begin(); i != r.end(); i++) {
       if (images[i] && dscene.image_textures[i].tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
         ImageSingle *img = images[i];
-        image_cache.load_requested_tiles(*device,
+        image_cache.load_requested_tiles(device,
                                          dscene,
                                          dscene.image_textures[i],
                                          *img->loader,
@@ -609,10 +609,10 @@ void ImageManager::device_gpu_load_requested(Device *device, DeviceQueue &queue,
   image_cache.copy_to_device(dscene, queue);
 }
 
-void ImageManager::device_update_udims(Device * /*device*/, Scene *scene)
+void ImageManager::device_update_udims(const Device & /*device*/, Scene &scene)
 {
   const thread_scoped_lock device_lock(device_mutex);
-  device_vector<KernelImageUDIM> &device_udims = scene->dscene.image_texture_udims;
+  device_vector<KernelImageUDIM> &device_udims = scene.dscene.image_texture_udims;
   if (device_udims.size() == num_udim_tiles) {
     return;
   }
@@ -642,23 +642,23 @@ void ImageManager::device_update_udims(Device * /*device*/, Scene *scene)
   }
 }
 
-void ImageManager::device_update(Device *device, Scene *scene, Progress &progress)
+void ImageManager::device_update(Device &device, Scene &scene, Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->image.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->image.times.add_entry({"device_update", time});
     }
   });
 
   /* Set mip bias for tiled images based on texture resolution. */
-  KernelImage *kimage = &scene->dscene.data.image;
-  kimage->mip_bias = (scene->params.texture_resolution < 1.0f) ?
-                         -log2f(scene->params.texture_resolution) :
-                         0.0f;
+  KernelImage &kimage = scene.dscene.data.image;
+  kimage.mip_bias = (scene.params.texture_resolution < 1.0f) ?
+                        -log2f(scene.params.texture_resolution) :
+                        0.0f;
 
   /* Update UDIM ids. */
   device_update_udims(device, scene);
@@ -673,7 +673,7 @@ void ImageManager::device_update(Device *device, Scene *scene, Progress &progres
       device_free_image(scene, image_texture_id);
     }
     else if (img && img->need_load) {
-      pool.push([this, device, scene, image_texture_id, &progress] {
+      pool.push([this, &device, &scene, image_texture_id, &progress] {
         device_load_image(device, scene, image_texture_id, progress);
       });
     }
@@ -692,16 +692,16 @@ void ImageManager::device_update(Device *device, Scene *scene, Progress &progres
   }
 }
 
-void ImageManager::device_load_images(Device *device,
-                                      Scene *scene,
+void ImageManager::device_load_images(Device &device,
+                                      Scene &scene,
                                       Progress &progress,
                                       const set<const ImageSingle *> &images)
 {
   /* Set mip bias for tiled images based on texture resolution. */
-  KernelImage *kimage = &scene->dscene.data.image;
-  kimage->mip_bias = (scene->params.texture_resolution < 1.0f) ?
-                         -log2f(scene->params.texture_resolution) :
-                         0.0f;
+  KernelImage &kimage = scene.dscene.data.image;
+  kimage.mip_bias = (scene.params.texture_resolution < 1.0f) ?
+                        -log2f(scene.params.texture_resolution) :
+                        0.0f;
 
   /* Update UDIM ids. */
   device_update_udims(device, scene);
@@ -712,7 +712,7 @@ void ImageManager::device_load_images(Device *device,
   /* Load handles. */
   TaskPool pool;
   for (const ImageSingle *img : images) {
-    pool.push([this, device, scene, img, &progress] {
+    pool.push([this, &device, &scene, img, &progress] {
       assert(img != nullptr);
       if (img->users == 0) {
         device_free_image(scene, img->image_texture_id);
@@ -730,7 +730,7 @@ void ImageManager::device_load_images(Device *device,
   device_copy_image_textures(device, scene);
 }
 
-void ImageManager::device_load_builtin(Device *device, Scene *scene, Progress &progress)
+void ImageManager::device_load_builtin(Device &device, Scene &scene, Progress &progress)
 {
   /* Load only builtin images, Blender needs this to load evaluated
    * scene data from depsgraph before it is freed. */
@@ -743,7 +743,7 @@ void ImageManager::device_load_builtin(Device *device, Scene *scene, Progress &p
   TaskPool pool;
   for (auto [image_texture_id, img] : images.enumerate()) {
     if (img && img->need_load && img->builtin) {
-      pool.push([this, device, scene, image_texture_id, &progress] {
+      pool.push([this, &device, &scene, image_texture_id, &progress] {
         device_load_image(device, scene, image_texture_id, progress);
       });
     }
@@ -754,7 +754,7 @@ void ImageManager::device_load_builtin(Device *device, Scene *scene, Progress &p
   report_failures();
 }
 
-void ImageManager::device_free_builtin(Scene *scene)
+void ImageManager::device_free_builtin(Scene &scene)
 {
   image_udims.clear();
   for (auto [image_texture_id, img] : images.enumerate()) {
@@ -764,25 +764,25 @@ void ImageManager::device_free_builtin(Scene *scene)
   }
 }
 
-void ImageManager::device_free(Scene *scene)
+void ImageManager::device_free(Scene &scene)
 {
   image_udims.clear();
   for (auto [image_texture_id, img] : images.enumerate()) {
     device_free_image(scene, image_texture_id);
   }
   images.clear();
-  image_cache.device_free(scene->dscene);
-  scene->dscene.image_textures.free();
-  scene->dscene.image_texture_udims.free();
+  image_cache.device_free(scene.dscene);
+  scene.dscene.image_textures.free();
+  scene.dscene.image_texture_udims.free();
 }
 
-void ImageManager::evict_unused(Device *device, Scene *scene)
+void ImageManager::evict_unused(Device &device, Scene &scene)
 {
   if (!DebugFlags().texture_cache.use_eviction) {
     return;
   }
 
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
   device_vector<uint8_t> &tile_access = dscene.image_texture_tile_access_state;
 
   if (tile_access.size() == 0) {
@@ -790,9 +790,9 @@ void ImageManager::evict_unused(Device *device, Scene *scene)
   }
 
   /* Read back tile access state from all devices and OR together. */
-  device->mem_or_from_device(tile_access);
+  device.mem_or_from_device(tile_access);
 
-  image_cache.evict_unused(*device,
+  image_cache.evict_unused(device,
                            dscene,
                            {dscene.image_textures.data(), dscene.image_textures.size()},
                            tile_access.data());
@@ -805,9 +805,9 @@ void ImageManager::evict_unused(Device *device, Scene *scene)
   device_copy_image_textures(device, scene);
 }
 
-void ImageManager::collect_statistics(RenderStats *stats, Scene *scene)
+void ImageManager::collect_statistics(RenderStats &stats, Scene &scene)
 {
-  DeviceScene &dscene = scene->dscene;
+  DeviceScene &dscene = scene.dscene;
 
   for (auto [image_texture_id, image] : images.enumerate()) {
     if (!image) {
@@ -824,28 +824,28 @@ void ImageManager::collect_statistics(RenderStats *stats, Scene *scene)
 
       image_cache.collect_statistics(dscene, tex, image->metadata, tile_stats);
 
-      stats->image.tiled_images.push_back(tile_stats);
-      stats->image.tiled_images_size += tile_stats.size;
+      stats.image.tiled_images.push_back(tile_stats);
+      stats.image.tiled_images_size += tile_stats.size;
     }
     else {
       /* Non-tiled image. */
-      stats->image.full_images.add_entry(
+      stats.image.full_images.add_entry(
           NamedSizeEntry(image->loader->name(), image->metadata.memory_size()));
     }
   }
 
   /* Add global overhead from device vectors. */
-  stats->image.overhead_size = dscene.image_textures.memory_size() +
-                               dscene.image_texture_udims.memory_size() +
-                               image_cache.memory_size(dscene);
+  stats.image.overhead_size = dscene.image_textures.memory_size() +
+                              dscene.image_texture_udims.memory_size() +
+                              image_cache.memory_size(dscene);
 
   /* Map image cache stats to eviction statistics. */
   const ImageCacheStats &cache_stats = image_cache.get_stats();
-  stats->image.eviction.tiles_loaded = cache_stats.total_loaded;
-  stats->image.eviction.tiles_evicted = cache_stats.total_evicted;
-  stats->image.eviction.tiles_reloaded = cache_stats.total_reloaded;
-  stats->image.eviction.peak_loaded = cache_stats.peak_loaded;
-  stats->image.tiled_images_peak_size = size_t(cache_stats.peak_tiled_bytes);
+  stats.image.eviction.tiles_loaded = cache_stats.total_loaded;
+  stats.image.eviction.tiles_evicted = cache_stats.total_evicted;
+  stats.image.eviction.tiles_reloaded = cache_stats.total_reloaded;
+  stats.image.eviction.peak_loaded = cache_stats.peak_loaded;
+  stats.image.tiled_images_peak_size = size_t(cache_stats.peak_tiled_bytes);
 }
 
 void ImageManager::tag_update()

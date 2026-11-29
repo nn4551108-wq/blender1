@@ -517,10 +517,10 @@ ccl_device_inline float3 project(const float3 v, const float3 v_proj)
   return (len_squared != 0.0f) ? (dot(v, v_proj) / len_squared) * v_proj : zero_float3();
 }
 
-ccl_device_inline float3 normalize_len(const float3 a, ccl_private float *t)
+ccl_device_inline float3 normalize_len(const float3 a, ccl_private float &t)
 {
-  *t = len(a);
-  const float x = 1.0f / *t;
+  t = len(a);
+  const float x = 1.0f / t;
   return a * x;
 }
 
@@ -536,10 +536,10 @@ ccl_device_inline float3 safe_normalize_fallback(const float3 a, const float3 fa
   return (t != 0.0f) ? a * (1.0f / t) : fallback;
 }
 
-ccl_device_inline float3 safe_normalize_len(const float3 a, ccl_private float *t)
+ccl_device_inline float3 safe_normalize_len(const float3 a, ccl_private float &t)
 {
-  *t = len(a);
-  return (*t != 0.0f) ? a / (*t) : a;
+  t = len(a);
+  return (t != 0.0f) ? a / (t) : a;
 }
 
 ccl_device_inline float3 safe_divide(const float3 a, const float3 b)
@@ -722,18 +722,18 @@ ccl_device_inline float triangle_area(const ccl_private float3 &v1,
 /* Orthonormal vectors */
 
 ccl_device_inline void make_orthonormals(const float3 N,
-                                         ccl_private float3 *a,
-                                         ccl_private float3 *b)
+                                         ccl_private float3 &a,
+                                         ccl_private float3 &b)
 {
   if (N.x != N.y || N.x != N.z) {
-    *a = make_float3(N.z - N.y, N.x - N.z, N.y - N.x);  //(1,1,1)x N
+    a = make_float3(N.z - N.y, N.x - N.z, N.y - N.x);  //(1,1,1)x N
   }
   else {
-    *a = make_float3(N.z - N.y, N.x + N.z, -N.y - N.x);  //(-1,1,1)x N
+    a = make_float3(N.z - N.y, N.x + N.z, -N.y - N.x);  //(-1,1,1)x N
   }
 
-  *a = normalize(*a);
-  *b = cross(N, *a);
+  a = normalize(a);
+  b = cross(N, a);
 }
 
 /* Rotation of point around axis and angle */

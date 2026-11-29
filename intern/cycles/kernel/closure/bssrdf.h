@@ -63,27 +63,27 @@ ccl_device float bssrdf_dipole_compute_alpha_prime(const float rd, const float f
   return xmid;
 }
 
-ccl_device void bssrdf_setup_radius(ccl_private Bssrdf *bssrdf, const ClosureType type)
+ccl_device void bssrdf_setup_radius(ccl_private Bssrdf &bssrdf, const ClosureType type)
 {
 
   if (type == CLOSURE_BSSRDF_BURLEY_ID || type == CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID) {
     /* Scale mean free path length so that Burley and Random Walk Legacy look similar to before. */
-    bssrdf->radius *= 0.25f * M_1_PI_F;
+    bssrdf.radius *= 0.25f * M_1_PI_F;
   }
   else if (type == CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID) {
     /* Adjust radius based on IOR and albedo. */
-    const float inv_eta = 1.0f / bssrdf->ior;
-    const float F_dr = inv_eta * (-1.440f * inv_eta + 0.710f) + 0.668f + 0.0636f * bssrdf->ior;
+    const float inv_eta = 1.0f / bssrdf.ior;
+    const float F_dr = inv_eta * (-1.440f * inv_eta + 0.710f) + 0.668f + 0.0636f * bssrdf.ior;
     const float fourthirdA = (4.0f / 3.0f) * (1.0f + F_dr) /
                              (1.0f - F_dr); /* From Jensen's `Fdr` ratio formula. */
 
     Spectrum alpha_prime;
     FOREACH_SPECTRUM_CHANNEL (i) {
       GET_SPECTRUM_CHANNEL(alpha_prime, i) = bssrdf_dipole_compute_alpha_prime(
-          GET_SPECTRUM_CHANNEL(bssrdf->albedo, i), fourthirdA);
+          GET_SPECTRUM_CHANNEL(bssrdf.albedo, i), fourthirdA);
     }
 
-    bssrdf->radius *= sqrt(3.0f * (one_spectrum() - alpha_prime));
+    bssrdf.radius *= sqrt(3.0f * (one_spectrum() - alpha_prime));
   }
 }
 
@@ -112,18 +112,18 @@ ccl_device_inline Spectrum bssrdf_burley_compatible_mfp(Spectrum r)
   return 0.25f * M_1_PI_F * r;
 }
 
-ccl_device void bssrdf_burley_setup(ccl_private Bssrdf *bssrdf)
+ccl_device void bssrdf_burley_setup(ccl_private Bssrdf &bssrdf)
 {
   /* Mean free path length. */
-  const Spectrum l = bssrdf_burley_compatible_mfp(bssrdf->radius);
+  const Spectrum l = bssrdf_burley_compatible_mfp(bssrdf.radius);
   /* Surface albedo. */
-  const Spectrum A = bssrdf->albedo;
+  const Spectrum A = bssrdf.albedo;
   Spectrum s;
   FOREACH_SPECTRUM_CHANNEL (i) {
     GET_SPECTRUM_CHANNEL(s, i) = bssrdf_burley_fitting(GET_SPECTRUM_CHANNEL(A, i));
   }
 
-  bssrdf->radius = l / s;
+  bssrdf.radius = l / s;
 }
 
 ccl_device float bssrdf_burley_eval(const float d, const float r)
@@ -177,16 +177,16 @@ ccl_device_forceinline float bssrdf_burley_inverse_cdf(const float xi)
 
 ccl_device void bssrdf_burley_sample(const float d,
                                      const float xi,
-                                     ccl_private float *r,
-                                     ccl_private float *h)
+                                     ccl_private float &r,
+                                     ccl_private float &h)
 {
   const float Rm = BURLEY_TRUNCATE * d;
   const float r_ = bssrdf_burley_inverse_cdf(xi * BURLEY_TRUNCATE_CDF) * d;
 
-  *r = r_;
+  r = r_;
 
   /* h^2 + r^2 = Rm^2 */
-  *h = safe_sqrtf(Rm * Rm - r_ * r_);
+  h = safe_sqrtf(Rm * Rm - r_ * r_);
 }
 
 ccl_device float bssrdf_num_channels(const Spectrum radius)
@@ -202,8 +202,8 @@ ccl_device float bssrdf_num_channels(const Spectrum radius)
 
 ccl_device void bssrdf_sample(const Spectrum radius,
                               float xi,
-                              ccl_private float *r,
-                              ccl_private float *h)
+                              ccl_private float &r,
+                              ccl_private float &h)
 {
   const float num_channels = bssrdf_num_channels(radius);
   float sampled_radius;
@@ -248,7 +248,7 @@ ccl_device_forceinline float bssrdf_pdf(const Spectrum radius, const float r)
 
 /* Setup */
 
-ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData *sd, Spectrum weight)
+ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData &sd, Spectrum weight)
 {
   const float sample_weight = fabsf(average(weight));
   if (sample_weight < CLOSURE_WEIGHT_CUTOFF) {
@@ -266,26 +266,26 @@ ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData *sd, S
   return bssrdf;
 }
 
-ccl_device int bssrdf_setup(ccl_private ShaderData *sd,
-                            ccl_private Bssrdf *bssrdf,
+ccl_device int bssrdf_setup(ccl_private ShaderData &sd,
+                            ccl_private Bssrdf &bssrdf,
                             const uint32_t path_flag,
                             ClosureType type)
 {
   /* Clamp anisotropy to avoid delta function. */
   if (type == CLOSURE_BSSRDF_RANDOM_WALK_ID) {
-    bssrdf->anisotropy = clamp(bssrdf->anisotropy, -0.99f, 0.99f);
+    bssrdf.anisotropy = clamp(bssrdf.anisotropy, -0.99f, 0.99f);
   }
   else {
-    bssrdf->anisotropy = clamp(bssrdf->anisotropy, -0.99f, 0.9f);
+    bssrdf.anisotropy = clamp(bssrdf.anisotropy, -0.99f, 0.9f);
   }
 
-  bssrdf->ior = clamp(bssrdf->ior, 1.01f, 3.8f);
+  bssrdf.ior = clamp(bssrdf.ior, 1.01f, 3.8f);
 
   int flag = 0;
 
   if (type == CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID) {
     /* CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID uses a fixed roughness. */
-    bssrdf->alpha = 1.0f;
+    bssrdf.alpha = 1.0f;
   }
 
   /* Verify if the radii are large enough to sample without precision issues. */
@@ -298,14 +298,14 @@ ccl_device int bssrdf_setup(ccl_private ShaderData *sd,
      * lower and lower. The disk sampling must probe in directions where most of the time
      * nothing will be hit. */
     bssrdf_channels = 0;
-    diffuse_weight = bssrdf->weight;
+    diffuse_weight = bssrdf.weight;
   }
   else {
     FOREACH_SPECTRUM_CHANNEL (i) {
-      if (GET_SPECTRUM_CHANNEL(bssrdf->radius, i) < BSSRDF_MIN_RADIUS) {
-        GET_SPECTRUM_CHANNEL(diffuse_weight, i) = GET_SPECTRUM_CHANNEL(bssrdf->weight, i);
-        GET_SPECTRUM_CHANNEL(bssrdf->weight, i) = 0.0f;
-        GET_SPECTRUM_CHANNEL(bssrdf->radius, i) = 0.0f;
+      if (GET_SPECTRUM_CHANNEL(bssrdf.radius, i) < BSSRDF_MIN_RADIUS) {
+        GET_SPECTRUM_CHANNEL(diffuse_weight, i) = GET_SPECTRUM_CHANNEL(bssrdf.weight, i);
+        GET_SPECTRUM_CHANNEL(bssrdf.weight, i) = 0.0f;
+        GET_SPECTRUM_CHANNEL(bssrdf.radius, i) = 0.0f;
         bssrdf_channels--;
       }
     }
@@ -313,21 +313,21 @@ ccl_device int bssrdf_setup(ccl_private ShaderData *sd,
 
   if (bssrdf_channels < SPECTRUM_CHANNELS) {
     /* Add diffuse BSDF if any radius too small. */
-    bsdf_diffuse_setup(*sd, bssrdf->N, diffuse_weight);
+    bsdf_diffuse_setup(sd, bssrdf.N, diffuse_weight);
   }
 
   /* Setup BSSRDF if radius is large enough. */
   if (bssrdf_channels > 0) {
-    bssrdf->type = type;
-    bssrdf->sample_weight = fabsf(average(bssrdf->weight)) * bssrdf_channels;
+    bssrdf.type = type;
+    bssrdf.sample_weight = fabsf(average(bssrdf.weight)) * bssrdf_channels;
 
     bssrdf_setup_radius(bssrdf, type);
 
     flag |= SR_BSSRDF;
   }
   else {
-    bssrdf->type = CLOSURE_NONE_ID;
-    bssrdf->sample_weight = 0.0f;
+    bssrdf.type = CLOSURE_NONE_ID;
+    bssrdf.sample_weight = 0.0f;
   }
 
   return flag;

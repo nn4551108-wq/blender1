@@ -72,7 +72,7 @@ void LinearQuadPatch::eval(
   }
 }
 
-BoundBox LinearQuadPatch::bound()
+BoundBox LinearQuadPatch::bound() const
 {
   BoundBox bbox = BoundBox::empty;
 
@@ -105,7 +105,7 @@ void BicubicPatch::eval(
   }
 }
 
-BoundBox BicubicPatch::bound()
+BoundBox BicubicPatch::bound() const
 {
   BoundBox bbox = BoundBox::empty;
 

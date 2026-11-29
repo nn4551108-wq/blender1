@@ -16,7 +16,7 @@ CCL_NAMESPACE_BEGIN
 
 NODE_DEFINE(ParticleSystem)
 {
-  NodeType *type = NodeType::add("particle_system", create);
+  const NodeType *type = NodeType::add("particle_system", create);
   return *type;
 }
 
@@ -24,9 +24,9 @@ ParticleSystem::ParticleSystem() : Node(get_node_type()) {}
 
 ParticleSystem::~ParticleSystem() = default;
 
-void ParticleSystem::tag_update(Scene *scene)
+void ParticleSystem::tag_update(Scene &scene) const
 {
-  scene->particle_system_manager->tag_update(scene);
+  scene.particle_system_manager->tag_update(scene);
 }
 
 /* Particle System Manager */
@@ -38,31 +38,31 @@ ParticleSystemManager::ParticleSystemManager()
 
 ParticleSystemManager::~ParticleSystemManager() = default;
 
-void ParticleSystemManager::device_update_particles(Device * /*unused*/,
-                                                    DeviceScene *dscene,
-                                                    Scene *scene,
-                                                    Progress &progress)
+void ParticleSystemManager::device_update_particles(const Device & /*unused*/,
+                                                    DeviceScene &dscene,
+                                                    const Scene &scene,
+                                                    const Progress &progress) const
 {
   /* count particles.
    * adds one dummy particle at the beginning to avoid invalid lookups,
    * in case a shader uses particle info without actual particle data. */
   int num_particles = 1;
-  for (size_t j = 0; j < scene->particle_systems.size(); j++) {
-    num_particles += scene->particle_systems[j]->particles.size();
+  for (size_t j = 0; j < scene.particle_systems.size(); j++) {
+    num_particles += scene.particle_systems[j]->particles.size();
   }
 
-  KernelParticle *kparticles = dscene->particles.alloc(num_particles);
+  KernelParticle *kparticles = dscene.particles.alloc(num_particles);
 
   /* dummy particle */
   *kparticles = KernelParticle{};
 
   int i = 1;
-  for (size_t j = 0; j < scene->particle_systems.size(); j++) {
-    ParticleSystem *psys = scene->particle_systems[j];
+  for (size_t j = 0; j < scene.particle_systems.size(); j++) {
+    const ParticleSystem &psys = *scene.particle_systems[j];
 
-    for (size_t k = 0; k < psys->particles.size(); k++) {
+    for (size_t k = 0; k < psys.particles.size(); k++) {
       /* pack in texture */
-      const Particle &pa = psys->particles[k];
+      const Particle &pa = psys.particles[k];
 
       kparticles[i].index = pa.index;
       kparticles[i].age = pa.age;
@@ -81,25 +81,25 @@ void ParticleSystemManager::device_update_particles(Device * /*unused*/,
     }
   }
 
-  dscene->particles.copy_to_device();
+  dscene.particles.copy_to_device();
 }
 
-void ParticleSystemManager::device_update(Device *device,
-                                          DeviceScene *dscene,
-                                          Scene *scene,
+void ParticleSystemManager::device_update(const Device &device,
+                                          DeviceScene &dscene,
+                                          Scene &scene,
                                           Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->particles.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->particles.times.add_entry({"device_update", time});
     }
   });
 
-  LOG_INFO << "Total " << scene->particle_systems.size() << " particle systems.";
+  LOG_INFO << "Total " << scene.particle_systems.size() << " particle systems.";
 
   device_free(device, dscene);
 
@@ -113,12 +113,12 @@ void ParticleSystemManager::device_update(Device *device,
   need_update_ = false;
 }
 
-void ParticleSystemManager::device_free(Device * /*unused*/, DeviceScene *dscene)
+void ParticleSystemManager::device_free(const Device & /*unused*/, DeviceScene &dscene) const
 {
-  dscene->particles.free();
+  dscene.particles.free();
 }
 
-void ParticleSystemManager::tag_update(Scene * /*scene*/)
+void ParticleSystemManager::tag_update(const Scene & /*scene*/)
 {
   need_update_ = true;
 }

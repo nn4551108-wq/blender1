@@ -105,24 +105,24 @@ static void attr_create_motion_vertex_normals(const blender::Mesh &b_mesh, span<
   }
 }
 
-static void attr_create_motion_from_velocity(Mesh *mesh,
+static void attr_create_motion_from_velocity(Mesh &mesh,
                                              const blender::Mesh &b_mesh,
                                              const blender::Span<blender::float3> b_attr,
                                              const float motion_scale)
 {
-  const int numverts = mesh->num_verts();
+  const int numverts = mesh.num_verts();
 
   /* Override motion steps to fixed number. */
-  mesh->set_motion_steps(3);
+  mesh.set_motion_steps(3);
 
-  AttributeSet &attributes = mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
-                                 mesh->attributes :
-                                 mesh->subd_attributes;
+  AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
+                                 mesh.attributes :
+                                 mesh.subd_attributes;
 
   /* Find or add attribute */
-  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
-  attr_P->add_motion(mesh);
-  const span<const packed_float3> P = mesh->get_position();
+  Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
+  attr_P.add_motion(mesh);
+  const span<const packed_float3> P = mesh.get_position();
 
   Attribute *attr_cN = attributes.find(ATTR_STD_CORNER_NORMAL);
   if (attr_cN) {
@@ -140,7 +140,7 @@ static void attr_create_motion_from_velocity(Mesh *mesh,
   const float motion_times[2] = {-1.0f, 1.0f};
   for (int step = 1; step <= 2; step++) {
     const float relative_time = motion_times[step - 1] * 0.5f * motion_scale;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(step);
 
     for (int i = 0; i < numverts; i++) {
       mP[i] = float3(P[i]) + make_float3(b_attr[i][0], b_attr[i][1], b_attr[i][2]) * relative_time;
@@ -176,8 +176,8 @@ static AttributeElement blender_domain_to_attr_element(const blender::bke::AttrD
   }
 }
 
-static void attr_create_generic(Scene *scene,
-                                Mesh *mesh,
+static void attr_create_generic(const Scene &scene,
+                                Mesh &mesh,
                                 const blender::Mesh &b_mesh,
                                 const bool subdivision,
                                 const bool need_motion,
@@ -190,7 +190,7 @@ static void attr_create_generic(Scene *scene,
     faces = b_mesh.faces();
   }
   const blender::bke::AttributeAccessor b_attributes = b_mesh.attributes();
-  AttributeSet &attributes = (subdivision) ? mesh->subd_attributes : mesh->attributes;
+  AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
   static const ustring u_velocity("velocity");
   const ustring default_color_name{
       std::string_view(BKE_id_attributes_default_color_name(&b_mesh.id).value_or(""))};
@@ -205,8 +205,8 @@ static void attr_create_generic(Scene *scene,
       attr_create_motion_from_velocity(mesh, b_mesh, b_attribute, motion_scale);
     }
 
-    if (!(mesh->need_attribute(scene, name) ||
-          (is_render_color && mesh->need_attribute(scene, ATTR_STD_VERTEX_COLOR))))
+    if (!(mesh.need_attribute(scene, name) ||
+          (is_render_color && mesh.need_attribute(scene, ATTR_STD_VERTEX_COLOR))))
     {
       return;
     }
@@ -228,12 +228,12 @@ static void attr_create_generic(Scene *scene,
     if (b_attr.domain == blender::bke::AttrDomain::Corner &&
         iter.data_type == blender::bke::AttrType::ColorByte)
     {
-      Attribute *attr = attributes.add(name, TypeRGBA, ATTR_ELEMENT_CORNER_BYTE);
+      Attribute &attr = *attributes.add(name, TypeRGBA, ATTR_ELEMENT_CORNER_BYTE);
       if (is_render_color) {
-        attr->std = ATTR_STD_VERTEX_COLOR;
+        attr.std = ATTR_STD_VERTEX_COLOR;
       }
 
-      uchar4 *data = attr->data_for_write<uchar4>();
+      uchar4 *data = attr.data_for_write<uchar4>();
       const blender::VArraySpan src = b_attr.varray.typed<blender::ColorGeometry4b>();
       if (subdivision) {
         for (const int i : src.index_range()) {
@@ -363,8 +363,8 @@ static set<ustring> get_blender_uv_names(const blender::Mesh &b_mesh)
 }
 
 /* Create uv map attributes. */
-static void attr_create_uv_map(Scene *scene,
-                               Mesh *mesh,
+static void attr_create_uv_map(const Scene &scene,
+                               Mesh &mesh,
                                const blender::Mesh &b_mesh,
                                const set<ustring> &blender_uv_names)
 {
@@ -380,17 +380,17 @@ static void attr_create_uv_map(Scene *scene,
     const AttributeStandard uv_std = (active_render) ? ATTR_STD_UV : ATTR_STD_NONE;
 
     /* Denotes whether UV map was requested directly. */
-    const bool need_uv = mesh->need_attribute(scene, uv_name) ||
-                         (active_render && mesh->need_attribute(scene, uv_std));
+    const bool need_uv = mesh.need_attribute(scene, uv_name) ||
+                         (active_render && mesh.need_attribute(scene, uv_std));
 
     /* UV map */
     Attribute *uv_attr = nullptr;
     if (need_uv) {
       if (active_render) {
-        uv_attr = mesh->attributes.add(uv_std, uv_name);
+        uv_attr = mesh.attributes.add(uv_std, uv_name);
       }
       else {
-        uv_attr = mesh->attributes.add(uv_name, TypeFloat2, ATTR_ELEMENT_CORNER);
+        uv_attr = mesh.attributes.add(uv_name, TypeFloat2, ATTR_ELEMENT_CORNER);
       }
 
       const blender::VArraySpan b_uv_map = *b_attributes.lookup<blender::float2>(
@@ -406,8 +406,8 @@ static void attr_create_uv_map(Scene *scene,
   }
 }
 
-static void attr_create_subd_uv_map(Scene *scene,
-                                    Mesh *mesh,
+static void attr_create_subd_uv_map(const Scene &scene,
+                                    Mesh &mesh,
                                     const blender::Mesh &b_mesh,
                                     const set<ustring> &blender_uv_names)
 {
@@ -427,8 +427,8 @@ static void attr_create_subd_uv_map(Scene *scene,
     const AttributeStandard uv_std = (active_render) ? ATTR_STD_UV : ATTR_STD_NONE;
 
     /* Denotes whether UV map was requested directly. */
-    const bool need_uv = mesh->need_attribute(scene, uv_name) ||
-                         (active_render && mesh->need_attribute(scene, uv_std));
+    const bool need_uv = mesh.need_attribute(scene, uv_name) ||
+                         (active_render && mesh.need_attribute(scene, uv_std));
     if (!need_uv) {
       continue;
     }
@@ -439,24 +439,24 @@ static void attr_create_subd_uv_map(Scene *scene,
     const blender::CommonVArrayInfo info = b_uv_map.varray.common_info();
     if (b_uv_map.sharing_info && info.type == blender::CommonVArrayInfo::Type::Span) {
       if (active_render) {
-        uv_attr = mesh->subd_attributes.add_shared(
+        uv_attr = mesh.subd_attributes.add_shared(
             uv_std, uv_name, info.data, b_uv_map.varray.size(), b_uv_map.sharing_info);
       }
       else {
-        uv_attr = mesh->subd_attributes.add_shared(uv_name,
-                                                   TypeFloat2,
-                                                   ATTR_ELEMENT_CORNER,
-                                                   info.data,
-                                                   b_uv_map.varray.size(),
-                                                   b_uv_map.sharing_info);
+        uv_attr = mesh.subd_attributes.add_shared(uv_name,
+                                                  TypeFloat2,
+                                                  ATTR_ELEMENT_CORNER,
+                                                  info.data,
+                                                  b_uv_map.varray.size(),
+                                                  b_uv_map.sharing_info);
       }
     }
     else {
       if (active_render) {
-        uv_attr = mesh->subd_attributes.add(uv_std, uv_name);
+        uv_attr = mesh.subd_attributes.add(uv_std, uv_name);
       }
       else {
-        uv_attr = mesh->subd_attributes.add(uv_name, TypeFloat2, ATTR_ELEMENT_CORNER);
+        uv_attr = mesh.subd_attributes.add(uv_name, TypeFloat2, ATTR_ELEMENT_CORNER);
       }
 
       const blender::VArraySpan b_uv_map = *b_attributes.lookup<blender::float2>(
@@ -482,7 +482,7 @@ class VertexAverageComparator {
  public:
   VertexAverageComparator(span<const packed_float3> verts) : verts_(verts) {}
 
-  bool operator()(const int &vert_idx_a, const int &vert_idx_b)
+  bool operator()(const int &vert_idx_a, const int &vert_idx_b) const
   {
     const float3 vert_a = verts_[vert_idx_a];
     const float3 vert_b = verts_[vert_idx_b];
@@ -499,7 +499,7 @@ class VertexAverageComparator {
   span<const packed_float3> verts_;
 };
 
-static void attr_create_pointiness(Mesh *mesh,
+static void attr_create_pointiness(Mesh &mesh,
                                    const blender::Span<blender::float3> positions,
                                    const blender::Span<blender::float3> b_vert_normals,
                                    const blender::Span<blender::int2> edges,
@@ -517,7 +517,7 @@ static void attr_create_pointiness(Mesh *mesh,
   for (int vert_index = 0; vert_index < num_verts; ++vert_index) {
     sorted_vert_indices[vert_index] = vert_index;
   }
-  const VertexAverageComparator compare(mesh->get_position());
+  const VertexAverageComparator compare(mesh.get_position());
   sort(sorted_vert_indices.begin(), sorted_vert_indices.end(), compare);
   /* This array stores index of the original vertex for the given vertex
    * index.
@@ -525,13 +525,13 @@ static void attr_create_pointiness(Mesh *mesh,
   vector<int> vert_orig_index(num_verts);
   for (int sorted_vert_index = 0; sorted_vert_index < num_verts; ++sorted_vert_index) {
     const int vert_index = sorted_vert_indices[sorted_vert_index];
-    const float3 &vert_co = mesh->get_position()[vert_index];
+    const float3 &vert_co = mesh.get_position()[vert_index];
     bool found = false;
     for (int other_sorted_vert_index = sorted_vert_index + 1; other_sorted_vert_index < num_verts;
          ++other_sorted_vert_index)
     {
       const int other_vert_index = sorted_vert_indices[other_sorted_vert_index];
-      const float3 &other_vert_co = mesh->get_position()[other_vert_index];
+      const float3 &other_vert_co = mesh.get_position()[other_vert_index];
       /* We are too far away now, we wouldn't have duplicate. */
       if ((other_vert_co.x + other_vert_co.y + other_vert_co.z) -
               (vert_co.x + vert_co.y + vert_co.z) >
@@ -615,9 +615,9 @@ static void attr_create_pointiness(Mesh *mesh,
     }
   }
   /* STEP 3: Blur vertices to approximate 2 ring neighborhood. */
-  AttributeSet &attributes = (subdivision) ? mesh->subd_attributes : mesh->attributes;
-  Attribute *attr = attributes.add(ATTR_STD_POINTINESS);
-  float *data = attr->data_for_write<float>();
+  AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
+  Attribute &attr = *attributes.add(ATTR_STD_POINTINESS);
+  float *data = attr.data_for_write<float>();
   memcpy(data, raw_data.data(), sizeof(float) * raw_data.size());
   memset(counter.data(), 0, sizeof(int) * counter.size());
   visited_edges.clear();
@@ -654,12 +654,12 @@ static void attr_create_pointiness(Mesh *mesh,
  * allowing the user to safely hash the output further. Had we used vertex
  * attribute, the interpolation will introduce very slight variations,
  * making the output unsafe to hash. */
-static void attr_create_random_per_island(Scene *scene,
-                                          Mesh *mesh,
+static void attr_create_random_per_island(const Scene &scene,
+                                          Mesh &mesh,
                                           const blender::Mesh &b_mesh,
                                           bool subdivision)
 {
-  if (!mesh->need_attribute(scene, ATTR_STD_RANDOM_PER_ISLAND)) {
+  if (!mesh.need_attribute(scene, ATTR_STD_RANDOM_PER_ISLAND)) {
     return;
   }
 
@@ -676,9 +676,9 @@ static void attr_create_random_per_island(Scene *scene,
     vertices_sets.join(edges[i][0], edges[i][1]);
   }
 
-  AttributeSet &attributes = (subdivision) ? mesh->subd_attributes : mesh->attributes;
-  Attribute *attribute = attributes.add(ATTR_STD_RANDOM_PER_ISLAND);
-  float *data = attribute->data_for_write<float>();
+  AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
+  Attribute &attribute = *attributes.add(ATTR_STD_RANDOM_PER_ISLAND);
+  float *data = attribute.data_for_write<float>();
 
   if (!subdivision) {
     const blender::Span<blender::int3> corner_tris = b_mesh.corner_tris();
@@ -702,8 +702,8 @@ static void attr_create_random_per_island(Scene *scene,
 
 /* Create Mesh */
 
-static void create_mesh(Scene *scene,
-                        Mesh *mesh,
+static void create_mesh(const Scene &scene,
+                        Mesh &mesh,
                         const blender::Mesh &b_mesh,
                         const array<Node *> &used_shaders,
                         const bool need_motion,
@@ -718,8 +718,7 @@ static void create_mesh(Scene *scene,
   const int numfaces = (!subdivision) ? b_mesh.corner_tris().size() : faces.size();
 
   const bool use_corner_normals = normals_domain == blender::bke::MeshNormalDomain::Corner &&
-                                  (mesh->get_subdivision_type() !=
-                                   Mesh::SUBDIVISION_CATMULL_CLARK);
+                                  (mesh.get_subdivision_type() != Mesh::SUBDIVISION_CATMULL_CLARK);
 
   /* If no faces, create empty mesh. */
   if (faces.is_empty()) {
@@ -737,25 +736,25 @@ static void create_mesh(Scene *scene,
   }
   /* allocate memory */
   if (subdivision) {
-    mesh->resize_subd_faces(numfaces, corner_verts.size());
+    mesh.resize_subd_faces(numfaces, corner_verts.size());
   }
-  mesh->resize_mesh(positions.size(), numtris);
+  mesh.resize_mesh(positions.size(), numtris);
 
-  AttributeSet &attributes = (subdivision) ? mesh->subd_attributes : mesh->attributes;
+  AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
 
   // TODO: Implicit sharing is currently not used, because Blender float3 buffers don't have
   // ATTRIBUTE_BUFFER_PADDING. Maybe add padding for Blender attributes?
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  attr_P->resize(positions.size());
-  packed_float3 *verts = attr_P->data_for_write<packed_float3>();
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  attr_P.resize(positions.size());
+  packed_float3 *verts = attr_P.data_for_write<packed_float3>();
   for (const int i : positions.index_range()) {
     verts[i] = make_float3(positions[i][0], positions[i][1], positions[i][2]);
   }
-  mesh->tag_position_modified();
+  mesh.tag_position_modified();
 
   if (subdivision || !use_corner_normals) {
-    Attribute *attr_N = attributes.add(ATTR_STD_VERTEX_NORMAL);
-    packed_normal *N = attr_N->data_for_write<packed_normal>();
+    Attribute &attr_N = *attributes.add(ATTR_STD_VERTEX_NORMAL);
+    packed_normal *N = attr_N.data_for_write<packed_normal>();
     const blender::Span<blender::float3> vert_normals = b_mesh.vert_normals();
     for (const int i : vert_normals.index_range()) {
       N[i] = packed_normal(
@@ -767,11 +766,11 @@ static void create_mesh(Scene *scene,
 
   /* create generated coordinates from undeformed coordinates */
   const bool need_default_tangent = (subdivision == false) && (blender_uv_names.empty()) &&
-                                    (mesh->need_attribute(scene, ATTR_STD_UV_TANGENT));
-  if (mesh->need_attribute(scene, ATTR_STD_GENERATED) || need_default_tangent) {
+                                    (mesh.need_attribute(scene, ATTR_STD_UV_TANGENT));
+  if (mesh.need_attribute(scene, ATTR_STD_GENERATED) || need_default_tangent) {
     const float (*orco)[3] = static_cast<const float (*)[3]>(
         CustomData_get_layer(&b_mesh.vert_data, blender::CD_ORCO));
-    Attribute *attr = attributes.add(ATTR_STD_GENERATED);
+    Attribute &attr = *attributes.add(ATTR_STD_GENERATED);
 
     float3 loc;
     float3 size;
@@ -784,7 +783,7 @@ static void create_mesh(Scene *scene,
         texspace_location,
         texspace_size);
 
-    packed_float3 *generated = attr->data_for_write<packed_float3>();
+    packed_float3 *generated = attr.data_for_write<packed_float3>();
 
     for (const int i : positions.index_range()) {
       blender::float3 value;
@@ -804,9 +803,9 @@ static void create_mesh(Scene *scene,
 
   /* create faces */
   if (!subdivision) {
-    int *triangles = mesh->get_triangles().data();
-    bool *smooth = mesh->get_smooth().data();
-    int *shader = mesh->get_shader().data();
+    int *triangles = mesh.get_triangles().data();
+    bool *smooth = mesh.get_smooth().data();
+    int *shader = mesh.get_shader().data();
 
     const blender::Span<blender::int3> b_corner_tris = b_mesh.corner_tris();
     blender::bke::mesh::vert_tris_from_corner_tris(
@@ -841,8 +840,8 @@ static void create_mesh(Scene *scene,
 
     if (use_corner_normals) {
       const blender::Span<blender::float3> b_corner_normals = b_mesh.corner_normals();
-      Attribute *attr_N = attributes.add(ATTR_STD_CORNER_NORMAL);
-      packed_normal *N = attr_N->data_for_write<packed_normal>();
+      Attribute &attr_N = *attributes.add(ATTR_STD_CORNER_NORMAL);
+      packed_normal *N = attr_N.data_for_write<packed_normal>();
 
       for (const int i : b_corner_tris.index_range()) {
         const blender::int3 &tri = b_corner_tris[i];
@@ -854,17 +853,17 @@ static void create_mesh(Scene *scene,
       }
     }
 
-    mesh->tag_triangles_modified();
-    mesh->tag_shader_modified();
-    mesh->tag_smooth_modified();
+    mesh.tag_triangles_modified();
+    mesh.tag_shader_modified();
+    mesh.tag_smooth_modified();
   }
   else {
-    int *subd_start_corner = mesh->get_subd_start_corner().data();
-    int *subd_num_corners = mesh->get_subd_num_corners().data();
-    int *subd_shader = mesh->get_subd_shader().data();
-    bool *subd_smooth = mesh->get_subd_smooth().data();
-    int *subd_ptex_offset = mesh->get_subd_ptex_offset().data();
-    int *subd_face_corners = mesh->get_subd_face_corners().data();
+    int *subd_start_corner = mesh.get_subd_start_corner().data();
+    int *subd_num_corners = mesh.get_subd_num_corners().data();
+    int *subd_shader = mesh.get_subd_shader().data();
+    bool *subd_smooth = mesh.get_subd_smooth().data();
+    int *subd_ptex_offset = mesh.get_subd_ptex_offset().data();
+    int *subd_face_corners = mesh.get_subd_face_corners().data();
 
     if (!sharp_faces.is_empty()) {
       for (int i = 0; i < numfaces; i++) {
@@ -901,18 +900,18 @@ static void create_mesh(Scene *scene,
       ptex_offset += num_ptex;
     }
 
-    mesh->tag_subd_face_corners_modified();
-    mesh->tag_subd_start_corner_modified();
-    mesh->tag_subd_num_corners_modified();
-    mesh->tag_subd_shader_modified();
-    mesh->tag_subd_smooth_modified();
-    mesh->tag_subd_ptex_offset_modified();
+    mesh.tag_subd_face_corners_modified();
+    mesh.tag_subd_start_corner_modified();
+    mesh.tag_subd_num_corners_modified();
+    mesh.tag_subd_shader_modified();
+    mesh.tag_subd_smooth_modified();
+    mesh.tag_subd_ptex_offset_modified();
   }
 
   /* Create all needed attributes.
    * The calculate functions will check whether they're needed or not.
    */
-  if (mesh->need_attribute(scene, ATTR_STD_POINTINESS)) {
+  if (mesh.need_attribute(scene, ATTR_STD_POINTINESS)) {
     attr_create_pointiness(mesh, positions, b_mesh.vert_normals(), b_mesh.edges(), subdivision);
   }
   attr_create_random_per_island(scene, mesh, b_mesh, subdivision);
@@ -928,21 +927,21 @@ static void create_mesh(Scene *scene,
   /* For volume objects, create a matrix to transform from object space to
    * mesh texture space. this does not work with deformations but that can
    * probably only be done well with a volume grid mapping of coordinates. */
-  if (mesh->need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
-    Attribute *attr = mesh->attributes.add(ATTR_STD_GENERATED_TRANSFORM);
-    Transform *tfm = attr->data_for_write<Transform>();
+  if (mesh.need_attribute(scene, ATTR_STD_GENERATED_TRANSFORM)) {
+    Attribute &attr = *mesh.attributes.add(ATTR_STD_GENERATED_TRANSFORM);
+    Transform &tfm = *attr.data_for_write<Transform>();
 
     float3 loc;
     float3 size;
     mesh_texture_space(b_mesh, loc, size);
 
-    *tfm = transform_translate(-loc) * transform_scale(size);
+    tfm = transform_translate(-loc) * transform_scale(size);
   }
 }
 
-static void create_subd_mesh(Scene *scene,
-                             Mesh *mesh,
-                             BObjectInfo &b_ob_info,
+static void create_subd_mesh(const Scene &scene,
+                             Mesh &mesh,
+                             const BObjectInfo &b_ob_info,
                              const blender::Mesh &b_mesh,
                              const array<Node *> &used_shaders,
                              const bool need_motion,
@@ -950,9 +949,9 @@ static void create_subd_mesh(Scene *scene,
                              const float dicing_rate,
                              const int max_subdivisions)
 {
-  const blender::Object *b_ob = b_ob_info.real_object;
+  const blender::Object &b_ob = *b_ob_info.real_object;
 
-  const auto &subsurf_mod = *b_ob->modifiers.last_as<const blender::SubsurfModifierData>();
+  const auto &subsurf_mod = *b_ob.modifiers.last_as<const blender::SubsurfModifierData>();
 
   const bool use_creases = (subsurf_mod.flags & blender::eSubsurfModifierFlag_UseCrease) != 0;
 
@@ -969,14 +968,14 @@ static void create_subd_mesh(Scene *scene,
         }
       }
 
-      mesh->reserve_subd_creases(num_creases);
+      mesh.reserve_subd_creases(num_creases);
 
       const blender::Span<blender::int2> edges = b_mesh.edges();
       for (const int i : edges.index_range()) {
         const float crease = creases[i];
         if (crease != 0.0f) {
           const blender::int2 &b_edge = edges[i];
-          mesh->add_edge_crease(b_edge[0], b_edge[1], crease);
+          mesh.add_edge_crease(b_edge[0], b_edge[1], crease);
         }
       }
     }
@@ -986,7 +985,7 @@ static void create_subd_mesh(Scene *scene,
     if (!vert_creases.is_empty()) {
       for (const int i : vert_creases.index_range()) {
         if (vert_creases[i] != 0.0f) {
-          mesh->add_vertex_crease(i, vert_creases[i]);
+          mesh.add_vertex_crease(i, vert_creases[i]);
         }
       }
     }
@@ -1006,19 +1005,19 @@ static void create_subd_mesh(Scene *scene,
                                      max(0.1f, subsurf_mod.adaptive_pixel_size * dicing_rate) :
                                      subsurf_mod.adaptive_object_edge_length * dicing_rate;
 
-  mesh->set_subd_adaptive_space(space);
-  mesh->set_subd_dicing_rate(subd_dicing_rate);
-  mesh->set_subd_max_level(max_subdivisions);
-  mesh->set_subd_objecttoworld(get_transform(b_ob->object_to_world()));
+  mesh.set_subd_adaptive_space(space);
+  mesh.set_subd_dicing_rate(subd_dicing_rate);
+  mesh.set_subd_max_level(max_subdivisions);
+  mesh.set_subd_objecttoworld(get_transform(b_ob.object_to_world()));
 }
 
 /* Sync */
 
-void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
+void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
 {
   /* make a copy of the shaders as the caller in the main thread still need them for syncing the
    * attributes */
-  array<Node *> used_shaders = mesh->get_used_shaders();
+  array<Node *> used_shaders = mesh.get_used_shaders();
 
   Mesh new_mesh;
   new_mesh.set_used_shaders(used_shaders);
@@ -1030,7 +1029,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
 
     if (b_mesh) {
       /* Motion blur attribute is relative to seconds, we need it relative to frames. */
-      const bool need_motion = object_need_motion_attribute(b_ob_info, &scene);
+      const bool need_motion = object_need_motion_attribute(b_ob_info, scene);
       const float motion_scale = (need_motion) ?
                                      scene.motion_shutter_time() /
                                          (b_scene->r.frs_sec / b_scene->r.frs_sec_base) :
@@ -1038,8 +1037,8 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
 
       /* Sync mesh itself. */
       if (new_mesh.get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
-        create_subd_mesh(&scene,
-                         &new_mesh,
+        create_subd_mesh(scene,
+                         new_mesh,
                          b_ob_info,
                          *b_mesh,
                          new_mesh.get_used_shaders(),
@@ -1049,8 +1048,8 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
                          max_subdivisions);
       }
       else {
-        create_mesh(&scene,
-                    &new_mesh,
+        create_mesh(scene,
+                    new_mesh,
                     *b_mesh,
                     new_mesh.get_used_shaders(),
                     need_motion,
@@ -1062,18 +1061,18 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
     }
 
     if (scene.need_motion() == Scene::MOTION_PASS_INTERACTIVE &&
-        mesh->num_verts() == new_mesh.num_verts())
+        mesh.num_verts() == new_mesh.num_verts())
     {
       new_mesh.set_motion_steps(2);
 
-      Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
+      Attribute &attr_P = *mesh.attributes.find(ATTR_STD_POSITION);
       Attribute *new_attr_P = new_mesh.attributes.find(ATTR_STD_POSITION);
-      if (attr_P->has_motion()) {
+      if (attr_P.has_motion()) {
         /* Carry the previous frame's positions forward as the motion step. */
-        new_attr_P->take_motion_from(*attr_P);
+        new_attr_P->take_motion_from(attr_P);
       }
       else {
-        new_attr_P->add_motion(&new_mesh);
+        new_attr_P->add_motion(new_mesh);
         new_mesh.copy_center_to_motion_step(0);
       }
     }
@@ -1081,36 +1080,36 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
 
   /* update original sockets */
 
-  mesh->clear_non_sockets();
+  mesh.clear_non_sockets();
 
   for (const SocketType &socket : new_mesh.type->inputs) {
     /* Those sockets are updated in sync_object, so do not modify them. */
     if (socket.name == "use_motion_blur" || socket.name == "used_shaders") {
       continue;
     }
-    mesh->set_value(socket, new_mesh, socket);
+    mesh.set_value(socket, new_mesh, socket);
   }
 
-  mesh->attributes.update(std::move(new_mesh.attributes));
-  mesh->subd_attributes.update(std::move(new_mesh.subd_attributes));
+  mesh.attributes.update(std::move(new_mesh.attributes));
+  mesh.subd_attributes.update(std::move(new_mesh.subd_attributes));
 
-  mesh->set_num_subd_faces(new_mesh.get_num_subd_faces());
+  mesh.set_num_subd_faces(new_mesh.get_num_subd_faces());
 
   /* tag update */
-  const bool rebuild = (mesh->triangles_is_modified()) || (mesh->subd_num_corners_is_modified()) ||
-                       (mesh->subd_shader_is_modified()) || (mesh->subd_smooth_is_modified()) ||
-                       (mesh->subd_ptex_offset_is_modified()) ||
-                       (mesh->subd_start_corner_is_modified()) ||
-                       (mesh->subd_face_corners_is_modified());
+  const bool rebuild = (mesh.triangles_is_modified()) || (mesh.subd_num_corners_is_modified()) ||
+                       (mesh.subd_shader_is_modified()) || (mesh.subd_smooth_is_modified()) ||
+                       (mesh.subd_ptex_offset_is_modified()) ||
+                       (mesh.subd_start_corner_is_modified()) ||
+                       (mesh.subd_face_corners_is_modified());
 
-  mesh->tag_update(&scene, rebuild);
+  mesh.tag_update(scene, rebuild);
 }
 
-void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int motion_step)
+void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int motion_step)
 {
   /* Skip if no vertices were exported. */
-  const size_t numverts = mesh->num_verts();
-  const size_t numtris = mesh->num_triangles();
+  const size_t numverts = mesh.num_verts();
+  const size_t numtris = mesh.num_triangles();
   if (numverts == 0) {
     return;
   }
@@ -1134,19 +1133,19 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
       return;
     }
 
-    AttributeSet &attributes = mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
-                                   mesh->attributes :
-                                   mesh->subd_attributes;
+    AttributeSet &attributes = mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE ?
+                                   mesh.attributes :
+                                   mesh.subd_attributes;
 
     /* Export deformed coordinates. */
     /* Find attributes. */
-    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
     Attribute *attr_N = attributes.find(ATTR_STD_VERTEX_NORMAL);
-    Attribute *attr_cN = mesh->attributes.find(ATTR_STD_CORNER_NORMAL);
+    Attribute *attr_cN = mesh.attributes.find(ATTR_STD_CORNER_NORMAL);
     bool new_attribute = false;
     /* Set motion steps on attributes if not already done. */
-    if (!attr_P->has_motion()) {
-      attr_P->add_motion(mesh);
+    if (!attr_P.has_motion()) {
+      attr_P.add_motion(mesh);
       if (attr_N) {
         attr_N->add_motion(mesh);
       }
@@ -1157,9 +1156,9 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
       new_attribute = true;
     }
     /* Load vertex data from mesh. */
-    const size_t attr_numverts = attr_P->size;
+    const size_t attr_numverts = attr_P.size;
     const int attr_step = motion_step + 1;
-    packed_float3 *mP = attr_P->data_for_write<packed_float3>(attr_step);
+    packed_float3 *mP = attr_P.data_for_write<packed_float3>(attr_step);
     packed_normal *mN = attr_N ? attr_N->data_for_write<packed_normal>(attr_step) : nullptr;
     packed_normal *mcN = attr_cN ? attr_cN->data_for_write<packed_normal>(attr_step) : nullptr;
 
@@ -1197,7 +1196,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
     if (new_attribute) {
       /* In case of new attribute, we verify if there really was any motion. */
       if (topology_changed ||
-          memcmp(mP, attr_P->data<packed_float3>(), sizeof(packed_float3) * attr_numverts) == 0)
+          memcmp(mP, attr_P.data<packed_float3>(), sizeof(packed_float3) * attr_numverts) == 0)
       {
         /* no motion, remove attributes again */
         if (topology_changed) {
@@ -1206,7 +1205,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
         else {
           LOG_TRACE << "No actual deformation motion for object " << ob_name;
         }
-        attr_P->remove_motion();
+        attr_P.remove_motion();
         if (attr_N) {
           attr_N->remove_motion();
         }
@@ -1219,7 +1218,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
         /* motion, fill up previous steps that we might have skipped because
          * they had no motion, but we need them anyway now */
         for (int step = 0; step < motion_step; step++) {
-          mesh->copy_center_to_motion_step(step);
+          mesh.copy_center_to_motion_step(step);
         }
       }
     }
@@ -1227,7 +1226,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
       if (topology_changed) {
         LOG_WARNING << "Topology differs, discarding motion blur for object " << ob_name
                     << " at time " << motion_step;
-        mesh->copy_center_to_motion_step(motion_step);
+        mesh.copy_center_to_motion_step(motion_step);
       }
     }
 
@@ -1236,7 +1235,7 @@ void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int
   }
 
   /* No deformation on this frame, copy coordinates if other frames did have it. */
-  mesh->copy_center_to_motion_step(motion_step);
+  mesh.copy_center_to_motion_step(motion_step);
 }
 
 CCL_NAMESPACE_END

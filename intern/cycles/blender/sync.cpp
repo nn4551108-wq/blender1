@@ -109,11 +109,11 @@ void BlenderSync::set_bake_target(blender::Object &b_object)
 void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
                               blender::bScreen *b_screen,
                               blender::View3D *b_v3d,
-                              blender::RegionView3D *b_rv3d)
+                              const blender::RegionView3D *b_rv3d)
 {
   /* Sync recalc flags from blender to cycles. Actual update is done separate,
    * so we can do it later on if doing it immediate is not suitable. */
-  blender::Object *b_dicing_camera_object = get_dicing_camera_object(b_v3d, b_rv3d);
+  const blender::Object *b_dicing_camera_object = get_dicing_camera_object(b_v3d, b_rv3d);
   bool dicing_camera_updated = false;
 
   /* Iterate over all IDs in this depsgraph. */
@@ -175,16 +175,16 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
           /* Need to recompute geometry if the geometry changed, or the transform changed
            * and using adaptive subdivision. */
           if (updated_geometry || (updated_transform && use_adaptive_subdiv)) {
-            blender::ID *key = BKE_object_is_modified(*b_ob) ?
-                                   &b_ob->id :
-                                   object_get_data(*b_ob, use_adaptive_subdiv);
+            const blender::ID *key = BKE_object_is_modified(*b_ob) ?
+                                         &b_ob->id :
+                                         object_get_data(*b_ob, use_adaptive_subdiv);
             geometry_map.set_recalc(key);
 
             /* Sync all contained geometry instances as well when the object changed.. */
             const map<void *, set<blender::ID *>>::const_iterator instance_geometries =
                 instance_geometries_by_object.find(b_ob);
             if (instance_geometries != instance_geometries_by_object.end()) {
-              for (blender::ID *geometry : instance_geometries->second) {
+              for (const blender::ID *geometry : instance_geometries->second) {
                 geometry_map.set_recalc(geometry);
               }
             }
@@ -272,10 +272,10 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
       has_updates_ = true;
 
       for (const pair<const GeometryKey, Geometry *> &iter : geometry_map.key_to_scene_data()) {
-        Geometry *geom = iter.second;
-        if (geom->is_mesh()) {
-          Mesh *mesh = static_cast<Mesh *>(geom);
-          if (mesh->get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
+        Geometry &geom = *iter.second;
+        if (geom.is_mesh()) {
+          const Mesh &mesh = static_cast<Mesh &>(geom);
+          if (mesh.get_subdivision_type() != Mesh::SUBDIVISION_NONE) {
             geometry_map.set_recalc(iter.first.id);
           }
         }
@@ -295,20 +295,20 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
   }
 }
 
-void BlenderSync::sync_data(blender::RenderData &b_render,
+void BlenderSync::sync_data(const blender::RenderData &b_render,
                             blender::Depsgraph &b_depsgraph,
                             blender::bScreen *b_screen,
                             blender::View3D *b_v3d,
-                            blender::RegionView3D *b_rv3d,
+                            const blender::RegionView3D *b_rv3d,
                             const int width,
                             const int height,
                             const DeviceInfo &denoise_device_info)
 {
   /* For auto refresh images. */
-  ImageManager *image_manager = scene.image_manager.get();
+  ImageManager &image_manager = *scene.image_manager.get();
   const float frame = BKE_scene_frame_get(b_scene);
   const bool frame_update = frame_last_synced != frame;
-  const bool auto_refresh_update = image_manager->set_animation_frame_update(frame);
+  const bool auto_refresh_update = image_manager.set_animation_frame_update(frame);
 
   if (frame_update) {
     frame_last_synced = frame;
@@ -361,29 +361,29 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   /* No adaptive subdivision for baking, mesh needs to match Blender exactly. */
   use_adaptive_subdivision = !b_bake_target;
 
-  Integrator *integrator = scene.integrator;
+  Integrator &integrator = *scene.integrator;
 
-  integrator->set_min_bounce(get_int(cscene, "min_light_bounces"));
-  integrator->set_max_bounce(get_int(cscene, "max_bounces"));
+  integrator.set_min_bounce(get_int(cscene, "min_light_bounces"));
+  integrator.set_max_bounce(get_int(cscene, "max_bounces"));
 
-  integrator->set_max_diffuse_bounce(get_int(cscene, "diffuse_bounces"));
-  integrator->set_max_glossy_bounce(get_int(cscene, "glossy_bounces"));
-  integrator->set_max_transmission_bounce(get_int(cscene, "transmission_bounces"));
-  integrator->set_max_volume_bounce(get_int(cscene, "volume_bounces"));
-  integrator->set_transparent_min_bounce(get_int(cscene, "min_transparent_bounces"));
-  integrator->set_transparent_max_bounce(get_int(cscene, "transparent_max_bounces"));
+  integrator.set_max_diffuse_bounce(get_int(cscene, "diffuse_bounces"));
+  integrator.set_max_glossy_bounce(get_int(cscene, "glossy_bounces"));
+  integrator.set_max_transmission_bounce(get_int(cscene, "transmission_bounces"));
+  integrator.set_max_volume_bounce(get_int(cscene, "volume_bounces"));
+  integrator.set_transparent_min_bounce(get_int(cscene, "min_transparent_bounces"));
+  integrator.set_transparent_max_bounce(get_int(cscene, "transparent_max_bounces"));
 
-  integrator->set_volume_ray_marching(get_boolean(cscene, "volume_biased"));
-  integrator->set_volume_max_steps(get_int(cscene, "volume_max_steps"));
+  integrator.set_volume_ray_marching(get_boolean(cscene, "volume_biased"));
+  integrator.set_volume_max_steps(get_int(cscene, "volume_max_steps"));
   const float volume_step_rate = (preview) ? get_float(cscene, "volume_preview_step_rate") :
                                              get_float(cscene, "volume_step_rate");
-  integrator->set_volume_step_rate(volume_step_rate);
+  integrator.set_volume_step_rate(volume_step_rate);
 
-  integrator->set_caustics_reflective(get_boolean(cscene, "caustics_reflective"));
-  integrator->set_caustics_refractive(get_boolean(cscene, "caustics_refractive"));
-  integrator->set_filter_glossy(get_float(cscene, "blur_glossy"));
+  integrator.set_caustics_reflective(get_boolean(cscene, "caustics_reflective"));
+  integrator.set_caustics_refractive(get_boolean(cscene, "caustics_refractive"));
+  integrator.set_filter_glossy(get_float(cscene, "blur_glossy"));
 
-  integrator->set_use_pixel_jitter(get_boolean(cscene, "use_pixel_jitter"));
+  integrator.set_use_pixel_jitter(get_boolean(cscene, "use_pixel_jitter"));
 
   bool use_custom_pixel_jitter_sample = false;
   blender::PropertyRNA *override_pixel_jitter_sample_prop = RNA_struct_find_property(
@@ -395,14 +395,14 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
       array<float> pixel_jitter_sample_arr(2);
       RNA_property_float_get_array(
           &scene_rna_ptr, override_pixel_jitter_sample_prop, &pixel_jitter_sample_arr[0]);
-      integrator->set_custom_pixel_jitter_sample(pixel_jitter_sample_arr);
+      integrator.set_custom_pixel_jitter_sample(pixel_jitter_sample_arr);
       use_custom_pixel_jitter_sample = true;
     }
     else if (array_length != 0) {
       printf("%s: scene.custom_pixel_jitter_sample length is not 0 or 2.\n", __func__);
     }
   }
-  integrator->set_use_custom_pixel_jitter_sample(use_custom_pixel_jitter_sample);
+  integrator.set_use_custom_pixel_jitter_sample(use_custom_pixel_jitter_sample);
 
   int seed = get_int(cscene, "seed");
   if (get_boolean(cscene, "use_animated_seed")) {
@@ -415,19 +415,19 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     }
   }
 
-  integrator->set_seed(seed);
+  integrator.set_seed(seed);
 
-  integrator->set_sample_clamp_direct(get_float(cscene, "sample_clamp_direct"));
-  integrator->set_sample_clamp_indirect(get_float(cscene, "sample_clamp_indirect"));
+  integrator.set_sample_clamp_direct(get_float(cscene, "sample_clamp_direct"));
+  integrator.set_sample_clamp_indirect(get_float(cscene, "sample_clamp_indirect"));
   if (!preview) {
-    integrator->set_motion_blur(view_layer.use_motion_blur);
+    integrator.set_motion_blur(view_layer.use_motion_blur);
   }
 
   const bool use_light_tree = get_boolean(cscene, "use_light_tree");
-  integrator->set_use_light_tree(use_light_tree);
-  integrator->set_light_sampling_threshold(get_float(cscene, "light_sampling_threshold"));
+  integrator.set_use_light_tree(use_light_tree);
+  integrator.set_light_sampling_threshold(get_float(cscene, "light_sampling_threshold"));
 
-  if (integrator->use_light_tree_is_modified()) {
+  if (integrator.use_light_tree_is_modified()) {
     scene.light_manager->tag_update(&scene, LightManager::UPDATE_ALL);
   }
 
@@ -467,35 +467,35 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     sampling_pattern = SAMPLING_PATTERN_TABULATED_SOBOL;
   }
 
-  integrator->set_sampling_pattern(sampling_pattern);
+  integrator.set_sampling_pattern(sampling_pattern);
 
   int samples = 1;
   bool use_adaptive_sampling = false;
   if (preview) {
     samples = get_int(cscene, "preview_samples");
     use_adaptive_sampling = RNA_boolean_get(&cscene, "use_preview_adaptive_sampling");
-    integrator->set_use_adaptive_sampling(use_adaptive_sampling);
-    integrator->set_adaptive_threshold(get_float(cscene, "preview_adaptive_threshold"));
-    integrator->set_adaptive_min_samples(get_int(cscene, "preview_adaptive_min_samples"));
+    integrator.set_use_adaptive_sampling(use_adaptive_sampling);
+    integrator.set_adaptive_threshold(get_float(cscene, "preview_adaptive_threshold"));
+    integrator.set_adaptive_min_samples(get_int(cscene, "preview_adaptive_min_samples"));
   }
   else {
     samples = get_int(cscene, "samples");
     use_adaptive_sampling = RNA_boolean_get(&cscene, "use_adaptive_sampling");
-    integrator->set_use_adaptive_sampling(use_adaptive_sampling);
-    integrator->set_adaptive_threshold(get_float(cscene, "adaptive_threshold"));
-    integrator->set_adaptive_min_samples(get_int(cscene, "adaptive_min_samples"));
+    integrator.set_use_adaptive_sampling(use_adaptive_sampling);
+    integrator.set_adaptive_threshold(get_float(cscene, "adaptive_threshold"));
+    integrator.set_adaptive_min_samples(get_int(cscene, "adaptive_min_samples"));
   }
 
   if (get_boolean(cscene, "use_fast_gi")) {
     if (preview) {
-      integrator->set_ao_bounces(get_int(cscene, "ao_bounces"));
+      integrator.set_ao_bounces(get_int(cscene, "ao_bounces"));
     }
     else {
-      integrator->set_ao_bounces(get_int(cscene, "ao_bounces_render"));
+      integrator.set_ao_bounces(get_int(cscene, "ao_bounces_render"));
     }
   }
   else {
-    integrator->set_ao_bounces(0);
+    integrator.set_ao_bounces(0);
   }
   if (use_developer_ui) {
     DirectLightSamplingType direct_light_sampling_type = (DirectLightSamplingType)get_enum(
@@ -503,30 +503,30 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
         "direct_light_sampling_type",
         DIRECT_LIGHT_SAMPLING_NUM,
         DIRECT_LIGHT_SAMPLING_MIS);
-    integrator->set_direct_light_sampling_type(direct_light_sampling_type);
+    integrator.set_direct_light_sampling_type(direct_light_sampling_type);
   }
 
-  integrator->set_use_guiding(get_boolean(cscene, "use_guiding"));
-  integrator->set_use_surface_guiding(get_boolean(cscene, "use_surface_guiding"));
-  integrator->set_use_volume_guiding(get_boolean(cscene, "use_volume_guiding"));
-  integrator->set_guiding_training_samples(get_int(cscene, "guiding_training_samples"));
+  integrator.set_use_guiding(get_boolean(cscene, "use_guiding"));
+  integrator.set_use_surface_guiding(get_boolean(cscene, "use_surface_guiding"));
+  integrator.set_use_volume_guiding(get_boolean(cscene, "use_volume_guiding"));
+  integrator.set_guiding_training_samples(get_int(cscene, "guiding_training_samples"));
 
   if (use_developer_ui) {
-    integrator->set_deterministic_guiding(get_boolean(cscene, "use_deterministic_guiding"));
-    integrator->set_surface_guiding_probability(get_float(cscene, "surface_guiding_probability"));
-    integrator->set_volume_guiding_probability(get_float(cscene, "volume_guiding_probability"));
-    integrator->set_use_guiding_direct_light(get_boolean(cscene, "use_guiding_direct_light"));
-    integrator->set_use_guiding_mis_weights(get_boolean(cscene, "use_guiding_mis_weights"));
+    integrator.set_deterministic_guiding(get_boolean(cscene, "use_deterministic_guiding"));
+    integrator.set_surface_guiding_probability(get_float(cscene, "surface_guiding_probability"));
+    integrator.set_volume_guiding_probability(get_float(cscene, "volume_guiding_probability"));
+    integrator.set_use_guiding_direct_light(get_boolean(cscene, "use_guiding_direct_light"));
+    integrator.set_use_guiding_mis_weights(get_boolean(cscene, "use_guiding_mis_weights"));
     const GuidingDistributionType guiding_distribution_type = (GuidingDistributionType)get_enum(
         cscene, "guiding_distribution_type", GUIDING_NUM_TYPES, GUIDING_TYPE_PARALLAX_AWARE_VMM);
-    integrator->set_guiding_distribution_type(guiding_distribution_type);
+    integrator.set_guiding_distribution_type(guiding_distribution_type);
     const GuidingDirectionalSamplingType guiding_directional_sampling_type =
         (GuidingDirectionalSamplingType)get_enum(cscene,
                                                  "guiding_directional_sampling_type",
                                                  GUIDING_DIRECTIONAL_SAMPLING_NUM_TYPES,
                                                  GUIDING_DIRECTIONAL_SAMPLING_TYPE_RIS);
-    integrator->set_guiding_directional_sampling_type(guiding_directional_sampling_type);
-    integrator->set_guiding_roughness_threshold(get_float(cscene, "guiding_roughness_threshold"));
+    integrator.set_guiding_directional_sampling_type(guiding_directional_sampling_type);
+    integrator.set_guiding_roughness_threshold(get_float(cscene, "guiding_roughness_threshold"));
   }
 
   DenoiseParams denoise_params = get_denoise_params(
@@ -538,19 +538,19 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     denoise_params.use = false;
   }
 
-  integrator->set_use_denoise(denoise_params.use);
+  integrator.set_use_denoise(denoise_params.use);
 
   /* Only update denoiser parameters if the denoiser is actually used. This allows to tweak
    * denoiser parameters before enabling it without render resetting on every change. The downside
    * is that the interface and the integrator are technically out of sync. */
   if (denoise_params.use) {
-    integrator->set_denoiser_type(denoise_params.type);
-    integrator->set_denoise_use_gpu(denoise_params.use_gpu);
-    integrator->set_denoise_start_sample(denoise_params.start_sample);
-    integrator->set_denoiser_passes(denoise_params.passes);
-    integrator->set_denoiser_prefilter(denoise_params.prefilter);
-    integrator->set_denoiser_quality(denoise_params.quality);
-    integrator->set_denoiser_upscale_factor(denoise_params.upscale_factor);
+    integrator.set_denoiser_type(denoise_params.type);
+    integrator.set_denoise_use_gpu(denoise_params.use_gpu);
+    integrator.set_denoise_start_sample(denoise_params.start_sample);
+    integrator.set_denoiser_passes(denoise_params.passes);
+    integrator.set_denoiser_prefilter(denoise_params.prefilter);
+    integrator.set_denoiser_quality(denoise_params.quality);
+    integrator.set_denoiser_upscale_factor(denoise_params.upscale_factor);
   }
 
   float scrambling_distance = get_float(cscene, "scrambling_distance");
@@ -567,7 +567,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     if (use_adaptive_sampling) {
       /* If Adaptive Sampling is enabled, use "min_samples" in the Automatic Scrambling Distance
        * algorithm to avoid artifacts common with Adaptive Sampling + Scrambling Distance. */
-      const AdaptiveSampling adaptive_sampling = integrator->get_adaptive_sampling();
+      const AdaptiveSampling adaptive_sampling = integrator.get_adaptive_sampling();
       samples = min(samples, adaptive_sampling.min_samples);
     }
     scrambling_distance *= 4.0f / sqrtf(samples);
@@ -589,25 +589,25 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   if (scrambling_distance != 1.0f) {
     LOG_INFO << "Using scrambling distance: " << scrambling_distance;
   }
-  integrator->set_scrambling_distance(scrambling_distance);
+  integrator.set_scrambling_distance(scrambling_distance);
 
   /* UPDATE_NONE as we don't want to tag the integrator as modified (this was done by the
    * set calls above), but we need to make sure that the dependent things are tagged. */
-  integrator->tag_update(&scene, Integrator::UPDATE_NONE);
+  integrator.tag_update(scene, Integrator::UPDATE_NONE);
 }
 
 /* Scene Attributes */
 
 void BlenderSync::sync_scene_attributes()
 {
-  SceneAttributes *scene_attribute = scene.scene_attribute;
+  SceneAttributes &scene_attribute = *scene.scene_attribute;
 
-  blender::Scene *scene = b_scene;
+  const blender::Scene *scene = b_scene;
   float frame = BKE_scene_frame_get(b_scene);
   float time = FRA2TIME(frame);
 
-  scene_attribute->set_time(time);
-  scene_attribute->set_frame(frame);
+  scene_attribute.set_time(time);
+  scene_attribute.set_frame(frame);
 }
 
 /* Film */
@@ -622,35 +622,35 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
       b_scene->id, blender::RNA_ViewLayer, &b_view_layer);
   blender::PointerRNA crl = RNA_pointer_get(&view_layer_rna_ptr, "cycles");
 
-  Film *film = scene.film;
+  Film &film = *scene.film;
 
   if (b_v3d) {
     const BlenderViewportParameters new_viewport_parameters(b_screen, b_v3d, use_developer_ui);
-    film->set_display_pass(new_viewport_parameters.display_pass);
-    film->set_show_active_pixels(new_viewport_parameters.show_active_pixels);
+    film.set_display_pass(new_viewport_parameters.display_pass);
+    film.set_show_active_pixels(new_viewport_parameters.show_active_pixels);
   }
 
-  film->set_exposure(get_float(cscene, "film_exposure"));
-  film->set_filter_type(
+  film.set_exposure(get_float(cscene, "film_exposure"));
+  film.set_filter_type(
       (FilterType)get_enum(cscene, "pixel_filter_type", FILTER_NUM_TYPES, FILTER_BLACKMAN_HARRIS));
-  const float filter_width = (film->get_filter_type() == FILTER_BOX) ?
+  const float filter_width = (film.get_filter_type() == FILTER_BOX) ?
                                  1.0f :
                                  get_float(cscene, "filter_width");
-  film->set_filter_width(filter_width);
+  film.set_filter_width(filter_width);
 
   if (b_scene->world) {
-    film->set_mist_start(b_scene->world->miststa);
-    film->set_mist_depth(b_scene->world->mistdist);
+    film.set_mist_start(b_scene->world->miststa);
+    film.set_mist_depth(b_scene->world->mistdist);
 
     switch (b_scene->world->mistype) {
       case blender::WO_MIST_QUADRATIC:
-        film->set_mist_falloff(2.0f);
+        film.set_mist_falloff(2.0f);
         break;
       case blender::WO_MIST_LINEAR:
-        film->set_mist_falloff(1.0f);
+        film.set_mist_falloff(1.0f);
         break;
       case blender::WO_MIST_INVERSE_QUADRATIC:
-        film->set_mist_falloff(0.5f);
+        film.set_mist_falloff(0.5f);
         break;
     }
   }
@@ -658,16 +658,16 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
   /* Blender viewport does not support proper shadow catcher compositing, so force an approximate
    * mode to improve visual feedback. */
   if (b_v3d) {
-    film->set_use_approximate_shadow_catcher(true);
+    film.set_use_approximate_shadow_catcher(true);
   }
   else {
-    film->set_use_approximate_shadow_catcher(!get_boolean(crl, "use_pass_shadow_catcher"));
+    film.set_use_approximate_shadow_catcher(!get_boolean(crl, "use_pass_shadow_catcher"));
   }
 
   /* Denoising passes. */
-  film->set_denoising_pass_follow_reflections(
+  film.set_denoising_pass_follow_reflections(
       get_boolean(crl, "denoising_pass_follow_reflections"));
-  film->set_denoising_pass_use_albedo_roughness_weighting(
+  film.set_denoising_pass_use_albedo_roughness_weighting(
       get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting"));
 }
 
@@ -705,10 +705,10 @@ void BlenderSync::sync_view_layer(blender::ViewLayer &b_view_layer)
   }
 }
 
-static blender::RenderData *engine_render_get(blender::RenderEngine *engine)
+static blender::RenderData *engine_render_get(blender::RenderEngine &engine)
 {
-  if (engine->re) {
-    return RE_engine_get_render_data(engine->re);
+  if (engine.re) {
+    return RE_engine_get_render_data(engine.re);
   }
   return nullptr;
 }
@@ -718,8 +718,8 @@ void BlenderSync::sync_images()
 {
   /* Sync is a convention for this API, but currently it frees unused buffers. */
 
-  const bool is_interface_locked = engine_render_get(b_engine) &&
-                                   engine_render_get(b_engine)->use_lock_interface;
+  const bool is_interface_locked = engine_render_get(*b_engine) &&
+                                   engine_render_get(*b_engine)->use_lock_interface;
   if (is_interface_locked == false && BlenderSession::headless == false) {
     /* If interface is not locked, it's possible image is needed for
      * the display.
@@ -738,7 +738,7 @@ void BlenderSync::sync_images()
 
 /* Passes */
 
-static bool get_known_pass_type(blender::RenderPass &b_pass, PassType &type, PassMode &mode)
+static bool get_known_pass_type(const blender::RenderPass &b_pass, PassType &type, PassMode &mode)
 {
   const string name = b_pass.name;
 #define MAP_PASS(passname, passtype, noisy) \
@@ -818,29 +818,29 @@ static bool get_known_pass_type(blender::RenderPass &b_pass, PassType &type, Pas
   return false;
 }
 
-static Pass *pass_add(Scene *scene,
+static Pass &pass_add(Scene &scene,
                       PassType type,
                       const char *name,
                       PassMode mode = PassMode::DENOISED)
 {
-  Pass *pass = scene->create_node<Pass>();
+  Pass &pass = *scene.create_node<Pass>();
 
-  pass->set_type(type);
-  pass->set_name(ustring(name));
-  pass->set_mode(mode);
+  pass.set_type(type);
+  pass.set_name(ustring(name));
+  pass.set_mode(mode);
 
   return pass;
 }
 
-void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
-                                     blender::ViewLayer &b_view_layer)
+void BlenderSync::sync_render_passes(const blender::RenderLayer &b_rlay,
+                                     const blender::ViewLayer &b_view_layer)
 {
   /* Delete all existing passes. */
   const vector<Pass *> &scene_passes = scene.passes;
   scene.delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
 
   /* Always add combined pass. */
-  pass_add(&scene, PASS_COMBINED, "Combined");
+  pass_add(scene, PASS_COMBINED, "Combined");
 
   /* Cryptomatte stores two ID/weight pairs per RGBA layer.
    * User facing parameter is the number of pairs. */
@@ -861,7 +861,7 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
   unordered_set<string> expected_passes;
 
   /* Custom AOV passes. */
-  for (blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
+  for (const blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
     if ((b_aov.flag & blender::AOV_CONFLICT) != 0) {
       continue;
     }
@@ -870,21 +870,21 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
     const PassType type = (b_aov.type == blender::AOV_TYPE_COLOR) ? PASS_AOV_COLOR :
                                                                     PASS_AOV_VALUE;
 
-    pass_add(&scene, type, name.c_str());
+    pass_add(scene, type, name.c_str());
     expected_passes.insert(name);
   }
 
   /* Light Group passes. */
-  for (blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
+  for (const blender::ViewLayerLightgroup &b_lightgroup : b_view_layer.lightgroups) {
     const string name = string_printf("Combined_%s", b_lightgroup.name);
 
-    Pass *pass = pass_add(&scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
-    pass->set_lightgroup(ustring(b_lightgroup.name));
+    Pass &pass = pass_add(scene, PASS_COMBINED, name.c_str(), PassMode::NOISY);
+    pass.set_lightgroup(ustring(b_lightgroup.name));
     expected_passes.insert(name);
   }
 
   /* Sync the passes that were defined in engine.py. */
-  for (blender::RenderPass &b_pass : b_rlay.passes) {
+  for (const blender::RenderPass &b_pass : b_rlay.passes) {
     PassType pass_type = PASS_NONE;
     PassMode pass_mode = PassMode::DENOISED;
 
@@ -901,7 +901,7 @@ void BlenderSync::sync_render_passes(blender::RenderLayer &b_rlay,
       continue;
     }
 
-    pass_add(&scene, pass_type, b_pass.name, pass_mode);
+    pass_add(scene, pass_type, b_pass.name, pass_mode);
   }
 
   scene.film->set_pass_alpha_threshold(b_view_layer.pass_alpha_threshold);
@@ -914,10 +914,10 @@ void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
    * footprint during synchronization process.
    */
 
-  const bool is_interface_locked = engine_render_get(b_engine) &&
-                                   engine_render_get(b_engine)->use_lock_interface;
-  const bool is_persistent_data = engine_render_get(b_engine) &&
-                                  engine_render_get(b_engine)->mode & blender::R_PERSISTENT_DATA;
+  const bool is_interface_locked = engine_render_get(*b_engine) &&
+                                   engine_render_get(*b_engine)->use_lock_interface;
+  const bool is_persistent_data = engine_render_get(*b_engine) &&
+                                  engine_render_get(*b_engine)->mode & blender::R_PERSISTENT_DATA;
   const bool can_free_caches =
       (BlenderSession::headless || is_interface_locked) &&
       /* Baking re-uses the depsgraph multiple times, clearing crashes
@@ -967,8 +967,8 @@ void BlenderSync::free_data_after_sync(blender::Depsgraph &b_depsgraph)
 
 /* Scene Parameters */
 
-SceneParams BlenderSync::get_scene_params(blender::UserDef &b_preferences,
-                                          blender::Main &b_data,
+SceneParams BlenderSync::get_scene_params(const blender::UserDef &b_preferences,
+                                          const blender::Main &b_data,
                                           blender::Scene &b_scene,
                                           const bool background,
                                           const bool use_developer_ui)
@@ -1034,7 +1034,7 @@ SceneParams BlenderSync::get_scene_params(blender::UserDef &b_preferences,
 
 /* Session Parameters */
 
-SessionParams BlenderSync::get_session_params(blender::RenderEngine &b_engine,
+SessionParams BlenderSync::get_session_params(const blender::RenderEngine &b_engine,
                                               blender::UserDef &b_preferences,
                                               blender::Scene &b_scene,
                                               bool background,

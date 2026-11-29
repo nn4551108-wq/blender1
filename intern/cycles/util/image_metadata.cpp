@@ -502,7 +502,7 @@ static void conform_pixels_to_metadata_type(const ImageMetaData &metadata,
       /* Grayscale + alpha to RGBA. */
       for (int64_t j = height - 1; j >= 0; j--) {
         StorageType *out_pixels = pixels + j * out_y_stride;
-        StorageType *in_pixels = pixels + j * in_y_stride;
+        const StorageType *in_pixels = pixels + j * in_y_stride;
         for (int64_t i = width - 1; i >= 0; i--) {
           out_pixels[i * 4 + 3] = in_pixels[i * x_stride + 1];
           out_pixels[i * 4 + 2] = in_pixels[i * x_stride + 0];
@@ -515,7 +515,7 @@ static void conform_pixels_to_metadata_type(const ImageMetaData &metadata,
       /* RGB to RGBA. */
       for (int64_t j = height - 1; j >= 0; j--) {
         StorageType *out_pixels = pixels + j * out_y_stride;
-        StorageType *in_pixels = pixels + j * in_y_stride;
+        const StorageType *in_pixels = pixels + j * in_y_stride;
         for (int64_t i = width - 1; i >= 0; i--) {
           out_pixels[i * 4 + 3] = one;
           out_pixels[i * 4 + 2] = in_pixels[i * x_stride + 2];
@@ -528,7 +528,7 @@ static void conform_pixels_to_metadata_type(const ImageMetaData &metadata,
       /* Grayscale to RGBA. */
       for (int64_t j = height - 1; j >= 0; j--) {
         StorageType *out_pixels = pixels + j * out_y_stride;
-        StorageType *in_pixels = pixels + j * in_y_stride;
+        const StorageType *in_pixels = pixels + j * in_y_stride;
         for (int64_t i = width - 1; i >= 0; i--) {
           out_pixels[i * 4 + 3] = one;
           out_pixels[i * 4 + 2] = in_pixels[i * x_stride];

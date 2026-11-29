@@ -43,14 +43,14 @@ static void xml_read_float_array(T &value, xml_attribute attr)
   }
 }
 
-void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
+void xml_read_node(XMLReader &reader, Node &node, const xml_node xml_node)
 {
   const xml_attribute name_attr = xml_node.attribute("name");
   if (name_attr) {
-    node->name = ustring(name_attr.value());
+    node.name = ustring(name_attr.value());
   }
 
-  for (const SocketType &socket : node->type->inputs) {
+  for (const SocketType &socket : node.type->inputs) {
     if (socket.type == SocketType::CLOSURE || socket.type == SocketType::UNDEFINED) {
       continue;
     }
@@ -66,7 +66,7 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
 
     switch (socket.type) {
       case SocketType::BOOLEAN: {
-        node->set(socket, xml_read_boolean(attr.value()));
+        node.set(socket, xml_read_boolean(attr.value()));
         break;
       }
       case SocketType::BOOLEAN_ARRAY: {
@@ -78,29 +78,29 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
         for (size_t i = 0; i < value.size(); i++) {
           value[i] = xml_read_boolean(tokens[i].c_str());
         }
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::FLOAT: {
-        node->set(socket, (float)atof(attr.value()));
+        node.set(socket, (float)atof(attr.value()));
         break;
       }
       case SocketType::FLOAT_ARRAY: {
         array<float> value;
         xml_read_float_array<1>(value, attr);
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::INT: {
-        node->set(socket, atoi(attr.value()));
+        node.set(socket, atoi(attr.value()));
         break;
       }
       case SocketType::UINT: {
-        node->set(socket, (uint)atoi(attr.value()));
+        node.set(socket, (uint)atoi(attr.value()));
         break;
       }
       case SocketType::UINT64: {
-        node->set(socket, (uint64_t)strtoull(attr.value(), nullptr, 10));
+        node.set(socket, (uint64_t)strtoull(attr.value(), nullptr, 10));
         break;
       }
       case SocketType::INT_ARRAY: {
@@ -112,7 +112,7 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
         for (size_t i = 0; i < value.size(); i++) {
           value[i] = atoi(attr.value());
         }
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::COLOR:
@@ -122,7 +122,7 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
         array<float3> value;
         xml_read_float_array<3>(value, attr);
         if (value.size() == 1) {
-          node->set(socket, value[0]);
+          node.set(socket, value[0]);
         }
         break;
       }
@@ -132,31 +132,31 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
       case SocketType::NORMAL_ARRAY: {
         array<packed_float3> value;
         xml_read_float_array<3>(value, attr);
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::POINT2: {
         array<float2> value;
         xml_read_float_array<2>(value, attr);
         if (value.size() == 1) {
-          node->set(socket, value[0]);
+          node.set(socket, value[0]);
         }
         break;
       }
       case SocketType::POINT2_ARRAY: {
         array<float2> value;
         xml_read_float_array<2>(value, attr);
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::STRING: {
-        node->set(socket, attr.value());
+        node.set(socket, attr.value());
         break;
       }
       case SocketType::ENUM: {
         const ustring value(attr.value());
         if (socket.enum_values->exists(value)) {
-          node->set(socket, value);
+          node.set(socket, value);
         }
         else {
           LOG_ERROR << "Unknown value \"" << value.c_str() << "\" for attribute \""
@@ -173,30 +173,30 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
         for (size_t i = 0; i < value.size(); i++) {
           value[i] = ustring(tokens[i]);
         }
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::TRANSFORM: {
         array<Transform> value;
         xml_read_float_array<12>(value, attr);
         if (value.size() == 1) {
-          node->set(socket, value[0]);
+          node.set(socket, value[0]);
         }
         break;
       }
       case SocketType::TRANSFORM_ARRAY: {
         array<Transform> value;
         xml_read_float_array<12>(value, attr);
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::NODE: {
         const ustring value(attr.value());
         const map<ustring, Node *>::iterator it = reader.node_map.find(value);
         if (it != reader.node_map.end()) {
-          Node *value_node = it->second;
-          if (value_node->is_a(*socket.node_type)) {
-            node->set(socket, it->second);
+          const Node &value_node = *it->second;
+          if (value_node.is_a(*socket.node_type)) {
+            node.set(socket, it->second);
           }
         }
         break;
@@ -210,14 +210,14 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
         for (size_t i = 0; i < value.size(); i++) {
           const map<ustring, Node *>::iterator it = reader.node_map.find(ustring(tokens[i]));
           if (it != reader.node_map.end()) {
-            Node *value_node = it->second;
-            value[i] = (value_node->is_a(*socket.node_type)) ? value_node : nullptr;
+            Node &value_node = *it->second;
+            value[i] = (value_node.is_a(*socket.node_type)) ? &value_node : nullptr;
           }
           else {
             value[i] = nullptr;
           }
         }
-        node->set(socket, value);
+        node.set(socket, value);
         break;
       }
       case SocketType::CLOSURE:
@@ -227,25 +227,25 @@ void xml_read_node(XMLReader &reader, Node *node, const xml_node xml_node)
     }
   }
 
-  if (!node->name.empty()) {
-    reader.node_map[node->name] = node;
+  if (!node.name.empty()) {
+    reader.node_map[node.name] = &node;
   }
 }
 
-xml_node xml_write_node(Node *node, xml_node xml_root)
+xml_node xml_write_node(const Node &node, xml_node xml_root)
 {
-  xml_node xml_node = xml_root.append_child(node->type->name.c_str());
+  xml_node xml_node = xml_root.append_child(node.type->name.c_str());
 
-  xml_node.append_attribute("name") = node->name.c_str();
+  xml_node.append_attribute("name") = node.name.c_str();
 
-  for (const SocketType &socket : node->type->inputs) {
+  for (const SocketType &socket : node.type->inputs) {
     if (socket.type == SocketType::CLOSURE || socket.type == SocketType::UNDEFINED) {
       continue;
     }
     if (socket.flags & SocketType::INTERNAL) {
       continue;
     }
-    if (node->has_default_value(socket)) {
+    if (node.has_default_value(socket)) {
       continue;
     }
 
@@ -253,12 +253,12 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
 
     switch (socket.type) {
       case SocketType::BOOLEAN: {
-        attr = xml_write_boolean(node->get_bool(socket));
+        attr = xml_write_boolean(node.get_bool(socket));
         break;
       }
       case SocketType::BOOLEAN_ARRAY: {
         std::stringstream ss;
-        const array<bool> &value = node->get_bool_array(socket);
+        const array<bool> &value = node.get_bool_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << xml_write_boolean(value[i]);
           if (i != value.size() - 1) {
@@ -269,12 +269,12 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
         break;
       }
       case SocketType::FLOAT: {
-        attr = (double)node->get_float(socket);
+        attr = (double)node.get_float(socket);
         break;
       }
       case SocketType::FLOAT_ARRAY: {
         std::stringstream ss;
-        const array<float> &value = node->get_float_array(socket);
+        const array<float> &value = node.get_float_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << value[i];
           if (i != value.size() - 1) {
@@ -285,20 +285,20 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
         break;
       }
       case SocketType::INT: {
-        attr = node->get_int(socket);
+        attr = node.get_int(socket);
         break;
       }
       case SocketType::UINT: {
-        attr = node->get_uint(socket);
+        attr = node.get_uint(socket);
         break;
       }
       case SocketType::UINT64: {
-        attr = node->get_uint64(socket);
+        attr = node.get_uint64(socket);
         break;
       }
       case SocketType::INT_ARRAY: {
         std::stringstream ss;
-        const array<int> &value = node->get_int_array(socket);
+        const array<int> &value = node.get_int_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << value[i];
           if (i != value.size() - 1) {
@@ -312,7 +312,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
       case SocketType::VECTOR:
       case SocketType::POINT:
       case SocketType::NORMAL: {
-        const float3 value = node->get_float3(socket);
+        const float3 value = node.get_float3(socket);
         attr =
             string_printf("%g %g %g", (double)value.x, (double)value.y, (double)value.z).c_str();
         break;
@@ -322,7 +322,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
       case SocketType::POINT_ARRAY:
       case SocketType::NORMAL_ARRAY: {
         std::stringstream ss;
-        const array<packed_float3> &value = node->get_float3_array(socket);
+        const array<packed_float3> &value = node.get_float3_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << string_printf(
               "%g %g %g", (double)value[i].x, (double)value[i].y, (double)value[i].z);
@@ -334,13 +334,13 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
         break;
       }
       case SocketType::POINT2: {
-        const float2 value = node->get_float2(socket);
+        const float2 value = node.get_float2(socket);
         attr = string_printf("%g %g", (double)value.x, (double)value.y).c_str();
         break;
       }
       case SocketType::POINT2_ARRAY: {
         std::stringstream ss;
-        const array<float2> &value = node->get_float2_array(socket);
+        const array<float2> &value = node.get_float2_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << string_printf("%g %g", (double)value[i].x, (double)value[i].y);
           if (i != value.size() - 1) {
@@ -352,12 +352,12 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
       }
       case SocketType::STRING:
       case SocketType::ENUM: {
-        attr = node->get_string(socket).c_str();
+        attr = node.get_string(socket).c_str();
         break;
       }
       case SocketType::STRING_ARRAY: {
         std::stringstream ss;
-        const array<ustring> &value = node->get_string_array(socket);
+        const array<ustring> &value = node.get_string_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           ss << value[i];
           if (i != value.size() - 1) {
@@ -368,7 +368,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
         break;
       }
       case SocketType::TRANSFORM: {
-        Transform tfm = node->get_transform(socket);
+        Transform tfm = node.get_transform(socket);
         std::stringstream ss;
         for (int i = 0; i < 3; i++) {
           ss << string_printf("%g %g %g %g ",
@@ -383,7 +383,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
       }
       case SocketType::TRANSFORM_ARRAY: {
         std::stringstream ss;
-        const array<Transform> &value = node->get_transform_array(socket);
+        const array<Transform> &value = node.get_transform_array(socket);
         for (size_t j = 0; j < value.size(); j++) {
           const Transform &tfm = value[j];
 
@@ -403,7 +403,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
         break;
       }
       case SocketType::NODE: {
-        Node *value = node->get_node(socket);
+        const Node *value = node.get_node(socket);
         if (value) {
           attr = value->name.c_str();
         }
@@ -411,7 +411,7 @@ xml_node xml_write_node(Node *node, xml_node xml_root)
       }
       case SocketType::NODE_ARRAY: {
         std::stringstream ss;
-        const array<Node *> &value = node->get_node_array(socket);
+        const array<Node *> &value = node.get_node_array(socket);
         for (size_t i = 0; i < value.size(); i++) {
           if (value[i]) {
             ss << value[i]->name.c_str();

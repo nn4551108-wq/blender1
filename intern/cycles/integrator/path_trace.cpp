@@ -28,16 +28,16 @@
 
 CCL_NAMESPACE_BEGIN
 
-PathTrace::PathTrace(Device *device,
+PathTrace::PathTrace(Device &device,
                      Device *denoise_device,
-                     Film *film,
-                     DeviceScene *device_scene,
+                     Film &film,
+                     DeviceScene &device_scene,
                      RenderScheduler &render_scheduler,
                      TileManager &tile_manager)
-    : device_(*device),
+    : device_(device),
       denoise_device_(denoise_device),
-      film_(*film),
-      device_scene_(*device_scene),
+      film_(film),
+      device_scene_(device_scene),
       render_scheduler_(render_scheduler),
       tile_manager_(tile_manager)
 {
@@ -48,14 +48,14 @@ PathTrace::PathTrace(Device *device,
     device_cpu_info(cpu_devices);
 
     cpu_device_ = device_cpu_create(
-        cpu_devices[0], device->stats, device->profiler, device_.headless);
+        cpu_devices[0], device.stats, device.profiler, device_.headless);
   }
 
   /* Create path tracing work in advance, so that it can be reused by incremental sampling as much
    * as possible. */
   device_.foreach_device([&](Device *path_trace_device) {
     unique_ptr<PathTraceWork> work = PathTraceWork::create(
-        path_trace_device, film, device_scene, &render_cancel_.is_requested);
+        *path_trace_device, film, device_scene, &render_cancel_.is_requested);
     if (work) {
       path_trace_works_.emplace_back(std::move(work));
     }
@@ -96,7 +96,7 @@ void PathTrace::alloc_work_memory()
   }
 }
 
-bool PathTrace::ready_to_reset()
+bool PathTrace::ready_to_reset() const
 {
   /* The logic here is optimized for the best feedback in the viewport, which implies having a GPU
    * display. Of there is no such display, the logic here will break. */
@@ -156,9 +156,9 @@ void PathTrace::device_free()
   render_state_.need_reset_params = true;
 }
 
-void PathTrace::set_progress(Progress *progress)
+void PathTrace::set_progress(Progress &progress)
 {
-  progress_ = progress;
+  progress_ = &progress;
 }
 
 void PathTrace::render(const RenderWork &render_work)
@@ -352,8 +352,8 @@ void PathTrace::update_allocated_work_buffer_params()
     const BufferParams slice_params = slice_buffer_params(
         big_tile_params_, 1.0f, big_tile_params_.window_height, work_balance_infos_, i, overscan);
 
-    RenderBuffers *buffers = path_trace_works_[i]->get_render_buffers();
-    buffers->reset(slice_params);
+    RenderBuffers &buffers = *path_trace_works_[i]->get_render_buffers();
+    buffers.reset(slice_params);
   }
 }
 
@@ -450,7 +450,7 @@ void PathTrace::init_render_buffers(const RenderWork &render_work)
   }
 }
 
-void PathTrace::path_trace(RenderWork &render_work)
+void PathTrace::path_trace(const RenderWork &render_work)
 {
   if (!render_work.path_trace.num_samples) {
     return;
@@ -577,7 +577,7 @@ void PathTrace::set_denoiser_params(const DenoiseParams &params)
   Device *effective_denoise_device;
   Device *cpu_fallback_device = cpu_device_.get();
   const DenoiseParams effective_denoise_params = get_effective_denoise_params(
-      denoise_device_, cpu_fallback_device, params, interop_device, effective_denoise_device);
+      *denoise_device_, cpu_fallback_device, params, interop_device, effective_denoise_device);
 
   bool need_to_recreate_denoiser = false;
   if (denoiser_) {
@@ -620,7 +620,7 @@ void PathTrace::set_denoiser_params(const DenoiseParams &params)
 
   if (need_to_recreate_denoiser) {
     denoiser_ = Denoiser::create(
-        effective_denoise_device, cpu_fallback_device, effective_denoise_params, interop_device);
+        *effective_denoise_device, cpu_fallback_device, effective_denoise_params, interop_device);
 
     if (denoiser_) {
       /* Only take into account the "immediate" cancel to have interactive rendering responding to
@@ -677,7 +677,7 @@ void PathTrace::denoise(const RenderWork &render_work)
   Device *denoiser_device = denoiser_->get_denoiser_device();
   if (path_trace_works_.size() > 1 && denoiser_device && !big_tile_denoise_work_) {
     big_tile_denoise_work_ = PathTraceWork::create(
-        denoiser_device, &film_, &device_scene_, nullptr);
+        *denoiser_device, film_, device_scene_, nullptr);
   }
 
   if (big_tile_denoise_work_) {
@@ -690,7 +690,7 @@ void PathTrace::denoise(const RenderWork &render_work)
     buffer_to_denoise = big_tile_denoise_work_->get_render_buffers();
     buffer_to_denoise->reset(render_state_.effective_denoised_big_tile_params);
 
-    copy_to_render_buffers(buffer_to_denoise);
+    copy_to_render_buffers(*buffer_to_denoise);
 
     allow_inplace_modification = true;
   }
@@ -804,10 +804,10 @@ void PathTrace::update_display(const RenderWork &render_work)
   }
 
   if (display_) {
-    Device *const device = (big_tile_denoise_work_ && render_state_.has_denoised_result) ?
-                               big_tile_denoise_work_->get_device() :
-                               &device_;
-    if (device->have_error()) {
+    Device &device = *((big_tile_denoise_work_ && render_state_.has_denoised_result) ?
+                           big_tile_denoise_work_->get_device() :
+                           &device_);
+    if (device.have_error()) {
       /* Don't attempt to update GPU display if the device has errors: the error state will make
        * wrong decisions to happen about interop, causing more chained bugs. */
       return;
@@ -838,11 +838,11 @@ void PathTrace::update_display(const RenderWork &render_work)
      * all works in parallel. */
     const int num_samples = get_num_samples_in_buffer();
     if (big_tile_denoise_work_ && render_state_.has_denoised_result) {
-      big_tile_denoise_work_->copy_to_display(display_.get(), pass_mode, num_samples);
+      big_tile_denoise_work_->copy_to_display(*display_.get(), pass_mode, num_samples);
     }
     else {
       for (auto &&path_trace_work : path_trace_works_) {
-        path_trace_work->copy_to_display(display_.get(), pass_mode, num_samples);
+        path_trace_work->copy_to_display(*display_.get(), pass_mode, num_samples);
       }
     }
 
@@ -895,12 +895,12 @@ void PathTrace::rebalance(const RenderWork &render_work)
   RenderBuffers big_tile_cpu_buffers(cpu_device_.get());
   big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
 
-  copy_to_render_buffers(&big_tile_cpu_buffers);
+  copy_to_render_buffers(big_tile_cpu_buffers);
 
   render_state_.need_reset_params = true;
   update_work_buffer_params_if_needed(render_work);
 
-  copy_from_render_buffers(&big_tile_cpu_buffers);
+  copy_from_render_buffers(big_tile_cpu_buffers);
 
   render_scheduler_.report_rebalance_time(render_work, time_dt() - start_time, true);
 }
@@ -980,12 +980,12 @@ void PathTrace::cancel()
   }
 }
 
-int PathTrace::get_num_samples_in_buffer()
+int PathTrace::get_num_samples_in_buffer() const
 {
   return render_scheduler_.get_num_rendered_samples();
 }
 
-bool PathTrace::is_cancel_requested()
+bool PathTrace::is_cancel_requested() const
 {
   if (render_cancel_.is_requested) {
     return true;
@@ -1048,7 +1048,7 @@ void PathTrace::tile_buffer_write_to_disk()
   }
 
   /* Get access to the CPU-side render buffers of the current big tile. */
-  RenderBuffers *buffers;
+  const RenderBuffers *buffers;
   RenderBuffers big_tile_cpu_buffers(cpu_device_.get());
 
   if (path_trace_works_.size() == 1) {
@@ -1057,7 +1057,7 @@ void PathTrace::tile_buffer_write_to_disk()
   }
   else {
     big_tile_cpu_buffers.reset(render_state_.effective_big_tile_params);
-    copy_to_render_buffers(&big_tile_cpu_buffers);
+    copy_to_render_buffers(big_tile_cpu_buffers);
 
     buffers = &big_tile_cpu_buffers;
   }
@@ -1089,18 +1089,18 @@ void PathTrace::progress_set_status(const string &status, const string &substatu
   }
 }
 
-void PathTrace::copy_to_render_buffers(RenderBuffers *render_buffers)
+void PathTrace::copy_to_render_buffers(RenderBuffers &render_buffers)
 {
   parallel_for_each(path_trace_works_,
                     [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
                       path_trace_work->copy_to_render_buffers(render_buffers);
                     });
-  render_buffers->copy_to_device();
+  render_buffers.copy_to_device();
 }
 
-void PathTrace::copy_from_render_buffers(RenderBuffers *render_buffers)
+void PathTrace::copy_from_render_buffers(RenderBuffers &render_buffers)
 {
-  render_buffers->copy_from_device();
+  render_buffers.copy_from_device();
   parallel_for_each(path_trace_works_,
                     [&render_buffers](unique_ptr<PathTraceWork> &path_trace_work) {
                       path_trace_work->copy_from_render_buffers(render_buffers);
@@ -1159,7 +1159,7 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
   RenderBuffers full_frame_buffers(cpu_device_.get());
 
   DenoiseParams denoise_params;
-  if (!tile_manager_.read_full_buffer_from_disk(filename, &full_frame_buffers, &denoise_params)) {
+  if (!tile_manager_.read_full_buffer_from_disk(filename, full_frame_buffers, denoise_params)) {
     const string error_message = "Error reading tiles from file";
     if (progress_) {
       progress_->set_error(error_message);
@@ -1218,7 +1218,7 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
                                        const PassAccessor::Destination &destination)
 {
   if (full_frame_state_.render_buffers) {
-    return pass_accessor.get_render_tile_pixels(full_frame_state_.render_buffers, destination);
+    return pass_accessor.get_render_tile_pixels(*full_frame_state_.render_buffers, destination);
   }
 
   if (big_tile_denoise_work_ && render_state_.has_denoised_result) {
@@ -1232,7 +1232,7 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
 
   bool success = true;
 
-  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
+  parallel_for_each(path_trace_works_, [&](const unique_ptr<PathTraceWork> &path_trace_work) {
     if (!success) {
       return;
     }
@@ -1244,7 +1244,7 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
   return success;
 }
 
-bool PathTrace::set_render_tile_pixels(PassAccessor &pass_accessor,
+bool PathTrace::set_render_tile_pixels(const PassAccessor &pass_accessor,
                                        const PassAccessor::Source &source)
 {
   bool success = true;
@@ -1308,11 +1308,11 @@ void PathTrace::destroy_gpu_resources()
    * is used for interop. */
   if (display_) {
     for (auto &&path_trace_work : path_trace_works_) {
-      path_trace_work->destroy_gpu_resources(display_.get());
+      path_trace_work->destroy_gpu_resources(*display_.get());
     }
 
     if (big_tile_denoise_work_) {
-      big_tile_denoise_work_->destroy_gpu_resources(display_.get());
+      big_tile_denoise_work_->destroy_gpu_resources(*display_.get());
     }
   }
 }

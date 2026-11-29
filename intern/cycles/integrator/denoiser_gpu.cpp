@@ -108,9 +108,9 @@ bool DenoiserGPU::denoise_buffer(const BufferParams &buffer_params,
   if (local_buffer_used) {
     local_render_buffers.copy_from_device();
 
-    render_buffers_host_copy_denoised(render_buffers,
+    render_buffers_host_copy_denoised(*render_buffers,
                                       denoised_buffer_params,
-                                      &local_render_buffers,
+                                      local_render_buffers,
                                       local_render_buffers.params);
 
     render_buffers->copy_to_device();
@@ -401,7 +401,7 @@ void DenoiserGPU::denoise_color_read(const DenoiseContext &context, const Denois
   /* TODO(sergey): Consider adding support of actual exposure, to avoid clamping in extreme cases.
    */
   const PassAccessorGPU pass_accessor(
-      denoiser_queue_.get(), pass_access_info, 1.0f, context.num_samples);
+      *denoiser_queue_.get(), pass_access_info, 1.0f, context.num_samples);
 
   PassAccessor::Destination destination(pass_access_info.type, pass_access_info.mode);
   destination.d_pixels = context.render_buffers->buffer.device_pointer;
@@ -415,7 +415,7 @@ void DenoiserGPU::denoise_color_read(const DenoiseContext &context, const Denois
   buffer_params.window_width = buffer_params.width;
   buffer_params.window_height = buffer_params.height;
 
-  pass_accessor.get_render_tile_pixels(context.render_buffers, buffer_params, destination);
+  pass_accessor.get_render_tile_pixels(*context.render_buffers, buffer_params, destination);
 }
 
 bool DenoiserGPU::denoise_pass(DenoiseContext &context, PassType pass_type)

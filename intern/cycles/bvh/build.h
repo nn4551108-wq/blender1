@@ -59,22 +59,28 @@ class BVHBuild {
   /* Adding references. */
   void add_reference_triangles(BoundBox &root,
                                BoundBox &center,
-                               Mesh *mesh,
+                               const Mesh &mesh,
                                const int object_index);
-  void add_reference_curves(BoundBox &root, BoundBox &center, Hair *hair, const int object_index);
-  void add_reference_points(BoundBox &root, BoundBox &center, PointCloud *pointcloud, const int i);
+  void add_reference_curves(BoundBox &root,
+                            BoundBox &center,
+                            const Hair &hair,
+                            const int object_index);
+  void add_reference_points(BoundBox &root,
+                            BoundBox &center,
+                            const PointCloud &pointcloud,
+                            const int i);
   void add_reference_geometry(BoundBox &root,
                               BoundBox &center,
-                              Geometry *geom,
+                              Geometry &geom,
                               const int object_index);
-  void add_reference_object(BoundBox &root, BoundBox &center, Object *ob, const int i);
+  void add_reference_object(BoundBox &root, BoundBox &center, const Object &ob, const int i);
   void add_references(BVHRange &root);
 
   /* Building. */
   unique_ptr<BVHNode> build_node(const BVHRange &range,
                                  vector<BVHReference> &references,
                                  const int level,
-                                 BVHSpatialStorage *storage);
+                                 BVHSpatialStorage &storage);
   unique_ptr<BVHNode> build_node(const BVHObjectBinning &range, const int level);
   unique_ptr<BVHNode> create_leaf_node(const BVHRange &range,
                                        const vector<BVHReference> &references);
@@ -87,11 +93,11 @@ class BVHBuild {
 
   /* Threads. */
   enum { THREAD_TASK_SIZE = 4096 };
-  void thread_build_node(InnerNode *inner,
+  void thread_build_node(InnerNode &inner,
                          const int child,
                          const BVHObjectBinning &range,
                          const int level);
-  void thread_build_spatial_split_node(InnerNode *inner,
+  void thread_build_spatial_split_node(InnerNode &inner,
                                        const int child,
                                        const BVHRange &range,
                                        vector<BVHReference> &references,
@@ -102,8 +108,8 @@ class BVHBuild {
   void progress_update();
 
   /* Tree rotations. */
-  void rotate(BVHNode *node, const int max_depth);
-  void rotate(BVHNode *node, const int max_depth, const int iterations);
+  void rotate(BVHNode &node, const int max_depth) const;
+  void rotate(BVHNode *node, const int max_depth, const int iterations) const;
 
   /* Objects and primitive references. */
   vector<Object *> objects;

@@ -59,7 +59,7 @@ VtValue ComputeTriangulatedUniformPrimvar(VtValue value,
 
 VtValue ComputeTriangulatedFaceVaryingPrimvar(VtValue value,
                                               const HdType valueType,
-                                              HdMeshUtil &meshUtil)
+                                              const HdMeshUtil &meshUtil)
 {
   if (meshUtil.ComputeTriangulatedFaceVaryingPrimvar(
           HdGetValueData(value), value.GetArraySize(), valueType, &value)
@@ -135,7 +135,7 @@ HdDirtyBits HdCyclesMesh::_PropagateDirtyBits(HdDirtyBits bits) const
 void HdCyclesMesh::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyBits, bool &rebuild)
 {
   if (HdChangeTracker::IsTopologyDirty(dirtyBits, GetId())) {
-    PopulateTopology(sceneDelegate);
+    PopulateTopology(*sceneDelegate);
   }
 
   if (dirtyBits & HdChangeTracker::DirtyPoints) {
@@ -175,8 +175,8 @@ void HdCyclesMesh::PopulatePoints(HdSceneDelegate *sceneDelegate)
 
   const bool subdivision = _geom->get_subdivision_type() != Mesh::SUBDIVISION_NONE;
   AttributeSet &attributes = (subdivision) ? _geom->subd_attributes : _geom->attributes;
-  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
-  packed_float3 *verts = attr_P->data_for_write<packed_float3>();
+  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
+  packed_float3 *verts = attr_P.data_for_write<packed_float3>();
 
   std::copy_n(
       reinterpret_cast<const packed_float3 *>(points.data()), _topology.GetNumPoints(), verts);
@@ -250,7 +250,7 @@ void HdCyclesMesh::PopulateNormals(HdSceneDelegate *sceneDelegate)
 
 void HdCyclesMesh::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
 {
-  Scene *const scene = (Scene *)_geom->get_owner();
+  const Scene &scene = *(Scene *)_geom->get_owner();
 
   const bool subdivision = _geom->get_subdivision_type() != Mesh::SUBDIVISION_NONE;
   AttributeSet &attributes = subdivision ? _geom->subd_attributes : _geom->attributes;
@@ -330,12 +330,12 @@ void HdCyclesMesh::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
   }
 }
 
-void HdCyclesMesh::PopulateTopology(HdSceneDelegate *sceneDelegate)
+void HdCyclesMesh::PopulateTopology(HdSceneDelegate &sceneDelegate)
 {
   // Clear geometry before populating it again with updated topology
   _geom->clear(true);
 
-  const HdSceneIndexPrim prim = GetPrim(sceneDelegate, GetId());
+  const HdSceneIndexPrim prim = GetPrim(&sceneDelegate, GetId());
   const HdLegacyDisplayStyleSchema displayStyleSchema = HdLegacyDisplayStyleSchema::GetFromParent(
       prim.dataSource);
 
@@ -377,7 +377,7 @@ void HdCyclesMesh::PopulateTopology(HdSceneDelegate *sceneDelegate)
 
   /* Geom subsets are published as child prims of the mesh in the scene index. */
   HdGeomSubsets geomSubsetsList;
-  if (HdSceneIndexBaseRefPtr si = sceneDelegate->GetRenderIndex().GetTerminalSceneIndex()) {
+  if (HdSceneIndexBaseRefPtr si = sceneDelegate.GetRenderIndex().GetTerminalSceneIndex()) {
     for (const SdfPath &childPath : si->GetChildPrimPaths(GetId())) {
       const HdSceneIndexPrim childPrim = si->GetPrim(childPath);
       if (childPrim.primType != HdPrimTypeTokens->geomSubset) {
@@ -442,8 +442,8 @@ void HdCyclesMesh::PopulateTopology(HdSceneDelegate *sceneDelegate)
       }
       else {
         const auto *const material = static_cast<const HdCyclesMaterial *>(
-            sceneDelegate->GetRenderIndex().GetSprim(HdPrimTypeTokens->material,
-                                                     geomSubset.materialId));
+            sceneDelegate.GetRenderIndex().GetSprim(HdPrimTypeTokens->material,
+                                                    geomSubset.materialId));
 
         if (material && material->GetCyclesShader()) {
           shader = static_cast<int>(usedShaders.size());
@@ -527,8 +527,8 @@ void HdCyclesMesh::PopulateTopology(HdSceneDelegate *sceneDelegate)
 
     _geom->resize_subd_faces(_topology.GetNumFaces(), numCorners);
     _geom->resize_mesh(_topology.GetNumPoints(), 0);
-    Attribute *subd_attr_P = _geom->subd_attributes.add(ATTR_STD_POSITION);
-    subd_attr_P->resize(_topology.GetNumPoints());
+    Attribute &subd_attr_P = *_geom->subd_attributes.add(ATTR_STD_POSITION);
+    subd_attr_P.resize(_topology.GetNumPoints());
 
     std::copy_n(vertIndx.data(), vertIndx.size(), _geom->get_subd_face_corners().data());
 

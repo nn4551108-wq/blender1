@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
+ccl_device void bsdf_transparent_setup(ccl_private ShaderData &sd,
                                        const Spectrum weight,
                                        const uint32_t path_flag)
 {
@@ -23,28 +23,28 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
     return;
   }
 
-  sd->closure_transparent_extinction += weight;
+  sd.closure_transparent_extinction += weight;
 
-  if (sd->runtime_flag & SR_TRANSPARENT) {
+  if (sd.runtime_flag & SR_TRANSPARENT) {
     /* Add weight to existing transparent BSDF. */
-    for (int i = 0; i < sd->num_closure; i++) {
-      ccl_private ShaderClosure *sc = &sd->closure[i];
+    for (int i = 0; i < sd.num_closure; i++) {
+      ccl_private ShaderClosure &sc = sd.closure[i];
 
-      if (sc->type == CLOSURE_BSDF_TRANSPARENT_ID) {
-        sc->weight += weight;
-        sc->sample_weight += sample_weight;
+      if (sc.type == CLOSURE_BSDF_TRANSPARENT_ID) {
+        sc.weight += weight;
+        sc.sample_weight += sample_weight;
         break;
       }
     }
   }
   else {
-    sd->runtime_flag |= SR_BSDF | SR_TRANSPARENT;
+    sd.runtime_flag |= SR_BSDF | SR_TRANSPARENT;
 
     if (path_flag & PATH_RAY_TERMINATE) {
       /* In this case the number of closures is set to zero to disable
        * all others, but we still want to get transparency so increase
        * the number just for this. */
-      sd->num_closure_left = 1;
+      sd.num_closure_left = 1;
     }
 
     /* Create new transparent BSDF. */
@@ -53,35 +53,35 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData *sd,
 
     if (bsdf) {
       bsdf->sample_weight = sample_weight;
-      bsdf->N = sd->N;
+      bsdf->N = sd.N;
     }
     else if (path_flag & PATH_RAY_TERMINATE) {
-      sd->num_closure_left = 0;
+      sd.num_closure_left = 0;
     }
   }
 }
 
-ccl_device Spectrum bsdf_transparent_eval(const ccl_private ShaderClosure * /*sc*/,
+ccl_device Spectrum bsdf_transparent_eval(const ccl_private ShaderClosure & /*sc*/,
                                           const float3 /*wi*/,
                                           const float3 /*wo*/,
-                                          ccl_private float *pdf)
+                                          ccl_private float &pdf)
 {
-  *pdf = 0.0f;
+  pdf = 0.0f;
   return zero_spectrum();
 }
 
-ccl_device int bsdf_transparent_sample(const ccl_private ShaderClosure * /*sc*/,
+ccl_device int bsdf_transparent_sample(const ccl_private ShaderClosure & /*sc*/,
                                        const float3 /*Ng*/,
                                        const float3 wi,
-                                       ccl_private Spectrum *eval,
-                                       ccl_private float3 *wo,
-                                       ccl_private float *pdf)
+                                       ccl_private Spectrum &eval,
+                                       ccl_private float3 &wo,
+                                       ccl_private float &pdf)
 {
   // only one direction is possible
-  *wo = -wi;
+  wo = -wi;
   /* Some high number for MIS. */
-  *pdf = 1e6f;
-  *eval = one_spectrum() * 1e6f;
+  pdf = 1e6f;
+  eval = one_spectrum() * 1e6f;
   return LABEL_TRANSMIT | LABEL_TRANSPARENT;
 }
 

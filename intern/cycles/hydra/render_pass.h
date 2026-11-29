@@ -15,13 +15,13 @@ class HdCyclesRenderPass final : public PXR_NS::HdRenderPass {
  public:
   HdCyclesRenderPass(PXR_NS::HdRenderIndex *index,
                      const PXR_NS::HdRprimCollection &collection,
-                     HdCyclesSession *renderParam);
+                     HdCyclesSession &renderParam);
   ~HdCyclesRenderPass() override;
 
   bool IsConverged() const override;
 
  private:
-  void ResetConverged();
+  void ResetConverged() const;
 
   void _Execute(const PXR_NS::HdRenderPassStateSharedPtr &renderPassState,
                 const PXR_NS::TfTokenVector &renderTags) override;

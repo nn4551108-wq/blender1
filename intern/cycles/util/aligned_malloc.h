@@ -22,10 +22,10 @@ void util_aligned_free(void *ptr, const size_t size);
 void util_page_aligned_free(void *ptr, const size_t size);
 
 /* Aligned new operator. */
-template<typename T, typename... Args> T *util_aligned_new(Args... args)
+template<typename T, typename... Args> T &util_aligned_new(Args... args)
 {
   void *mem = util_aligned_malloc(sizeof(T), alignof(T));
-  return new (mem) T(args...);
+  return *new (mem) T(args...);
 }
 
 template<typename T> void util_aligned_delete(T *t)

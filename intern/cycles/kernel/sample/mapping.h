@@ -45,42 +45,42 @@ ccl_device float2 sample_uniform_disk(const float2 rand)
  * may not be exactly orthogonal */
 ccl_device void make_orthonormals_tangent(const float3 N,
                                           const float3 T,
-                                          ccl_private float3 *a,
-                                          ccl_private float3 *b)
+                                          ccl_private float3 &a,
+                                          ccl_private float3 &b)
 {
-  *b = normalize(cross(N, T));
-  *a = cross(*b, N);
+  b = normalize(cross(N, T));
+  a = cross(b, N);
 }
 
 ccl_device void make_orthonormals_safe_tangent(const float3 N,
                                                const float3 T,
-                                               ccl_private float3 *a,
-                                               ccl_private float3 *b)
+                                               ccl_private float3 &a,
+                                               ccl_private float3 &b)
 {
-  *b = safe_normalize(cross(N, T));
-  if (len_squared(*b) < 0.99f) {
+  b = safe_normalize(cross(N, T));
+  if (len_squared(b) < 0.99f) {
     /* Normalization failed, so fall back to basic orthonormals. */
     make_orthonormals(N, a, b);
   }
   else {
-    *a = cross(*b, N);
+    a = cross(b, N);
   }
 }
 
 /* sample direction with cosine weighted distributed in hemisphere */
 ccl_device_inline void sample_cos_hemisphere(const float3 N,
                                              const float2 rand_in,
-                                             ccl_private float3 *wo,
-                                             ccl_private float *pdf)
+                                             ccl_private float3 &wo,
+                                             ccl_private float &pdf)
 {
   const float2 rand = sample_uniform_disk(rand_in);
   const float costheta = safe_sqrtf(1.0f - len_squared(rand));
 
   float3 T;
   float3 B;
-  make_orthonormals(N, &T, &B);
-  *wo = rand.x * T + rand.y * B + costheta * N;
-  *pdf = costheta * M_1_PI_F;
+  make_orthonormals(N, T, B);
+  wo = rand.x * T + rand.y * B + costheta * N;
+  pdf = costheta * M_1_PI_F;
 }
 
 ccl_device_inline float pdf_cos_hemisphere(const float3 N, const float3 D)
@@ -92,8 +92,8 @@ ccl_device_inline float pdf_cos_hemisphere(const float3 N, const float3 D)
 /* sample direction uniformly distributed in hemisphere */
 ccl_device_inline void sample_uniform_hemisphere(const float3 N,
                                                  const float2 rand,
-                                                 ccl_private float3 *wo,
-                                                 ccl_private float *pdf)
+                                                 ccl_private float3 &wo,
+                                                 ccl_private float &pdf)
 {
   float2 xy = sample_uniform_disk(rand);
   const float z = 1.0f - len_squared(xy);
@@ -102,10 +102,10 @@ ccl_device_inline void sample_uniform_hemisphere(const float3 N,
 
   float3 T;
   float3 B;
-  make_orthonormals(N, &T, &B);
+  make_orthonormals(N, T, B);
 
-  *wo = xy.x * T + xy.y * B + z * N;
-  *pdf = M_1_2PI_F;
+  wo = xy.x * T + xy.y * B + z * N;
+  pdf = M_1_2PI_F;
 }
 
 ccl_device_inline float pdf_uniform_cone(const float3 N, const float3 D, const float angle)
@@ -125,8 +125,8 @@ ccl_device_inline float pdf_uniform_cone(const float3 N, const float3 D, const f
 ccl_device_inline float3 sample_uniform_cone(const float3 N,
                                              const float one_minus_cos_angle,
                                              const float2 rand,
-                                             ccl_private float *cos_theta,
-                                             ccl_private float *pdf)
+                                             ccl_private float &cos_theta,
+                                             ccl_private float &pdf)
 {
   if (one_minus_cos_angle > 0) {
     /* Remap radius to get a uniform distribution w.r.t. solid angle on the cone.
@@ -155,21 +155,21 @@ ccl_device_inline float3 sample_uniform_cone(const float3 N,
     const float r2 = len_squared(xy);
 
     /* Equivalent to `mix(cos_angle, 1.0f, 1.0f - r2)`. */
-    *cos_theta = 1.0f - r2 * one_minus_cos_angle;
+    cos_theta = 1.0f - r2 * one_minus_cos_angle;
 
     /* Remap disk radius to cone radius, equivalent to `xy *= sin_theta / sqrt(r2)`. */
     xy *= safe_sqrtf(one_minus_cos_angle * (2.0f - one_minus_cos_angle * r2));
 
-    *pdf = M_1_2PI_F / one_minus_cos_angle;
+    pdf = M_1_2PI_F / one_minus_cos_angle;
 
     float3 T;
     float3 B;
-    make_orthonormals(N, &T, &B);
-    return xy.x * T + xy.y * B + *cos_theta * N;
+    make_orthonormals(N, T, B);
+    return xy.x * T + xy.y * B + cos_theta * N;
   }
 
-  *cos_theta = 1.0f;
-  *pdf = 1.0f;
+  cos_theta = 1.0f;
+  pdf = 1.0f;
 
   return N;
 }

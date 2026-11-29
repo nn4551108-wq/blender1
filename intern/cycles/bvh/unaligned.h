@@ -24,13 +24,14 @@ class BVHUnaligned {
   /* Calculate alignment for the oriented node for a given range. */
   Transform compute_aligned_space(const BVHObjectBinning &range,
                                   span<const BVHReference> references) const;
-  Transform compute_aligned_space(const BVHRange &range, span<const BVHReference> references) const;
+  Transform compute_aligned_space(const BVHRange &range,
+                                  span<const BVHReference> references) const;
 
   /* Calculate alignment for the oriented node for a given reference.
    *
    * Return true when space was calculated successfully.
    */
-  bool compute_aligned_space(const BVHReference &ref, Transform *aligned_space) const;
+  bool compute_aligned_space(const BVHReference &ref, Transform &aligned_space) const;
 
   /* Calculate primitive's bounding box in given space. */
   BoundBox compute_aligned_prim_boundbox(const BVHReference &prim,

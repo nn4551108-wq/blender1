@@ -13,14 +13,14 @@
 CCL_NAMESPACE_BEGIN
 
 ccl_device_inline float2 sun_light_uv(KernelGlobals kg,
-                                      const ccl_global KernelLight *klight,
+                                      const ccl_global KernelLight &klight,
                                       const float3 D)
 {
   /* Map direction (x, y, z) to disk [-0.5, 0.5]^2:
    * r^2 = (1 - z) / (1 - cos(klight->sun.angle))
    * u_ = 0.5 * x * r / sin_angle(D, -klight->co)
    * v_ = 0.5 * y * r / sin_angle(D, -klight->co) */
-  const float fac = klight->sun.half_inv_sin_half_angle / len(D - klight->co);
+  const float fac = klight.sun.half_inv_sin_half_angle / len(D - klight.co);
 
   /* Get u axis and v axis. */
   const Transform itfm = lamp_get_inverse_transform(kg, klight);
@@ -31,19 +31,18 @@ ccl_device_inline float2 sun_light_uv(KernelGlobals kg,
   return make_float2(v_ + 0.5f, -u_ - v_);
 }
 
-ccl_device_inline bool sun_light_sample(const ccl_global KernelLight *klight,
+ccl_device_inline bool sun_light_sample(const ccl_global KernelLight &klight,
                                         const float2 rand,
-                                        ccl_private LightSample *ls)
+                                        ccl_private LightSample &ls)
 {
   float unused;
-  ls->Ng = sample_uniform_cone(
-      klight->co, klight->sun.one_minus_cosangle, rand, &unused, &ls->pdf);
+  ls.Ng = sample_uniform_cone(klight.co, klight.sun.one_minus_cosangle, rand, unused, ls.pdf);
 
-  ls->P = ls->Ng;
-  ls->D = -ls->Ng;
-  ls->t = FLT_MAX;
+  ls.P = ls.Ng;
+  ls.D = -ls.Ng;
+  ls.t = FLT_MAX;
 
-  ls->eval_fac = klight->sun.eval_fac;
+  ls.eval_fac = klight.sun.eval_fac;
 
   return true;
 }
@@ -54,37 +53,37 @@ ccl_device_inline bool sun_light_sample(const ccl_global KernelLight *klight,
  * The intersection parameters t, u, v are optimized for the shadow ray towards a dedicated light:
  * u = v = 0, t = FLT_MAX.
  */
-ccl_device bool sun_light_intersect(const ccl_global KernelLight *klight,
-                                    const ccl_private Ray *ccl_restrict ray,
-                                    ccl_private float *t)
+ccl_device bool sun_light_intersect(const ccl_global KernelLight &klight,
+                                    const ccl_private Ray &ccl_restrict ray,
+                                    ccl_private float &t)
 {
-  kernel_assert(klight->type == LIGHT_SUN);
+  kernel_assert(klight.type == LIGHT_SUN);
 
-  if (klight->sun.angle == 0.0f) {
+  if (klight.sun.angle == 0.0f) {
     return false;
   }
 
-  if (vector_angle(-klight->co, ray->D) > klight->sun.angle) {
+  if (vector_angle(-klight.co, ray.D) > klight.sun.angle) {
     return false;
   }
 
-  *t = FLT_MAX;
+  t = FLT_MAX;
 
   return true;
 }
 
-ccl_device LightEval sun_light_eval_from_intersection(const ccl_global KernelLight *klight,
+ccl_device LightEval sun_light_eval_from_intersection(const ccl_global KernelLight &klight,
                                                       const float3 ray_D)
 {
-  if (klight->sun.angle == 0.0f) {
+  if (klight.sun.angle == 0.0f) {
     return LightEval{};
   }
 
-  if (vector_angle(-klight->co, ray_D) > klight->sun.angle) {
+  if (vector_angle(-klight.co, ray_D) > klight.sun.angle) {
     return LightEval{};
   }
 
-  return LightEval{klight->sun.eval_fac, klight->sun.pdf};
+  return LightEval{klight.sun.eval_fac, klight.sun.pdf};
 }
 
 template<bool in_volume_segment>

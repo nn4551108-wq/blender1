@@ -38,7 +38,7 @@ template<typename T> struct OsdValue {
 
   OsdValue() = default;
 
-  void Clear(void *unused = nullptr)
+  void Clear(const void *unused = nullptr)
   {
     (void)unused;
     memset((void *)&value, 0, sizeof(T));
@@ -73,7 +73,7 @@ class OsdMesh {
 
   explicit OsdMesh(Mesh &mesh) : mesh(mesh) {}
 
-  Sdc::Options sdc_options();
+  Sdc::Options sdc_options() const;
   bool use_smooth_fvar(const Attribute &attr) const;
   bool use_smooth_fvar() const;
 };
@@ -86,7 +86,7 @@ struct OsdData {
   unique_ptr<Far::PatchMap> patch_map;
   vector<OsdValue<packed_float3>> refined_verts;
 
-  void build(OsdMesh &osd_mesh);
+  void build(const OsdMesh &osd_mesh);
 };
 
 /* Patch with OpenSubdiv evaluation. */

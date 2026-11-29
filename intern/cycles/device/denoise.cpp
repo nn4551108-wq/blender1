@@ -25,7 +25,7 @@ const char *denoiserTypeToHumanReadable(DenoiserType type)
   return "UNKNOWN";
 }
 
-const NodeEnum *DenoiseParams::get_type_enum()
+const NodeEnum &DenoiseParams::get_type_enum()
 {
   static NodeEnum type_enum;
 
@@ -35,10 +35,10 @@ const NodeEnum *DenoiseParams::get_type_enum()
     type_enum.insert("dlss", DENOISER_DLSS);
   }
 
-  return &type_enum;
+  return type_enum;
 }
 
-const NodeEnum *DenoiseParams::get_prefilter_enum()
+const NodeEnum &DenoiseParams::get_prefilter_enum()
 {
   static NodeEnum prefilter_enum;
 
@@ -48,10 +48,10 @@ const NodeEnum *DenoiseParams::get_prefilter_enum()
     prefilter_enum.insert("accurate", DENOISER_PREFILTER_ACCURATE);
   }
 
-  return &prefilter_enum;
+  return prefilter_enum;
 }
 
-const NodeEnum *DenoiseParams::get_quality_enum()
+const NodeEnum &DenoiseParams::get_quality_enum()
 {
   static NodeEnum quality_enum;
 
@@ -61,28 +61,28 @@ const NodeEnum *DenoiseParams::get_quality_enum()
     quality_enum.insert("fast", DENOISER_QUALITY_FAST);
   }
 
-  return &quality_enum;
+  return quality_enum;
 }
 
 NODE_DEFINE(DenoiseParams)
 {
   NodeType *type = NodeType::add("denoise_params", create);
 
-  const NodeEnum *type_enum = get_type_enum();
-  const NodeEnum *prefilter_enum = get_prefilter_enum();
-  const NodeEnum *quality_enum = get_quality_enum();
+  const NodeEnum &type_enum = get_type_enum();
+  const NodeEnum &prefilter_enum = get_prefilter_enum();
+  const NodeEnum &quality_enum = get_quality_enum();
 
   SOCKET_BOOLEAN(use, "Use", false);
 
-  SOCKET_ENUM(type, "Type", *type_enum, DENOISER_OPENIMAGEDENOISE);
+  SOCKET_ENUM(type, "Type", type_enum, DENOISER_OPENIMAGEDENOISE);
 
   SOCKET_INT(start_sample, "Start Sample", 0);
 
   SOCKET_INT(passes, "Passes", DENOISER_PASS_ALBEDO | DENOISER_PASS_NORMAL);
   SOCKET_BOOLEAN(temporally_stable, "Temporally Stable", false);
 
-  SOCKET_ENUM(prefilter, "Prefilter", *prefilter_enum, DENOISER_PREFILTER_FAST);
-  SOCKET_ENUM(quality, "Quality", *quality_enum, DENOISER_QUALITY_HIGH);
+  SOCKET_ENUM(prefilter, "Prefilter", prefilter_enum, DENOISER_PREFILTER_FAST);
+  SOCKET_ENUM(quality, "Quality", quality_enum, DENOISER_QUALITY_HIGH);
   SOCKET_FLOAT(upscale_factor, "Upscale Factor", 1.0f);
 
   return *type;

@@ -98,7 +98,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
     }
 
     for (Node *shader : usedShaders) {
-      static_cast<Shader *>(shader)->tag_used(lock.scene);
+      static_cast<Shader *>(shader)->tag_used(*lock.scene);
     }
 
     _geom->set_used_shaders(usedShaders);
@@ -119,7 +119,7 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   if (HdChangeTracker::IsTransformDirty(*dirtyBits, id) ||
       HdChangeTracker::IsInstancerDirty(*dirtyBits, id))
   {
-    auto *const instancer = static_cast<HdCyclesInstancer *>(
+    const auto *const instancer = static_cast<HdCyclesInstancer *>(
         sceneDelegate->GetRenderIndex().GetInstancer(Base::GetInstancerId()));
 
     // Make sure the first object attribute is the instanceId
@@ -173,11 +173,11 @@ void HdCyclesGeometry<Base, CyclesBase>::Sync(HdSceneDelegate *sceneDelegate,
   Populate(sceneDelegate, *dirtyBits, rebuild);
 
   if (_geom->is_modified() || rebuild) {
-    _geom->tag_update(lock.scene, rebuild);
+    _geom->tag_update(*lock.scene, rebuild);
   }
 
   for (Object *instance : _instances) {
-    instance->tag_update(lock.scene);
+    instance->tag_update(*lock.scene);
   }
 
   *dirtyBits = HdChangeTracker::Clean;

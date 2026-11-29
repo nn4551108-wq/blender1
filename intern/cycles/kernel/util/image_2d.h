@@ -74,7 +74,7 @@ ccl_device_forceinline bool kernel_image_tile_wrap(const ExtensionType extension
 /* From UV coordinates in 0..1 range, compute tile and pixel coordinates. */
 ccl_device_forceinline KernelTileDescriptor
 kernel_image_tile_map(KernelGlobals kg,
-                      ccl_private ShaderData *sd,
+                      ccl_private ShaderData &sd,
                       const ccl_global KernelImageTexture &tex,
                       const uint image_texture_id,
                       const dual2 uv,
@@ -99,12 +99,12 @@ kernel_image_tile_map(KernelGlobals kg,
 #endif
 
   /* Select mipmap level. */
-  if (sd->lcg_state != 0) {
+  if (sd.lcg_state != 0) {
     /* For rounding instead of flooring. */
     flevel += 0.5f;
     /* Randomize mip level, except for some cases like displacement or importance map. */
     const float transition = 0.5f;
-    flevel += (lcg_step_float(&sd->lcg_state) - 0.5f) * transition;
+    flevel += (lcg_step_float(&sd.lcg_state) - 0.5f) * transition;
   }
   else {
     /* When not using stochastic interpolation, round to higher level. */
@@ -148,11 +148,11 @@ kernel_image_tile_map(KernelGlobals kg,
        * may concurrently load the tile and set the descriptor. */
       kernel_data_array(
           image_texture_tile_access_state)[access_index] = KERNEL_TILE_ACCESS_REQUESTED;
-      sd->runtime_flag |= SR_CACHE_MISS;
+      sd.runtime_flag |= SR_CACHE_MISS;
     }
     else if (tile_descriptor == KERNEL_TILE_LOAD_IN_PROGRESS) {
       /* For unified memory, CPU thread is loading and we have to wait. */
-      sd->runtime_flag |= SR_CACHE_MISS;
+      sd.runtime_flag |= SR_CACHE_MISS;
     }
     return tile_descriptor;
 #else

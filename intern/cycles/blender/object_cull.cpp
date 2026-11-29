@@ -13,7 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-BlenderObjectCulling::BlenderObjectCulling(Scene *scene, blender::Scene &b_scene)
+BlenderObjectCulling::BlenderObjectCulling(const Scene &scene, blender::Scene &b_scene)
     : use_scene_camera_cull_(false),
       use_camera_cull_(false),
       camera_cull_margin_(0.0f),
@@ -25,8 +25,8 @@ BlenderObjectCulling::BlenderObjectCulling(Scene *scene, blender::Scene &b_scene
     blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene.id);
     blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
 
-    const bool cam_supported = (scene->camera->get_camera_type() == CAMERA_PERSPECTIVE) ||
-                               (scene->camera->get_camera_type() == CAMERA_ORTHOGRAPHIC);
+    const bool cam_supported = (scene.camera->get_camera_type() == CAMERA_PERSPECTIVE) ||
+                               (scene.camera->get_camera_type() == CAMERA_ORTHOGRAPHIC);
 
     use_scene_camera_cull_ = cam_supported && ((b_scene.r.scemode & blender::R_MULTIVIEW) == 0) &&
                              get_boolean(cscene, "use_camera_cull");
@@ -43,7 +43,7 @@ BlenderObjectCulling::BlenderObjectCulling(Scene *scene, blender::Scene &b_scene
   }
 }
 
-void BlenderObjectCulling::init_object(Scene *scene, blender::Object &b_ob)
+void BlenderObjectCulling::init_object(Scene &scene, blender::Object &b_ob)
 {
   if (!use_scene_camera_cull_ && !use_scene_distance_cull_) {
     return;
@@ -57,11 +57,13 @@ void BlenderObjectCulling::init_object(Scene *scene, blender::Object &b_ob)
 
   if (use_camera_cull_ || use_distance_cull_) {
     /* Need to have proper projection matrix. */
-    scene->camera->update(scene);
+    scene.camera->update(scene);
   }
 }
 
-bool BlenderObjectCulling::test(Scene *scene, blender::Object &b_ob, const Transform &tfm)
+bool BlenderObjectCulling::test(const Scene &scene,
+                                const blender::Object &b_ob,
+                                const Transform &tfm) const
 {
   if (!use_camera_cull_ && !use_distance_cull_) {
     return false;
@@ -93,10 +95,10 @@ bool BlenderObjectCulling::test(Scene *scene, blender::Object &b_ob, const Trans
 /* TODO(sergey): Not really optimal, consider approaches based on k-DOP in order
  * to reduce number of objects which are wrongly considered visible.
  */
-bool BlenderObjectCulling::test_camera(Scene *scene, span<const float3, 8> bb)
+bool BlenderObjectCulling::test_camera(const Scene &scene, span<const float3, 8> bb) const
 {
-  Camera *cam = scene->camera;
-  const ProjectionTransform &worldtondc = cam->worldtondc;
+  const Camera &cam = *scene.camera;
+  const ProjectionTransform &worldtondc = cam.worldtondc;
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);
   float3 bb_max = make_float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
   bool all_behind = true;
@@ -123,9 +125,9 @@ bool BlenderObjectCulling::test_camera(Scene *scene, span<const float3, 8> bb)
           bb_max.x <= -camera_cull_margin_ || bb_max.y <= -camera_cull_margin_);
 }
 
-bool BlenderObjectCulling::test_distance(Scene *scene, span<const float3, 8> bb)
+bool BlenderObjectCulling::test_distance(const Scene &scene, span<const float3, 8> bb) const
 {
-  const float3 camera_position = transform_get_column(&scene->camera->get_matrix(), 3);
+  const float3 camera_position = transform_get_column(scene.camera->get_matrix(), 3);
   float3 bb_min = make_float3(FLT_MAX, FLT_MAX, FLT_MAX);
   float3 bb_max = make_float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
 

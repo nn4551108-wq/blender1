@@ -101,7 +101,7 @@ ccl_device_forceinline bool gsplat_intersect_test(KernelGlobals kg,
    * Disable backface culling so that we can intersect splats with the ray origin which is inside
    * of the bounding sphere. */
   float sphere_t;
-  if (!point_intersect_test<false>(point, ray_P, ray_D, ray_tmin, ray_tmax, &sphere_t)) {
+  if (!point_intersect_test<false>(point, ray_P, ray_D, ray_tmin, ray_tmax, sphere_t)) {
     return false;
   }
 
@@ -181,7 +181,7 @@ ccl_device_forceinline bool gsplat_intersect_test(KernelGlobals kg,
 }
 
 ccl_device_forceinline bool gsplat_intersect(KernelGlobals kg,
-                                             ccl_private Intersection *isect,
+                                             ccl_private Intersection &isect,
                                              const float3 ray_P,
                                              const float3 ray_D,
                                              const float ray_tmin,
@@ -194,22 +194,22 @@ ccl_device_forceinline bool gsplat_intersect(KernelGlobals kg,
   kernel_assert(primitive_type & PRIMITIVE_GSPLAT);
 
   if (!gsplat_intersect_test(
-          kg, ray_P, ray_D, ray_tmin, ray_tmax, object, prim, time, primitive_type, isect->t))
+          kg, ray_P, ray_D, ray_tmin, ray_tmax, object, prim, time, primitive_type, isect.t))
   {
     return false;
   }
 
-  isect->prim = prim;
-  isect->object = object;
-  isect->type = primitive_type;
-  isect->u = 0.0f;
-  isect->v = 0.0f;
+  isect.prim = prim;
+  isect.object = object;
+  isect.type = primitive_type;
+  isect.u = 0.0f;
+  isect.v = 0.0f;
   return true;
 }
 #  endif /* __GSPLATS__ */
 
 ccl_device_forceinline bool point_or_gsplat_intersect(KernelGlobals kg,
-                                                      ccl_private Intersection *isect,
+                                                      ccl_private Intersection &isect,
                                                       const float3 ray_P,
                                                       const float3 ray_D,
                                                       const float ray_tmin,

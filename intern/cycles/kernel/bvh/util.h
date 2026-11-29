@@ -88,13 +88,13 @@ ccl_device_inline float3 ray_offset(const float3 P, const float3 Ng)
 #ifndef __KERNEL_GPU__
 ccl_device int intersections_compare(const void *a, const void *b)
 {
-  const Intersection *isect_a = (const Intersection *)a;
-  const Intersection *isect_b = (const Intersection *)b;
+  const Intersection &isect_a = *(const Intersection *)a;
+  const Intersection &isect_b = *(const Intersection *)b;
 
-  if (isect_a->t < isect_b->t) {
+  if (isect_a.t < isect_b.t) {
     return -1;
   }
-  if (isect_a->t > isect_b->t) {
+  if (isect_a.t > isect_b.t) {
     return 1;
   }
   return 0;
@@ -103,9 +103,10 @@ ccl_device int intersections_compare(const void *a, const void *b)
 
 /* For subsurface scattering, only sorting a small amount of intersections
  * so bubble sort is fine for CPU and GPU. */
-ccl_device_inline void sort_intersections_and_normals(ccl_private Intersection *hits,
-                                                      ccl_private float3 *Ng,
-                                                      uint num_hits)
+ccl_device_inline void sort_intersections_and_normals(
+    ccl_private Intersection (&hits)[LOCAL_MAX_HITS],
+    ccl_private float3 (&Ng)[LOCAL_MAX_HITS],
+    uint num_hits)
 {
   bool swapped;
   do {
@@ -174,15 +175,15 @@ ccl_device_forceinline int intersection_get_shader_from_isect_prim(KernelGlobals
 }
 
 ccl_device_forceinline int intersection_get_shader(
-    KernelGlobals kg, const ccl_private Intersection *ccl_restrict isect)
+    KernelGlobals kg, const ccl_private Intersection &ccl_restrict isect)
 {
-  return intersection_get_shader_from_isect_prim(kg, isect->prim, isect->type);
+  return intersection_get_shader_from_isect_prim(kg, isect.prim, isect.type);
 }
 
 ccl_device_forceinline uint
-intersection_get_object_flags(KernelGlobals kg, const ccl_private Intersection *ccl_restrict isect)
+intersection_get_object_flags(KernelGlobals kg, const ccl_private Intersection &ccl_restrict isect)
 {
-  return kernel_data_fetch(object_flag, isect->object);
+  return kernel_data_fetch(object_flag, isect.object);
 }
 
 /* TODO: find a better (faster) solution for this. Maybe store offset per object for

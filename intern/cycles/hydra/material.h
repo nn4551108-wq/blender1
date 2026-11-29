@@ -42,14 +42,14 @@ class HdCyclesMaterial final : public PXR_NS::HdMaterial {
 
   void UpdateParameters(NodeDesc &nodeDesc,
                         PXR_NS::HdMaterialNodeParameterContainerSchema params,
-                        const PXR_NS::SdfPath &nodePath);
+                        const PXR_NS::SdfPath &nodePath) const;
 
   void UpdateParameters(PXR_NS::HdMaterialNetworkSchema network);
 
   void UpdateConnections(NodeDesc &nodeDesc,
                          PXR_NS::HdMaterialNodeSchema nodeSchema,
                          const PXR_NS::SdfPath &nodePath,
-                         CCL_NS::ShaderGraph *shaderGraph);
+                         CCL_NS::ShaderGraph &shaderGraph);
 
   unique_ptr<CCL_NS::ShaderGraph> BuildShaderGraph(PXR_NS::HdMaterialNetworkSchema network);
 

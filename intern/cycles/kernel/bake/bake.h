@@ -23,7 +23,7 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device void kernel_displace_evaluate(KernelGlobals kg,
                                          const ccl_global KernelShaderEvalInput *input,
-                                         ccl_global float *output,
+                                         ccl_global float output[],
                                          ccl_global uint *cache_miss,
                                          const int offset)
 {
@@ -31,17 +31,17 @@ ccl_device void kernel_displace_evaluate(KernelGlobals kg,
   const KernelShaderEvalInput in = input[offset];
 
   ShaderData sd;
-  shader_setup_from_displace(kg, &sd, in.object, in.prim, in.u, in.v);
+  shader_setup_from_displace(kg, sd, in.object, in.prim, in.u, in.v);
 
   /* Evaluate displacement shader. */
   ConstIntegratorBakeState state;
   const float3 P = sd.P;
-  displacement_shader_eval(kg, state, &sd);
+  displacement_shader_eval(kg, state, sd);
   float3 D = sd.P - P;
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;
   }
-  object_inverse_dir_transform(kg, &sd, &D);
+  object_inverse_dir_transform(kg, sd, D);
 
 #ifdef __KERNEL_DEBUG_NAN__
   if (!isfinite_safe(D)) {
@@ -61,7 +61,7 @@ ccl_device void kernel_displace_evaluate(KernelGlobals kg,
 
 ccl_device void kernel_background_evaluate(KernelGlobals kg,
                                            const ccl_global KernelShaderEvalInput *input,
-                                           ccl_global float *output,
+                                           ccl_global float output[],
                                            ccl_global uint *cache_miss,
                                            const int offset)
 {
@@ -80,7 +80,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
 
   /* Setup shader data. */
   ShaderData sd;
-  shader_setup_from_background(kg, &sd, ray_P, ray_D, ray_dD, ray_time);
+  shader_setup_from_background(kg, sd, ray_P, ray_D, ray_dD, ray_time);
 
   /* Evaluate shader.
    * This is being evaluated for all BSDFs, so path flag does not contain a specific type.
@@ -89,12 +89,12 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
   const uint32_t path_flag = PATH_RAY_EMISSION | PATH_RAY_IMPORTANCE_BAKE;
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT &
                       ~(KERNEL_FEATURE_NODE_RAYTRACE | KERNEL_FEATURE_NODE_LIGHT_PATH)>(
-      kg, state, &sd, nullptr, PATH_RAY_VISIBILITY_NONE, path_flag);
+      kg, state, sd, nullptr, PATH_RAY_VISIBILITY_NONE, path_flag);
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;
   }
 
-  Spectrum color = surface_shader_background(&sd);
+  Spectrum color = surface_shader_background(sd);
 
 #ifdef __KERNEL_DEBUG_NAN__
   if (!isfinite_safe(color)) {
@@ -116,7 +116,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
 ccl_device void kernel_curve_shadow_transparency_evaluate(
     KernelGlobals kg,
     const ccl_global KernelShaderEvalInput *input,
-    ccl_global float *output,
+    ccl_global float output[],
     ccl_global uint *cache_miss,
     const int offset)
 {
@@ -125,25 +125,25 @@ ccl_device void kernel_curve_shadow_transparency_evaluate(
   const KernelShaderEvalInput in = input[offset];
 
   ShaderData sd;
-  shader_setup_from_curve(kg, &sd, in.object, in.prim, __float_as_int(in.v), in.u);
+  shader_setup_from_curve(kg, sd, in.object, in.prim, __float_as_int(in.v), in.u);
 
   /* Evaluate transparency. */
   ConstIntegratorBakeState state;
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW &
                       ~(KERNEL_FEATURE_NODE_RAYTRACE | KERNEL_FEATURE_NODE_LIGHT_PATH)>(
-      kg, state, &sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
+      kg, state, sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
 
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;
   }
 
   /* Write output. */
-  output[offset] = rgb_to_rgbe(saturate(spectrum_to_rgb(surface_shader_transparency(&sd)))).f;
+  output[offset] = rgb_to_rgbe(saturate(spectrum_to_rgb(surface_shader_transparency(sd)))).f;
 #endif
 }
 
 ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
-                                               ccl_global const KernelShaderEvalInput *input,
+                                               ccl_global const KernelShaderEvalInput input[],
                                                ccl_global float *output,
                                                ccl_global uint *cache_miss,
                                                const int offset)
@@ -166,7 +166,7 @@ ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
 
   /* Setup shader data. */
   ShaderData sd;
-  shader_setup_from_volume(&sd, &ray, in.object);
+  shader_setup_from_volume(sd, ray, in.object);
   sd.runtime_flag = SR_IS_VOLUME_SHADER_EVAL;
   sd.shader_flag = 0;
   /* For stochastic texture sampling. */
@@ -216,7 +216,7 @@ ccl_device void kernel_volume_density_evaluate(KernelGlobals kg,
     ConstIntegratorBakeState state;
     volume_shader_eval_entry<false,
                              KERNEL_FEATURE_NODE_MASK_VOLUME & ~KERNEL_FEATURE_NODE_LIGHT_PATH>(
-        kg, state, &sd, entry, path_visibility, path_flag);
+        kg, state, sd, entry, path_visibility, path_flag);
 
     if (sd.runtime_flag & SR_CACHE_MISS) {
       /* Note we keep rendering other samples so we find all cache misses in one go. */

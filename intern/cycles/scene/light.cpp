@@ -26,15 +26,15 @@
 
 CCL_NAMESPACE_BEGIN
 
-static void shade_background_pixels(Device *device,
-                                    DeviceScene *dscene,
+static void shade_background_pixels(Device &device,
+                                    DeviceScene &dscene,
                                     const int width,
                                     const int height,
                                     vector<float3> &pixels,
                                     Progress &progress)
 {
   /* Needs to be up to data for attribute access. */
-  device->const_copy_to("data", &dscene->data, sizeof(dscene->data));
+  device.const_copy_to("data", &dscene.data, sizeof(dscene.data));
 
   const int size = width * height;
   const int num_channels = 3;
@@ -67,9 +67,9 @@ static void shade_background_pixels(Device *device,
 
         return size;
       },
-      [&](device_vector<float> &d_output) {
+      [&](const device_vector<float> &d_output) {
         /* Copy output to pixel buffer. */
-        float *d_output_data = d_output.data();
+        const float *d_output_data = d_output.data();
 
         for (int y = 0; y < height; y++) {
           for (int x = 0; x < width; x++) {
@@ -85,7 +85,8 @@ static void shade_background_pixels(Device *device,
 
 NODE_ABSTRACT_DEFINE(Light)
 {
-  NodeType *type = NodeType::add("light", nullptr, NodeType::NONE, &Geometry::get_node_base_type());
+  NodeType *type = NodeType::add(
+      "light", nullptr, NodeType::NONE, &Geometry::get_node_base_type());
 
   static NodeEnum type_enum;
   type_enum.insert("point", LIGHT_POINT);
@@ -135,11 +136,11 @@ float PointLight::area(const Transform & /*tfm*/) const
   return (area == 0.0f) ? 4.0f : area;
 }
 
-void PointLight::copy_to_kernel(KernelLight *klight,
-                                const Scene *scene,
-                                const Object *object) const
+void PointLight::copy_to_kernel(KernelLight &klight,
+                                const Scene &scene,
+                                const Object &object) const
 {
-  const float invarea = normalize ? 1.0f / area(object->get_tfm()) : 1.0f;
+  const float invarea = normalize ? 1.0f / area(object.get_tfm()) : 1.0f;
 
   /* Convert radiant flux to radiance or radiant intensity. */
   const float eval_fac = invarea * M_1_PI_F;
@@ -149,17 +150,18 @@ void PointLight::copy_to_kernel(KernelLight *klight,
     shader_flags |= SHADER_USE_MIS;
   }
 
-  klight->co = transform_get_translation(&object->get_tfm());
-  klight->spot.radius = radius;
-  klight->spot.eval_fac = eval_fac;
-  klight->spot.is_sphere = is_sphere && radius != 0.0f;
+  klight.co = transform_get_translation(object.get_tfm());
+  klight.spot.radius = radius;
+  klight.spot.eval_fac = eval_fac;
+  klight.spot.is_sphere = is_sphere && radius != 0.0f;
 
   Light::copy_to_kernel(klight, scene, object, shader_flags);
 }
 
 NODE_DEFINE(SpotLight)
 {
-  NodeType *type = NodeType::add("spotlight", create, NodeType::NONE, &PointLight::get_node_type());
+  NodeType *type = NodeType::add(
+      "spotlight", create, NodeType::NONE, &PointLight::get_node_type());
 
   SOCKET_FLOAT(angle, "Angle", M_PI_4_F);
   SOCKET_FLOAT(smooth, "Smooth", 0.0f);
@@ -172,34 +174,35 @@ SpotLight::SpotLight() : PointLight(get_node_type(), Geometry::SPOT_LIGHT)
   light_type = LIGHT_SPOT;
 }
 
-void SpotLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Object *object) const
+void SpotLight::copy_to_kernel(KernelLight &klight, const Scene &scene, const Object &object) const
 {
   const float cos_half_spot_angle = cosf(angle * 0.5f);
   const float spot_smooth = 1.0f / ((1.0f - cos_half_spot_angle) * smooth);
   const float tan_half_spot_angle = tanf(angle * 0.5f);
 
-  const float3 dir = -transform_get_column(&object->get_tfm(), 2);
+  const float3 dir = -transform_get_column(object.get_tfm(), 2);
   const float len_w_sq = len_squared(dir);
-  const float len_u_sq = len_squared(transform_get_column(&object->get_tfm(), 0));
-  const float len_v_sq = len_squared(transform_get_column(&object->get_tfm(), 1));
+  const float len_u_sq = len_squared(transform_get_column(object.get_tfm(), 0));
+  const float len_v_sq = len_squared(transform_get_column(object.get_tfm(), 1));
   const float tan_sq = sqr(tan_half_spot_angle);
 
-  klight->spot.dir = safe_normalize(dir);
-  klight->spot.cos_half_spot_angle = cos_half_spot_angle;
-  klight->spot.half_cot_half_spot_angle = 0.5f / tan_half_spot_angle;
-  klight->spot.spot_smooth = spot_smooth;
+  klight.spot.dir = safe_normalize(dir);
+  klight.spot.cos_half_spot_angle = cos_half_spot_angle;
+  klight.spot.half_cot_half_spot_angle = 0.5f / tan_half_spot_angle;
+  klight.spot.spot_smooth = spot_smooth;
   /* Choose the angle which spans a larger cone. */
-  klight->spot.cos_half_larger_spread = inversesqrtf(1.0f + tan_sq * fmaxf(len_u_sq, len_v_sq) /
-                                                                len_w_sq);
+  klight.spot.cos_half_larger_spread = inversesqrtf(1.0f +
+                                                    tan_sq * fmaxf(len_u_sq, len_v_sq) / len_w_sq);
   /* radius / sin(half_angle_small) */
-  klight->spot.ray_segment_dp = radius *
-                                sqrtf(1.0f + len_w_sq / (tan_sq * fminf(len_u_sq, len_v_sq)));
+  klight.spot.ray_segment_dp = radius *
+                               sqrtf(1.0f + len_w_sq / (tan_sq * fminf(len_u_sq, len_v_sq)));
   PointLight::copy_to_kernel(klight, scene, object);
 }
 
 NODE_DEFINE(AreaLight)
 {
-  NodeType *type = NodeType::add("arealight", create, NodeType::NONE, &Light::get_node_base_type());
+  NodeType *type = NodeType::add(
+      "arealight", create, NodeType::NONE, &Light::get_node_base_type());
 
   SOCKET_FLOAT(sizeu, "Size U", 1.0f);
   SOCKET_FLOAT(sizev, "Size V", 1.0f);
@@ -217,24 +220,24 @@ AreaLight::AreaLight() : Light(get_node_type(), Geometry::AREA_LIGHT)
 
 float AreaLight::area(const Transform &tfm) const
 {
-  const float3 axisu = transform_get_column(&tfm, 0);
-  const float3 axisv = transform_get_column(&tfm, 1);
+  const float3 axisu = transform_get_column(tfm, 0);
+  const float3 axisv = transform_get_column(tfm, 1);
 
   /* Rectangle area. */
   const float area = len(axisu * sizeu) * len(axisv * sizev);
   return ellipse ? area * M_PI_4_F : area;
 }
 
-void AreaLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Object *object) const
+void AreaLight::copy_to_kernel(KernelLight &klight, const Scene &scene, const Object &object) const
 {
-  const float3 extentu = transform_get_column(&object->get_tfm(), 0) * sizeu;
-  const float3 extentv = transform_get_column(&object->get_tfm(), 1) * sizev;
+  const float3 extentu = transform_get_column(object.get_tfm(), 0) * sizeu;
+  const float3 extentv = transform_get_column(object.get_tfm(), 1) * sizev;
 
   float len_u;
   float len_v;
-  const float3 axis_u = normalize_len(extentu, &len_u);
-  const float3 axis_v = normalize_len(extentv, &len_v);
-  const float area_ = area(object->get_tfm());
+  const float3 axis_u = normalize_len(extentu, len_u);
+  const float3 axis_v = normalize_len(extentv, len_v);
+  const float area_ = area(object.get_tfm());
   float invarea = ((normalize || is_portal) && area_ != 0.0f) ? 1.0f / area_ : 1.0f;
 
   if (ellipse) {
@@ -242,14 +245,14 @@ void AreaLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Ob
     invarea = -invarea;
   }
 
-  klight->co = transform_get_translation(&object->get_tfm());
-  klight->area.axis_u = axis_u;
-  klight->area.len_u = len_u;
-  klight->area.axis_v = axis_v;
-  klight->area.len_v = len_v;
-  klight->area.invarea = invarea;
-  klight->area.dir = safe_normalize(-transform_get_column(&object->get_tfm(), 2));
-  klight->object_id = object->index;
+  klight.co = transform_get_translation(object.get_tfm());
+  klight.area.axis_u = axis_u;
+  klight.area.len_u = len_u;
+  klight.area.axis_v = axis_v;
+  klight.area.len_v = len_v;
+  klight.area.invarea = invarea;
+  klight.area.dir = safe_normalize(-transform_get_column(object.get_tfm(), 2));
+  klight.object_id = object.index;
 
   if (is_portal) {
     return;
@@ -272,8 +275,8 @@ void AreaLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Ob
     shader_flags |= SHADER_USE_MIS;
   }
 
-  klight->area.tan_half_spread = tan_half_spread;
-  klight->area.normalize_spread = normalize_spread;
+  klight.area.tan_half_spread = tan_half_spread;
+  klight.area.normalize_spread = normalize_spread;
 
   Light::copy_to_kernel(klight, scene, object, shader_flags);
 }
@@ -298,7 +301,7 @@ float SunLight::area(const Transform & /*tfm*/) const
   return (angle > 0.0f) ? M_PI_F * sqr(sinf(angle * 0.5f)) : 1.0f;
 }
 
-void SunLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Object *object) const
+void SunLight::copy_to_kernel(KernelLight &klight, const Scene &scene, const Object &object) const
 {
   uint shader_flags = 0;
   const float half_angle = angle / 2.0f;
@@ -309,13 +312,13 @@ void SunLight::copy_to_kernel(KernelLight *klight, const Scene *scene, const Obj
   const float one_minus_cosangle = 2.0f * sqr(sinf(0.5f * half_angle));
   const float pdf = (half_angle > 0.0f) ? (M_1_2PI_F / one_minus_cosangle) : 1.0f;
 
-  klight->co = safe_normalize(-transform_get_column(&object->get_tfm(), 2));
-  klight->sun.angle = half_angle;
-  klight->sun.one_minus_cosangle = one_minus_cosangle;
-  klight->sun.pdf = pdf;
-  klight->sun.eval_fac = normalize ? 1.0f / area(object->get_tfm()) : 1.0f;
-  klight->sun.half_inv_sin_half_angle = (half_angle == 0.0f) ? 0.0f :
-                                                               0.5f / sinf(0.5f * half_angle);
+  klight.co = safe_normalize(-transform_get_column(object.get_tfm(), 2));
+  klight.sun.angle = half_angle;
+  klight.sun.one_minus_cosangle = one_minus_cosangle;
+  klight.sun.pdf = pdf;
+  klight.sun.eval_fac = normalize ? 1.0f / area(object.get_tfm()) : 1.0f;
+  klight.sun.half_inv_sin_half_angle = (half_angle == 0.0f) ? 0.0f :
+                                                              0.5f / sinf(0.5f * half_angle);
 
   Light::copy_to_kernel(klight, scene, object, shader_flags);
 }
@@ -341,11 +344,11 @@ float BackgroundLight::area(const Transform & /*tfm*/) const
   return 1.0f;
 }
 
-void BackgroundLight::copy_to_kernel(KernelLight *klight,
-                                     const Scene *scene,
-                                     const Object *object) const
+void BackgroundLight::copy_to_kernel(KernelLight &klight,
+                                     const Scene &scene,
+                                     const Object &object) const
 {
-  const uint visibility = scene->background->get_visibility();
+  const uint visibility = scene.background->get_visibility();
 
   uint shader_flags = SHADER_USE_MIS;
 
@@ -364,24 +367,24 @@ void BackgroundLight::copy_to_kernel(KernelLight *klight,
   Light::copy_to_kernel(klight, scene, object, shader_flags);
 }
 
-void Light::tag_update(Scene *scene)
+void Light::tag_update(Scene &scene) const
 {
   if (is_modified()) {
-    scene->light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
+    scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
   }
   else {
     for (const Node *node : get_used_shaders()) {
       if (node->is_modified()) {
         /* If the light shader is modified, the number of lights in the scene might change.
          * Tag light manager for update. */
-        scene->light_manager->tag_update(scene, LightManager::LIGHT_MODIFIED);
+        scene.light_manager->tag_update(&scene, LightManager::LIGHT_MODIFIED);
         break;
       }
     }
   }
 }
 
-bool Light::has_contribution(const Scene *scene, const Object *object)
+bool Light::has_contribution(const Scene &scene, const Object &object)
 {
   if (strength == zero_float3()) {
     return false;
@@ -394,18 +397,18 @@ bool Light::has_contribution(const Scene *scene, const Object *object)
     return true;
   }
   if (is_area_light()) {
-    const AreaLight *light = static_cast<AreaLight *>(this);
-    if ((light->get_sizeu() * light->get_sizev() == 0.0f) ||
-        is_zero(transform_get_column(&object->get_tfm(), 0)) ||
-        is_zero(transform_get_column(&object->get_tfm(), 1)))
+    const AreaLight &light = *static_cast<AreaLight *>(this);
+    if ((light.get_sizeu() * light.get_sizev() == 0.0f) ||
+        is_zero(transform_get_column(object.get_tfm(), 0)) ||
+        is_zero(transform_get_column(object.get_tfm(), 1)))
     {
       /* Area light with a size of zero does not contribute to the scene. */
       return false;
     }
   }
 
-  const Shader *effective_shader = (get_shader()) ? get_shader() : scene->default_light;
-  return !is_zero(effective_shader->emission_estimate);
+  const Shader &effective_shader = *((get_shader()) ? get_shader() : scene.default_light);
+  return !is_zero(effective_shader.emission_estimate);
 }
 
 Shader *Light::get_shader() const
@@ -433,9 +436,9 @@ PrimitiveType Light::primitive_type() const
   return PRIMITIVE_LAMP;
 }
 
-static uint light_object_visibility_flags(const Object *object)
+static uint light_object_visibility_flags(const Object &object)
 {
-  const uint visibility = object->get_visibility();
+  const uint visibility = object.get_visibility();
   uint visibility_flag = 0;
 
   if (!(visibility & PATH_RAY_VISIBILITY_CAMERA)) {
@@ -453,22 +456,22 @@ static uint light_object_visibility_flags(const Object *object)
   if (!(visibility & PATH_RAY_VISIBILITY_VOLUME_SCATTER)) {
     visibility_flag |= SHADER_EXCLUDE_SCATTER;
   }
-  if (!(object->get_is_shadow_catcher())) {
+  if (!(object.get_is_shadow_catcher())) {
     visibility_flag |= SHADER_EXCLUDE_SHADOW_CATCHER;
   }
 
   return visibility_flag;
 }
 
-void Light::copy_to_kernel(KernelLight *klight,
-                           const Scene *scene,
-                           const Object *object,
+void Light::copy_to_kernel(KernelLight &klight,
+                           const Scene &scene,
+                           const Object &object,
                            const uint shader_flags) const
 {
-  klight->type = light_type;
+  klight.type = light_type;
 
-  const Shader *shader = (get_shader()) ? get_shader() : scene->default_light;
-  int shader_id = scene->shader_manager->get_shader_id(shader);
+  const Shader &shader = *((get_shader()) ? get_shader() : scene.default_light);
+  int shader_id = scene.shader_manager->get_shader_id(shader);
 
   if (!cast_shadow) {
     shader_id &= ~SHADER_CAST_SHADOW;
@@ -476,11 +479,11 @@ void Light::copy_to_kernel(KernelLight *klight,
 
   shader_id |= light_object_visibility_flags(object);
 
-  klight->shader_id = shader_id | shader_flags;
-  klight->object_id = object->index;
-  klight->max_bounces = max_bounces;
-  copy_v3_v3(klight->strength, strength);
-  klight->use_caustics = use_caustics;
+  klight.shader_id = shader_id | shader_flags;
+  klight.object_id = object.index;
+  klight.max_bounces = max_bounces;
+  copy_v3_v3(klight.strength, strength);
+  klight.use_caustics = use_caustics;
 }
 
 /* Light Manager */
@@ -493,22 +496,22 @@ LightManager::LightManager()
   last_background_resolution = 0;
 }
 
-bool LightManager::has_background_light(Scene *scene)
+bool LightManager::has_background_light(const Scene &scene) const
 {
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
       continue;
     }
 
-    Light *light = static_cast<Light *>(object->get_geometry());
-    if (light->is_background_light() && light->is_enabled) {
+    const Light &light = *static_cast<Light *>(object->get_geometry());
+    if (light.is_background_light() && light.is_enabled) {
       return true;
     }
   }
   return false;
 }
 
-void LightManager::test_enabled_lights(Scene *scene)
+void LightManager::test_enabled_lights(Scene &scene)
 {
   /* Make all lights enabled by default, and perform some preliminary checks
    * needed for finer-tuning of settings (for example, check whether we've
@@ -517,20 +520,20 @@ void LightManager::test_enabled_lights(Scene *scene)
   vector<BackgroundLight *> background_lights;
   size_t num_lights = 0;
   bool has_portal = false;
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
       continue;
     }
 
-    Light *light = static_cast<Light *>(object->get_geometry());
-    light->is_enabled = light->has_contribution(scene, object);
-    has_portal |= light->is_portal_light();
+    Light &light = *static_cast<Light *>(object->get_geometry());
+    light.is_enabled = light.has_contribution(scene, *object);
+    has_portal |= light.is_portal_light();
 
-    if (light->is_background_light()) {
-      background_lights.push_back(static_cast<BackgroundLight *>(light));
+    if (light.is_background_light()) {
+      background_lights.push_back(static_cast<BackgroundLight *>(&light));
     }
 
-    num_lights += light->is_enabled;
+    num_lights += light.is_enabled;
   }
 
   LOG_INFO << "Total " << num_lights << " lights.";
@@ -543,7 +546,7 @@ void LightManager::test_enabled_lights(Scene *scene)
      * - If unsupported on a device
      * - If we don't need it (no HDRs etc.)
      */
-    Shader *shader = scene->background->get_shader(scene);
+    const Shader *shader = scene.background->get_shader(scene);
     for (BackgroundLight *light : background_lights) {
       light->is_enabled = has_portal || (light->use_mis && shader->has_surface_spatial_varying);
       if (light->is_enabled) {
@@ -566,14 +569,14 @@ void LightManager::test_enabled_lights(Scene *scene)
   }
 }
 
-void LightManager::device_update_distribution(Device * /*unused*/,
-                                              DeviceScene *dscene,
-                                              Scene *scene,
-                                              Progress &progress)
+void LightManager::device_update_distribution(const Device & /*unused*/,
+                                              DeviceScene &dscene,
+                                              const Scene &scene,
+                                              Progress &progress) const
 {
-  KernelIntegrator *kintegrator = &dscene->data.integrator;
-  if (kintegrator->use_light_tree) {
-    dscene->light_distribution.free();
+  KernelIntegrator &kintegrator = dscene.data.integrator;
+  if (kintegrator.use_light_tree) {
+    dscene.light_distribution.free();
     return;
   }
 
@@ -583,9 +586,9 @@ void LightManager::device_update_distribution(Device * /*unused*/,
   /* Counts emissive triangles in the scene. */
   size_t num_triangles = 0;
 
-  const int num_lights = kintegrator->num_lights;
-  const size_t max_num_triangles = std::numeric_limits<int>::max() - 1 - kintegrator->num_lights;
-  for (Object *object : scene->objects) {
+  const int num_lights = kintegrator.num_lights;
+  const size_t max_num_triangles = std::numeric_limits<int>::max() - 1 - kintegrator.num_lights;
+  for (const Object *object : scene.objects) {
     if (progress.get_cancel()) {
       return;
     }
@@ -595,16 +598,16 @@ void LightManager::device_update_distribution(Device * /*unused*/,
     }
 
     /* Count emissive triangles. */
-    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
-    const int mesh_num_triangles = static_cast<int>(mesh->num_triangles());
+    Mesh &mesh = *static_cast<Mesh *>(object->get_geometry());
+    const int mesh_num_triangles = static_cast<int>(mesh.num_triangles());
 
     for (int i = 0; i < mesh_num_triangles; i++) {
-      const int shader_index = mesh->get_shader()[i];
-      Shader *shader = (shader_index < mesh->get_used_shaders().size()) ?
-                           static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
-                           scene->default_surface;
+      const int shader_index = mesh.get_shader()[i];
+      const Shader &shader = *((shader_index < mesh.get_used_shaders().size()) ?
+                                   static_cast<Shader *>(mesh.get_used_shaders()[shader_index]) :
+                                   scene.default_surface);
 
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         num_triangles++;
       }
     }
@@ -619,18 +622,18 @@ void LightManager::device_update_distribution(Device * /*unused*/,
   const size_t num_distribution = num_triangles + num_lights;
 
   /* Distribution size. */
-  kintegrator->num_distribution = num_distribution;
+  kintegrator.num_distribution = num_distribution;
 
   LOG_INFO << "Use light distribution with " << num_distribution << " emitters.";
 
   /* Emission area. */
-  KernelLightDistribution *distribution = dscene->light_distribution.alloc(num_distribution + 1);
+  KernelLightDistribution *distribution = dscene.light_distribution.alloc(num_distribution + 1);
   float totarea = 0.0f;
 
   /* Triangles. */
   size_t offset = 0;
 
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (progress.get_cancel()) {
       return;
     }
@@ -639,27 +642,27 @@ void LightManager::device_update_distribution(Device * /*unused*/,
       continue;
     }
     /* Sum area. */
-    Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
-    const bool transform_applied = mesh->transform_applied;
+    Mesh &mesh = *static_cast<Mesh *>(object->get_geometry());
+    const bool transform_applied = mesh.transform_applied;
     const Transform tfm = object->get_tfm();
-    const int visibility_flag = light_object_visibility_flags(object);
+    const int visibility_flag = light_object_visibility_flags(*object);
 
-    const size_t mesh_num_triangles = mesh->num_triangles();
-    const span<const packed_float3> mesh_positions = mesh->get_position();
+    const size_t mesh_num_triangles = mesh.num_triangles();
+    const span<const packed_float3> mesh_positions = mesh.get_position();
     for (size_t i = 0; i < mesh_num_triangles; i++) {
-      const int shader_index = mesh->get_shader()[i];
-      Shader *shader = (shader_index < mesh->get_used_shaders().size()) ?
-                           static_cast<Shader *>(mesh->get_used_shaders()[shader_index]) :
-                           scene->default_surface;
+      const int shader_index = mesh.get_shader()[i];
+      const Shader &shader = *((shader_index < mesh.get_used_shaders().size()) ?
+                                   static_cast<Shader *>(mesh.get_used_shaders()[shader_index]) :
+                                   scene.default_surface);
 
-      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
         distribution[offset].totarea = totarea;
-        distribution[offset].prim = i + mesh->prim_offset;
+        distribution[offset].prim = i + mesh.prim_offset;
         distribution[offset].visibility_flag = visibility_flag;
         distribution[offset].object_id = object->index;
         offset++;
 
-        const Mesh::Triangle t = mesh->get_triangle(i);
+        const Mesh::Triangle t = mesh.get_triangle(i);
         if (!t.valid(mesh_positions)) {
           continue;
         }
@@ -685,13 +688,13 @@ void LightManager::device_update_distribution(Device * /*unused*/,
 
   if (num_lights > 0) {
     const float lightarea = (totarea > 0.0f) ? totarea / num_lights : 1.0f;
-    for (Object *object : scene->objects) {
+    for (const Object *object : scene.objects) {
       if (!object->get_geometry()->is_light()) {
         continue;
       }
 
-      Light *light = static_cast<Light *>(object->get_geometry());
-      if (!light->is_enabled) {
+      const Light &light = *static_cast<Light *>(object->get_geometry());
+      if (!light.is_enabled) {
         continue;
       }
 
@@ -724,29 +727,29 @@ void LightManager::device_update_distribution(Device * /*unused*/,
   }
 
   /* Update integrator state. */
-  kintegrator->use_direct_light = (totarea > 0.0f);
+  kintegrator.use_direct_light = (totarea > 0.0f);
 
   /* Precompute pdfs for distribution sampling.
    * Sample one, with 0.5 probability of light or triangle. */
-  kintegrator->distribution_pdf_triangles = 0.0f;
-  kintegrator->distribution_pdf_lights = 0.0f;
+  kintegrator.distribution_pdf_triangles = 0.0f;
+  kintegrator.distribution_pdf_lights = 0.0f;
 
   if (trianglearea > 0.0f) {
-    kintegrator->distribution_pdf_triangles = 1.0f / trianglearea;
+    kintegrator.distribution_pdf_triangles = 1.0f / trianglearea;
     if (num_lights) {
-      kintegrator->distribution_pdf_triangles *= 0.5f;
+      kintegrator.distribution_pdf_triangles *= 0.5f;
     }
   }
 
   if (num_lights) {
-    kintegrator->distribution_pdf_lights = 1.0f / num_lights;
+    kintegrator.distribution_pdf_lights = 1.0f / num_lights;
     if (trianglearea > 0.0f) {
-      kintegrator->distribution_pdf_lights *= 0.5f;
+      kintegrator.distribution_pdf_lights *= 0.5f;
     }
   }
 
   /* Copy distribution to device. */
-  dscene->light_distribution.copy_to_device();
+  dscene.light_distribution.copy_to_device();
 }
 
 /* Arguments for functions to convert the light tree to the kernel representation. */
@@ -792,7 +795,7 @@ static void light_tree_node_copy_to_device(KernelLightTreeNode &knode,
 }
 
 static int light_tree_flatten(LightTreeFlatten &flatten,
-                              const LightTreeNode *node,
+                              const LightTreeNode &node,
                               span<KernelLightTreeNode> knodes,
                               span<KernelLightTreeEmitter> kemitters,
                               int &next_node_index);
@@ -815,15 +818,15 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
     if (emitter.is_triangle()) {
       /* Triangle. */
-      Object *object = flatten.scene->objects[emitter.object_id];
-      Mesh *mesh = static_cast<Mesh *>(object->get_geometry());
-      Shader *shader = static_cast<Shader *>(
-          mesh->get_used_shaders()[mesh->get_shader()[emitter.prim_id]]);
+      const Object &object = *flatten.scene->objects[emitter.object_id];
+      Mesh &mesh = *static_cast<Mesh *>(object.get_geometry());
+      const Shader &shader = *static_cast<Shader *>(
+          mesh.get_used_shaders()[mesh.get_shader()[emitter.prim_id]]);
 
-      kemitter.triangle.id = emitter.prim_id + mesh->prim_offset;
+      kemitter.triangle.id = emitter.prim_id + mesh.prim_offset;
       kemitter.visibility_flag = light_object_visibility_flags(object);
       kemitter.object_id = emitter.object_id;
-      kemitter.triangle.emission_sampling = shader->emission_sampling;
+      kemitter.triangle.emission_sampling = shader.emission_sampling;
       flatten.triangle_array[emitter.prim_id + flatten.object_lookup_offset[emitter.object_id]] =
           emitter_index;
     }
@@ -844,18 +847,18 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
       /* Create instance node. One instance node will be the same as the
        * reference node, and for that it will recursively build the subtree. */
-      LightTreeNode *instance_node = emitter.root.get();
-      LightTreeNode *reference_node = instance_node->get_reference();
+      LightTreeNode &instance_node = *emitter.root.get();
+      LightTreeNode *reference_node = instance_node.get_reference();
 
       auto map_it = flatten.instances.find(reference_node);
       if (map_it == flatten.instances.end()) {
-        if (instance_node != reference_node) {
+        if (&instance_node != reference_node) {
           /* Flatten the node with the subtree first so the subsequent instances know the index.
            */
-          std::swap(instance_node->type, reference_node->type);
-          std::swap(instance_node->variant_type, reference_node->variant_type);
+          std::swap(instance_node.type, reference_node->type);
+          std::swap(instance_node.variant_type, reference_node->variant_type);
         }
-        instance_node->type &= ~LIGHT_TREE_INSTANCE;
+        instance_node.type &= ~LIGHT_TREE_INSTANCE;
       }
 
       kemitter.mesh.node_id = light_tree_flatten(
@@ -876,7 +879,7 @@ static void light_tree_leaf_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 }
 
 static int light_tree_flatten(LightTreeFlatten &flatten,
-                              const LightTreeNode *node,
+                              const LightTreeNode &node,
                               span<KernelLightTreeNode> knodes,
                               span<KernelLightTreeEmitter> kemitters,
                               int &next_node_index)
@@ -886,51 +889,51 @@ static int light_tree_flatten(LightTreeFlatten &flatten,
   int left_child = -1;
   int right_child = -1;
 
-  if (node->is_leaf() || node->is_distant()) {
-    light_tree_leaf_emitters_copy_and_flatten(flatten, *node, knodes, kemitters, next_node_index);
+  if (node.is_leaf() || node.is_distant()) {
+    light_tree_leaf_emitters_copy_and_flatten(flatten, node, knodes, kemitters, next_node_index);
   }
-  else if (node->is_inner()) {
+  else if (node.is_inner()) {
     left_child = light_tree_flatten(flatten,
-                                    node->get_inner().children[LightTree::left].get(),
+                                    *node.get_inner().children[LightTree::left].get(),
                                     knodes,
                                     kemitters,
                                     next_node_index);
     right_child = light_tree_flatten(flatten,
-                                     node->get_inner().children[LightTree::right].get(),
+                                     *node.get_inner().children[LightTree::right].get(),
                                      knodes,
                                      kemitters,
                                      next_node_index);
   }
   else {
     /* Instance node that is not inner or leaf, but just references another. */
-    assert(node->is_instance());
+    assert(node.is_instance());
   }
 
-  light_tree_node_copy_to_device(knodes[node_index], *node, left_child, right_child);
+  light_tree_node_copy_to_device(knodes[node_index], node, left_child, right_child);
 
   return node_index;
 }
 
 static void light_tree_emitters_copy_and_flatten(LightTreeFlatten &flatten,
-                                                 const LightTreeNode *node,
+                                                 const LightTreeNode &node,
                                                  span<KernelLightTreeNode> knodes,
                                                  span<KernelLightTreeEmitter> kemitters,
                                                  int &next_node_index)
 {
   /* Convert only emitters to device representation. */
-  if (node->is_leaf() || node->is_distant()) {
-    light_tree_leaf_emitters_copy_and_flatten(flatten, *node, knodes, kemitters, next_node_index);
+  if (node.is_leaf() || node.is_distant()) {
+    light_tree_leaf_emitters_copy_and_flatten(flatten, node, knodes, kemitters, next_node_index);
   }
   else {
-    assert(node->is_inner());
+    assert(node.is_inner());
 
     light_tree_emitters_copy_and_flatten(flatten,
-                                         node->get_inner().children[LightTree::left].get(),
+                                         *node.get_inner().children[LightTree::left].get(),
                                          knodes,
                                          kemitters,
                                          next_node_index);
     light_tree_emitters_copy_and_flatten(flatten,
-                                         node->get_inner().children[LightTree::right].get(),
+                                         *node.get_inner().children[LightTree::right].get(),
                                          knodes,
                                          kemitters,
                                          next_node_index);
@@ -939,43 +942,43 @@ static void light_tree_emitters_copy_and_flatten(LightTreeFlatten &flatten,
 
 static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
     const LightTreeFlatten &flatten,
-    LightTreeNode *node,
+    LightTreeNode &node,
     const uint64_t light_link_mask,
     const int depth,
     vector<KernelLightTreeNode> &knodes,
     int &next_node_index,
     bool can_share = true)
 {
-  assert(!node->is_instance());
+  assert(!node.is_instance());
 
   /* Convert inner nodes to device representation, specialized for light linking. */
   int node_index;
   int left_child = -1;
   int right_child = -1;
 
-  LightTreeNode new_node(LightTreeMeasure::empty, node->bit_trail);
+  LightTreeNode new_node(LightTreeMeasure::empty, node.bit_trail);
 
-  if (depth == 0 && !(node->light_link.set_membership & light_link_mask)) {
+  if (depth == 0 && !(node.light_link.set_membership & light_link_mask)) {
     /* Ensure there is always a root node. */
     node_index = next_node_index++;
     new_node.make_leaf(-1, 0);
   }
-  else if (can_share && node->light_link.shareable && node->light_link.shared_node_index != -1) {
+  else if (can_share && node.light_link.shareable && node.light_link.shared_node_index != -1) {
     /* Share subtree already built for another light link set. */
-    return std::make_pair(node->light_link.shared_node_index, node->measure);
+    return std::make_pair(node.light_link.shared_node_index, node.measure);
   }
-  else if (node->is_leaf() || node->is_distant()) {
+  else if (node.is_leaf() || node.is_distant()) {
     /* Specialize leaf node. */
     node_index = next_node_index++;
     int first_emitter = -1;
     int num_emitters = 0;
 
-    for (int i = 0; i < node->get_leaf().num_emitters; i++) {
-      const LightTreeEmitter &emitter = flatten.emitters[node->get_leaf().first_emitter_index + i];
+    for (int i = 0; i < node.get_leaf().num_emitters; i++) {
+      const LightTreeEmitter &emitter = flatten.emitters[node.get_leaf().first_emitter_index + i];
       if (emitter.light_set_membership & light_link_mask) {
         /* Assumes emitters are consecutive due to LightTree::sort_leaf. */
         if (first_emitter == -1) {
-          first_emitter = node->get_leaf().first_emitter_index + i;
+          first_emitter = node.get_leaf().first_emitter_index + i;
         }
         num_emitters++;
         new_node.measure.add(emitter.measure);
@@ -986,7 +989,7 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
 
     /* Preserve the type of the node, so that the kernel can do proper decision when sampling
      * node with multiple distant lights in it. */
-    if (node->is_leaf()) {
+    if (node.is_leaf()) {
       new_node.make_leaf(first_emitter, num_emitters);
     }
     else {
@@ -994,29 +997,29 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
     }
   }
   else {
-    assert(node->is_inner());
+    assert(node.is_inner());
     assert(new_node.is_inner());
 
     /* Specialize inner node. */
-    LightTreeNode *left_node = node->get_inner().children[LightTree::left].get();
-    LightTreeNode *right_node = node->get_inner().children[LightTree::right].get();
+    LightTreeNode &left_node = *node.get_inner().children[LightTree::left].get();
+    LightTreeNode *right_node = node.get_inner().children[LightTree::right].get();
 
     /* Skip nodes that have only one child. We have a single bit trail for each
      * primitive, bit_skip is incremented in the child node to skip the bit for
      * this parent node. */
     LightTreeNode *only_node = nullptr;
-    if (!(left_node->light_link.set_membership & light_link_mask)) {
+    if (!(left_node.light_link.set_membership & light_link_mask)) {
       only_node = right_node;
     }
     else if (!(right_node->light_link.set_membership & light_link_mask)) {
-      only_node = left_node;
+      only_node = &left_node;
     }
     if (only_node) {
       /* Can not share the node as its bit_skip will be modified.
        * Also don't store shareable_index so other branches of the tree that do not skip any nodes
        * do not share node created here. */
       const auto [only_index, only_measure] = light_tree_specialize_nodes_flatten(
-          flatten, only_node, light_link_mask, depth + 1, knodes, next_node_index, false);
+          flatten, *only_node, light_link_mask, depth + 1, knodes, next_node_index, false);
 
       assert(only_index != -1);
       knodes[only_index].bit_skip++;
@@ -1029,7 +1032,7 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
     const auto [left_index, left_measure] = light_tree_specialize_nodes_flatten(
         flatten, left_node, light_link_mask, depth + 1, knodes, next_node_index);
     const auto [right_index, right_measure] = light_tree_specialize_nodes_flatten(
-        flatten, right_node, light_link_mask, depth + 1, knodes, next_node_index);
+        flatten, *right_node, light_link_mask, depth + 1, knodes, next_node_index);
 
     new_node.measure = left_measure;
     new_node.measure.add(right_measure);
@@ -1044,21 +1047,21 @@ static std::pair<int, LightTreeMeasure> light_tree_specialize_nodes_flatten(
   }
   light_tree_node_copy_to_device(knodes[node_index], new_node, left_child, right_child);
 
-  if (node->light_link.shareable) {
-    node->light_link.shared_node_index = node_index;
+  if (node.light_link.shareable) {
+    node.light_link.shared_node_index = node_index;
   }
 
   return std::make_pair(node_index, new_node.measure);
 }
 
-void LightManager::device_update_tree(Device * /*unused*/,
-                                      DeviceScene *dscene,
-                                      Scene *scene,
-                                      Progress &progress)
+void LightManager::device_update_tree(const Device & /*unused*/,
+                                      DeviceScene &dscene,
+                                      const Scene &scene,
+                                      Progress &progress) const
 {
-  KernelIntegrator *kintegrator = &dscene->data.integrator;
+  KernelIntegrator &kintegrator = dscene.data.integrator;
 
-  if (!kintegrator->use_light_tree) {
+  if (!kintegrator.use_light_tree) {
     return;
   }
 
@@ -1075,38 +1078,38 @@ void LightManager::device_update_tree(Device * /*unused*/,
 
   /* Create arguments for recursive tree flatten. */
   LightTreeFlatten flatten;
-  flatten.scene = scene;
+  flatten.scene = &scene;
   flatten.emitters = light_tree.get_emitters();
-  flatten.object_lookup_offset = dscene->object_lookup_offset.data();
+  flatten.object_lookup_offset = dscene.object_lookup_offset.data();
   /* We want to create separate arrays corresponding to triangles and lights,
    * which will be used to index back into the light tree for PDF calculations. */
-  flatten.light_array = dscene->light_to_tree.alloc(scene->objects.size());
-  flatten.triangle_array = dscene->triangle_to_tree.alloc(light_tree.num_triangles);
+  flatten.light_array = dscene.light_to_tree.alloc(scene.objects.size());
+  flatten.triangle_array = dscene.triangle_to_tree.alloc(light_tree.num_triangles);
 
   /* Allocate emitters */
   const size_t num_emitters = light_tree.num_emitters();
-  const span<KernelLightTreeEmitter> kemitters(dscene->light_tree_emitters.alloc(num_emitters),
+  const span<KernelLightTreeEmitter> kemitters(dscene.light_tree_emitters.alloc(num_emitters),
                                                num_emitters);
 
   /* Update integrator state. */
-  kintegrator->use_direct_light = num_emitters > 0;
+  kintegrator.use_direct_light = num_emitters > 0;
 
   /* Test if light linking is used. */
   const bool use_light_linking = root && (light_tree.light_link_receiver_used != 1);
-  KernelLightLinkSet *klight_link_sets = dscene->data.light_link_sets;
-  memset(klight_link_sets, 0, sizeof(dscene->data.light_link_sets));
+  KernelLightLinkSet *klight_link_sets = dscene.data.light_link_sets;
+  memset(klight_link_sets, 0, sizeof(dscene.data.light_link_sets));
 
   LOG_INFO << "Use light tree with " << num_emitters << " emitters and " << light_tree.num_nodes
            << " nodes.";
 
   if (!use_light_linking) {
     /* Regular light tree without linking. */
-    const span<KernelLightTreeNode> knodes(dscene->light_tree_nodes.alloc(light_tree.num_nodes),
+    const span<KernelLightTreeNode> knodes(dscene.light_tree_nodes.alloc(light_tree.num_nodes),
                                            light_tree.num_nodes);
 
     if (root) {
       int next_node_index = 0;
-      light_tree_flatten(flatten, root, knodes, kemitters, next_node_index);
+      light_tree_flatten(flatten, *root, knodes, kemitters, next_node_index);
     }
   }
   else {
@@ -1120,7 +1123,7 @@ void LightManager::device_update_tree(Device * /*unused*/,
        * actual number of nodes used. */
       light_link_nodes.resize(light_tree.num_nodes);
       light_tree_emitters_copy_and_flatten(
-          flatten, root, light_link_nodes, kemitters, next_node_index);
+          flatten, *root, light_link_nodes, kemitters, next_node_index);
       light_link_nodes.resize(next_node_index);
     }
 
@@ -1134,13 +1137,13 @@ void LightManager::device_update_tree(Device * /*unused*/,
       if (root) {
         klight_link_sets[tree_index].light_tree_root =
             light_tree_specialize_nodes_flatten(
-                flatten, root, tree_mask, 0, light_link_nodes, next_node_index)
+                flatten, *root, tree_mask, 0, light_link_nodes, next_node_index)
                 .first;
       }
     }
 
     /* Allocate and copy nodes into device array. */
-    KernelLightTreeNode *knodes = dscene->light_tree_nodes.alloc(light_link_nodes.size());
+    KernelLightTreeNode *knodes = dscene.light_tree_nodes.alloc(light_link_nodes.size());
     memcpy(knodes, light_link_nodes.data(), light_link_nodes.size() * sizeof(*knodes));
 
     LOG_INFO << "Specialized light tree for light linking, with "
@@ -1148,32 +1151,32 @@ void LightManager::device_update_tree(Device * /*unused*/,
   }
 
   /* Copy arrays to device. */
-  dscene->light_tree_nodes.copy_to_device();
-  dscene->light_tree_emitters.copy_to_device();
-  dscene->light_to_tree.copy_to_device();
-  dscene->object_lookup_offset.copy_to_device();
-  dscene->triangle_to_tree.copy_to_device();
+  dscene.light_tree_nodes.copy_to_device();
+  dscene.light_tree_emitters.copy_to_device();
+  dscene.light_to_tree.copy_to_device();
+  dscene.object_lookup_offset.copy_to_device();
+  dscene.triangle_to_tree.copy_to_device();
 }
 
 static void background_cdf(int start,
                            const int end,
                            const int res_x,
                            const int res_y,
-                           const vector<float3> *pixels,
+                           const vector<float3> &pixels,
                            float2 *cond_cdf)
 {
   const int cdf_width = res_x + 1;
   /* Conditional CDFs (rows, U direction). */
   for (int i = start; i < end; i++) {
     const float sin_theta = sinf(M_PI_F * (i + 0.5f) / res_y);
-    float3 env_color = (*pixels)[i * res_x];
+    float3 env_color = (pixels)[i * res_x];
     float ave_luminance = average(fabs(env_color));
 
     cond_cdf[i * cdf_width].x = ave_luminance * sin_theta;
     cond_cdf[i * cdf_width].y = 0.0f;
 
     for (int j = 1; j < res_x; j++) {
-      env_color = (*pixels)[i * res_x + j];
+      env_color = (pixels)[i * res_x + j];
       ave_luminance = average(fabs(env_color));
 
       cond_cdf[i * cdf_width + j].x = ave_luminance * sin_theta;
@@ -1199,69 +1202,69 @@ static void background_cdf(int start,
   }
 }
 
-void LightManager::device_update_background(Device *device,
-                                            DeviceScene *dscene,
-                                            Scene *scene,
-                                            Progress &progress)
+void LightManager::device_update_background(Device &device,
+                                            DeviceScene &dscene,
+                                            Scene &scene,
+                                            Progress &progress) const
 {
-  KernelIntegrator *kintegrator = &dscene->data.integrator;
-  KernelBackground *kbackground = &dscene->data.background;
+  const KernelIntegrator &kintegrator = dscene.data.integrator;
+  KernelBackground &kbackground = dscene.data.background;
   BackgroundLight *background_light = nullptr;
 
   bool background_mis = false;
 
   /* find background light */
-  for (Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
       continue;
     }
 
-    Light *light = static_cast<Light *>(object->get_geometry());
-    if (light->is_background_light() && light->is_enabled) {
-      background_light = static_cast<BackgroundLight *>(light);
-      background_mis |= light->use_mis;
+    Light &light = *static_cast<Light *>(object->get_geometry());
+    if (light.is_background_light() && light.is_enabled) {
+      background_light = static_cast<BackgroundLight *>(&light);
+      background_mis |= light.use_mis;
     }
   }
 
-  kbackground->portal_weight = kintegrator->num_portals > 0 ? 1.0f : 0.0f;
-  kbackground->map_weight = background_mis ? 1.0f : 0.0f;
-  kbackground->sun_weight = 0.0f;
+  kbackground.portal_weight = kintegrator.num_portals > 0 ? 1.0f : 0.0f;
+  kbackground.map_weight = background_mis ? 1.0f : 0.0f;
+  kbackground.sun_weight = 0.0f;
 
   /* no background light found, signal renderer to skip sampling */
   if (!background_light || !background_light->is_enabled) {
-    kbackground->map_res_x = 0;
-    kbackground->map_res_y = 0;
-    kbackground->map_dD = FLT_MAX;
-    kbackground->use_mis = (kbackground->portal_weight > 0.0f);
+    kbackground.map_res_x = 0;
+    kbackground.map_res_y = 0;
+    kbackground.map_dD = FLT_MAX;
+    kbackground.use_mis = (kbackground.portal_weight > 0.0f);
     return;
   }
 
   progress.set_status("Updating Lights", "Importance map");
 
   int2 environment_res = make_int2(0, 0);
-  Shader *shader = scene->background->get_shader(scene);
+  Shader &shader = *scene.background->get_shader(scene);
   int num_suns = 0;
   float sun_average_radiance = 0.0f;
-  for (ShaderNode *node : shader->graph->nodes) {
+  for (ShaderNode *node : shader.graph->nodes) {
     if (node->is_node_type(EnvironmentTextureNode::get_node_type())) {
-      EnvironmentTextureNode *env = (EnvironmentTextureNode *)node;
-      if (!env->handle.empty()) {
-        const ImageMetaData metadata = env->handle.metadata(progress);
+      EnvironmentTextureNode &env = *(EnvironmentTextureNode *)node;
+      if (!env.handle.empty()) {
+        const ImageMetaData metadata = env.handle.metadata(progress);
         environment_res.x = max(environment_res.x, (int)metadata.width);
         environment_res.y = max(environment_res.y, (int)metadata.height);
       }
     }
     if (node->is_node_type(SkyTextureNode::get_node_type())) {
-      SkyTextureNode *sky = (SkyTextureNode *)node;
-      if (sky->get_sun_disc()) {
+      SkyTextureNode &sky = *(SkyTextureNode *)node;
+      if (sky.get_sun_disc()) {
         /* Ensure that the input coordinates aren't transformed before they reach the node.
          * If that is the case, the logic used for sampling the Sun's location does not work
          * and we have to fall back to map-based sampling. */
-        const ShaderInput *vec_in = sky->find_input("Vector");
+        const ShaderInput *vec_in = sky.find_input("Vector");
         if (vec_in && vec_in->link && vec_in->link->parent) {
-          ShaderNode *vec_src = vec_in->link->parent;
-          if ((!vec_src->is_node_type(TextureCoordinateNode::get_node_type())) ||
-              (vec_in->link != vec_src->output("Generated")))
+          ShaderNode &vec_src = *vec_in->link->parent;
+          if ((!vec_src.is_node_type(TextureCoordinateNode::get_node_type())) ||
+              (vec_in->link != &vec_src.output("Generated")))
           {
             environment_res.x = max(environment_res.x, 4096);
             environment_res.y = max(environment_res.y, 2048);
@@ -1270,20 +1273,20 @@ void LightManager::device_update_background(Device *device,
         }
 
         /* Determine Sun direction from lat/long and texture mapping. */
-        const float latitude = sky->get_sun_elevation();
-        const float longitude = sky->get_sun_rotation() + M_PI_2_F;
+        const float latitude = sky.get_sun_elevation();
+        const float longitude = sky.get_sun_rotation() + M_PI_2_F;
         float3 sun_direction = make_float3(
             cosf(latitude) * cosf(longitude), cosf(latitude) * sinf(longitude), sinf(latitude));
-        const Transform sky_transform = transform_inverse(sky->tex_mapping.compute_transform());
+        const Transform sky_transform = transform_inverse(sky.tex_mapping.compute_transform());
         sun_direction = transform_direction(&sky_transform, sun_direction);
 
         /* Pack Sun direction and size. */
-        const float half_angle = sky->get_sun_size() * 0.5f;
-        kbackground->sun = make_float4(sun_direction, half_angle);
+        const float half_angle = sky.get_sun_size() * 0.5f;
+        kbackground.sun = make_float4(sun_direction, half_angle);
 
         /* Empirical value */
-        kbackground->sun_weight = 4.0f;
-        sun_average_radiance = sky->get_sun_average_radiance();
+        kbackground.sun_weight = 4.0f;
+        sun_average_radiance = sky.get_sun_average_radiance();
         environment_res.x = max(environment_res.x, 512);
         environment_res.y = max(environment_res.y, 256);
         num_suns++;
@@ -1292,16 +1295,16 @@ void LightManager::device_update_background(Device *device,
   }
 
   /* If there's more than one Sun, fall back to map sampling instead. */
-  kbackground->use_sun_guiding = (num_suns == 1);
-  if (!kbackground->use_sun_guiding) {
-    kbackground->sun_weight = 0.0f;
+  kbackground.use_sun_guiding = (num_suns == 1);
+  if (!kbackground.use_sun_guiding) {
+    kbackground.sun_weight = 0.0f;
     environment_res.x = max(environment_res.x, 4096);
     environment_res.y = max(environment_res.y, 2048);
   }
 
   /* Enable MIS for background sampling if any strategy is active. */
-  kbackground->use_mis = (kbackground->portal_weight + kbackground->map_weight +
-                          kbackground->sun_weight) > 0.0f;
+  kbackground.use_mis = (kbackground.portal_weight + kbackground.map_weight +
+                         kbackground.sun_weight) > 0.0f;
 
   /* get the resolution from the light's size (we stuff it in there) */
   int2 res = make_int2(background_light->get_map_resolution(),
@@ -1318,15 +1321,15 @@ void LightManager::device_update_background(Device *device,
     res = make_int2(1024, 512);
     LOG_INFO << "Setting World MIS resolution to default";
   }
-  kbackground->map_res_x = res.x;
-  kbackground->map_res_y = res.y;
+  kbackground.map_res_x = res.x;
+  kbackground.map_res_y = res.y;
 
   /* Minimum ray differential for one importance map pixels, using the minimum of both
    * dimensions to account for non-square maps.
    * See #background_light_clamp_dD for motivation. */
-  kbackground->map_dD = (kbackground->map_weight > 0.0f && res.x > 0 && res.y > 0) ?
-                            min(M_PI_F / res.y, M_2PI_F / res.x) :
-                            FLT_MAX;
+  kbackground.map_dD = (kbackground.map_weight > 0.0f && res.x > 0 && res.y > 0) ?
+                           min(M_PI_F / res.y, M_2PI_F / res.x) :
+                           FLT_MAX;
 
   vector<float3> pixels;
   shade_background_pixels(device, dscene, res.x, res.y, pixels, progress);
@@ -1337,8 +1340,8 @@ void LightManager::device_update_background(Device *device,
 
   /* build row distributions and column distribution for the infinite area environment light */
   const int cdf_width = res.x + 1;
-  float2 *marg_cdf = dscene->light_background_marginal_cdf.alloc(res.y + 1);
-  float2 *cond_cdf = dscene->light_background_conditional_cdf.alloc(cdf_width * res.y);
+  float2 *marg_cdf = dscene.light_background_marginal_cdf.alloc(res.y + 1);
+  float2 *cond_cdf = dscene.light_background_conditional_cdf.alloc(cdf_width * res.y);
 
   const double time_start = time_dt();
 
@@ -1346,7 +1349,7 @@ void LightManager::device_update_background(Device *device,
   const int rows_per_task = divide_up(10240, res.x);
   parallel_for(blocked_range<size_t>(0, res.y, rows_per_task),
                [&](const blocked_range<size_t> &r) {
-                 background_cdf(r.begin(), r.end(), res.x, res.y, &pixels, cond_cdf);
+                 background_cdf(r.begin(), r.end(), res.x, res.y, pixels, cond_cdf);
                });
 
   /* marginal CDFs (column, V direction, sum of rows) */
@@ -1385,85 +1388,85 @@ void LightManager::device_update_background(Device *device,
   LOG_DEBUG << "Background MIS build time " << time_dt() - time_start;
 
   /* update device */
-  dscene->light_background_marginal_cdf.copy_to_device();
-  dscene->light_background_conditional_cdf.copy_to_device();
+  dscene.light_background_marginal_cdf.copy_to_device();
+  dscene.light_background_conditional_cdf.copy_to_device();
 }
 
-void LightManager::count_lights(KernelIntegrator *kintegrator, const Scene *scene)
+void LightManager::count_lights(KernelIntegrator &kintegrator, const Scene &scene) const
 {
   size_t num_lights = 0;
   size_t num_portals = 0;
   size_t num_background_lights = 0;
   size_t num_distant_lights = 0;
 
-  for (const Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
       continue;
     }
 
-    const Light *light = static_cast<const Light *>(object->get_geometry());
-    if (light->is_enabled) {
+    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    if (light.is_enabled) {
       num_lights++;
-      num_distant_lights += light->is_distant_light();
-      num_background_lights += light->is_background_light();
+      num_distant_lights += light.is_distant_light();
+      num_background_lights += light.is_background_light();
     }
-    num_portals += light->is_portal_light();
+    num_portals += light.is_portal_light();
   }
 
   /* Update integrator settings. */
-  kintegrator->num_lights = num_lights;
-  kintegrator->num_distant_lights = num_distant_lights;
-  kintegrator->num_background_lights = num_background_lights;
-  kintegrator->num_portals = num_portals;
-  kintegrator->portal_offset = num_lights;
+  kintegrator.num_lights = num_lights;
+  kintegrator.num_distant_lights = num_distant_lights;
+  kintegrator.num_background_lights = num_background_lights;
+  kintegrator.num_portals = num_portals;
+  kintegrator.portal_offset = num_lights;
 }
 
-void LightManager::device_update_lights(DeviceScene *dscene, Scene *scene)
+void LightManager::device_update_lights(DeviceScene &dscene, const Scene &scene) const
 {
-  KernelIntegrator *kintegrator = &dscene->data.integrator;
-  kintegrator->use_light_tree = scene->integrator->get_use_light_tree();
-  kintegrator->use_light_mis = scene->use_light_mis();
+  KernelIntegrator &kintegrator = dscene.data.integrator;
+  kintegrator.use_light_tree = scene.integrator->get_use_light_tree();
+  kintegrator.use_light_mis = scene.use_light_mis();
 
   /* Create KernelLight for every portal and enabled light in the scene. */
   count_lights(kintegrator, scene);
-  KernelLight *klights = dscene->lights.alloc(kintegrator->num_lights + kintegrator->num_portals);
+  KernelLight *klights = dscene.lights.alloc(kintegrator.num_lights + kintegrator.num_portals);
 
   int light_index = 0;
-  int portal_index = kintegrator->num_lights;
+  int portal_index = kintegrator.num_lights;
 
-  for (const Object *object : scene->objects) {
+  for (const Object *object : scene.objects) {
     if (!object->get_geometry()->is_light()) {
       continue;
     }
 
-    const Light *light = static_cast<const Light *>(object->get_geometry());
-    if (light->is_portal_light()) {
-      light->copy_to_kernel(klights + portal_index, scene, object);
+    const Light &light = *static_cast<const Light *>(object->get_geometry());
+    if (light.is_portal_light()) {
+      light.copy_to_kernel(klights[portal_index], scene, *object);
       portal_index++;
     }
-    else if (light->is_enabled) {
-      light->copy_to_kernel(klights + light_index, scene, object);
+    else if (light.is_enabled) {
+      light.copy_to_kernel(klights[light_index], scene, *object);
       light_index++;
     }
   }
 
-  LOG_INFO << "Number of lights sent to the device: " << kintegrator->num_lights;
+  LOG_INFO << "Number of lights sent to the device: " << kintegrator.num_lights;
 
-  dscene->lights.copy_to_device();
+  dscene.lights.copy_to_device();
 }
 
-void LightManager::device_update(Device *device,
-                                 DeviceScene *dscene,
-                                 Scene *scene,
+void LightManager::device_update(Device &device,
+                                 DeviceScene &dscene,
+                                 Scene &scene,
                                  Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([scene](double time) {
-    if (scene->update_stats) {
-      scene->update_stats->light.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([&scene](double time) {
+    if (scene.update_stats) {
+      scene.update_stats->light.times.add_entry({"device_update", time});
     }
   });
 
@@ -1503,26 +1506,26 @@ void LightManager::device_update(Device *device,
   need_update_background = false;
 }
 
-void LightManager::device_free(Device * /*unused*/,
-                               DeviceScene *dscene,
-                               const bool free_background)
+void LightManager::device_free(const Device & /*unused*/,
+                               DeviceScene &dscene,
+                               const bool free_background) const
 {
-  dscene->light_tree_nodes.free();
-  dscene->light_tree_emitters.free();
-  dscene->light_to_tree.free();
-  dscene->object_lookup_offset.free();
-  dscene->triangle_to_tree.free();
+  dscene.light_tree_nodes.free();
+  dscene.light_tree_emitters.free();
+  dscene.light_to_tree.free();
+  dscene.object_lookup_offset.free();
+  dscene.triangle_to_tree.free();
 
-  dscene->light_distribution.free();
-  dscene->lights.free();
+  dscene.light_distribution.free();
+  dscene.lights.free();
   if (free_background) {
-    dscene->light_background_marginal_cdf.free();
-    dscene->light_background_conditional_cdf.free();
+    dscene.light_background_marginal_cdf.free();
+    dscene.light_background_conditional_cdf.free();
   }
-  dscene->ies_lights.free();
+  dscene.ies_lights.free();
 }
 
-void LightManager::tag_update(Scene * /*scene*/, uint32_t flag)
+void LightManager::tag_update(const Scene * /*scene*/, uint32_t flag)
 {
   update_flags |= flag;
 }
@@ -1610,7 +1613,7 @@ void LightManager::remove_ies(const int slot)
   }
 }
 
-void LightManager::device_update_ies(DeviceScene *dscene)
+void LightManager::device_update_ies(DeviceScene &dscene)
 {
   /* Clear empty slots. */
   for (const unique_ptr<IESSlot> &slot : ies_slots) {
@@ -1639,7 +1642,7 @@ void LightManager::device_update_ies(DeviceScene *dscene)
     /* ies_lights starts with an offset table that contains the offset of every slot,
      * or -1 if the slot is invalid.
      * Following that table, the packed valid IES lights are stored. */
-    float *data = dscene->ies_lights.alloc(ies_slots.size() + packed_size);
+    float *data = dscene.ies_lights.alloc(ies_slots.size() + packed_size);
 
     int offset = ies_slots.size();
     for (int i = 0; i < ies_slots.size(); i++) {
@@ -1654,7 +1657,7 @@ void LightManager::device_update_ies(DeviceScene *dscene)
       }
     }
 
-    dscene->ies_lights.copy_to_device();
+    dscene.ies_lights.copy_to_device();
   }
 }
 

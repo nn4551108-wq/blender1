@@ -151,7 +151,7 @@ void OpenGLDisplayDriver::unmap_texture_buffer()
  * Graphics interoperability.
  */
 
-GraphicsInteropDevice OpenGLDisplayDriver::graphics_interop_get_device()
+GraphicsInteropDevice OpenGLDisplayDriver::graphics_interop_get_device() const
 {
   GraphicsInteropDevice interop_device;
   interop_device.type = GraphicsInteropDevice::OPENGL;
@@ -364,7 +364,7 @@ void OpenGLDisplayDriver::texture_update_if_needed()
   texture_.need_update = false;
 }
 
-void OpenGLDisplayDriver::vertex_buffer_update(const Params &params)
+void OpenGLDisplayDriver::vertex_buffer_update(const Params &params) const
 {
   /* Invalidate old contents - avoids stalling if the buffer is still waiting in queue to be
    * rendered. */

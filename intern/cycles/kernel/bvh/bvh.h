@@ -93,22 +93,22 @@ ccl_device_inline void scene_intersect_shadow_all_bvh2(
   if (kernel_data.bvh.have_motion) {
 #      ifdef __HAIR__
     if (kernel_data.bvh.have_curves) {
-      bvh_intersect_shadow_all_hair_motion(kg, &ray, payload);
+      bvh_intersect_shadow_all_hair_motion(kg, ray, payload);
       return;
     }
 #      endif /* __HAIR__ */
-    bvh_intersect_shadow_all_motion(kg, &ray, payload);
+    bvh_intersect_shadow_all_motion(kg, ray, payload);
     return;
   }
 #    endif /* __OBJECT_MOTION__ */
 
 #    ifdef __HAIR__
   if (kernel_data.bvh.have_curves) {
-    bvh_intersect_shadow_all_hair(kg, &ray, payload);
+    bvh_intersect_shadow_all_hair(kg, ray, payload);
     return;
   }
 #    endif /* __HAIR__ */
-  bvh_intersect_shadow_all(kg, &ray, payload);
+  bvh_intersect_shadow_all(kg, ray, payload);
 }
 #  endif /* __BVH2__ */
 
@@ -117,15 +117,15 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
                                                      const ccl_private Ray &ray,
                                                      const uint visibility,
                                                      const uint max_transparent_hits,
-                                                     ccl_private uint *num_recorded_hits,
-                                                     ccl_private float3 *throughput)
+                                                     ccl_private uint &num_recorded_hits,
+                                                     ccl_private float3 &throughput)
 {
 #  if !defined(__KERNEL_OPTIX__)
   /* OptiX does not perform well with conditional trace calls, so it handles the validity of the
    * ray in the scene_intersect_shadow_all_optix(). */
   if (!intersection_ray_valid(ray)) {
-    *num_recorded_hits = 0;
-    *throughput = one_float3();
+    num_recorded_hits = 0;
+    throughput = one_float3();
     return;
   }
 #  endif
@@ -151,9 +151,9 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      kernel_embree_intersect_shadow_all(kg, &ray, payload);
-      *num_recorded_hits = payload.num_recorded_hits;
-      *throughput = payload.throughput;
+      kernel_embree_intersect_shadow_all(kg, ray, payload);
+      num_recorded_hits = payload.num_recorded_hits;
+      throughput = payload.throughput;
       return;
     }
   }
@@ -171,8 +171,8 @@ ccl_device_intersect void scene_intersect_shadow_all(KernelGlobals kg,
     scene_intersect_shadow_all_optix(ray, visibility, payload);
 #  endif
 
-    *num_recorded_hits = payload.num_recorded_hits;
-    *throughput = payload.throughput;
+    num_recorded_hits = payload.num_recorded_hits;
+    throughput = payload.throughput;
 
     return;
   }
@@ -235,7 +235,7 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
   IF_USING_EMBREE
   {
     if (kernel_data.device_bvh) {
-      return kernel_embree_intersect(kg, &ray, visibility, &isect);
+      return kernel_embree_intersect(kg, ray, visibility, isect);
     }
   }
 #  endif
@@ -246,21 +246,21 @@ ccl_device_intersect bool scene_intersect(KernelGlobals kg,
     if (kernel_data.bvh.have_motion) {
 #    ifdef __HAIR__
       if (kernel_data.bvh.have_curves) {
-        return bvh_intersect_hair_motion(kg, &ray, &isect, visibility);
+        return bvh_intersect_hair_motion(kg, ray, isect, visibility);
       }
 #    endif /* __HAIR__ */
 
-      return bvh_intersect_motion(kg, &ray, &isect, visibility);
+      return bvh_intersect_motion(kg, ray, isect, visibility);
     }
 #  endif /* __OBJECT_MOTION__ */
 
 #  ifdef __HAIR__
     if (kernel_data.bvh.have_curves) {
-      return bvh_intersect_hair(kg, &ray, &isect, visibility);
+      return bvh_intersect_hair(kg, ray, isect, visibility);
     }
 #  endif /* __HAIR__ */
 
-    return bvh_intersect(kg, &ray, &isect, visibility);
+    return bvh_intersect(kg, ray, isect, visibility);
   }
 
   kernel_assert(false);
@@ -309,7 +309,7 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   {
     if (kernel_data.device_bvh) {
       return kernel_embree_intersect_local(
-          kg, &ray, local_isect, local_object, lcg_state, max_hits);
+          kg, ray, local_isect, local_object, lcg_state, max_hits);
     }
   }
 #    endif
@@ -318,10 +318,10 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   {
 #    ifdef __OBJECT_MOTION__
     if (kernel_data.bvh.have_motion) {
-      return bvh_intersect_local_motion(kg, &ray, local_isect, local_object, lcg_state, max_hits);
+      return bvh_intersect_local_motion(kg, ray, local_isect, local_object, lcg_state, max_hits);
     }
 #    endif /* __OBJECT_MOTION__ */
-    return bvh_intersect_local(kg, &ray, local_isect, local_object, lcg_state, max_hits);
+    return bvh_intersect_local(kg, ray, local_isect, local_object, lcg_state, max_hits);
   }
 
   kernel_assert(false);
@@ -365,11 +365,11 @@ ccl_device_intersect bool scene_intersect_volume(KernelGlobals kg,
   {
 #    ifdef __OBJECT_MOTION__
     if (kernel_data.bvh.have_motion) {
-      return bvh_intersect_volume_motion(kg, &ray, isect, visibility);
+      return bvh_intersect_volume_motion(kg, ray, *isect, visibility);
     }
 #    endif /* __OBJECT_MOTION__ */
 
-    return bvh_intersect_volume(kg, &ray, isect, visibility);
+    return bvh_intersect_volume(kg, ray, *isect, visibility);
   }
 
   kernel_assert(false);
@@ -415,11 +415,11 @@ ccl_device_intersect uint scene_intersect_volume(KernelGlobals kg,
   {
 #    ifdef __OBJECT_MOTION__
     if (kernel_data.bvh.have_motion) {
-      return bvh_intersect_volume_all_motion(kg, &ray, isect, max_hits, visibility);
+      return bvh_intersect_volume_all_motion(kg, ray, isect, max_hits, visibility);
     }
 #    endif /* __OBJECT_MOTION__ */
 
-    return bvh_intersect_volume_all(kg, &ray, isect, max_hits, visibility);
+    return bvh_intersect_volume_all(kg, ray, isect, max_hits, visibility);
   }
 
   kernel_assert(false);

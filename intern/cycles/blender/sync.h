@@ -60,17 +60,18 @@ class BlenderSync {
   void sync_recalc(blender::Depsgraph &b_depsgraph,
                    blender::bScreen *b_screen,
                    blender::View3D *b_v3d,
-                   blender::RegionView3D *b_rv3d);
-  void sync_data(blender::RenderData &b_render,
+                   const blender::RegionView3D *b_rv3d);
+  void sync_data(const blender::RenderData &b_render,
                  blender::Depsgraph &b_depsgraph,
                  blender::bScreen *b_screen,
                  blender::View3D *b_v3d,
-                 blender::RegionView3D *b_rv3d,
+                 const blender::RegionView3D *b_rv3d,
                  const int width,
                  const int height,
                  const DeviceInfo &denoise_device_info);
   void sync_view_layer(blender::ViewLayer &b_view_layer);
-  void sync_render_passes(blender::RenderLayer &b_rlay, blender::ViewLayer &b_view_layer);
+  void sync_render_passes(const blender::RenderLayer &b_rlay,
+                          const blender::ViewLayer &b_view_layer);
   void sync_integrator(blender::ViewLayer &b_view_layer,
                        bool background,
                        const DeviceInfo &denoise_device_info);
@@ -81,14 +82,14 @@ class BlenderSync {
                    const char *viewname);
   void sync_view(const blender::Depsgraph *b_depsgraph,
                  blender::View3D *b_v3d,
-                 blender::RegionView3D *b_rv3d,
+                 const blender::RegionView3D &b_rv3d,
                  const int width,
                  const int height);
-  int get_layer_samples()
+  int get_layer_samples() const
   {
     return view_layer.samples;
   }
-  int get_layer_bound_samples()
+  int get_layer_bound_samples() const
   {
     return view_layer.bound_samples;
   }
@@ -97,19 +98,19 @@ class BlenderSync {
   void free_data_after_sync(blender::Depsgraph &b_depsgraph);
 
   /* get parameters */
-  static SceneParams get_scene_params(blender::UserDef &b_preferences,
-                                      blender::Main &b_data,
+  static SceneParams get_scene_params(const blender::UserDef &b_preferences,
+                                      const blender::Main &b_data,
                                       blender::Scene &b_scene,
                                       const bool background,
                                       const bool use_developer_ui);
-  static SessionParams get_session_params(blender::RenderEngine &b_engine,
+  static SessionParams get_session_params(const blender::RenderEngine &b_engine,
                                           blender::UserDef &b_preferences,
                                           blender::Scene &b_scene,
                                           bool background,
                                           float pixelsize);
-  static BufferParams get_buffer_params(blender::View3D *b_v3d,
-                                        blender::RegionView3D *b_rv3d,
-                                        Camera *cam,
+  static BufferParams get_buffer_params(const blender::View3D *b_v3d,
+                                        const blender::RegionView3D *b_rv3d,
+                                        const Camera &cam,
                                         const int width,
                                         const int height);
 
@@ -126,11 +127,11 @@ class BlenderSync {
                     blender::bScreen *b_screen,
                     blender::View3D *b_v3d,
                     const float motion_time = 0.0f);
-  void sync_objects_and_motion(blender::RenderData &b_render,
+  void sync_objects_and_motion(const blender::RenderData &b_render,
                                blender::Depsgraph &b_depsgraph,
                                blender::bScreen *b_screen,
                                blender::View3D *b_v3d,
-                               blender::RegionView3D *b_rv3d,
+                               const blender::RegionView3D *b_rv3d,
                                const int width,
                                const int height);
   void sync_film(blender::ViewLayer &b_view_layer,
@@ -140,7 +141,7 @@ class BlenderSync {
 
   /* Shader */
   array<Node *> find_used_shaders(blender::Object &b_ob);
-  void sync_world(blender::Depsgraph &b_depsgraph,
+  void sync_world(const blender::Depsgraph &b_depsgraph,
                   blender::bScreen *b_screen,
                   blender::View3D *b_v3d,
                   bool update_all,
@@ -152,10 +153,10 @@ class BlenderSync {
                     bool update_time);
   void sync_nodes(Shader *shader, blender::bNodeTree &b_ntree);
 
-  bool scene_attr_needs_recalc(Shader *shader, blender::Depsgraph &b_depsgraph);
+  bool scene_attr_needs_recalc(Shader *shader, const blender::Depsgraph &b_depsgraph);
   void resolve_view_layer_attributes(Shader *shader,
-                                     ShaderGraph *graph,
-                                     blender::Depsgraph &b_depsgraph);
+                                     ShaderGraph &graph,
+                                     const blender::Depsgraph &b_depsgraph);
 
   /* Object */
   Object *sync_object(blender::ViewLayer &b_view_layer,
@@ -164,39 +165,39 @@ class BlenderSync {
                       const float motion_time,
                       bool use_particle_hair,
                       bool show_lights,
-                      BlenderObjectCulling &culling,
+                      const BlenderObjectCulling &culling,
                       TaskPool *geom_task_pool);
-  void sync_object_motion_init(blender::Object &b_parent, blender::Object &b_ob, Object *object);
+  void sync_object_motion_init(blender::Object &b_parent, blender::Object &b_ob, Object &object);
 
   void sync_procedural(blender::Object &b_ob,
                        blender::MeshSequenceCacheModifier &b_mesh_cache,
                        bool has_subdivision);
 
-  bool sync_object_attributes(blender::Object &b_ob,
-                              blender::DEGObjectIterData &b_deg_iter_data,
-                              Object *object);
+  bool sync_object_attributes(const blender::Object &b_ob,
+                              const blender::DEGObjectIterData &b_deg_iter_data,
+                              Object &object) const;
 
   /* Volume */
-  void sync_volume(BObjectInfo &b_ob_info, Volume *volume);
+  void sync_volume(BObjectInfo &b_ob_info, Volume &volume);
 
   /* Mesh */
-  void sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh);
-  void sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, int motion_step);
+  void sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh);
+  void sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, int motion_step);
 
   /* Hair */
-  void sync_hair(BObjectInfo &b_ob_info, Hair *hair);
-  void sync_hair_motion(BObjectInfo &b_ob_info, Hair *hair, int motion_step);
-  void sync_hair(Hair *hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0);
-  void sync_particle_hair(Hair *hair,
+  void sync_hair(BObjectInfo &b_ob_info, Hair &hair);
+  void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step);
+  void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0) const;
+  void sync_particle_hair(Hair &hair,
                           const blender::Mesh &b_mesh,
-                          BObjectInfo &b_ob_info,
+                          const BObjectInfo &b_ob_info,
                           bool motion,
-                          const int motion_step = 0);
-  bool object_has_particle_hair(blender::Object *b_ob);
+                          const int motion_step = 0) const;
+  bool object_has_particle_hair(blender::Object &b_ob) const;
 
   /* Point Cloud */
   void sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info);
-  void sync_pointcloud_motion(PointCloud *pointcloud,
+  void sync_pointcloud_motion(PointCloud &pointcloud,
                               BObjectInfo &b_ob_info,
                               const int motion_step = 0);
 
@@ -208,27 +209,27 @@ class BlenderSync {
                           const float motion_time);
 
   /* Geometry */
-  Geometry *sync_geometry(BObjectInfo &b_ob_info,
+  Geometry &sync_geometry(BObjectInfo &b_ob_info,
                           bool object_updated,
                           bool use_particle_hair,
                           TaskPool *task_pool);
 
   void sync_geometry_motion(BObjectInfo &b_ob_info,
-                            Object *object,
+                            const Object &object,
                             const float motion_time,
                             bool use_particle_hair,
                             TaskPool *task_pool);
 
   /* Light */
   Geometry *create_light(BObjectInfo &b_ob_info);
-  void sync_light(BObjectInfo &b_ob_info, Light *light);
+  void sync_light(BObjectInfo &b_ob_info, Light &light);
   void sync_background_light(blender::bScreen *b_screen, blender::View3D *b_v3d);
 
   /* Particles */
   bool sync_dupli_particle(blender::Object &b_parent,
-                           blender::DEGObjectIterData &b_deg_iter_data,
-                           blender::Object &b_ob,
-                           Object *object);
+                           const blender::DEGObjectIterData &b_deg_iter_data,
+                           const blender::Object &b_ob,
+                           Object &object);
 
   /* Images. */
   void sync_images();
@@ -236,13 +237,14 @@ class BlenderSync {
   /* util */
   void find_shader(const blender::ID *id, array<Node *> &used_shaders, Shader *default_shader);
   bool BKE_object_is_modified(blender::Object &b_ob);
-  bool object_is_geometry(BObjectInfo &b_ob_info);
-  bool object_can_have_geometry(blender::Object &b_ob);
-  bool object_is_light(blender::Object &b_ob);
-  bool object_is_camera(blender::Object &b_ob);
+  bool object_is_geometry(const BObjectInfo &b_ob_info) const;
+  bool object_can_have_geometry(const blender::Object &b_ob) const;
+  bool object_is_light(const blender::Object &b_ob) const;
+  bool object_is_camera(const blender::Object &b_ob) const;
 
-  blender::Object *get_camera_object(blender::View3D *b_v3d, blender::RegionView3D *b_rv3d);
-  blender::Object *get_dicing_camera_object(blender::View3D *b_v3d, blender::RegionView3D *b_rv3d);
+  blender::Object *get_camera_object(blender::View3D *b_v3d, const blender::RegionView3D *b_rv3d);
+  blender::Object *get_dicing_camera_object(blender::View3D *b_v3d,
+                                            const blender::RegionView3D *b_rv3d);
 
   /* variables */
   blender::RenderEngine *b_engine;

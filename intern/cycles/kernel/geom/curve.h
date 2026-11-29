@@ -49,14 +49,14 @@ ccl_device_inline T curve_attribute_dfdy(const ccl_private differential &du,
 
 template<typename T>
 ccl_device T curve_attribute(KernelGlobals kg,
-                             const ccl_private ShaderData *sd,
+                             const ccl_private ShaderData &sd,
                              const AttributeDescriptor desc)
 {
   using BaseT = dual_base_t<T>;
 
   if (desc.element & ATTR_ELEMENT_CURVE_KEY) {
-    const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
-    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+    const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
+    const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
     const int k1 = k0 + 1;
 
     const BaseT f0 = attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + k0);
@@ -64,15 +64,15 @@ ccl_device T curve_attribute(KernelGlobals kg,
 
     if constexpr (is_dual_v<T>) {
       T result;
-      result.val = mix(f0, f1, sd->u);
+      result.val = mix(f0, f1, sd.u);
 #  ifdef __RAY_DIFFERENTIALS__
-      result.dx = curve_attribute_dfdx(sd->du, f0, f1);
-      result.dy = curve_attribute_dfdy(sd->du, f0, f1);
+      result.dx = curve_attribute_dfdx(sd.du, f0, f1);
+      result.dy = curve_attribute_dfdy(sd.du, f0, f1);
 #  endif
       return result;
     }
     else {
-      return mix(f0, f1, sd->u);
+      return mix(f0, f1, sd.u);
     }
   }
 
@@ -82,54 +82,54 @@ ccl_device T curve_attribute(KernelGlobals kg,
    * could be computed somehow? */
 
   if (desc.element & ATTR_ELEMENT_CURVE) {
-    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd->prim));
+    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd.prim));
   }
   return make_zero<T>();
 }
 
 /* Curve thickness */
 
-ccl_device float curve_thickness(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float curve_thickness(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (!(sd->type & PRIMITIVE_CURVE)) {
+  if (!(sd.type & PRIMITIVE_CURVE)) {
     return 0.0f;
   }
 
-  const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
-  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+  const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
+  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
   const int k1 = k0 + 1;
 
   float4 P_curve[2];
 
 #  ifdef __OBJECT_MOTION__
-  if (sd->type & PRIMITIVE_MOTION) {
-    motion_curve_keys_linear(kg, sd->object, sd->time, k0, k1, P_curve);
+  if (sd.type & PRIMITIVE_MOTION) {
+    motion_curve_keys_linear(kg, sd.object, sd.time, k0, k1, P_curve);
   }
   else
 #  endif
   {
-    const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+    const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
     P_curve[0] = kernel_data_fetch(curve_keys, position_offset + k0);
     P_curve[1] = kernel_data_fetch(curve_keys, position_offset + k1);
   }
 
-  float r = 2.0f * ((P_curve[1].w - P_curve[0].w) * sd->u + P_curve[0].w);
+  float r = 2.0f * ((P_curve[1].w - P_curve[0].w) * sd.u + P_curve[0].w);
 
-  if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+  if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
     return r;
   }
 
   const float normalized_r = r * (1.0f / M_SQRT3_F);
   float3 dir = make_float3(normalized_r, normalized_r, normalized_r);
-  object_dir_transform(kg, sd, &dir);
+  object_dir_transform(kg, sd, dir);
   return len(dir);
 }
 
 /* Curve random */
 
-ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  if (sd->type & PRIMITIVE_CURVE) {
+  if (sd.type & PRIMITIVE_CURVE) {
     const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_CURVE_RANDOM);
     return is_attribute_found(desc) ? curve_attribute<float>(kg, sd, desc) : 0.0f;
   }
@@ -139,35 +139,35 @@ ccl_device float curve_random(KernelGlobals kg, const ccl_private ShaderData *sd
 /* Curve location for motion pass, linear interpolation between keys and
  * ignoring radius because we do the same for the motion keys */
 
-ccl_device float3 curve_motion_center_location(KernelGlobals kg, const ccl_private ShaderData *sd)
+ccl_device float3 curve_motion_center_location(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  const KernelCurve curve = kernel_data_fetch(curves, sd->prim);
-  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd->type);
+  const KernelCurve curve = kernel_data_fetch(curves, sd.prim);
+  const int k0 = curve.first_key + PRIMITIVE_UNPACK_SEGMENT(sd.type);
   const int k1 = k0 + 1;
 
   float4 P_curve[2];
 
-  const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+  const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
   P_curve[0] = kernel_data_fetch(curve_keys, position_offset + k0);
   P_curve[1] = kernel_data_fetch(curve_keys, position_offset + k1);
 
-  return make_float3(P_curve[1]) * sd->u + make_float3(P_curve[0]) * (1.0f - sd->u);
+  return make_float3(P_curve[1]) * sd.u + make_float3(P_curve[0]) * (1.0f - sd.u);
 }
 
 /* Curve tangent normal */
 
-ccl_device float3 curve_tangent_normal(const ccl_private ShaderData *sd)
+ccl_device float3 curve_tangent_normal(const ccl_private ShaderData &sd)
 {
   float3 tgN = make_float3(0.0f, 0.0f, 0.0f);
 
-  if (sd->type & PRIMITIVE_CURVE) {
+  if (sd.type & PRIMITIVE_CURVE) {
 
-    tgN = -(-sd->wi - sd->dPdu * (dot(sd->dPdu, -sd->wi) / len_squared(sd->dPdu)));
+    tgN = -(-sd.wi - sd.dPdu * (dot(sd.dPdu, -sd.wi) / len_squared(sd.dPdu)));
     tgN = normalize(tgN);
 
     /* need to find suitable scaled gd for corrected normal */
 #  if 0
-    tgN = normalize(tgN - gd * sd->dPdu);
+    tgN = normalize(tgN - gd * sd.dPdu);
 #  endif
   }
 
@@ -176,12 +176,12 @@ ccl_device float3 curve_tangent_normal(const ccl_private ShaderData *sd)
 
 /* Curve bounds utility function */
 
-ccl_device_inline void curvebounds(ccl_private float *lower,
-                                   ccl_private float *upper,
-                                   ccl_private float *extremta,
-                                   ccl_private float *extrema,
-                                   ccl_private float *extremtb,
-                                   ccl_private float *extremb,
+ccl_device_inline void curvebounds(ccl_private float &lower,
+                                   ccl_private float &upper,
+                                   ccl_private float &extremta,
+                                   ccl_private float &extrema,
+                                   ccl_private float &extremtb,
+                                   ccl_private float &extremb,
                                    float p0,
                                    float p1,
                                    float p2,
@@ -191,16 +191,16 @@ ccl_device_inline void curvebounds(ccl_private float *lower,
   float ta = -1.0f;
   float tb = -1.0f;
 
-  *extremta = -1.0f;
-  *extremtb = -1.0f;
-  *upper = p0;
-  *lower = (p0 + p1) + (p2 + p3);
-  *extrema = *upper;
-  *extremb = *lower;
+  extremta = -1.0f;
+  extremtb = -1.0f;
+  upper = p0;
+  lower = (p0 + p1) + (p2 + p3);
+  extrema = upper;
+  extremb = lower;
 
-  if (*lower >= *upper) {
-    *upper = *lower;
-    *lower = p0;
+  if (lower >= upper) {
+    upper = lower;
+    lower = p0;
   }
 
   if (halfdiscroot >= 0) {
@@ -216,21 +216,21 @@ ccl_device_inline void curvebounds(ccl_private float *lower,
   if (ta > 0.0f && ta < 1.0f) {
     t2 = ta * ta;
     t3 = t2 * ta;
-    *extremta = ta;
-    *extrema = p3 * t3 + p2 * t2 + p1 * ta + p0;
+    extremta = ta;
+    extrema = p3 * t3 + p2 * t2 + p1 * ta + p0;
 
-    *upper = fmaxf(*extrema, *upper);
-    *lower = fminf(*extrema, *lower);
+    upper = fmaxf(extrema, upper);
+    lower = fminf(extrema, lower);
   }
 
   if (tb > 0.0f && tb < 1.0f) {
     t2 = tb * tb;
     t3 = t2 * tb;
-    *extremtb = tb;
-    *extremb = p3 * t3 + p2 * t2 + p1 * tb + p0;
+    extremtb = tb;
+    extremb = p3 * t3 + p2 * t2 + p1 * tb + p0;
 
-    *upper = fmaxf(*extremb, *upper);
-    *lower = fminf(*extremb, *lower);
+    upper = fmaxf(extremb, upper);
+    lower = fminf(extremb, lower);
   }
 }
 

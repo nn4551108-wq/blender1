@@ -85,7 +85,7 @@ class Object : public Node {
   Object();
   ~Object() override;
 
-  void tag_update(Scene *scene);
+  void tag_update(Scene &scene);
 
   void compute_bounds(bool motion_blur);
   void apply_transform(bool apply_to_motion);
@@ -125,9 +125,9 @@ class Object : public Node {
   bool has_shadow_linking() const;
 
   /* Transform of some object types need to be modified to prevent render issues. */
-  void adjust_volume_tfm(Transform &tfm);
+  void adjust_volume_tfm(Transform &tfm) const;
   void set_tfm(Transform tfm);
-  bool tfm_equals(Transform tfm);
+  bool tfm_equals(Transform tfm) const;
   void set_motion_tfm(Transform tfm, const int step_index);
 
  protected:
@@ -167,35 +167,38 @@ class ObjectManager {
   ObjectManager();
   ~ObjectManager();
 
-  void update_interactive_motion(Scene *scene);
+  void update_interactive_motion(Scene &scene);
 
-  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_update_transforms(DeviceScene *dscene, Scene *scene, Progress &progress);
-  void device_update_prim_offsets(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update(const Device &device,
+                     DeviceScene &dscene,
+                     Scene &scene,
+                     Progress &progress) const;
+  void device_update_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress) const;
+  void device_update_prim_offsets(const Device &device, DeviceScene &dscene, Scene &scene);
 
-  void device_update_flags(Device *device,
-                           DeviceScene *dscene,
-                           Scene *scene,
-                           Progress &progress,
+  void device_update_flags(const Device &device,
+                           DeviceScene &dscene,
+                           Scene &scene,
+                           const Progress &progress,
                            bool bounds_valid = true);
-  void device_update_geom_offsets(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update_geom_offsets(const Device &device, DeviceScene &dscene, Scene &scene) const;
 
-  void device_free(Device *device, DeviceScene *dscene, bool force_free);
+  void device_free(const Device &device, DeviceScene &dscene, bool force_free) const;
 
-  void tag_update(Scene *scene, const uint32_t flag);
+  void tag_update(Scene &scene, const uint32_t flag);
 
   bool need_update() const;
 
-  void apply_static_transforms(DeviceScene *dscene, Scene *scene, Progress &progress);
+  void apply_static_transforms(DeviceScene &dscene, Scene &scene, const Progress &progress) const;
 
-  string get_cryptomatte_objects(Scene *scene);
-  string get_cryptomatte_assets(Scene *scene);
+  string get_cryptomatte_objects(const Scene &scene) const;
+  string get_cryptomatte_assets(const Scene &scene) const;
 
  protected:
-  void device_update_object_transform(UpdateObjectTransformState *state,
-                                      Object *ob,
+  void device_update_object_transform(UpdateObjectTransformState &state,
+                                      Object &ob,
                                       bool update_all,
-                                      const Scene *scene);
+                                      const Scene &scene) const;
   void device_update_object_transform_task(UpdateObjectTransformState *state);
   bool device_update_object_transform_pop_work(UpdateObjectTransformState *state,
                                                int *start_index,

@@ -34,7 +34,7 @@ class BVHObjectBinning : public BVHRange {
 
   void split(span<BVHReference> prims, BVHObjectBinning &left_o, BVHObjectBinning &right_o) const;
 
-  __forceinline const BoundBox &unaligned_bounds()
+  __forceinline const BoundBox &unaligned_bounds() const
   {
     return bounds_;
   }

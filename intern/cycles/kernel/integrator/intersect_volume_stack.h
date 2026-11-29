@@ -22,13 +22,13 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
   PROFILING_INIT(kg, PROFILING_INTERSECT_VOLUME_STACK);
 
   ShaderDataTinyStorage stack_sd_storage;
-  ccl_private ShaderData *stack_sd = AS_SHADER_DATA(&stack_sd_storage);
+  ccl_private ShaderData &stack_sd = *AS_SHADER_DATA(&stack_sd_storage);
 
   kernel_assert(kernel_data.integrator.use_volumes);
 
   Ray volume_ray ccl_optional_struct_init;
   volume_ray.P = from_P;
-  volume_ray.D = safe_normalize_len(to_P - from_P, &volume_ray.tmax);
+  volume_ray.D = safe_normalize_len(to_P - from_P, volume_ray.tmax);
   volume_ray.tmin = 0.0f;
   volume_ray.self.object = INTEGRATOR_STATE(state, isect, object);
   volume_ray.self.prim = INTEGRATOR_STATE(state, isect, prim);
@@ -55,7 +55,7 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
       if (isect->object == volume_ray.self.object) {
         continue;
       }
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, isect);
+      shader_setup_from_ray(kg, stack_sd, volume_ray, *isect);
       volume_stack_enter_exit<false>(kg, state, stack_sd);
     }
   }
@@ -67,7 +67,7 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
   {
     /* Ignore self, SSS itself already enters and exits the object. */
     if (isect.object != volume_ray.self.object) {
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, &isect);
+      shader_setup_from_ray(kg, stack_sd, volume_ray, isect);
       volume_stack_enter_exit<false>(kg, state, stack_sd);
     }
     /* Move ray forward. */
@@ -84,10 +84,10 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
   PROFILING_INIT(kg, PROFILING_INTERSECT_VOLUME_STACK);
 
   ShaderDataTinyStorage stack_sd_storage;
-  ccl_private ShaderData *stack_sd = AS_SHADER_DATA(&stack_sd_storage);
+  ccl_private ShaderData &stack_sd = *AS_SHADER_DATA(&stack_sd_storage);
 
   Ray volume_ray ccl_optional_struct_init;
-  integrator_state_read_ray(state, &volume_ray);
+  integrator_state_read_ray(state, volume_ray);
 
   /* Trace ray in random direction. Any direction works, Z up is a guess to get the
    * fewest hits. */
@@ -132,27 +132,27 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
     qsort(hits, num_hits, sizeof(Intersection), intersections_compare);
 
     for (uint hit = 0; hit < num_hits; ++hit, ++isect) {
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, isect);
-      if (stack_sd->runtime_flag & SR_BACKFACING) {
+      shader_setup_from_ray(kg, stack_sd, volume_ray, *isect);
+      if (stack_sd.runtime_flag & SR_BACKFACING) {
         bool need_add = true;
         for (int i = 0; i < enclosed_index && need_add; ++i) {
           /* If ray exited the volume and never entered to that volume
            * it means that camera is inside such a volume.
            */
-          if (enclosed_volumes[i] == stack_sd->object) {
+          if (enclosed_volumes[i] == stack_sd.object) {
             need_add = false;
           }
         }
         for (int i = 0; i < stack_index && need_add; ++i) {
           /* Don't add intersections twice. */
           const VolumeStack entry = integrator_state_read_volume_stack(state, i);
-          if (entry.object == stack_sd->object) {
+          if (entry.object == stack_sd.object) {
             need_add = false;
             break;
           }
         }
         if (need_add && stack_index < volume_stack_size - 1) {
-          const VolumeStack new_entry = {stack_sd->object, stack_sd->shader};
+          const VolumeStack new_entry = {stack_sd.object, stack_sd.shader};
           integrator_state_write_volume_stack(state, stack_index, new_entry);
           ++stack_index;
         }
@@ -161,7 +161,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
         /* If ray from camera enters the volume, this volume shouldn't
          * be added to the stack on exit.
          */
-        enclosed_volumes[enclosed_index++] = stack_sd->object;
+        enclosed_volumes[enclosed_index++] = stack_sd.object;
       }
     }
   }
@@ -178,8 +178,8 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
       break;
     }
 
-    shader_setup_from_ray(kg, stack_sd, &volume_ray, &isect);
-    if (stack_sd->runtime_flag & SR_BACKFACING) {
+    shader_setup_from_ray(kg, stack_sd, volume_ray, isect);
+    if (stack_sd.runtime_flag & SR_BACKFACING) {
       /* If ray exited the volume and never entered to that volume
        * it means that camera is inside such a volume.
        */
@@ -188,20 +188,20 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
         /* If ray exited the volume and never entered to that volume
          * it means that camera is inside such a volume.
          */
-        if (enclosed_volumes[i] == stack_sd->object) {
+        if (enclosed_volumes[i] == stack_sd.object) {
           need_add = false;
         }
       }
       for (int i = 0; i < stack_index && need_add; ++i) {
         /* Don't add intersections twice. */
         VolumeStack entry = integrator_state_read_volume_stack(state, i);
-        if (entry.object == stack_sd->object) {
+        if (entry.object == stack_sd.object) {
           need_add = false;
           break;
         }
       }
       if (need_add) {
-        const VolumeStack new_entry = {stack_sd->object, stack_sd->shader};
+        const VolumeStack new_entry = {stack_sd.object, stack_sd.shader};
         integrator_state_write_volume_stack(state, stack_index, new_entry);
         ++stack_index;
       }
@@ -210,7 +210,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
       /* If ray from camera enters the volume, this volume shouldn't
        * be added to the stack on exit.
        */
-      enclosed_volumes[enclosed_index++] = stack_sd->object;
+      enclosed_volumes[enclosed_index++] = stack_sd.object;
     }
 
     /* Move ray forward. */

@@ -107,13 +107,13 @@ class PassAccessor {
   /* Get pass data from the given render buffers, perform needed filtering, and store result into
    * the pixels.
    * The result is stored sequentially starting from the very beginning of the pixels memory. */
-  bool get_render_tile_pixels(const RenderBuffers *render_buffers,
+  bool get_render_tile_pixels(const RenderBuffers &render_buffers,
                               const Destination &destination) const;
-  bool get_render_tile_pixels(const RenderBuffers *render_buffers,
+  bool get_render_tile_pixels(const RenderBuffers &render_buffers,
                               const BufferParams &buffer_params,
                               const Destination &destination) const;
   /* Set pass data for the given render buffers. Used for baking to read from passes. */
-  bool set_render_tile_pixels(RenderBuffers *render_buffers, const Source &source);
+  bool set_render_tile_pixels(RenderBuffers &render_buffers, const Source &source) const;
 
   const PassAccessInfo &get_pass_access_info() const
   {

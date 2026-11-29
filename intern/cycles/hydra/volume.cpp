@@ -32,7 +32,7 @@ HdDirtyBits HdCyclesVolume::GetInitialDirtyBitsMask() const
 
 void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyBits, bool &rebuild)
 {
-  Scene *const scene = (Scene *)_geom->get_owner();
+  const Scene &scene = *(Scene *)_geom->get_owner();
 
   /* USD/Hydra convention is that volume density is in object space. */
   _geom->set_object_space(true);
@@ -49,7 +49,7 @@ void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyB
       }
       const SdfPath fieldId = pathDs->GetTypedValue(0.0f);
 
-      if (auto *const openvdbAsset = static_cast<HdCyclesField *>(
+      if (const auto *const openvdbAsset = static_cast<HdCyclesField *>(
               sceneDelegate->GetRenderIndex().GetBprim(_tokens->openvdbAsset, fieldId)))
       {
         const ustring name(fieldName.GetString());
@@ -60,10 +60,10 @@ void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyB
         if ((std != ATTR_STD_NONE && _geom->need_attribute(scene, std)) ||
             _geom->need_attribute(scene, name))
         {
-          Attribute *const attr = (std != ATTR_STD_NONE) ?
-                                      _geom->attributes.add(std) :
-                                      _geom->attributes.add(name, TypeFloat, ATTR_ELEMENT_VOXEL);
-          attr->data_voxel_for_write() = openvdbAsset->GetImageHandle();
+          Attribute &attr = *((std != ATTR_STD_NONE) ?
+                                  _geom->attributes.add(std) :
+                                  _geom->attributes.add(name, TypeFloat, ATTR_ELEMENT_VOXEL));
+          attr.data_voxel_for_write() = openvdbAsset->GetImageHandle();
         }
       }
     }

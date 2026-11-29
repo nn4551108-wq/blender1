@@ -9,8 +9,8 @@
 
 HDCYCLES_NAMESPACE_OPEN_SCOPE
 
-HdCyclesOutputDriver::HdCyclesOutputDriver(HdCyclesSession *renderParam)
-    : _renderParam(renderParam)
+HdCyclesOutputDriver::HdCyclesOutputDriver(HdCyclesSession &renderParam)
+    : _renderParam(&renderParam)
 {
 }
 

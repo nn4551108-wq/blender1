@@ -26,7 +26,9 @@ class PointCloud : public Geometry {
   struct Point {
     int index;
 
-    void bounds_grow(span<const packed_float3> points, span<const float> radius, BoundBox &bounds) const;
+    void bounds_grow(span<const packed_float3> points,
+                     span<const float> radius,
+                     BoundBox &bounds) const;
     void bounds_grow(span<const packed_float3> points,
                      span<const float> radius,
                      const Transform &aligned_space,
@@ -34,13 +36,13 @@ class PointCloud : public Geometry {
     void bounds_grow(const float4 &point, BoundBox &bounds) const;
 
     float4 motion_key(span<const float> radius,
-                      const Attribute *attr_P,
+                      const Attribute &attr_P,
                       const Attribute *attr_R,
                       const size_t num_steps,
                       const float time,
                       size_t p) const;
     float4 point_for_step(span<const float> radius,
-                          const Attribute *attr_P,
+                          const Attribute &attr_P,
                           const Attribute *attr_R,
                           const size_t step,
                           size_t p) const;
@@ -87,7 +89,7 @@ class PointCloud : public Geometry {
   PrimitiveType primitive_type() const override;
 
   /* BVH */
-  void pack(Scene *scene, span<uint> packed_shader);
+  void pack(const Scene &scene, span<uint> packed_shader);
 
   /* Recalculate point radius to bound Gaussian splats. */
   void update_gsplat_radii();

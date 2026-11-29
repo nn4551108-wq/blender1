@@ -27,11 +27,11 @@ ccl_device_inline void path_state_init_queues(IntegratorState state)
 /* Minimalistic initialization of the path state, which is needed for early outputs in the
  * integrator initialization to work. */
 ccl_device_inline void path_state_init(IntegratorState state,
-                                       const ccl_global KernelWorkTile *ccl_restrict tile,
+                                       const ccl_global KernelWorkTile &ccl_restrict tile,
                                        const int x,
                                        const int y)
 {
-  const uint render_pixel_index = (uint)tile->offset + x + y * tile->stride;
+  const uint render_pixel_index = (uint)tile.offset + x + y * tile.stride;
 
   INTEGRATOR_STATE_WRITE(state, path, render_pixel_index) = render_pixel_index;
 
@@ -335,94 +335,91 @@ struct RNGState {
 };
 
 ccl_device_inline void path_state_rng_load(ConstIntegratorState state,
-                                           ccl_private RNGState *rng_state)
+                                           ccl_private RNGState &rng_state)
 {
-  rng_state->rng_pixel = INTEGRATOR_STATE(state, path, rng_pixel);
-  rng_state->rng_offset = INTEGRATOR_STATE(state, path, rng_offset);
-  rng_state->sample = INTEGRATOR_STATE(state, path, sample);
+  rng_state.rng_pixel = INTEGRATOR_STATE(state, path, rng_pixel);
+  rng_state.rng_offset = INTEGRATOR_STATE(state, path, rng_offset);
+  rng_state.sample = INTEGRATOR_STATE(state, path, sample);
 }
 
 ccl_device_inline void shadow_path_state_rng_load(ConstIntegratorShadowState state,
-                                                  ccl_private RNGState *rng_state)
+                                                  ccl_private RNGState &rng_state)
 {
-  rng_state->rng_pixel = INTEGRATOR_STATE(state, shadow_path, rng_pixel);
-  rng_state->rng_offset = INTEGRATOR_STATE(state, shadow_path, rng_offset);
-  rng_state->sample = INTEGRATOR_STATE(state, shadow_path, sample);
+  rng_state.rng_pixel = INTEGRATOR_STATE(state, shadow_path, rng_pixel);
+  rng_state.rng_offset = INTEGRATOR_STATE(state, shadow_path, rng_offset);
+  rng_state.sample = INTEGRATOR_STATE(state, shadow_path, sample);
 }
 
-ccl_device_inline void path_state_rng_scramble(ccl_private RNGState *rng_state, const int seed)
+ccl_device_inline void path_state_rng_scramble(ccl_private RNGState &rng_state, const int seed)
 {
   /* To get an uncorrelated sequence of samples (e.g. for subsurface random walk), just change
    * the dimension offset since all implemented samplers can generate unlimited numbers of
    * dimensions anyway. The only thing to ensure is that the offset is divisible by 4. */
-  rng_state->rng_offset = hash_hp_seeded_uint(rng_state->rng_offset, seed) & ~0x3;
+  rng_state.rng_offset = hash_hp_seeded_uint(rng_state.rng_offset, seed) & ~0x3;
 }
 
 ccl_device_inline float path_state_rng_1D(KernelGlobals kg,
-                                          const ccl_private RNGState *rng_state,
+                                          const ccl_private RNGState &rng_state,
                                           const int dimension)
 {
-  return path_rng_1D(
-      kg, rng_state->rng_pixel, rng_state->sample, rng_state->rng_offset + dimension);
+  return path_rng_1D(kg, rng_state.rng_pixel, rng_state.sample, rng_state.rng_offset + dimension);
 }
 
 ccl_device_inline float2 path_state_rng_2D(KernelGlobals kg,
-                                           const ccl_private RNGState *rng_state,
+                                           const ccl_private RNGState &rng_state,
                                            const int dimension)
 {
-  return path_rng_2D(
-      kg, rng_state->rng_pixel, rng_state->sample, rng_state->rng_offset + dimension);
+  return path_rng_2D(kg, rng_state.rng_pixel, rng_state.sample, rng_state.rng_offset + dimension);
 }
 
 ccl_device_inline float3 path_state_rng_3D(KernelGlobals kg,
-                                           const ccl_private RNGState *rng_state,
+                                           const ccl_private RNGState &rng_state,
                                            const int dimension)
 {
-  return path_rng_3D(
-      kg, rng_state->rng_pixel, rng_state->sample, rng_state->rng_offset + dimension);
+  return path_rng_3D(kg, rng_state.rng_pixel, rng_state.sample, rng_state.rng_offset + dimension);
 }
 
 ccl_device_inline float path_branched_rng_1D(KernelGlobals kg,
-                                             const ccl_private RNGState *rng_state,
+                                             const ccl_private RNGState &rng_state,
                                              const int branch,
                                              const int num_branches,
                                              const int dimension)
 {
   return path_rng_1D(kg,
-                     rng_state->rng_pixel,
-                     rng_state->sample * num_branches + branch,
-                     rng_state->rng_offset + dimension);
+                     rng_state.rng_pixel,
+                     rng_state.sample * num_branches + branch,
+                     rng_state.rng_offset + dimension);
 }
 
 ccl_device_inline float2 path_branched_rng_2D(KernelGlobals kg,
-                                              const ccl_private RNGState *rng_state,
+                                              const ccl_private RNGState &rng_state,
                                               const int branch,
                                               const int num_branches,
                                               const int dimension)
 {
   return path_rng_2D(kg,
-                     rng_state->rng_pixel,
-                     rng_state->sample * num_branches + branch,
-                     rng_state->rng_offset + dimension);
+                     rng_state.rng_pixel,
+                     rng_state.sample * num_branches + branch,
+                     rng_state.rng_offset + dimension);
 }
 
 ccl_device_inline float3 path_branched_rng_3D(KernelGlobals kg,
-                                              const ccl_private RNGState *rng_state,
+                                              const ccl_private RNGState &rng_state,
                                               const int branch,
                                               const int num_branches,
                                               const int dimension)
 {
   return path_rng_3D(kg,
-                     rng_state->rng_pixel,
-                     rng_state->sample * num_branches + branch,
-                     rng_state->rng_offset + dimension);
+                     rng_state.rng_pixel,
+                     rng_state.sample * num_branches + branch,
+                     rng_state.rng_offset + dimension);
 }
 
 /* Utility functions to get light termination value,
  * since it might not be needed in many cases.
  */
 ccl_device_inline float path_state_rng_light_termination(KernelGlobals kg,
-                                                         const ccl_private RNGState *state)
+                                                         const ccl_private RNGState &state)
 {
   if (kernel_data.integrator.light_inv_rr_threshold > 0.0f) {
     return path_state_rng_1D(kg, state, PRNG_LIGHT_TERMINATE);

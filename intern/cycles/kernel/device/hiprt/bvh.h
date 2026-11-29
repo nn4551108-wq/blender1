@@ -88,7 +88,7 @@ ccl_device_inline bool curve_custom_intersect(const hiprtRay &ray,
 
   Intersection isect;
   const bool b_hit = curve_intersect(kg,
-                                     &isect,
+                                     isect,
                                      ray.origin,
                                      ray.direction,
                                      ray.minT,
@@ -123,7 +123,7 @@ ccl_device_inline bool motion_triangle_custom_intersect(const hiprtRay &ray,
 
   Intersection isect;
   const bool b_hit = motion_triangle_intersect(kg,
-                                               &isect,
+                                               isect,
                                                ray.origin,
                                                ray.direction,
                                                ray.minT,
@@ -195,7 +195,7 @@ ccl_device_inline bool motion_triangle_custom_volume_intersect(const hiprtRay &r
 
   Intersection isect;
   const bool b_hit = motion_triangle_intersect(kg,
-                                               &isect,
+                                               isect,
                                                ray.origin,
                                                ray.direction,
                                                ray.minT,
@@ -244,7 +244,7 @@ ccl_device_inline bool point_custom_intersect(const hiprtRay &ray,
 
   Intersection isect;
   const bool b_hit = point_or_gsplat_intersect(kg,
-                                               &isect,
+                                               isect,
                                                ray.origin,
                                                ray.direction,
                                                ray.minT,
@@ -564,9 +564,9 @@ ccl_device_intersect bool scene_intersect_local(KernelGlobals kg,
   const uint object_flag = kernel_data_fetch(object_flag, local_object);
   if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
 #  ifdef __OBJECT_MOTION__
-    bvh_instance_motion_push(kg, local_object, &ray, &P, &dir, &idir);
+    bvh_instance_motion_push(kg, local_object, ray, P, dir, idir);
 #  else
-    bvh_instance_push(kg, local_object, &ray, &P, &dir, &idir);
+    bvh_instance_push(kg, local_object, ray, P, dir, idir);
 #  endif
   }
 

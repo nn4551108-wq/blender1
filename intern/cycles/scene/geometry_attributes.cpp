@@ -24,19 +24,19 @@
 
 CCL_NAMESPACE_BEGIN
 
-bool Geometry::need_attribute(const Scene *scene, AttributeStandard std)
+bool Geometry::need_attribute(const Scene &scene, AttributeStandard std) const
 {
   if (std == ATTR_STD_NONE) {
     return false;
   }
 
-  if (scene->need_global_attribute(std)) {
+  if (scene.need_global_attribute(std)) {
     return true;
   }
 
   for (Node *node : used_shaders) {
-    Shader *shader = static_cast<Shader *>(node);
-    if (shader->attributes.find(std)) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.attributes.find(std)) {
       return true;
     }
   }
@@ -44,21 +44,21 @@ bool Geometry::need_attribute(const Scene *scene, AttributeStandard std)
   return false;
 }
 
-bool Geometry::need_attribute(Scene *scene, ustring name)
+bool Geometry::need_attribute(const Scene &scene, ustring name) const
 {
   if (name.empty()) {
     return false;
   }
 
-  for (const Shader *shader : scene->shaders) {
+  for (const Shader *shader : scene.shaders) {
     if (shader->global_attributes.find(name)) {
       return true;
     }
   }
 
   for (Node *node : used_shaders) {
-    Shader *shader = static_cast<Shader *>(node);
-    if (shader->attributes.find(name)) {
+    const Shader &shader = *static_cast<Shader *>(node);
+    if (shader.attributes.find(name)) {
       return true;
     }
   }
@@ -66,13 +66,13 @@ bool Geometry::need_attribute(Scene *scene, ustring name)
   return false;
 }
 
-AttributeRequestSet Geometry::needed_attributes()
+AttributeRequestSet Geometry::needed_attributes() const
 {
   AttributeRequestSet result;
 
   for (Node *node : used_shaders) {
-    Shader *shader = static_cast<Shader *>(node);
-    result.add(shader->attributes);
+    const Shader &shader = *static_cast<Shader *>(node);
+    result.add(shader.attributes);
   }
 
   return result;
@@ -145,33 +145,34 @@ static void emit_attribute_map_terminator(span<AttributeMap> attr_map,
 static void emit_attribute_mapping(span<AttributeMap> attr_map,
                                    const size_t index,
                                    const uint64_t id,
-                                   AttributeRequest &req)
+                                   const AttributeRequest &req)
 {
   emit_attribute_map_entry(attr_map, index, id, req.type, req.desc);
 }
 
-void GeometryManager::update_svm_attributes(Device * /*unused*/,
-                                            DeviceScene *dscene,
-                                            Scene *scene,
-                                            vector<AttributeRequestSet> &geom_attributes,
-                                            vector<AttributeRequestSet> &object_attributes)
+void GeometryManager::update_svm_attributes(
+    const Device & /*unused*/,
+    DeviceScene &dscene,
+    Scene &scene,
+    const vector<AttributeRequestSet> &geom_attributes,
+    const vector<AttributeRequestSet> &object_attributes) const
 {
   /* for SVM, the attributes_map table is used to lookup the offset of an
    * attribute, based on a unique shader attribute id. */
-  const bool use_osl = scene->shader_manager->use_osl();
+  const bool use_osl = scene.shader_manager->use_osl();
 
   /* compute array stride */
   size_t attr_map_size = 0;
 
-  for (size_t i = 0; i < scene->geometry.size(); i++) {
-    Geometry *geom = scene->geometry[i];
-    geom->attr_map_offset = attr_map_size;
+  for (size_t i = 0; i < scene.geometry.size(); i++) {
+    Geometry &geom = *scene.geometry[i];
+    geom.attr_map_offset = attr_map_size;
 
     size_t attr_count = 0;
     if (use_osl) {
       for (const AttributeRequest &req : geom_attributes[i].requests) {
         if (req.std != ATTR_STD_NONE &&
-            scene->shader_manager->get_attribute_id(req.std) != (uint64_t)req.std)
+            scene.shader_manager->get_attribute_id(req.std) != (uint64_t)req.std)
         {
           attr_count += 2;
         }
@@ -187,8 +188,8 @@ void GeometryManager::update_svm_attributes(Device * /*unused*/,
     attr_map_size += (attr_count + 1) * ATTR_PRIM_TYPES;
   }
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
-    Object *object = scene->objects[i];
+  for (size_t i = 0; i < scene.objects.size(); i++) {
+    Object *object = scene.objects[i];
 
     /* only allocate a table for the object if it actually has attributes */
     if (object_attributes[i].size() == 0) {
@@ -204,28 +205,28 @@ void GeometryManager::update_svm_attributes(Device * /*unused*/,
     return;
   }
 
-  if ((attr_map_size == dscene->attributes_map.size()) && !dscene->attributes_map.need_realloc()) {
+  if ((attr_map_size == dscene.attributes_map.size()) && !dscene.attributes_map.need_realloc()) {
     return;
   }
 
   /* create attribute map */
-  const span<AttributeMap> attr_map(dscene->attributes_map.alloc(attr_map_size), attr_map_size);
+  const span<AttributeMap> attr_map(dscene.attributes_map.alloc(attr_map_size), attr_map_size);
   memset(attr_map.data(), 0, attr_map.size_bytes());
 
-  for (size_t i = 0; i < scene->geometry.size(); i++) {
-    Geometry *geom = scene->geometry[i];
-    AttributeRequestSet &attributes = geom_attributes[i];
+  for (size_t i = 0; i < scene.geometry.size(); i++) {
+    const Geometry &geom = *scene.geometry[i];
+    const AttributeRequestSet &attributes = geom_attributes[i];
 
     /* set geometry attributes */
-    size_t index = geom->attr_map_offset;
+    size_t index = geom.attr_map_offset;
 
-    for (AttributeRequest &req : attributes.requests) {
+    for (const AttributeRequest &req : attributes.requests) {
       uint64_t id;
       if (req.std == ATTR_STD_NONE) {
-        id = scene->shader_manager->get_attribute_id(req.name);
+        id = scene.shader_manager->get_attribute_id(req.name);
       }
       else {
-        id = scene->shader_manager->get_attribute_id(req.std);
+        id = scene.shader_manager->get_attribute_id(req.std);
       }
 
       emit_attribute_mapping(attr_map, index, id, req);
@@ -244,21 +245,21 @@ void GeometryManager::update_svm_attributes(Device * /*unused*/,
     emit_attribute_map_terminator(attr_map, index, false, 0);
   }
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
-    Object *object = scene->objects[i];
-    AttributeRequestSet &attributes = object_attributes[i];
+  for (size_t i = 0; i < scene.objects.size(); i++) {
+    const Object *object = scene.objects[i];
+    const AttributeRequestSet &attributes = object_attributes[i];
 
     /* set object attributes */
     if (attributes.size() > 0) {
       size_t index = object->attr_map_offset;
 
-      for (AttributeRequest &req : attributes.requests) {
+      for (const AttributeRequest &req : attributes.requests) {
         uint64_t id;
         if (req.std == ATTR_STD_NONE) {
-          id = scene->shader_manager->get_attribute_id(req.name);
+          id = scene.shader_manager->get_attribute_id(req.name);
         }
         else {
-          id = scene->shader_manager->get_attribute_id(req.std);
+          id = scene.shader_manager->get_attribute_id(req.std);
         }
 
         emit_attribute_mapping(attr_map, index, id, req);
@@ -270,7 +271,7 @@ void GeometryManager::update_svm_attributes(Device * /*unused*/,
   }
 
   /* copy to device */
-  dscene->attributes_map.copy_to_device();
+  dscene.attributes_map.copy_to_device();
 }
 
 template<typename T> struct AttributeTableEntry {
@@ -306,18 +307,18 @@ template<typename T> struct AttributeTableEntry {
 
 class AttributeTableBuilder {
  public:
-  AttributeTableBuilder(DeviceScene *dscene)
-      : attr_float{dscene->attributes_float, 0, 0},
-        attr_float2{dscene->attributes_float2, 0, 0},
-        attr_float3{dscene->attributes_float3, 0, 0},
-        attr_float4{dscene->attributes_float4, 0, 0},
-        attr_uchar4{dscene->attributes_uchar4, 0, 0},
-        attr_normal{dscene->attributes_normal, 0, 0},
-        attr_quaternion{dscene->attributes_quaternion, 0, 0},
-        attr_spherical_harmonics_rest{dscene->attributes_spherical_harmonics_rest, 0, 0},
-        tri_verts{dscene->tri_verts, 0, 0},
-        curve_keys{dscene->curve_keys, 0, 0},
-        points{dscene->points, 0, 0}
+  AttributeTableBuilder(DeviceScene &dscene)
+      : attr_float{dscene.attributes_float, 0, 0},
+        attr_float2{dscene.attributes_float2, 0, 0},
+        attr_float3{dscene.attributes_float3, 0, 0},
+        attr_float4{dscene.attributes_float4, 0, 0},
+        attr_uchar4{dscene.attributes_uchar4, 0, 0},
+        attr_normal{dscene.attributes_normal, 0, 0},
+        attr_quaternion{dscene.attributes_quaternion, 0, 0},
+        attr_spherical_harmonics_rest{dscene.attributes_spherical_harmonics_rest, 0, 0},
+        tri_verts{dscene.tri_verts, 0, 0},
+        curve_keys{dscene.curve_keys, 0, 0},
+        points{dscene.points, 0, 0}
   {
   }
 
@@ -336,7 +337,7 @@ class AttributeTableBuilder {
   AttributeTableEntry<float4> points;
 
   void add(Geometry *geom,
-           Attribute *mattr,
+           const Attribute *mattr,
            AttributePrimitive prim,
            TypeDesc &type,
            AttributeDescriptor &desc)
@@ -350,7 +351,7 @@ class AttributeTableBuilder {
 
     /* For hair and pointcloud, pack combined position + radius as float4. */
     if (mattr->std == ATTR_STD_POSITION && (geom->is_hair() || geom->is_pointcloud())) {
-      add_position_radius(geom, mattr, type, desc);
+      add_position_radius(*geom, *mattr, type, desc);
       return;
     }
     if (mattr->std == ATTR_STD_RADIUS && (geom->is_hair() || geom->is_pointcloud())) {
@@ -364,7 +365,7 @@ class AttributeTableBuilder {
     type = mattr->type;
 
     /* Store attribute data in arrays, including possible motion steps. */
-    const size_t per_step = Attribute::element_size(geom, mattr->element, prim);
+    const size_t per_step = Attribute::element_size(*geom, mattr->element, prim);
     const int num_motion = mattr->motion.size();
 
     const AttributeElement &element = desc.element;
@@ -439,18 +440,18 @@ class AttributeTableBuilder {
     /* Primitive index is global, not per object, so we sneak a correction
      * for that in here. Vertex index is per object. */
     if (geom->is_mesh() || geom->is_volume()) {
-      Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
       if (element & ATTR_ELEMENT_FACE) {
-        offset -= mesh->prim_offset;
+        offset -= mesh.prim_offset;
       }
       else if (element & ATTR_ELEMENT_CORNER) {
-        offset -= 3 * mesh->prim_offset;
+        offset -= 3 * mesh.prim_offset;
       }
     }
     else if (geom->is_hair()) {
-      Hair *hair = static_cast<Hair *>(geom);
+      const Hair &hair = *static_cast<Hair *>(geom);
       if (element & ATTR_ELEMENT_CURVE) {
-        offset -= hair->prim_offset;
+        offset -= hair.prim_offset;
       }
     }
     else if (geom->is_pointcloud()) {
@@ -460,7 +461,7 @@ class AttributeTableBuilder {
     }
   }
 
-  void reserve(Geometry *geom, Attribute *mattr, AttributePrimitive prim)
+  void reserve(Geometry &geom, const Attribute *mattr, AttributePrimitive prim)
   {
     if (mattr == nullptr) {
       return;
@@ -506,19 +507,19 @@ class AttributeTableBuilder {
   }
 
   /* Pack combined position + radius for hair and point cloud. */
-  void add_position_radius(Geometry *geom,
-                           Attribute *attr_P,
+  void add_position_radius(const Geometry &geom,
+                           const Attribute &attr_P,
                            TypeDesc &type,
                            AttributeDescriptor &desc)
   {
-    Attribute *attr_R = geom->attributes.find(ATTR_STD_RADIUS);
-    const size_t base_size = attr_P->size;
-    const int steps = attr_P->has_motion() ? geom->get_motion_steps() : 1;
+    const Attribute *attr_R = geom.attributes.find(ATTR_STD_RADIUS);
+    const size_t base_size = attr_P.size;
+    const int steps = attr_P.has_motion() ? geom.get_motion_steps() : 1;
     const size_t total_size = base_size * steps;
 
     vector<float4> combined(total_size);
     for (int step = 0; step < steps; step++) {
-      const packed_float3 *P = attr_P->data<packed_float3>(step);
+      const packed_float3 *P = attr_P.data<packed_float3>(step);
       const float *R = attr_R->data<float>(step);
       const size_t dst_offset = size_t(step) * base_size;
       for (size_t i = 0; i < base_size; i++) {
@@ -526,25 +527,25 @@ class AttributeTableBuilder {
       }
     }
 
-    desc.element = attr_P->element;
+    desc.element = attr_P.element;
     type = TypeFloat4;
 
     int &offset = desc.offset;
-    const bool modified = attr_P->modified || attr_R->modified;
-    AttributeTableEntry<float4> &table = geom->is_hair() ? curve_keys : points;
+    const bool modified = attr_P.modified || attr_R->modified;
+    AttributeTableEntry<float4> &table = geom.is_hair() ? curve_keys : points;
     offset = table.add(combined.data(), total_size, modified);
 
     /* Pointcloud uses global primitive index. */
-    if (geom->is_pointcloud()) {
-      offset -= geom->prim_offset;
+    if (geom.is_pointcloud()) {
+      offset -= geom.prim_offset;
     }
   }
 
-  void reserve_position_radius(Geometry *geom, Attribute *attr_P)
+  void reserve_position_radius(const Geometry &geom, const Attribute &attr_P)
   {
-    const int steps = attr_P->has_motion() ? geom->get_motion_steps() : 1;
-    const size_t total_size = attr_P->size * steps;
-    AttributeTableEntry<float4> &table = geom->is_hair() ? curve_keys : points;
+    const int steps = attr_P.has_motion() ? geom.get_motion_steps() : 1;
+    const size_t total_size = attr_P.size * steps;
+    AttributeTableEntry<float4> &table = geom.is_hair() ? curve_keys : points;
     table.reserve(total_size);
   }
 
@@ -579,9 +580,9 @@ class AttributeTableBuilder {
   }
 };
 
-void GeometryManager::device_update_attributes(Device *device,
-                                               DeviceScene *dscene,
-                                               Scene *scene,
+void GeometryManager::device_update_attributes(Device &device,
+                                               DeviceScene &dscene,
+                                               Scene &scene,
                                                Progress &progress)
 {
   progress.set_status("Updating Mesh", "Computing attributes");
@@ -589,22 +590,22 @@ void GeometryManager::device_update_attributes(Device *device,
   /* gather per mesh requested attributes. as meshes may have multiple
    * shaders assigned, this merges the requested attributes that have
    * been set per shader by the shader manager */
-  vector<AttributeRequestSet> geom_attributes(scene->geometry.size());
+  vector<AttributeRequestSet> geom_attributes(scene.geometry.size());
   AttributeRequestSet global_attributes;
-  scene->need_global_attributes(global_attributes);
+  scene.need_global_attributes(global_attributes);
 
-  for (size_t i = 0; i < scene->geometry.size(); i++) {
-    Geometry *geom = scene->geometry[i];
+  for (size_t i = 0; i < scene.geometry.size(); i++) {
+    Geometry &geom = *scene.geometry[i];
 
-    geom->index = i;
+    geom.index = i;
     geom_attributes[i].add(global_attributes);
 
-    for (Node *node : geom->get_used_shaders()) {
-      Shader *shader = static_cast<Shader *>(node);
-      geom_attributes[i].add(shader->attributes);
+    for (Node *node : geom.get_used_shaders()) {
+      const Shader &shader = *static_cast<Shader *>(node);
+      geom_attributes[i].add(shader.attributes);
     }
 
-    for (const Attribute &attr : geom->attributes.attributes) {
+    for (const Attribute &attr : geom.attributes.attributes) {
       switch (attr.std) {
         case ATTR_STD_POSITION:
         case ATTR_STD_VERTEX_NORMAL:
@@ -615,8 +616,8 @@ void GeometryManager::device_update_attributes(Device *device,
         default:
           break;
       }
-      if (geom->is_pointcloud() &&
-          static_cast<PointCloud *>(geom)->get_render_as() == PointCloud::RENDER_AS_GSPLATS)
+      if (geom.is_pointcloud() &&
+          static_cast<PointCloud *>(&geom)->get_render_as() == PointCloud::RENDER_AS_GSPLATS)
       {
         switch (attr.std) {
           case ATTR_STD_GSPLAT_RADIANCE_BASE:
@@ -633,34 +634,34 @@ void GeometryManager::device_update_attributes(Device *device,
   }
 
   /* convert object attributes to use the same data structures as geometry ones */
-  vector<AttributeRequestSet> object_attributes(scene->objects.size());
+  vector<AttributeRequestSet> object_attributes(scene.objects.size());
   vector<AttributeSet> object_attribute_values;
 
-  object_attribute_values.reserve(scene->objects.size());
+  object_attribute_values.reserve(scene.objects.size());
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
-    Object *object = scene->objects[i];
-    Geometry *geom = object->geometry;
-    const size_t geom_idx = geom->index;
+  for (size_t i = 0; i < scene.objects.size(); i++) {
+    Object &object = *scene.objects[i];
+    Geometry &geom = *object.geometry;
+    const size_t geom_idx = geom.index;
 
-    assert(geom_idx < scene->geometry.size() && scene->geometry[geom_idx] == geom);
+    assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == &geom);
 
     object_attribute_values.push_back(AttributeSet(geom, ATTR_PRIM_GEOMETRY));
 
-    AttributeRequestSet &geom_requests = geom_attributes[geom_idx];
+    const AttributeRequestSet &geom_requests = geom_attributes[geom_idx];
     AttributeRequestSet &attributes = object_attributes[i];
     AttributeSet &values = object_attribute_values[i];
 
-    for (size_t j = 0; j < object->attributes.size(); j++) {
-      const ParamValue &param = object->attributes[j];
+    for (size_t j = 0; j < object.attributes.size(); j++) {
+      const ParamValue &param = object.attributes[j];
 
       /* add attributes that are requested and not already handled by the mesh */
-      if (geom_requests.find(param.name()) && !geom->attributes.find(param.name())) {
+      if (geom_requests.find(param.name()) && !geom.attributes.find(param.name())) {
         attributes.add(param.name());
 
-        Attribute *attr = values.add(param.name(), param.type(), ATTR_ELEMENT_OBJECT);
-        assert(param.nvalues() == attr->size);
-        memcpy(attr->data_for_write(), param.data(), param.datasize());
+        Attribute &attr = *values.add(param.name(), param.type(), ATTR_ELEMENT_OBJECT);
+        assert(param.nvalues() == attr.size);
+        memcpy(attr.data_for_write(), param.data(), param.datasize());
       }
     }
   }
@@ -674,20 +675,20 @@ void GeometryManager::device_update_attributes(Device *device,
    */
   AttributeTableBuilder builder(dscene);
 
-  for (size_t i = 0; i < scene->geometry.size(); i++) {
-    Geometry *geom = scene->geometry[i];
-    AttributeRequestSet &attributes = geom_attributes[i];
+  for (size_t i = 0; i < scene.geometry.size(); i++) {
+    Geometry &geom = *scene.geometry[i];
+    const AttributeRequestSet &attributes = geom_attributes[i];
     unordered_set<const Attribute *> reserved;
-    for (AttributeRequest &req : attributes.requests) {
-      Attribute *attr = geom->attributes.find(req);
+    for (const AttributeRequest &req : attributes.requests) {
+      const Attribute *attr = geom.attributes.find(req);
       if (attr && !reserved.insert(attr).second) {
         /* Store attribute requested in different ways once. */
         continue;
       }
-      if (attr && (geom->is_hair() || geom->is_pointcloud())) {
+      if (attr && (geom.is_hair() || geom.is_pointcloud())) {
         /* Special cases for packed position + radius. */
         if (attr->std == ATTR_STD_POSITION) {
-          builder.reserve_position_radius(geom, attr);
+          builder.reserve_position_radius(geom, *attr);
           continue;
         }
         if (attr->std == ATTR_STD_RADIUS) {
@@ -698,11 +699,11 @@ void GeometryManager::device_update_attributes(Device *device,
     }
   }
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
-    Object *object = scene->objects[i];
+  for (size_t i = 0; i < scene.objects.size(); i++) {
+    Object *object = scene.objects[i];
 
-    for (Attribute &attr : object_attribute_values[i].attributes) {
-      builder.reserve(object->geometry, &attr, ATTR_PRIM_GEOMETRY);
+    for (const Attribute &attr : object_attribute_values[i].attributes) {
+      builder.reserve(*object->geometry, &attr, ATTR_PRIM_GEOMETRY);
     }
   }
 
@@ -710,25 +711,25 @@ void GeometryManager::device_update_attributes(Device *device,
 
   /* The order of those flags needs to match that of AttrKernelDataType. */
   const bool attributes_need_realloc[int(AttrKernelDataType::NUM)] = {
-      dscene->attributes_float.need_realloc(),
-      dscene->attributes_float2.need_realloc(),
-      dscene->attributes_float3.need_realloc(),
-      dscene->attributes_float4.need_realloc(),
-      dscene->attributes_uchar4.need_realloc(),
-      dscene->attributes_normal.need_realloc(),
-      dscene->attributes_quaternion.need_realloc(),
-      dscene->attributes_spherical_harmonics_rest.need_realloc(),
+      dscene.attributes_float.need_realloc(),
+      dscene.attributes_float2.need_realloc(),
+      dscene.attributes_float3.need_realloc(),
+      dscene.attributes_float4.need_realloc(),
+      dscene.attributes_uchar4.need_realloc(),
+      dscene.attributes_normal.need_realloc(),
+      dscene.attributes_quaternion.need_realloc(),
+      dscene.attributes_spherical_harmonics_rest.need_realloc(),
   };
 
   /* Fill in attributes. */
-  for (size_t i = 0; i < scene->geometry.size(); i++) {
-    Geometry *geom = scene->geometry[i];
+  for (size_t i = 0; i < scene.geometry.size(); i++) {
+    Geometry &geom = *scene.geometry[i];
     AttributeRequestSet &attributes = geom_attributes[i];
 
     unordered_map<const Attribute *, const AttributeRequest *> added;
 
     for (AttributeRequest &req : attributes.requests) {
-      Attribute *attr = geom->attributes.find(req);
+      Attribute *attr = geom.attributes.find(req);
 
       if (attr) {
         const auto it = added.find(attr);
@@ -744,7 +745,7 @@ void GeometryManager::device_update_attributes(Device *device,
         attr->modified |= attributes_need_realloc[int(Attribute::kernel_type(*attr))];
       }
 
-      builder.add(geom, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
+      builder.add(&geom, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
 
       if (progress.get_cancel()) {
         return;
@@ -752,10 +753,10 @@ void GeometryManager::device_update_attributes(Device *device,
     }
   }
 
-  for (size_t i = 0; i < scene->objects.size(); i++) {
-    Object *object = scene->objects[i];
+  for (size_t i = 0; i < scene.objects.size(); i++) {
+    Object *object = scene.objects[i];
     AttributeRequestSet &attributes = object_attributes[i];
-    AttributeSet &values = object_attribute_values[i];
+    const AttributeSet &values = object_attribute_values[i];
 
     unordered_map<const Attribute *, const AttributeRequest *> added;
 
@@ -784,7 +785,7 @@ void GeometryManager::device_update_attributes(Device *device,
   }
 
   /* create attribute lookup maps */
-  if (scene->shader_manager->use_osl()) {
+  if (scene.shader_manager->use_osl()) {
     update_osl_globals(device, scene);
   }
 
@@ -805,7 +806,7 @@ void GeometryManager::device_update_attributes(Device *device,
 
   /* After mesh attributes and patch tables have been copied to device memory,
    * we need to update offsets in the objects. */
-  scene->object_manager->device_update_geom_offsets(device, dscene, scene);
+  scene.object_manager->device_update_geom_offsets(device, dscene, scene);
 }
 
 CCL_NAMESPACE_END

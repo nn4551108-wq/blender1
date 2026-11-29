@@ -17,7 +17,7 @@ ccl_device float3 phase_sample_direction(const float3 D, const float cos_theta, 
 
   float3 T;
   float3 B;
-  make_orthonormals(D, &T, &B);
+  make_orthonormals(D, T, B);
   return to_global(dir, T, B, D);
 }
 
@@ -36,7 +36,7 @@ ccl_device float phase_henyey_greenstein(const float cos_theta, const float g)
 ccl_device float3 phase_henyey_greenstein_sample(const float3 D,
                                                  const float g,
                                                  const float2 rand,
-                                                 ccl_private float *pdf)
+                                                 ccl_private float &pdf)
 {
   float cos_theta = 1 - 2 * rand.x;
   if (fabsf(g) >= 1e-3f) {
@@ -44,7 +44,7 @@ ccl_device float3 phase_henyey_greenstein_sample(const float3 D,
     cos_theta = (1 + sqr(g) - sqr(k)) / (2 * g);
   }
 
-  *pdf = phase_henyey_greenstein(cos_theta, g);
+  pdf = phase_henyey_greenstein(cos_theta, g);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -57,14 +57,14 @@ ccl_device float phase_rayleigh(const float cos_theta)
   return (0.1875f * M_1_PI_F) * (1.0f + sqr(cos_theta));
 }
 
-ccl_device float3 phase_rayleigh_sample(const float3 D, const float2 rand, ccl_private float *pdf)
+ccl_device float3 phase_rayleigh_sample(const float3 D, const float2 rand, ccl_private float &pdf)
 {
   const float a = 2 - 4 * rand.x;
   /* Metal doesn't have cbrtf, but since we compute u - 1/u anyways, we can just as well
    * use the inverse cube root for which there is a simple Quake-style fast implementation. */
   const float inv_u = -fast_inv_cbrtf(sqrtf(1 + sqr(a)) + a);
   const float cos_theta = 1 / inv_u - inv_u;
-  *pdf = phase_rayleigh(cos_theta);
+  pdf = phase_rayleigh(cos_theta);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -127,7 +127,7 @@ ccl_device float phase_draine_sample_cos(const float g, const float alpha, const
 }
 
 ccl_device float3 phase_draine_sample(
-    const float3 D, const float g, float alpha, const float2 rand, ccl_private float *pdf)
+    const float3 D, const float g, float alpha, const float2 rand, ccl_private float &pdf)
 {
   /* Check special cases. */
   if (fabsf(g) < 1e-3f && alpha > 0.999f) {
@@ -138,7 +138,7 @@ ccl_device float3 phase_draine_sample(
   }
 
   const float cos_theta = phase_draine_sample_cos(g, alpha, rand.x);
-  *pdf = phase_draine(cos_theta, g, alpha);
+  pdf = phase_draine(cos_theta, g, alpha);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -249,10 +249,10 @@ ccl_device float phase_fournier_forand_newton(const float rand, const float3 coe
 ccl_device float3 phase_fournier_forand_sample(const float3 D,
                                                const float3 coeffs,
                                                const float2 rand,
-                                               ccl_private float *pdf)
+                                               ccl_private float &pdf)
 {
   const float cos_theta = phase_fournier_forand_newton(rand.x, coeffs);
-  *pdf = phase_fournier_forand(cos_theta, coeffs);
+  pdf = phase_fournier_forand(cos_theta, coeffs);
 
   return phase_sample_direction(D, cos_theta, rand.y);
 }
@@ -265,45 +265,45 @@ ccl_device float3 phase_fournier_forand_sample(const float3 D,
  * function is a mixture of Henyey-Greenstein and Rayleigh.
  */
 ccl_device void phase_mie_fitted_parameters(float d,
-                                            ccl_private float *g_HG,
-                                            ccl_private float *g_D,
-                                            ccl_private float *alpha,
-                                            ccl_private float *w)
+                                            ccl_private float &g_HG,
+                                            ccl_private float &g_D,
+                                            ccl_private float &alpha,
+                                            ccl_private float &w)
 {
   d = fmaxf(d, 0.0f);
   if (d <= 0.1f) {
     /* Eq (11 - 14). */
-    *g_HG = 13.8f * sqr(d);
-    *g_D = 1.1456f * d * fast_sinf(9.29044f * d);
-    *alpha = 250.0f;
-    *w = 0.252977f - 312.983f * powf(d, 4.3f);
+    g_HG = 13.8f * sqr(d);
+    g_D = 1.1456f * d * fast_sinf(9.29044f * d);
+    alpha = 250.0f;
+    w = 0.252977f - 312.983f * powf(d, 4.3f);
   }
   else if (d < 1.5f) {
     /* Eq (15 - 18). */
     const float log_d = fast_logf(d);
-    *g_HG = 0.862f - 0.143f * sqr(log_d);
+    g_HG = 0.862f - 0.143f * sqr(log_d);
     const float a = (log_d - 0.238604f) * (log_d + 1.00667f);
     const float b = 0.507522f - 0.15677f * log_d;
     const float c = 1.19692f * fast_cosf(a / b) + 1.37932f * log_d + 0.0625835f;
-    *g_D = 0.379685f * fast_cosf(c) + 0.344213f;
-    *alpha = 250.0f;
-    *w = 0.146209f * fast_cosf(3.38707f * log_d + 2.11193f) + 0.316072f + 0.0778917f * log_d;
+    g_D = 0.379685f * fast_cosf(c) + 0.344213f;
+    alpha = 250.0f;
+    w = 0.146209f * fast_cosf(3.38707f * log_d + 2.11193f) + 0.316072f + 0.0778917f * log_d;
   }
   else if (d < 5.0f) {
     /* Eq (19 - 22). */
     const float log_d = fast_logf(d);
-    *g_HG = 0.0604931f * fast_logf(log_d) + 0.940256f;
-    *g_D = 0.500411f - (0.081287f / (-2.0f * log_d + fast_tanf(log_d) + 1.27551f));
-    *alpha = 7.30354f * log_d + 6.31675f;
+    g_HG = 0.0604931f * fast_logf(log_d) + 0.940256f;
+    g_D = 0.500411f - (0.081287f / (-2.0f * log_d + fast_tanf(log_d) + 1.27551f));
+    alpha = 7.30354f * log_d + 6.31675f;
     const float temp = fast_cosf(5.68947f * (fast_logf(log_d) - 0.0292149f));
-    *w = 0.026914f * (log_d - temp) + 0.3764f;
+    w = 0.026914f * (log_d - temp) + 0.3764f;
   }
   else {
     /* Eq (7 - 10). */
-    *g_HG = fast_expf(-0.0990567f / (d - 1.67154f));
-    *g_D = fast_expf(-2.20679f / (d + 3.91029f) - 0.428934f);
-    *alpha = fast_expf(3.62489f - 8.29288f / (d + 5.52825f));
-    *w = fast_expf(-0.599085f / (d - 0.641583f) - 0.665888f);
+    g_HG = fast_expf(-0.0990567f / (d - 1.67154f));
+    g_D = fast_expf(-2.20679f / (d + 3.91029f) - 0.428934f);
+    alpha = fast_expf(3.62489f - 8.29288f / (d + 5.52825f));
+    w = fast_expf(-0.599085f / (d - 0.641583f) - 0.665888f);
   }
 }
 
