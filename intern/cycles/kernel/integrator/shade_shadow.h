@@ -109,7 +109,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
   /* Evaluate shader. */
   if (!(shadow_sd.shader_flag & SD_HAS_ONLY_VOLUME)) {
     surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW>(
-        kg, state, &shadow_sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
+        kg, state, shadow_sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
     if (shadow_sd.runtime_flag & SR_CACHE_MISS) {
       /* Store resume state at current hit. */
       INTEGRATOR_STATE_WRITE(state, shadow_path, packed_num_hits) = shadow_num_hits_pack(

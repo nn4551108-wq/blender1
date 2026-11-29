@@ -194,7 +194,7 @@ bool HIPDevice::check_peer_access(Device *peer_device)
   return true;
 }
 
-bool HIPDevice::use_adaptive_compilation()
+bool HIPDevice::use_adaptive_compilation() const
 {
   return DebugFlags().hip.adaptive_compile;
 }

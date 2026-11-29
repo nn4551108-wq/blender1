@@ -216,7 +216,7 @@ bool CUDADevice::check_peer_access(Device *peer_device)
   return true;
 }
 
-bool CUDADevice::use_adaptive_compilation()
+bool CUDADevice::use_adaptive_compilation() const
 {
   return DebugFlags().cuda.adaptive_compile;
 }

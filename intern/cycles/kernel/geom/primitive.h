@@ -67,7 +67,7 @@ ccl_device void primitive_normal_set_undisplaced(KernelGlobals kg,
   float3 N;
 
   if (sd.shader & SHADER_SMOOTH_NORMAL) {
-    const AttributeDescriptor ndesc = find_attribute(kg, &sd, ATTR_STD_NORMAL_UNDISPLACED);
+    const AttributeDescriptor ndesc = find_attribute(kg, sd, ATTR_STD_NORMAL_UNDISPLACED);
     if (!is_attribute_found(ndesc)) {
       return;
     }
@@ -110,7 +110,7 @@ ccl_device_inline T primitive_volume_attribute(KernelGlobals kg,
 
 ccl_device_forceinline float3 primitive_uv(KernelGlobals kg, const ccl_private ShaderData &sd)
 {
-  const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_UV);
+  const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_UV);
 
   if (!is_attribute_found(desc)) {
     return make_float3(0.0f, 0.0f, 0.0f);
@@ -128,8 +128,8 @@ ccl_device bool primitive_ptex(KernelGlobals kg,
                                ccl_private int *face_id)
 {
   /* storing ptex data as attributes is not memory efficient but simple for tests */
-  const AttributeDescriptor desc_face_id = find_attribute(kg, &sd, ATTR_STD_PTEX_FACE_ID);
-  const AttributeDescriptor desc_uv = find_attribute(kg, &sd, ATTR_STD_PTEX_UV);
+  const AttributeDescriptor desc_face_id = find_attribute(kg, sd, ATTR_STD_PTEX_FACE_ID);
+  const AttributeDescriptor desc_uv = find_attribute(kg, sd, ATTR_STD_PTEX_UV);
 
   if (!is_attribute_found(desc_face_id) || !is_attribute_found(desc_uv)) {
     return false;
@@ -160,7 +160,7 @@ ccl_device Float3Type primitive_tangent(KernelGlobals kg, ccl_private const Shad
 #endif
 
   /* try to create spherical tangent from generated coordinates */
-  const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_GENERATED);
+  const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_GENERATED);
 
   if (is_attribute_found(desc)) {
     if constexpr (is_dual_v<Float3Type>) {

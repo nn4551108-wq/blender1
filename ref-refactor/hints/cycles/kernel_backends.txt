@@ -15,3 +15,5 @@ convert ccl::object_get_transform:sd ref  # sd is dereferenced unconditionally
 convert ccl::object_get_inverse_transform:sd ref  # sd is dereferenced unconditionally
 convert ccl::object_position_transform:sd ref  # sd is dereferenced unconditionally
 convert ccl::primitive_surface_attribute:sd ref  # sd is dereferenced unconditionally
+convert ccl::dPdx:sd ref  # dPdx in osl/camera.h is a variable, not a call; callers pass the non-null sd
+convert ccl::dPdy:sd ref  # dPdy in osl/camera.h is a variable, not a call; callers pass the non-null sd

@@ -224,7 +224,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
 
       /* Set position state as if undisplaced. */
       if (sd.shader_flag & SD_HAS_DISPLACEMENT) {
-        const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_POSITION_UNDISPLACED);
+        const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POSITION_UNDISPLACED);
         kernel_assert(is_attribute_found(desc));
 
         dual3 P = primitive_surface_attribute<dual3>(kg, sd, desc);

@@ -1143,7 +1143,7 @@ ccl_device
       const float alpha = stack_load(stack, hdata.offset);
       const float ior = stack_load(stack, hdata.ior);
 
-      const AttributeDescriptor attr_descr_random = find_attribute(kg, &sd, hdata.attr_random);
+      const AttributeDescriptor attr_descr_random = find_attribute(kg, sd, hdata.attr_random);
       float random = 0.0f;
       if (is_attribute_found(attr_descr_random)) {
         random = primitive_surface_attribute<float>(kg, sd, attr_descr_random);
@@ -1272,7 +1272,7 @@ ccl_device
           if (bsdf->aspect_ratio != 1.0f) {
             /* Align ellipse major axis with the curve normal direction. */
             const AttributeDescriptor attr_descr_normal = find_attribute(
-                kg, &sd, hdata.attr_normal);
+                kg, sd, hdata.attr_normal);
             bsdf->N = curve_attribute<float3>(kg, sd, attr_descr_normal);
           }
 
@@ -1559,7 +1559,7 @@ ccl_device_noinline void svm_node_principled_volume(
 
   if (density > 0.0f) {
     /* Density and color attribute lookup if available. */
-    const AttributeDescriptor attr_density = find_attribute(kg, &sd, node.attr_density);
+    const AttributeDescriptor attr_density = find_attribute(kg, sd, node.attr_density);
     if (is_attribute_found(attr_density)) {
       primitive_density = primitive_volume_attribute<float>(kg, &sd, attr_density, true);
       density = fmaxf(density * primitive_density, 0.0f);
@@ -1570,7 +1570,7 @@ ccl_device_noinline void svm_node_principled_volume(
     /* Compute scattering color. */
     Spectrum color = closure_weight;
 
-    const AttributeDescriptor attr_color = find_attribute(kg, &sd, node.attr_color);
+    const AttributeDescriptor attr_color = find_attribute(kg, sd, node.attr_color);
     if (is_attribute_found(attr_color)) {
       color *= rgb_to_spectrum(primitive_volume_attribute<float3>(kg, &sd, attr_color, true));
     }
@@ -1613,7 +1613,7 @@ ccl_device_noinline void svm_node_principled_volume(
     float T = stack_load(stack, node.temperature);
 
     /* Add flame temperature from attribute if available. */
-    const AttributeDescriptor attr_temperature = find_attribute(kg, &sd, node.attr_temperature);
+    const AttributeDescriptor attr_temperature = find_attribute(kg, sd, node.attr_temperature);
     if (is_attribute_found(attr_temperature)) {
       const float temperature = primitive_volume_attribute<float>(kg, &sd, attr_temperature, true);
       T *= fmaxf(temperature, 0.0f);

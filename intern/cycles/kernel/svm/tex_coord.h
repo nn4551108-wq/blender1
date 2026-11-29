@@ -243,8 +243,8 @@ ccl_device_noinline void svm_node_normal_map(KernelGlobals kg,
     }
 
     /* first try to get tangent attribute */
-    const AttributeDescriptor attr = find_attribute(kg, &sd, node.attr);
-    const AttributeDescriptor attr_sign = find_attribute(kg, &sd, node.attr_sign);
+    const AttributeDescriptor attr = find_attribute(kg, sd, node.attr);
+    const AttributeDescriptor attr_sign = find_attribute(kg, sd, node.attr_sign);
 
     if (!is_attribute_found(attr) || !is_attribute_found(attr_sign)) {
       /* Fall back to unperturbed normal. */
@@ -347,7 +347,7 @@ ccl_device_noinline void svm_node_tangent(KernelGlobals kg,
                                           ccl_private float *stack,
                                           const ccl_global SVMNodeTangent &ccl_restrict node)
 {
-  const AttributeDescriptor desc = find_attribute(kg, &sd, node.attr);
+  const AttributeDescriptor desc = find_attribute(kg, sd, node.attr);
 
   Float3Type tangent;
   if (node.direction_type == NODE_TANGENT_UVMAP) {

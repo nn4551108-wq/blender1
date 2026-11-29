@@ -31,7 +31,7 @@ ccl_device_noinline void svm_node_enter_bump_eval(KernelGlobals kg,
   stack_store_float(stack, offset + 3, sd.dP);
 
   /* Set position as if undisplaced. */
-  const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_POSITION_UNDISPLACED);
+  const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POSITION_UNDISPLACED);
   if (is_attribute_found(desc)) {
     dual3 attr = primitive_surface_attribute<dual3>(kg, sd, desc);
     object_position_transform(kg, sd, attr);

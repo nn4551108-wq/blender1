@@ -222,14 +222,14 @@ ccl_device_inline float4 svm_node_get_data_float4(KernelGlobals kg, const int of
 
 /* Shading Helpers */
 
-ccl_device_forceinline float3 dPdx(const ccl_private ShaderData *sd)
+ccl_device_forceinline float3 dPdx(const ccl_private ShaderData &sd)
 {
-  return sd->dPdu * sd->du.dx + sd->dPdv * sd->dv.dx;
+  return sd.dPdu * sd.du.dx + sd.dPdv * sd.dv.dx;
 }
 
-ccl_device_forceinline float3 dPdy(const ccl_private ShaderData *sd)
+ccl_device_forceinline float3 dPdy(const ccl_private ShaderData &sd)
 {
-  return sd->dPdu * sd->du.dy + sd->dPdv * sd->dv.dy;
+  return sd.dPdu * sd.du.dy + sd.dPdv * sd.dv.dy;
 }
 
 /* Shading position, returns Float3Type = float3 (no derivatives) or dual3 (with derivatives). */
@@ -239,8 +239,8 @@ ccl_device_inline Float3Type shading_position(const ccl_private ShaderData &sd)
 {
   if constexpr (is_dual_v<Float3Type>) {
     dual3 P(sd.P);
-    P.dx = dPdx(&sd);
-    P.dy = dPdy(&sd);
+    P.dx = dPdx(sd);
+    P.dy = dPdy(sd);
     return P;
   }
   else {

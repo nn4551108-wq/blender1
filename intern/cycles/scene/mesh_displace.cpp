@@ -16,27 +16,27 @@
 CCL_NAMESPACE_BEGIN
 
 /* Fill in coordinates for mesh displacement shader evaluation on device. */
-static int fill_shader_input(const Scene *scene,
-                             const Mesh *mesh,
+static int fill_shader_input(const Scene &scene,
+                             const Mesh &mesh,
                              const size_t object_index,
                              device_vector<KernelShaderEvalInput> &d_input)
 {
   int d_input_size = 0;
   KernelShaderEvalInput *d_input_data = d_input.data();
 
-  const array<int> &mesh_shaders = mesh->get_shader();
-  const array<Node *> &mesh_used_shaders = mesh->get_used_shaders();
-  const int num_verts = mesh->num_verts();
+  const array<int> &mesh_shaders = mesh.get_shader();
+  const array<Node *> &mesh_used_shaders = mesh.get_used_shaders();
+  const int num_verts = mesh.num_verts();
 
   vector<bool> done(num_verts, false);
 
-  const int num_triangles = mesh->num_triangles();
+  const int num_triangles = mesh.num_triangles();
   for (int i = 0; i < num_triangles; i++) {
-    const Mesh::Triangle t = mesh->get_triangle(i);
+    const Mesh::Triangle t = mesh.get_triangle(i);
     const int shader_index = mesh_shaders[i];
     const Shader *shader = (shader_index < mesh_used_shaders.size()) ?
                                static_cast<Shader *>(mesh_used_shaders[shader_index]) :
-                               scene->default_surface;
+                               scene.default_surface;
 
     if (!shader->has_displacement || shader->get_displacement_method() == DISPLACE_BUMP) {
       continue;
@@ -51,7 +51,7 @@ static int fill_shader_input(const Scene *scene,
 
       /* set up object, primitive and barycentric coordinates */
       const int object = object_index;
-      const int prim = mesh->prim_offset + i;
+      const int prim = mesh.prim_offset + i;
       float u;
       float v;
 
@@ -400,7 +400,7 @@ bool GeometryManager::displace(Device &device,
           num_verts,
           3,
           [&scene, &mesh, object_index](device_vector<KernelShaderEvalInput> &d_input) {
-            return fill_shader_input(&scene, &mesh, object_index, d_input);
+            return fill_shader_input(scene, mesh, object_index, d_input);
           },
           [&scene, &mesh](const device_vector<float> &d_output) {
             read_shader_output(scene, mesh, d_output);

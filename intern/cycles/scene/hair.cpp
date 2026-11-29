@@ -460,22 +460,22 @@ PrimitiveType Hair::primitive_type() const
 }
 
 /* Fill in coordinates for curve transparency shader evaluation on device. */
-static int fill_shader_input(const Hair *hair,
+static int fill_shader_input(const Hair &hair,
                              const size_t object_index,
                              device_vector<KernelShaderEvalInput> &d_input)
 {
   int d_input_size = 0;
   KernelShaderEvalInput *d_input_data = d_input.data();
 
-  const int num_curves = hair->num_curves();
+  const int num_curves = hair.num_curves();
   for (int i = 0; i < num_curves; i++) {
-    const Hair::Curve curve = hair->get_curve(i);
+    const Hair::Curve curve = hair.get_curve(i);
     const int num_segments = curve.num_segments();
 
     for (int j = 0; j < num_segments + 1; j++) {
       KernelShaderEvalInput in;
       in.object = object_index;
-      in.prim = hair->prim_offset + i;
+      in.prim = hair.prim_offset + i;
       in.u = (j < num_segments) ? 0.0f : 1.0f;
       in.v = (j < num_segments) ? __int_as_float(j) : __int_as_float(j - 1);
       d_input_data[d_input_size++] = in;
@@ -583,7 +583,7 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
       num_keys(),
       1,
       [this, object_index](device_vector<KernelShaderEvalInput> &d_input) {
-        return fill_shader_input(this, object_index, d_input);
+        return fill_shader_input(*this, object_index, d_input);
       },
       [attr_data, &is_fully_opaque](const device_vector<float> &d_output) {
         read_shader_output(attr_data, is_fully_opaque, d_output);

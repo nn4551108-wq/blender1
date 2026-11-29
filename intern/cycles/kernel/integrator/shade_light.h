@@ -215,7 +215,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   /* No proper path flag, we're evaluating this for all closures. that's
    * weak but we'd have to do multiple evaluations otherwise. */
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
-      kg, state, &emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
+      kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
 
   if (emission_sd.runtime_flag & SR_CACHE_MISS) {
     return SHADER_EVAL_CACHE_MISS;

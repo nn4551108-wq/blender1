@@ -182,7 +182,7 @@ class DeviceQueue {
   /* Device this queue has been created for. */
   Device *device = nullptr;
 
-  virtual void *native_queue()
+  virtual void *native_queue() const
   {
     return nullptr;
   }

@@ -1253,14 +1253,14 @@ ccl_device Spectrum surface_shader_apply_holdout(ccl_private ShaderData &sd)
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device void surface_shader_eval(KernelGlobals kg,
                                     ConstIntegratorGenericState state,
-                                    ccl_private ShaderData *ccl_restrict sd,
+                                    ccl_private ShaderData &ccl_restrict sd,
                                     ccl_global float *ccl_restrict buffer,
                                     const PathRayVisibility path_visibility,
                                     const uint32_t path_flag,
                                     bool use_caustics_storage = false)
 {
   /* Initialize additional RNG for BSDFs and image textures. */
-  sd->lcg_state = integrator_state_lcg_init(state, 0xb4bc3953);
+  sd.lcg_state = integrator_state_lcg_init(state, 0xb4bc3953);
 
   /* If path is being terminated, we are tracing a shadow ray or evaluating
    * emission, then we don't need to store closures. The emission and shadow
@@ -1275,27 +1275,27 @@ ccl_device void surface_shader_eval(KernelGlobals kg,
     max_closures = use_caustics_storage ? CAUSTICS_MAX_CLOSURE : kernel_data.max_closures;
   }
 
-  sd->num_closure = 0;
-  sd->num_closure_left = max_closures;
-  sd->closure_transparent_extinction = zero_spectrum();
+  sd.num_closure = 0;
+  sd.num_closure_left = max_closures;
+  sd.closure_transparent_extinction = zero_spectrum();
 
 #ifdef __OSL__
   if (kernel_data.kernel_features & KERNEL_FEATURE_OSL_SHADING) {
-    osl_eval_nodes<SHADER_TYPE_SURFACE>(kg, state, *sd, path_visibility, path_flag);
+    osl_eval_nodes<SHADER_TYPE_SURFACE>(kg, state, sd, path_visibility, path_flag);
   }
   else
 #endif
   {
 #ifdef __SVM__
     svm_eval_nodes<node_feature_mask, SHADER_TYPE_SURFACE>(
-        kg, state, *sd, buffer, path_visibility, path_flag);
+        kg, state, sd, buffer, path_visibility, path_flag);
 #else
-    if (sd->object == OBJECT_NONE) {
-      sd->closure_emission_background = make_spectrum(0.8f);
-      sd->runtime_flag |= SR_EMISSION;
+    if (sd.object == OBJECT_NONE) {
+      sd.closure_emission_background = make_spectrum(0.8f);
+      sd.runtime_flag |= SR_EMISSION;
     }
     else {
-      bsdf_diffuse_setup(*sd, sd->N, make_spectrum(0.8f));
+      bsdf_diffuse_setup(sd, sd.N, make_spectrum(0.8f));
     }
 #endif
   }

@@ -89,7 +89,7 @@ ccl_device void kernel_background_evaluate(KernelGlobals kg,
   const uint32_t path_flag = PATH_RAY_EMISSION | PATH_RAY_IMPORTANCE_BAKE;
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT &
                       ~(KERNEL_FEATURE_NODE_RAYTRACE | KERNEL_FEATURE_NODE_LIGHT_PATH)>(
-      kg, state, &sd, nullptr, PATH_RAY_VISIBILITY_NONE, path_flag);
+      kg, state, sd, nullptr, PATH_RAY_VISIBILITY_NONE, path_flag);
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;
   }
@@ -131,7 +131,7 @@ ccl_device void kernel_curve_shadow_transparency_evaluate(
   ConstIntegratorBakeState state;
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW &
                       ~(KERNEL_FEATURE_NODE_RAYTRACE | KERNEL_FEATURE_NODE_LIGHT_PATH)>(
-      kg, state, &sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
+      kg, state, sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
 
   if (sd.runtime_flag & SR_CACHE_MISS) {
     *cache_miss = true;

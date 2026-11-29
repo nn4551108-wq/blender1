@@ -105,10 +105,10 @@ ccl_device_inline AttributeDescriptor find_attribute(KernelGlobals kg,
 }
 
 ccl_device_inline AttributeDescriptor find_attribute(KernelGlobals kg,
-                                                     const ccl_private ShaderData *sd,
+                                                     const ccl_private ShaderData &sd,
                                                      const uint64_t id)
 {
-  return find_attribute(kg, sd->object, sd->prim, id);
+  return find_attribute(kg, sd.object, sd.prim, id);
 }
 
 /* Templated functions to read from the attribute data */

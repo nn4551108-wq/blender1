@@ -368,7 +368,7 @@ ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
     return;
   }
 
-  const AttributeDescriptor v_desc = find_attribute(kg, &sd, ATTR_STD_VOLUME_VELOCITY);
+  const AttributeDescriptor v_desc = find_attribute(kg, sd, ATTR_STD_VOLUME_VELOCITY);
   kernel_assert(is_attribute_found(v_desc));
 
   const float3 P = sd.P;

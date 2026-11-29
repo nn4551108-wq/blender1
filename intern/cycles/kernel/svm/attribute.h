@@ -29,7 +29,7 @@ ccl_device AttributeDescriptor svm_node_attr_init(KernelGlobals kg,
   AttributeDescriptor desc;
 
   if (sd.object != OBJECT_NONE) {
-    desc = find_attribute(kg, &sd, node.attr);
+    desc = find_attribute(kg, sd, node.attr);
     if (!is_attribute_found(desc)) {
       desc = attribute_not_found();
       desc.type = (NodeAttributeType)node.output_type;

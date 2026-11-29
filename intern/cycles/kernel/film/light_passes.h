@@ -124,25 +124,25 @@ ccl_device_inline Spectrum bsdf_eval_pass_glossy_weight(const ccl_private BsdfEv
  * impact of clamping on other contributions. */
 
 ccl_device_forceinline void film_clamp_light(KernelGlobals kg,
-                                             ccl_private Spectrum *L,
+                                             ccl_private Spectrum &L,
                                              const int bounce)
 {
 #ifdef __KERNEL_DEBUG_NAN__
-  if (!isfinite_safe(*L)) {
+  if (!isfinite_safe(L)) {
     kernel_assert(!"Cycles sample with non-finite value detected");
   }
 #endif
   /* Make sure all components are finite, allowing the contribution to be usable by adaptive
    * sampling convergence check, but also to make it so render result never causes issues with
    * post-processing. */
-  *L = ensure_finite(*L);
+  L = ensure_finite(L);
 
 #ifdef __CLAMP_SAMPLE__
   const float limit = (bounce > 0) ? kernel_data.integrator.sample_clamp_indirect :
                                      kernel_data.integrator.sample_clamp_direct;
-  const float sum = reduce_add(fabs(*L));
+  const float sum = reduce_add(fabs(L));
   if (sum > limit) {
-    *L *= limit / sum;
+    L *= limit / sum;
   }
 #endif
 }
@@ -492,7 +492,7 @@ ccl_device_inline void film_write_direct_light(KernelGlobals kg,
 {
   /* The throughput for shadow paths already contains the light shader evaluation. */
   Spectrum contribution = INTEGRATOR_STATE(state, shadow_path, throughput);
-  film_clamp_light(kg, &contribution, INTEGRATOR_STATE(state, shadow_path, bounce));
+  film_clamp_light(kg, contribution, INTEGRATOR_STATE(state, shadow_path, bounce));
 
   ccl_global float *buffer = film_pass_pixel_render_buffer_shadow(kg, state, render_buffer);
 
@@ -635,7 +635,7 @@ ccl_device_inline void film_write_background(KernelGlobals kg,
                                              ccl_global float *ccl_restrict render_buffer)
 {
   Spectrum contribution = INTEGRATOR_STATE(state, path, throughput) * L;
-  film_clamp_light(kg, &contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
+  film_clamp_light(kg, contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
 
   ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
@@ -665,7 +665,7 @@ ccl_device_inline void film_write_volume_emission(KernelGlobals kg,
                                                   const int lightgroup = LIGHTGROUP_NONE)
 {
   Spectrum contribution = L;
-  film_clamp_light(kg, &contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
+  film_clamp_light(kg, contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
 
   ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
@@ -685,7 +685,7 @@ ccl_device_inline void film_write_surface_emission(KernelGlobals kg,
                                                    const int lightgroup = LIGHTGROUP_NONE)
 {
   Spectrum contribution = INTEGRATOR_STATE(state, path, throughput) * L * mis_weight;
-  film_clamp_light(kg, &contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
+  film_clamp_light(kg, contribution, INTEGRATOR_STATE(state, path, bounce) - 1);
 
   ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
   const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
