@@ -166,7 +166,6 @@ void diag_dir(bool4 edges1, bool4 edges2, float2 &line_start, float2 &line_end)
 
 [[vertex]] void detect_vert([[vertex_id]] const int &vert_id, [[position]] float4 &position)
 {
-/*Overlay: Add 1px thickness for viewport selection outline #167458*/
   fullscreen_vertex(vert_id, position);
 }
 
@@ -228,7 +227,6 @@ void detect_frag([[resource_table]] const Detect &srt,
     }
   }
 
-/*Overlay: Add 1px thickness for viewport selection outline #167458*/
   if (srt.is_xray_wires && !srt.is_thin_outline) {
     /* Don't inflate the wire outlines too much. */
     has_edge_neg_x = has_edge_neg_y = false;

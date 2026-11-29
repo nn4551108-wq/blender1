@@ -170,6 +170,17 @@ struct Resources {
     out_pos.z -= srt.ndc_offset_factor * 0.5f;
   }
 
+/* Selected and active objects are given depth priority in wireframe mode,
+* so that their lines are not obscured by unselected meshes and do not flicker at intersections. */
+  if (srt.use_coloring) {
+    if (flag_test(info.flag, OBJECT_ACTIVE)) {
+      out_pos.z -= 2e-5f * out_pos.w;
+    }
+    else if (flag_test(info.flag, OBJECT_SELECTED)) {
+      out_pos.z -= 1e-5f * out_pos.w;
+    }
+  }
+
   WireColor col = srt.color_get(info);
 
   if (srt.pass_type == POINTS) [[static_branch]] {
