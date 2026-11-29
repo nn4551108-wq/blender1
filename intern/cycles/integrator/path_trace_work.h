@@ -29,9 +29,9 @@ class PathTraceWork {
    * The cancel request flag is used for a cheap check whether cancel is to be performed as soon as
    * possible. This could be, for example, request to cancel rendering on camera navigation in
    * viewport. */
-  static unique_ptr<PathTraceWork> create(Device &device,
-                                          Film &film,
-                                          DeviceScene &device_scene,
+  static unique_ptr<PathTraceWork> create(Device *device,
+                                          Film *film,
+                                          DeviceScene *device_scene,
                                           const bool *cancel_requested_flag);
 
   virtual ~PathTraceWork();
@@ -77,11 +77,11 @@ class PathTraceWork {
    * noisy pass mode will be passed here when it is known that the buffer does not have denoised
    * passes yet (because denoiser did not run). If the denoised pass is requested and denoiser is
    * not used then this function will fall-back to the noisy pass instead. */
-  virtual void copy_to_display(PathTraceDisplay &display,
+  virtual void copy_to_display(PathTraceDisplay *display,
                                PassMode pass_mode,
                                const int num_samples) = 0;
 
-  virtual void destroy_gpu_resources(PathTraceDisplay &display) = 0;
+  virtual void destroy_gpu_resources(PathTraceDisplay *display) = 0;
 
   /* Copy data from/to given render buffers.
    * Will copy pixels from a corresponding place (from multi-device point of view) of the render
@@ -91,18 +91,18 @@ class PathTraceWork {
    * - Copies work's render buffer from the device.
    * - Copies CPU-side buffer of the given buffer
    * - Does not copy the buffer to its device. */
-  void copy_to_render_buffers(RenderBuffers &render_buffers);
+  void copy_to_render_buffers(RenderBuffers *render_buffers);
 
   /* Notes:
    * - Does not copy given render buffers from the device.
    * - Copies work's render buffer to its device. */
-  void copy_from_render_buffers(const RenderBuffers &render_buffers);
+  void copy_from_render_buffers(const RenderBuffers *render_buffers);
 
   /* Special version of the `copy_from_render_buffers()` which only copies denoised passes from the
    * given render buffers, leaving rest of the passes.
    *
    * Same notes about device copying applies to this call as well. */
-  void copy_from_denoised_render_buffers(const RenderBuffers &render_buffers);
+  void copy_from_denoised_render_buffers(const RenderBuffers *render_buffers);
 
   /* Copy render buffers to/from device using an appropriate device queue when needed so that
    * things are executed in order with the `render_samples()`. */
@@ -119,11 +119,10 @@ class PathTraceWork {
    * NOTE: Does not perform copy of buffers from the device. Use `copy_render_tile_from_device()`
    * to update host-side data. */
   bool get_render_tile_pixels(const PassAccessor &pass_accessor,
-                              const PassAccessor::Destination &destination) const;
+                              const PassAccessor::Destination &destination);
 
   /* Set pass data for baking. */
-  bool set_render_tile_pixels(const PassAccessor &pass_accessor,
-                              const PassAccessor::Source &source);
+  bool set_render_tile_pixels(PassAccessor &pass_accessor, const PassAccessor::Source &source);
 
   /* Perform convergence test on the render buffer, and filter the convergence mask.
    * Returns number of active pixels (the ones which did not converge yet). */
@@ -148,7 +147,7 @@ class PathTraceWork {
   /* Access to the device which is used to path trace this work on. */
   Device *get_device() const
   {
-    return device_;
+    return &device_;
   }
 
 #if defined(WITH_PATH_GUIDING)
@@ -161,28 +160,28 @@ class PathTraceWork {
 #endif
 
  protected:
-  PathTraceWork(Device &device,
-                Film &film,
-                DeviceScene &device_scene,
+  PathTraceWork(Device *device,
+                Film *film,
+                DeviceScene *device_scene,
                 const bool *cancel_requested_flag);
 
   PassAccessor::PassAccessInfo get_display_pass_access_info(PassMode pass_mode) const;
 
   /* Get destination which offset and stride are configured so that writing to it will write to a
    * proper location of GPU display texture, taking current tile and device slice into account. */
-  PassAccessor::Destination get_display_destination_template(const PathTraceDisplay &display,
+  PassAccessor::Destination get_display_destination_template(const PathTraceDisplay *display,
                                                              const PassMode mode) const;
 
   /* Device which will be used for path tracing.
    * Note that it is an actual render device (and never is a multi-device). */
-  Device *device_;
+  Device &device_;
 
   /* Film is used to access display pass configuration for GPU display update.
    * Note that only fields which are not a part of kernel data can be accessed via the Film. */
-  Film *film_;
+  Film &film_;
 
   /* Device side scene storage, that may be used for integrator logic. */
-  DeviceScene *device_scene_;
+  DeviceScene &device_scene_;
 
   /* Render buffers where sampling is being accumulated into, allocated for a fraction of the big
    * tile which is being rendered by this work.

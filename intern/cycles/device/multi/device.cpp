@@ -53,13 +53,13 @@ class MultiDevice : public Device {
     return sub.ptr_map.contains(key);
   }
 
-  void ptr_map_set(SubDevice &sub, const device_ptr key, const device_ptr ptr) const
+  void ptr_map_set(SubDevice &sub, const device_ptr key, const device_ptr ptr)
   {
     const std::unique_lock lock(ptr_map_mutex);
     sub.ptr_map[key] = ptr;
   }
 
-  void ptr_map_erase(SubDevice &sub, const device_ptr key) const
+  void ptr_map_erase(SubDevice &sub, const device_ptr key)
   {
     const std::unique_lock lock(ptr_map_mutex);
     sub.ptr_map.erase(key);
@@ -216,9 +216,9 @@ class MultiDevice : public Device {
     return true;
   }
 
-  bool load_osl_kernels() const override
+  bool load_osl_kernels() override
   {
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       if (!sub.device->load_osl_kernels()) {
         return false;
       }
@@ -244,8 +244,8 @@ class MultiDevice : public Device {
            bvh->params.bvh_layout == BVH_LAYOUT_MULTI_HIPRT_EMBREE ||
            bvh->params.bvh_layout == BVH_LAYOUT_MULTI_EMBREEGPU_EMBREE);
 
-    BVHMulti &bvh_multi = *static_cast<BVHMulti *>(bvh);
-    bvh_multi.sub_bvhs.resize(devices.size());
+    BVHMulti *const bvh_multi = static_cast<BVHMulti *>(bvh);
+    bvh_multi->sub_bvhs.resize(devices.size());
 
     /* Temporarily move ownership of BVH on geometry to this vector, to swap
      * it for each sub device. Need to find a better way to handle this. */
@@ -265,7 +265,7 @@ class MultiDevice : public Device {
             static_cast<BVHMulti *>(geom_bvhs[k].get())->sub_bvhs[i].get());
       }
 
-      if (!bvh_multi.sub_bvhs[i]) {
+      if (!bvh_multi->sub_bvhs[i]) {
         BVHParams params = bvh->params;
         if (bvh->params.bvh_layout == BVH_LAYOUT_MULTI_OPTIX) {
           params.bvh_layout = BVH_LAYOUT_OPTIX;
@@ -304,10 +304,11 @@ class MultiDevice : public Device {
           continue;
         }
 
-        bvh_multi.sub_bvhs[i] = BVH::create(params, bvh->geometry, bvh->objects, sub.device.get());
+        bvh_multi->sub_bvhs[i] = BVH::create(
+            params, bvh->geometry, bvh->objects, sub.device.get());
       }
 
-      sub.device->build_bvh(bvh_multi.sub_bvhs[i].get(), progress, refit);
+      sub.device->build_bvh(bvh_multi->sub_bvhs[i].get(), progress, refit);
       i++;
     }
 
@@ -328,7 +329,7 @@ class MultiDevice : public Device {
     return devices.back().device->get_cpu_osl_memory();
   }
 
-  device_ptr mem_device_ptr(const device_memory &mem, const Device *sub_device) override
+  device_ptr mem_device_ptr(const device_memory &mem, Device *sub_device) override
   {
     if (mem.device == sub_device) {
       return mem.device_pointer;
@@ -342,8 +343,8 @@ class MultiDevice : public Device {
     for (SubDevice &sub : devices) {
       if (sub.device.get() == sub_device) {
         /* Memory may be owned by a peer device when distributing memory across devices. */
-        const SubDevice &owner_sub = *find_matching_mem_device(key, sub);
-        return ptr_map_find(owner_sub, key);
+        SubDevice *owner_sub = find_matching_mem_device(key, sub);
+        return ptr_map_find(*owner_sub, key);
       }
     }
 
@@ -369,7 +370,7 @@ class MultiDevice : public Device {
     return false;
   }
 
-  SubDevice *find_matching_mem_device(device_ptr key, SubDevice &sub) const
+  SubDevice *find_matching_mem_device(device_ptr key, SubDevice &sub)
   {
     assert(key != 0 && (sub.peer_island_index >= 0 || ptr_map_contains(sub, key)));
 
@@ -385,7 +386,7 @@ class MultiDevice : public Device {
     return owner_sub;
   }
 
-  SubDevice *find_suitable_mem_device(device_ptr key, const Island island) const
+  SubDevice *find_suitable_mem_device(device_ptr key, const Island island)
   {
     assert(!island.empty());
 
@@ -402,7 +403,7 @@ class MultiDevice : public Device {
     return owner_sub;
   }
 
-  device_ptr find_matching_mem(device_ptr key, SubDevice &sub) const
+  device_ptr find_matching_mem(device_ptr key, SubDevice &sub)
   {
     return ptr_map_find(*find_matching_mem_device(key, sub), key);
   }
@@ -454,13 +455,13 @@ class MultiDevice : public Device {
     assert(mem.type == MEM_READ_ONLY || mem.type == MEM_READ_WRITE || mem.type == MEM_DEVICE_ONLY);
     /* The remaining memory types can be distributed across devices */
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_suitable_mem_device(key, island);
-      mem.device = owner_sub.device.get();
+      SubDevice *owner_sub = find_suitable_mem_device(key, island);
+      mem.device = owner_sub->device.get();
       mem.device_pointer = 0;
       mem.device_size = 0;
 
-      owner_sub.device->mem_alloc(mem);
-      ptr_map_set(owner_sub, key, mem.device_pointer);
+      owner_sub->device->mem_alloc(mem);
+      ptr_map_set(*owner_sub, key, mem.device_pointer);
     }
 
     mem.device = this;
@@ -475,18 +476,18 @@ class MultiDevice : public Device {
     size_t existing_size = mem.device_size;
 
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_suitable_mem_device(existing_key, island);
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = (existing_key) ? ptr_map_find(owner_sub, existing_key) : 0;
+      SubDevice *owner_sub = find_suitable_mem_device(existing_key, island);
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = (existing_key) ? ptr_map_find(*owner_sub, existing_key) : 0;
       mem.device_size = existing_size;
 
-      owner_sub.device->mem_copy_to(mem);
-      ptr_map_set(owner_sub, key, mem.device_pointer);
+      owner_sub->device->mem_copy_to(mem);
+      ptr_map_set(*owner_sub, key, mem.device_pointer);
 
       if (mem.type == MEM_GLOBAL || mem.type == MEM_IMAGE_TEXTURE) {
         /* Need to create texture objects and update pointer in kernel globals on all devices */
         for (SubDevice *island_sub : island) {
-          if (island_sub != &owner_sub) {
+          if (island_sub != owner_sub) {
             island_sub->device->mem_copy_to(mem);
           }
         }
@@ -507,20 +508,20 @@ class MultiDevice : public Device {
     size_t existing_size = mem.device_size;
 
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_suitable_mem_device(existing_key, island);
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = (existing_key) ? ptr_map_find(owner_sub, existing_key) : 0;
+      SubDevice *owner_sub = find_suitable_mem_device(existing_key, island);
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = (existing_key) ? ptr_map_find(*owner_sub, existing_key) : 0;
       mem.device_size = existing_size;
 
-      if (!owner_sub.device->is_shared(
-              mem.shared_pointer, mem.device_pointer, owner_sub.device.get()))
+      if (!owner_sub->device->is_shared(
+              mem.shared_pointer, mem.device_pointer, owner_sub->device.get()))
       {
-        owner_sub.device->mem_move_to_host(mem);
-        ptr_map_set(owner_sub, key, mem.device_pointer);
+        owner_sub->device->mem_move_to_host(mem);
+        ptr_map_set(*owner_sub, key, mem.device_pointer);
 
         /* Need to create texture objects and update pointer in kernel globals on all devices */
         for (SubDevice *island_sub : island) {
-          if (island_sub != &owner_sub) {
+          if (island_sub != owner_sub) {
             island_sub->device->mem_move_to_host(mem);
           }
         }
@@ -532,9 +533,7 @@ class MultiDevice : public Device {
     stats.mem_alloc(mem.device_size - existing_size);
   }
 
-  bool is_shared(const void *shared_pointer,
-                 const device_ptr key,
-                 const Device *sub_device) override
+  bool is_shared(const void *shared_pointer, const device_ptr key, Device *sub_device) override
   {
     if (key == 0) {
       return false;
@@ -543,12 +542,12 @@ class MultiDevice : public Device {
     for (SubDevice &sub : devices) {
       if (sub.device.get() == sub_device) {
         /* Memory may be owned by a peer device when distributing memory across devices. */
-        SubDevice &owner_sub = *find_matching_mem_device(key, sub);
-        const device_ptr ptr = ptr_map_find(owner_sub, key);
+        SubDevice *owner_sub = find_matching_mem_device(key, sub);
+        const device_ptr ptr = ptr_map_find(*owner_sub, key);
         if (ptr == 0) {
           return false;
         }
-        return owner_sub.device->is_shared(shared_pointer, ptr, owner_sub.device.get());
+        return owner_sub->device->is_shared(shared_pointer, ptr, owner_sub->device.get());
       }
     }
 
@@ -561,10 +560,10 @@ class MultiDevice : public Device {
     device_ptr key = mem.device_pointer;
 
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_matching_mem_device(key, *island.front());
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = ptr_map_find(owner_sub, key);
-      owner_sub.device->mem_or_from_device(mem);
+      SubDevice *owner_sub = find_matching_mem_device(key, *island.front());
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = ptr_map_find(*owner_sub, key);
+      owner_sub->device->mem_or_from_device(mem);
     }
 
     mem.device = this;
@@ -582,11 +581,11 @@ class MultiDevice : public Device {
       size_t sy = y + i * sub_h;
       size_t sh = (i == (size_t)devices.size() - 1) ? h - sub_h * i : sub_h;
 
-      SubDevice &owner_sub = *find_matching_mem_device(key, sub);
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = ptr_map_find(owner_sub, key);
+      SubDevice *owner_sub = find_matching_mem_device(key, sub);
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = ptr_map_find(*owner_sub, key);
 
-      owner_sub.device->mem_copy_from(mem, sy, w, sh, elem);
+      owner_sub->device->mem_copy_from(mem, sy, w, sh, elem);
       i++;
     }
 
@@ -601,13 +600,13 @@ class MultiDevice : public Device {
     size_t existing_size = mem.device_size;
 
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_suitable_mem_device(existing_key, island);
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = (existing_key) ? ptr_map_find(owner_sub, existing_key) : 0;
+      SubDevice *owner_sub = find_suitable_mem_device(existing_key, island);
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = (existing_key) ? ptr_map_find(*owner_sub, existing_key) : 0;
       mem.device_size = existing_size;
 
-      owner_sub.device->mem_zero(mem);
-      ptr_map_set(owner_sub, key, mem.device_pointer);
+      owner_sub->device->mem_zero(mem);
+      ptr_map_set(*owner_sub, key, mem.device_pointer);
     }
 
     mem.device = this;
@@ -622,18 +621,18 @@ class MultiDevice : public Device {
 
     /* Free memory that was allocated for all devices (see above) on each device */
     for (const Island island : mem_islands(mem)) {
-      SubDevice &owner_sub = *find_matching_mem_device(key, *island.front());
-      mem.device = owner_sub.device.get();
-      mem.device_pointer = ptr_map_find(owner_sub, key);
+      SubDevice *owner_sub = find_matching_mem_device(key, *island.front());
+      mem.device = owner_sub->device.get();
+      mem.device_pointer = ptr_map_find(*owner_sub, key);
       mem.device_size = existing_size;
 
-      owner_sub.device->mem_free(mem);
-      ptr_map_erase(owner_sub, key);
+      owner_sub->device->mem_free(mem);
+      ptr_map_erase(*owner_sub, key);
 
       if (mem.type == MEM_IMAGE_TEXTURE) {
         /* Free texture objects on all devices */
         for (SubDevice *island_sub : island) {
-          if (island_sub != &owner_sub) {
+          if (island_sub != owner_sub) {
             island_sub->device->mem_free(mem);
           }
         }
@@ -653,11 +652,11 @@ class MultiDevice : public Device {
     }
   }
 
-  int device_number(const Device *sub_device) const override
+  int device_number(Device *sub_device) override
   {
     int i = 0;
 
-    for (const SubDevice &sub : devices) {
+    for (SubDevice &sub : devices) {
       if (sub.device.get() == sub_device) {
         return i;
       }

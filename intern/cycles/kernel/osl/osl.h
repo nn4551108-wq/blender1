@@ -24,50 +24,50 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device_inline void shaderdata_to_shaderglobals(ccl_private ShaderData &sd,
+ccl_device_inline void shaderdata_to_shaderglobals(ccl_private ShaderData *sd,
                                                    const PathRayVisibility path_visibility,
                                                    const uint32_t path_flag,
-                                                   ccl_private ShaderGlobals &globals)
+                                                   ccl_private ShaderGlobals *globals)
 {
-  const differential3 dP = differential_from_compact(sd.Ng, sd.dP);
-  const differential3 dI = differential_from_compact(sd.wi, sd.dI);
+  const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
+  const differential3 dI = differential_from_compact(sd->wi, sd->dI);
 
   /* copy from shader data to shader globals */
-  globals.P = sd.P;
-  globals.dPdx = dP.dx;
-  globals.dPdy = dP.dy;
-  globals.I = sd.wi;
-  globals.dIdx = dI.dx;
-  globals.dIdy = dI.dy;
-  globals.N = sd.N;
-  globals.Ng = sd.Ng;
-  globals.u = sd.u;
-  globals.dudx = sd.du.dx;
-  globals.dudy = sd.du.dy;
-  globals.v = sd.v;
-  globals.dvdx = sd.dv.dx;
-  globals.dvdy = sd.dv.dy;
-  globals.dPdu = sd.dPdu;
-  globals.dPdv = sd.dPdv;
-  globals.time = sd.time;
-  globals.dtime = 1.0f;
-  globals.surfacearea = 1.0f;
-  globals.raytype = OSL_RAYTYPE_PACK(path_visibility, path_flag);
-  globals.flipHandedness = 0;
-  globals.backfacing = (sd.runtime_flag & SR_BACKFACING);
+  globals->P = sd->P;
+  globals->dPdx = dP.dx;
+  globals->dPdy = dP.dy;
+  globals->I = sd->wi;
+  globals->dIdx = dI.dx;
+  globals->dIdy = dI.dy;
+  globals->N = sd->N;
+  globals->Ng = sd->Ng;
+  globals->u = sd->u;
+  globals->dudx = sd->du.dx;
+  globals->dudy = sd->du.dy;
+  globals->v = sd->v;
+  globals->dvdx = sd->dv.dx;
+  globals->dvdy = sd->dv.dy;
+  globals->dPdu = sd->dPdu;
+  globals->dPdv = sd->dPdv;
+  globals->time = sd->time;
+  globals->dtime = 1.0f;
+  globals->surfacearea = 1.0f;
+  globals->raytype = OSL_RAYTYPE_PACK(path_visibility, path_flag);
+  globals->flipHandedness = 0;
+  globals->backfacing = (sd->runtime_flag & SR_BACKFACING);
 
   /* shader data to be used in services callbacks */
-  globals.sd = &sd;
-  globals.shadingStateUniform = nullptr;
-  globals.thread_index = 0;
-  globals.shade_index = 0;
+  globals->sd = sd;
+  globals->shadingStateUniform = nullptr;
+  globals->thread_index = 0;
+  globals->shade_index = 0;
 
   /* hacky, we leave it to services to fetch actual object matrix */
-  globals.shader2common = &sd;
-  globals.object2common = &sd;
+  globals->shader2common = sd;
+  globals->object2common = sd;
 
   /* must be set to nullptr before execute */
-  globals.Ci = nullptr;
+  globals->Ci = nullptr;
 }
 
 ccl_device void flatten_closure_tree(KernelGlobals kg,
@@ -86,10 +86,10 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
   while (true) {
     switch (closure->id) {
       case OSL_CLOSURE_MUL_ID: {
-        const ccl_private OSLClosureMul &mul = *static_cast<const ccl_private OSLClosureMul *>(
+        const ccl_private OSLClosureMul *mul = static_cast<const ccl_private OSLClosureMul *>(
             closure);
-        weight *= mul.weight;
-        closure = mul.closure;
+        weight *= mul->weight;
+        closure = mul->closure;
         continue;
       }
       case OSL_CLOSURE_ADD_ID: {
@@ -97,35 +97,35 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
           kernel_assert(!"Exhausted OSL closure stack");
           break;
         }
-        const ccl_private OSLClosureAdd &add = *static_cast<const ccl_private OSLClosureAdd *>(
+        const ccl_private OSLClosureAdd *add = static_cast<const ccl_private OSLClosureAdd *>(
             closure);
-        closure = add.closureA;
+        closure = add->closureA;
         weight_stack[stack_size] = weight;
-        closure_stack[stack_size++] = add.closureB;
+        closure_stack[stack_size++] = add->closureB;
         continue;
       }
       case OSL_CLOSURE_LAYER_ID: {
         const ccl_private OSLClosureComponent *comp =
             static_cast<const ccl_private OSLClosureComponent *>(closure);
-        const ccl_private LayerClosure &layer =
-            *reinterpret_cast<const ccl_private LayerClosure *>(comp + 1);
+        const ccl_private LayerClosure *layer = reinterpret_cast<const ccl_private LayerClosure *>(
+            comp + 1);
 
         /* Layer closures may not appear in the top layer subtree of another layer closure. */
         kernel_assert(layer_stack_level == -1);
 
-        if (layer.top != nullptr) {
+        if (layer->top != nullptr) {
           /* Push base layer onto the stack, will be handled after the top layers */
           weight_stack[stack_size] = weight;
-          closure_stack[stack_size] = layer.base;
+          closure_stack[stack_size] = layer->base;
           /* Start accumulating albedo of the top layers */
           layer_stack_level = stack_size++;
           layer_albedo = zero_float3();
           /* Continue with the top layers */
-          closure = layer.top;
+          closure = layer->top;
         }
         else {
           /* No top layer, just continue with base. */
-          closure = layer.base;
+          closure = layer->base;
         }
         continue;
       }
@@ -194,7 +194,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
                                       const uint32_t path_flag)
 {
   ShaderGlobals globals;
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, globals);
+  shaderdata_to_shaderglobals(&sd, path_visibility, path_flag, &globals);
 
   const int shader = sd.shader & SHADER_MASK;
 
@@ -224,12 +224,12 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
 
       /* Set position state as if undisplaced. */
       if (sd.shader_flag & SD_HAS_DISPLACEMENT) {
-        const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POSITION_UNDISPLACED);
+        const AttributeDescriptor desc = find_attribute(kg, &sd, ATTR_STD_POSITION_UNDISPLACED);
         kernel_assert(is_attribute_found(desc));
 
-        dual3 P = primitive_surface_attribute<dual3>(kg, sd, desc);
+        dual3 P = primitive_surface_attribute<dual3>(kg, &sd, desc);
 
-        object_position_transform(kg, sd, P);
+        object_position_transform(kg, &sd, &P);
 
         sd.P = P.val;
         sd.dP = differential_make_compact(P);
@@ -239,7 +239,7 @@ ccl_device_inline void osl_eval_nodes(KernelGlobals kg,
         globals.dPdy = P.dy;
 
         /* Set normal as if undisplaced. */
-        primitive_normal_set_undisplaced(kg, sd, desc.offset);
+        primitive_normal_set_undisplaced(kg, &sd, desc.offset);
         globals.N = sd.N;
       }
 

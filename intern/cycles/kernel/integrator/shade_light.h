@@ -23,7 +23,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   Intersection isect ccl_optional_struct_init;
   integrator_state_read_isect(state, &isect);
 
-  guiding_record_light_surface_segment(kg, state, isect);
+  guiding_record_light_surface_segment(kg, state, &isect);
 
   const float3 ray_P = INTEGRATOR_STATE(state, ray, P);
   const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
@@ -35,7 +35,8 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   /* Advance ray to new start distance. */
   INTEGRATOR_STATE_WRITE(state, ray, tmin) = intersection_t_offset(isect.t);
 
-  const LightEval light_eval = light_eval_from_intersection(kg, isect, ray_P, ray_D, N, path_flag);
+  const LightEval light_eval = light_eval_from_intersection(
+      kg, &isect, ray_P, ray_D, N, path_flag);
   if (light_eval.eval_fac == 0.0f) {
     return SHADER_EVAL_EMPTY;
   }
@@ -43,8 +44,8 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   /* Use visibility flag to skip lights. */
 #ifdef __PASSES__
   {
-    const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
-    if (!is_light_shader_visible_to_path(klight.shader_id, path_visibility, path_flag)) {
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
+    if (!is_light_shader_visible_to_path(klight->shader_id, path_visibility, path_flag)) {
       return SHADER_EVAL_EMPTY;
     }
   }
@@ -68,9 +69,9 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
 
   /* Write to render buffer. */
   guiding_record_surface_emission(kg, state, eval, mis_weight);
-  const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
+  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
   film_write_surface_emission(
-      kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight.object_id));
+      kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight->object_id));
   return SHADER_EVAL_OK;
 }
 
@@ -115,8 +116,8 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 {
   /* Read intersection and ray. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, ray);
-  integrator_state_read_shadow_ray_self(state, ray);
+  integrator_state_read_shadow_ray(state, &ray);
+  integrator_state_read_shadow_ray_self(state, &ray);
 
   Intersection isect = {};
 
@@ -127,7 +128,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   if (is_shadow_linking) {
     /* Shadow linking stores the intersection in the shadow state,
      * so it can be used directly. This can be any type of primitive. */
-    integrator_state_read_shadow_light_isect(state, isect);
+    integrator_state_read_shadow_light_isect(state, &isect);
   }
   else
 #endif
@@ -162,13 +163,13 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
 
   /* Setup shader data */
   ShaderDataCausticsStorage emission_sd_storage;
-  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
   PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
   if (isect.type == PRIMITIVE_LAMP) {
     /* Lights. */
-    const ccl_global KernelLight &klight = kernel_data_fetch(lights, isect.prim);
-    const LightType light_type = LightType(klight.type);
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
+    const LightType light_type = LightType(klight->type);
 
     if (light_type == LIGHT_BACKGROUND) {
       /* Background light. */
@@ -193,7 +194,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
                                P,
                                Ng,
                                -ray.D,
-                               klight.shader_id,
+                               klight->shader_id,
                                isect.object,
                                isect.prim,
                                uv.x,
@@ -205,11 +206,11 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
     }
   }
   else {
-    shader_setup_from_ray(kg, emission_sd, ray, isect);
+    shader_setup_from_ray(kg, emission_sd, &ray, &isect);
   }
 
   /* Evaluate shader. */
-  PROFILING_SHADER(emission_sd.object, emission_sd.shader);
+  PROFILING_SHADER(emission_sd->object, emission_sd->shader);
   PROFILING_EVENT(PROFILING_SHADE_LIGHT_EVAL);
 
   /* No proper path flag, we're evaluating this for all closures. that's
@@ -217,7 +218,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
       kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
 
-  if (emission_sd.runtime_flag & SR_CACHE_MISS) {
+  if (emission_sd->runtime_flag & SR_CACHE_MISS) {
     return SHADER_EVAL_CACHE_MISS;
   }
 
@@ -229,8 +230,8 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
    * Light threshold is only used without light tree. */
   if (!(kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE)) {
     RNGState rng_state;
-    shadow_path_state_rng_load(state, rng_state);
-    const float rand_terminate = path_state_rng_light_termination(kg, rng_state);
+    shadow_path_state_rng_load(state, &rng_state);
+    const float rand_terminate = path_state_rng_light_termination(kg, &rng_state);
     const float bsdf_eval_average = INTEGRATOR_STATE(state, shadow_path, bsdf_eval_average);
     if (light_sample_terminate(kg, eval, bsdf_eval_average, rand_terminate)) {
       return SHADER_EVAL_EMPTY;
@@ -250,7 +251,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
  * shadow ray intersection. Only when the light has non-constant emission. */
 ccl_device void integrator_shade_light_nee(KernelGlobals kg,
                                            IntegratorShadowState state,
-                                           ccl_global const float *ccl_restrict /*render_buffer*/)
+                                           ccl_global float *ccl_restrict /*render_buffer*/)
 {
   PROFILING_INIT(kg, PROFILING_SHADE_LIGHT_SETUP);
 

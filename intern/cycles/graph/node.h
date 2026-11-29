@@ -159,7 +159,7 @@ struct Node {
   bool equals(const Node &other) const;
 
   /* compute hash of node and its socket values */
-  void hash(MD5Hash &md5) const;
+  void hash(MD5Hash &md5);
 
   /* Get total size of this node. */
   size_t get_total_size_in_bytes() const;
@@ -236,7 +236,7 @@ struct Node {
 
   /* Call this function in derived classes' destructors to ensure that used Nodes are dereferenced
    * properly. */
-  void dereference_all_used_nodes() const;
+  void dereference_all_used_nodes();
 };
 
 CCL_NAMESPACE_END

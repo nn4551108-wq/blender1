@@ -137,7 +137,7 @@ class Session {
   void draw();
   void wait();
 
-  bool ready_to_reset() const;
+  bool ready_to_reset();
   void reset(const SessionParams &session_params, const BufferParams &buffer_params);
 
   void set_pause(bool pause);
@@ -157,7 +157,7 @@ class Session {
    * (for example, when rendering with unlimited samples). */
   float get_progress();
 
-  void collect_statistics(RenderStats &stats);
+  void collect_statistics(RenderStats *stats);
 
   /* --------------------------------------------------------------------
    * Full-frame on-disk storage.
@@ -215,9 +215,9 @@ class Session {
   int2 get_effective_tile_size() const;
 
   /* Get device used for denoising, may be the same as render device. */
-  Device &denoise_device()
+  Device *denoise_device()
   {
-    return *((denoise_device_) ? denoise_device_.get() : device.get());
+    return (denoise_device_) ? denoise_device_.get() : device.get();
   }
 
   /* Session thread that performs rendering tasks decoupled from the thread

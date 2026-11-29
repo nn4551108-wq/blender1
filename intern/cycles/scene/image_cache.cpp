@@ -256,9 +256,9 @@ device_image *ImageCache::load_full(Device &device,
                              height,
                              metadata.is_rgba() ? 4 : 1,
                              scale_factor,
-                             *&scaled_pixels,
-                             scaled_width,
-                             scaled_height);
+                             &scaled_pixels,
+                             &scaled_width,
+                             &scaled_height);
 
     mem = &alloc_full(device,
                       metadata.type,
@@ -435,7 +435,7 @@ device_image &ImageCache::alloc_tile(Device &device,
   if (img->occupancy == ~uint64_t(0)) {
     size_t new_first_free = img->image_info_id + 1;
     while (new_first_free < images.size()) {
-      const DeviceImage *next = images[new_first_free];
+      DeviceImage *next = images[new_first_free];
       if (next && next->occupancy != ~uint64_t(0) && next->key() == key) {
         break;
       }
@@ -481,7 +481,7 @@ void ImageCache::free_tile(const KernelTileDescriptor tile, const bool free_empt
       /* Search for next free one. */
       size_t new_first_free = image_info_id + 1;
       while (new_first_free < images.size()) {
-        const DeviceImage *next = images[new_first_free];
+        DeviceImage *next = images[new_first_free];
         if (next && next->occupancy != ~uint64_t(0) && next->key() == key) {
           break;
         }
@@ -494,7 +494,7 @@ void ImageCache::free_tile(const KernelTileDescriptor tile, const bool free_empt
 
 /* Tile descriptor management. */
 
-void ImageCache::load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex) const
+void ImageCache::load_image_tiled(const ImageMetaData &metadata, KernelImageTexture &tex)
 {
   assert(is_power_of_two(metadata.tile_size));
 
@@ -817,10 +817,10 @@ void ImageCache::load_requested_tile(Device &device,
 
 /* Statistics. */
 
-void ImageCache::collect_statistics(const DeviceScene &dscene,
+void ImageCache::collect_statistics(DeviceScene &dscene,
                                     const KernelImageTexture &tex,
                                     const ImageMetaData &metadata,
-                                    ImageTileStats &tile_stats) const
+                                    ImageTileStats &tile_stats)
 {
   if (tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE) {
     return;
@@ -909,7 +909,7 @@ void ImageCache::evict_unused(const Device &device,
     const size_t base_offset = tex.tile_descriptor_offset + tex.tile_levels;
     for (int i = 0; i < tex.tile_num; i++) {
       const size_t global_idx = base_offset + i;
-      const KernelTileDescriptor &descriptor = tile_descriptors[global_idx];
+      KernelTileDescriptor &descriptor = tile_descriptors[global_idx];
       if (!kernel_tile_descriptor_loaded(descriptor)) {
         continue;
       }
@@ -920,7 +920,7 @@ void ImageCache::evict_unused(const Device &device,
 
       /* Look up the DeviceImage to determine host-mapped status and tile size. */
       const uint image_info_id = kernel_tile_descriptor_image_info_id(descriptor);
-      const DeviceImage *img = images[image_info_id];
+      DeviceImage *img = images[image_info_id];
       bool is_host_mapped = false;
       size_t tile_bytes = 0;
       if (img) {

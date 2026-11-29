@@ -23,7 +23,7 @@ class ConstantFolder {
 
   Scene *scene;
 
-  ConstantFolder(ShaderGraph &graph, ShaderNode &node, ShaderOutput &output, Scene &scene);
+  ConstantFolder(ShaderGraph *graph, ShaderNode *node, ShaderOutput *output, Scene *scene);
 
   bool all_inputs_constant() const;
 
@@ -37,18 +37,18 @@ class ConstantFolder {
   void make_one() const;
 
   /* Bypass node, relinking to another output socket. */
-  void bypass(ShaderOutput &output) const;
+  void bypass(ShaderOutput *output) const;
 
   /* For closure nodes, discard node entirely or bypass to one of its inputs. */
   void discard() const;
-  void bypass_or_discard(ShaderInput &input) const;
+  void bypass_or_discard(ShaderInput *input) const;
 
   /* Bypass or make constant, unless we can't due to clamp being true. */
-  bool try_bypass_or_make_constant(ShaderInput &input, bool clamp = false) const;
+  bool try_bypass_or_make_constant(ShaderInput *input, bool clamp = false) const;
 
   /* Test if shader inputs of the current nodes have fixed values. */
-  bool is_zero(const ShaderInput &input) const;
-  bool is_one(const ShaderInput &input) const;
+  bool is_zero(ShaderInput *input) const;
+  bool is_one(ShaderInput *input) const;
 
   /* Specific nodes. */
   void fold_mix(NodeMix type, bool clamp) const;

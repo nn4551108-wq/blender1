@@ -25,7 +25,7 @@ enum ShaderEvalType {
 /* ShaderEval class performs shader evaluation for background light and displacement. */
 class ShaderEval {
  public:
-  ShaderEval(Device &device, Progress &progress);
+  ShaderEval(Device *device, Progress &progress);
 
   /* Evaluate shader at points specified by KernelShaderEvalInput and write out
    * RGBA colors to output. */
@@ -36,18 +36,18 @@ class ShaderEval {
             const std::function<void(device_vector<float> &)> &read_output);
 
  protected:
-  bool eval_cpu(Device &device,
+  bool eval_cpu(Device *device,
                 const ShaderEvalType type,
-                const device_vector<KernelShaderEvalInput> &input,
+                device_vector<KernelShaderEvalInput> &input,
                 device_vector<float> &output,
-                const int64_t work_size) const;
-  bool eval_gpu(Device &device,
+                const int64_t work_size);
+  bool eval_gpu(Device *device,
                 const ShaderEvalType type,
-                const device_vector<KernelShaderEvalInput> &input,
-                const device_vector<float> &output,
-                const int64_t work_size) const;
+                device_vector<KernelShaderEvalInput> &input,
+                device_vector<float> &output,
+                const int64_t work_size);
 
-  Device *device_;
+  Device &device_;
   Progress &progress_;
 };
 

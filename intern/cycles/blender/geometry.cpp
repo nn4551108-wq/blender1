@@ -25,7 +25,7 @@ CCL_NAMESPACE_BEGIN
 static Geometry::Type determine_geom_type(BObjectInfo &b_ob_info, bool use_particle_hair)
 {
   if (b_ob_info.object_data->id_type() == blender::ID_LA) {
-    const blender::Light &b_light = *blender::id_cast<blender::Light *>(b_ob_info.object_data);
+    blender::Light &b_light = *blender::id_cast<blender::Light *>(b_ob_info.object_data);
     switch (b_light.type) {
       case blender::LA_LOCAL:
         return Geometry::POINT_LIGHT;
@@ -61,20 +61,20 @@ static Geometry::Type determine_geom_type(BObjectInfo &b_ob_info, bool use_parti
   return Geometry::MESH;
 }
 
-static Shader &get_default_shader(const Scene &scene, const blender::Object &b_ob)
+static Shader *get_default_shader(const Scene *scene, const blender::Object &b_ob)
 {
   if (b_ob.type == blender::OB_VOLUME) {
-    return *scene.default_volume;
+    return scene->default_volume;
   }
 
   if (b_ob.type == blender::OB_POINTCLOUD &&
       blender::id_cast<const blender::PointCloud *>(b_ob.data)->type ==
           blender::PointCloudType::GSplat)
   {
-    return *scene.default_gsplat;
+    return scene->default_gsplat;
   }
 
-  return *scene.default_surface;
+  return scene->default_surface;
 }
 
 array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
@@ -86,8 +86,8 @@ array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
     return used_shaders;
   }
 
-  const blender::Material *material_override = view_layer.material_override;
-  Shader *default_shader = &get_default_shader(scene, b_ob);
+  blender::Material *material_override = view_layer.material_override;
+  Shader *default_shader = get_default_shader(&scene, b_ob);
 
   for (const int i : blender::IndexRange(BKE_object_material_count_eval(&b_ob))) {
     if (material_override) {
@@ -111,7 +111,7 @@ array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
   return used_shaders;
 }
 
-Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
+Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
                                      bool object_updated,
                                      bool use_particle_hair,
                                      TaskPool *task_pool)
@@ -131,7 +131,7 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
   Geometry *geom = geometry_map.find(key);
   if (geom) {
     if (geometry_synced.contains(geom)) {
-      return *geom;
+      return geom;
     }
   }
 
@@ -187,14 +187,14 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
       bool attribute_recalc = false;
 
       for (Node *node : geom->get_used_shaders()) {
-        const Shader &shader = *static_cast<Shader *>(node);
-        if (shader.need_update_geometry()) {
+        Shader *shader = static_cast<Shader *>(node);
+        if (shader->need_update_geometry()) {
           attribute_recalc = true;
         }
       }
 
       if (!attribute_recalc) {
-        return *geom;
+        return geom;
       }
     }
   }
@@ -214,15 +214,15 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
     progress.set_sync_status("Synchronizing object", BKE_id_name(b_ob_info.real_object->id));
 
     if (geom->is_light()) {
-      Light &light = *static_cast<Light *>(geom);
+      Light *light = static_cast<Light *>(geom);
       sync_light(b_ob_info, light);
     }
     else if (geom_type == Geometry::HAIR) {
-      Hair &hair = *static_cast<Hair *>(geom);
+      Hair *hair = static_cast<Hair *>(geom);
       sync_hair(b_ob_info, hair);
     }
     else if (geom_type == Geometry::VOLUME) {
-      Volume &volume = *static_cast<Volume *>(geom);
+      Volume *volume = static_cast<Volume *>(geom);
       sync_volume(b_ob_info, volume);
     }
     else if (geom_type == Geometry::POINTCLOUD) {
@@ -230,7 +230,7 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
       sync_pointcloud(pointcloud, b_ob_info);
     }
     else {
-      Mesh &mesh = *static_cast<Mesh *>(geom);
+      Mesh *mesh = static_cast<Mesh *>(geom);
       sync_mesh(b_ob_info, mesh);
     }
   };
@@ -243,17 +243,17 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
     sync_func();
   }
 
-  return *geom;
+  return geom;
 }
 
 void BlenderSync::sync_geometry_motion(BObjectInfo &b_ob_info,
-                                       const Object &object,
+                                       Object *object,
                                        const float motion_time,
                                        bool use_particle_hair,
                                        TaskPool *task_pool)
 {
   /* Ensure we only sync instanced geometry once. */
-  Geometry *geom = object.get_geometry();
+  Geometry *geom = object->get_geometry();
 
   if (geometry_motion_synced.contains(geom) || geometry_motion_attribute_synced.contains(geom)) {
     return;
@@ -283,7 +283,7 @@ void BlenderSync::sync_geometry_motion(BObjectInfo &b_ob_info,
    *   this, because that can create the attribute from neighboring frames.
    * Copying the motion steps from the object here solves this. */
   if (!geom->has_motion_blur()) {
-    geom->set_motion_steps(object.get_motion().size());
+    geom->set_motion_steps(object->get_motion().size());
   }
 
   /* Find time matching motion step required by geometry. */
@@ -299,7 +299,7 @@ void BlenderSync::sync_geometry_motion(BObjectInfo &b_ob_info,
 
     if (b_ob_info.object_data->id_type() == blender::ID_CV || use_particle_hair) {
       Hair *hair = static_cast<Hair *>(geom);
-      sync_hair_motion(b_ob_info, *hair, motion_step);
+      sync_hair_motion(b_ob_info, hair, motion_step);
     }
     else if (b_ob_info.object_data->id_type() == blender::ID_VO ||
              object_fluid_gas_domain_find(*b_ob_info.real_object))
@@ -308,11 +308,11 @@ void BlenderSync::sync_geometry_motion(BObjectInfo &b_ob_info,
     }
     else if (b_ob_info.object_data->id_type() == blender::ID_PT) {
       PointCloud *pointcloud = static_cast<PointCloud *>(geom);
-      sync_pointcloud_motion(*pointcloud, b_ob_info, motion_step);
+      sync_pointcloud_motion(pointcloud, b_ob_info, motion_step);
     }
     else {
       Mesh *mesh = static_cast<Mesh *>(geom);
-      sync_mesh_motion(b_ob_info, *mesh, motion_step);
+      sync_mesh_motion(b_ob_info, mesh, motion_step);
     }
   };
 

@@ -36,7 +36,7 @@ BVH2::BVH2(const BVHParams &params_,
 {
 }
 
-void BVH2::build(Progress &progress, const Stats & /*unused*/)
+void BVH2::build(Progress &progress, Stats * /*unused*/)
 {
   progress.set_substatus("Building BVH");
 
@@ -72,7 +72,7 @@ void BVH2::build(Progress &progress, const Stats & /*unused*/)
 
   /* pack nodes */
   progress.set_substatus("Packing BVH nodes");
-  pack_nodes(*root.get());
+  pack_nodes(root.get());
 }
 
 void BVH2::refit(Progress &progress)
@@ -88,7 +88,7 @@ void BVH2::refit(Progress &progress)
   refit_nodes();
 }
 
-unique_ptr<BVHNode> BVH2::widen_children_nodes(unique_ptr<BVHNode> &&root) const
+unique_ptr<BVHNode> BVH2::widen_children_nodes(unique_ptr<BVHNode> &&root)
 {
   return std::move(root);
 }
@@ -220,15 +220,15 @@ void BVH2::pack_unaligned_node(const int idx,
   std::copy_n(data, BVH_UNALIGNED_NODE_SIZE, &pack.nodes[idx]);
 }
 
-void BVH2::pack_nodes(const BVHNode &root)
+void BVH2::pack_nodes(const BVHNode *root)
 {
-  const size_t num_nodes = root.getSubtreeSize(BVH_STAT_NODE_COUNT);
-  const size_t num_leaf_nodes = root.getSubtreeSize(BVH_STAT_LEAF_COUNT);
+  const size_t num_nodes = root->getSubtreeSize(BVH_STAT_NODE_COUNT);
+  const size_t num_leaf_nodes = root->getSubtreeSize(BVH_STAT_LEAF_COUNT);
   assert(num_leaf_nodes <= num_nodes);
   const size_t num_inner_nodes = num_nodes - num_leaf_nodes;
   size_t node_size;
   if (params.use_unaligned_nodes) {
-    const size_t num_unaligned_nodes = root.getSubtreeSize(BVH_STAT_UNALIGNED_INNER_COUNT);
+    const size_t num_unaligned_nodes = root->getSubtreeSize(BVH_STAT_UNALIGNED_INNER_COUNT);
     node_size = (num_unaligned_nodes * BVH_UNALIGNED_NODE_SIZE) +
                 (num_inner_nodes - num_unaligned_nodes) * BVH_NODE_SIZE;
   }
@@ -252,12 +252,12 @@ void BVH2::pack_nodes(const BVHNode &root)
 
   vector<BVHStackEntry> stack;
   stack.reserve(BVHParams::MAX_DEPTH * 2);
-  if (root.is_leaf()) {
-    stack.push_back(BVHStackEntry(&root, nextLeafNodeIdx++));
+  if (root->is_leaf()) {
+    stack.push_back(BVHStackEntry(root, nextLeafNodeIdx++));
   }
   else {
-    stack.push_back(BVHStackEntry(&root, nextNodeIdx));
-    nextNodeIdx += root.has_unaligned() ? BVH_UNALIGNED_NODE_SIZE : BVH_NODE_SIZE;
+    stack.push_back(BVHStackEntry(root, nextNodeIdx));
+    nextNodeIdx += root->has_unaligned() ? BVH_UNALIGNED_NODE_SIZE : BVH_NODE_SIZE;
   }
 
   while (!stack.empty()) {
@@ -291,7 +291,7 @@ void BVH2::pack_nodes(const BVHNode &root)
   }
   assert(node_size == nextNodeIdx);
   /* root index to start traversal at, to handle case of single leaf node */
-  pack.root_index = (root.is_leaf()) ? -1 : 0;
+  pack.root_index = (root->is_leaf()) ? -1 : 0;
 }
 
 void BVH2::refit_nodes()
@@ -355,13 +355,13 @@ void BVH2::refit_node(const int idx, bool leaf, BoundBox &bbox, uint &visibility
 
 /* Refitting */
 
-void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility) const
+void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility)
 {
   /* Refit range of primitives. */
   for (int prim = start; prim < end; prim++) {
     const int pidx = pack.prim_index[prim];
     const int tob = pack.prim_object[prim];
-    const Object *ob = objects[tob];
+    Object *ob = objects[tob];
 
     if (pidx == -1) {
       /* Object instance. */
@@ -371,46 +371,44 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
       /* Primitives. */
       if (pack.prim_type[prim] & PRIMITIVE_CURVE) {
         /* Curves. */
-        const Hair &hair = *static_cast<const Hair *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? hair.prim_offset : 0;
-        const Hair::Curve curve = hair.get_curve(pidx - prim_offset);
+        const Hair *hair = static_cast<const Hair *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? hair->prim_offset : 0;
+        const Hair::Curve curve = hair->get_curve(pidx - prim_offset);
         const int k = PRIMITIVE_UNPACK_SEGMENT(pack.prim_type[prim]);
 
-        curve.bounds_grow(k, hair.get_position(), hair.get_radius(), bbox);
+        curve.bounds_grow(k, hair->get_position(), hair->get_radius(), bbox);
 
         /* Motion curves. */
-        if (hair.get_use_motion_blur()) {
-          const Attribute &attr_P = *hair.attributes.find(ATTR_STD_POSITION);
-          const Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
+        if (hair->get_use_motion_blur()) {
+          const Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
+          const Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
 
-          if (attr_P.has_motion()) {
-            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
-              curve.bounds_grow(k,
-                                attr_P.data_span<packed_float3>(attr_step),
-                                attr_R->data_span<float>(attr_step),
-                                bbox);
+          if (attr_P->has_motion()) {
+            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
+              curve.bounds_grow(
+                  k, attr_P->data_span<packed_float3>(attr_step), attr_R->data_span<float>(attr_step), bbox);
             }
           }
         }
       }
       else if (pack.prim_type[prim] & PRIMITIVE_ANY_POINT) {
         /* Points. */
-        const PointCloud &pointcloud = *static_cast<const PointCloud *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? pointcloud.prim_offset : 0;
-        const span<const packed_float3> points = pointcloud.get_position();
-        const span<const float> radius = pointcloud.get_radius();
-        const PointCloud::Point point = pointcloud.get_point(pidx - prim_offset);
+        const PointCloud *pointcloud = static_cast<const PointCloud *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? pointcloud->prim_offset : 0;
+        const span<const packed_float3> points = pointcloud->get_position();
+        const span<const float> radius = pointcloud->get_radius();
+        const PointCloud::Point point = pointcloud->get_point(pidx - prim_offset);
 
         point.bounds_grow(points, radius, bbox);
 
         /* Motion points. */
-        if (pointcloud.get_use_motion_blur()) {
-          const Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
+        if (pointcloud->get_use_motion_blur()) {
+          const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
 
-          if (attr_P.has_motion()) {
-            const Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
-            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
-              const float3 P = attr_P.data<packed_float3>(attr_step)[point.index];
+          if (attr_P->has_motion()) {
+            const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
+            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
+              const float3 P = attr_P->data<packed_float3>(attr_step)[point.index];
               const float r = attr_R->data<float>(attr_step)[point.index];
               bbox.grow(P, r);
             }
@@ -421,20 +419,20 @@ void BVH2::refit_primitives(const int start, const int end, BoundBox &bbox, uint
         assert(pack.prim_type[prim] & PRIMITIVE_TRIANGLE);
 
         /* Triangles. */
-        const Mesh &mesh = *static_cast<const Mesh *>(ob->get_geometry());
-        const int prim_offset = (params.top_level) ? mesh.prim_offset : 0;
-        const Mesh::Triangle triangle = mesh.get_triangle(pidx - prim_offset);
-        const span<const packed_float3> vpos = mesh.get_position();
+        const Mesh *mesh = static_cast<const Mesh *>(ob->get_geometry());
+        const int prim_offset = (params.top_level) ? mesh->prim_offset : 0;
+        const Mesh::Triangle triangle = mesh->get_triangle(pidx - prim_offset);
+        const span<const packed_float3> vpos = mesh->get_position();
 
         triangle.bounds_grow(vpos, bbox);
 
         /* Motion triangles. */
-        if (mesh.use_motion_blur) {
-          const Attribute &attr_P = *mesh.attributes.find(ATTR_STD_POSITION);
+        if (mesh->use_motion_blur) {
+          const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
 
-          if (attr_P.has_motion()) {
-            for (int attr_step = 1; attr_step < attr_P.num_motion_steps(); attr_step++) {
-              triangle.bounds_grow(attr_P.data_span<packed_float3>(attr_step), bbox);
+          if (attr_P->has_motion()) {
+            for (int attr_step = 1; attr_step < attr_P->num_motion_steps(); attr_step++) {
+              triangle.bounds_grow(attr_P->data_span<packed_float3>(attr_step), bbox);
             }
           }
         }
@@ -456,8 +454,8 @@ void BVH2::pack_primitives()
   for (unsigned int i = 0; i < tidx_size; i++) {
     if (pack.prim_index[i] != -1) {
       const int tob = pack.prim_object[i];
-      const Object &ob = *objects[tob];
-      pack.prim_visibility[i] = ob.visibility_for_tracing();
+      Object *ob = objects[tob];
+      pack.prim_visibility[i] = ob->visibility_for_tracing();
     }
     else {
       pack.prim_visibility[i] = 0;
@@ -495,7 +493,7 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
   size_t object_offset = 0;
 
   for (Geometry *geom : geometry) {
-    const BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
+    BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
 
     if (geom->need_build_bvh(params.bvh_layout)) {
       prim_index_size += bvh->pack.prim_index.size();
@@ -530,7 +528,7 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
   unordered_map<Geometry *, int> geometry_map;
 
   /* merge */
-  for (const Object *ob : objects) {
+  for (Object *ob : objects) {
     Geometry *geom = ob->get_geometry();
 
     /* We assume that if mesh doesn't need own BVH it was already included
@@ -551,14 +549,14 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       continue;
     }
 
-    BVH2 &bvh = *static_cast<BVH2 *>(geom->bvh.get());
+    BVH2 *bvh = static_cast<BVH2 *>(geom->bvh.get());
 
     const int noffset = nodes_offset;
     const int noffset_leaf = nodes_leaf_offset;
     const int geom_prim_offset = geom->prim_offset;
 
     /* fill in node indexes for instances */
-    if (bvh.pack.root_index == -1) {
+    if (bvh->pack.root_index == -1) {
       pack.object_node[object_offset++] = -noffset_leaf - 1;
     }
     else {
@@ -568,13 +566,12 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
     geometry_map[geom] = pack.object_node[object_offset - 1];
 
     /* merge primitive, object and triangle indexes */
-    if (bvh.pack.prim_index.size()) {
-      const size_t bvh_prim_index_size = bvh.pack.prim_index.size();
-      const int *bvh_prim_index = bvh.pack.prim_index.data();
-      const int *bvh_prim_type = bvh.pack.prim_type.data();
-      const uint *bvh_prim_visibility = bvh.pack.prim_visibility.data();
-      const float2 *bvh_prim_time = bvh.pack.prim_time.size() ? bvh.pack.prim_time.data() :
-                                                                nullptr;
+    if (bvh->pack.prim_index.size()) {
+      const size_t bvh_prim_index_size = bvh->pack.prim_index.size();
+      int *bvh_prim_index = bvh->pack.prim_index.data();
+      int *bvh_prim_type = bvh->pack.prim_type.data();
+      uint *bvh_prim_visibility = bvh->pack.prim_visibility.data();
+      float2 *bvh_prim_time = bvh->pack.prim_time.size() ? bvh->pack.prim_time.data() : nullptr;
 
       for (size_t i = 0; i < bvh_prim_index_size; i++) {
         pack_prim_index[pack_prim_index_offset] = bvh_prim_index[i] + geom_prim_offset;
@@ -589,9 +586,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
     }
 
     /* merge nodes */
-    if (bvh.pack.leaf_nodes.size()) {
-      const int4 *leaf_nodes_offset = bvh.pack.leaf_nodes.data();
-      const size_t leaf_nodes_offset_size = bvh.pack.leaf_nodes.size();
+    if (bvh->pack.leaf_nodes.size()) {
+      int4 *leaf_nodes_offset = bvh->pack.leaf_nodes.data();
+      const size_t leaf_nodes_offset_size = bvh->pack.leaf_nodes.size();
       for (size_t i = 0; i < leaf_nodes_offset_size; i += BVH_NODE_LEAF_SIZE) {
         int4 data = leaf_nodes_offset[i];
         data.x += prim_offset;
@@ -604,9 +601,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       }
     }
 
-    if (bvh.pack.nodes.size()) {
-      int4 *bvh_nodes = bvh.pack.nodes.data();
-      const size_t bvh_nodes_size = bvh.pack.nodes.size();
+    if (bvh->pack.nodes.size()) {
+      int4 *bvh_nodes = bvh->pack.nodes.data();
+      const size_t bvh_nodes_size = bvh->pack.nodes.size();
 
       for (size_t i = 0; i < bvh_nodes_size;) {
         size_t nsize;
@@ -640,9 +637,9 @@ void BVH2::pack_instances(size_t nodes_size, size_t leaf_nodes_size)
       }
     }
 
-    nodes_offset += bvh.pack.nodes.size();
-    nodes_leaf_offset += bvh.pack.leaf_nodes.size();
-    prim_offset += bvh.pack.prim_index.size();
+    nodes_offset += bvh->pack.nodes.size();
+    nodes_leaf_offset += bvh->pack.leaf_nodes.size();
+    prim_offset += bvh->pack.prim_index.size();
   }
 }
 

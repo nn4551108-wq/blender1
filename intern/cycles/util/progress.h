@@ -32,7 +32,7 @@ class Progress {
     *this = progress;
   }
 
-  Progress &operator=(const Progress &progress)
+  Progress &operator=(Progress &progress)
   {
     const thread_scoped_lock lock(progress.progress_mutex);
 
@@ -303,7 +303,7 @@ class Progress {
 
   /* callback */
 
-  void set_update() const
+  void set_update()
   {
     if (update_cb) {
       const thread_scoped_lock lock(update_mutex);

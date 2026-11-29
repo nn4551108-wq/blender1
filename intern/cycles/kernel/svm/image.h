@@ -20,7 +20,7 @@
 CCL_NAMESPACE_BEGIN
 
 ccl_device float4 svm_image_texture(KernelGlobals kg,
-                                    ccl_private ShaderData &sd,
+                                    ccl_private ShaderData *sd,
                                     const int id,
                                     const dual2 uv,
                                     const uint flags,
@@ -62,7 +62,7 @@ ccl_device_inline auto svm_node_tex_image_mapping(const Float3Type co, const uin
 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_image(KernelGlobals kg,
-                                            ccl_private ShaderData &sd,
+                                            ccl_private ShaderData *sd,
                                             ccl_private float *ccl_restrict stack,
                                             const ccl_global SVMNodeTexImage &ccl_restrict node)
 {
@@ -84,15 +84,15 @@ ccl_device_noinline void svm_node_tex_image(KernelGlobals kg,
 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_image_box(KernelGlobals kg,
-                                                ccl_private ShaderData &sd,
+                                                ccl_private ShaderData *sd,
                                                 ccl_private float *ccl_restrict stack,
                                                 const ccl_global SVMNodeTexImageBox &ccl_restrict
                                                     node)
 {
   /* get object space normal */
-  float3 N = sd.N;
+  float3 N = sd->N;
 
-  object_inverse_normal_transform(kg, sd, N);
+  object_inverse_normal_transform(kg, sd, &N);
 
   /* project from direction vector to barycentric coordinates in triangles */
   const float3 signed_N = N;
@@ -199,7 +199,7 @@ ccl_device_inline auto svm_node_tex_environment_projection(Float3Type co, const 
 template<class Float3Type>
 ccl_device_noinline void svm_node_tex_environment(
     KernelGlobals kg,
-    ccl_private ShaderData &sd,
+    ccl_private ShaderData *sd,
     ccl_private float *ccl_restrict stack,
     const ccl_global SVMNodeTexEnvironment &ccl_restrict node)
 {

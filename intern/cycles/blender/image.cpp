@@ -20,22 +20,22 @@ CCL_NAMESPACE_BEGIN
 
 /* Packed Images */
 
-BlenderImageLoader::BlenderImageLoader(blender::Image &b_image,
-                                       const blender::ImageUser *b_iuser,
+BlenderImageLoader::BlenderImageLoader(blender::Image *b_image,
+                                       blender::ImageUser *b_iuser,
                                        const int frame,
                                        const int tile_number,
                                        const bool is_preview_render)
-    : b_image(&b_image),
+    : b_image(b_image),
       b_iuser(*b_iuser),
       /* Don't free cache for preview render to avoid race condition from #93560, to be fixed
        * properly later as we are close to release. */
-      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(&b_image)),
-      cached_update_count(b_image.runtime->update_count)
+      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(b_image)),
+      cached_update_count(b_image->runtime->update_count)
 {
   this->b_iuser.framenr = frame;
-  if (b_image.source != blender::IMA_SRC_TILED) {
+  if (b_image->source != blender::IMA_SRC_TILED) {
     /* Image sequences currently not supported by this image loader. */
-    assert(b_image.source != blender::IMA_SRC_SEQUENCE);
+    assert(b_image->source != blender::IMA_SRC_SEQUENCE);
   }
   else {
     /* Set UDIM tile, each can have different resolution. */
@@ -93,14 +93,14 @@ bool BlenderImageLoader::load_metadata(ImageMetaData &metadata,
   return true;
 }
 
-static void load_float_pixels(const blender::ImBuf &ibuf,
+static void load_float_pixels(const blender::ImBuf *ibuf,
                               const ImageMetaData &metadata,
                               float *out_pixels)
 {
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
-  const int in_channels = ibuf.channels;
-  const float *in_pixels = ibuf.float_data();
+  const int in_channels = ibuf->channels;
+  const float *in_pixels = ibuf->float_data();
 
   if (in_pixels && out_channels == in_channels) {
     /* Straight copy pixel data. */
@@ -132,7 +132,7 @@ static void load_float_pixels(const blender::ImBuf &ibuf,
   }
 }
 
-static void load_half_pixels(const blender::ImBuf &ibuf,
+static void load_half_pixels(const blender::ImBuf *ibuf,
                              const ImageMetaData &metadata,
                              half *out_pixels)
 {
@@ -141,7 +141,7 @@ static void load_half_pixels(const blender::ImBuf &ibuf,
    * conversion. */
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
-  const uchar *in_pixels = ibuf.byte_data();
+  const uchar *in_pixels = ibuf->byte_data();
 
   if (in_pixels) {
     /* Convert uchar to half. */
@@ -166,14 +166,14 @@ static void load_half_pixels(const blender::ImBuf &ibuf,
   }
 }
 
-static void load_byte_pixels(const blender::ImBuf &ibuf,
+static void load_byte_pixels(const blender::ImBuf *ibuf,
                              const ImageMetaData &metadata,
                              uchar *out_pixels)
 {
   const size_t num_pixels = ((size_t)metadata.width) * metadata.height;
   const int out_channels = metadata.channels;
   const int in_channels = 4;
-  const uchar *in_pixels = ibuf.byte_data();
+  const uchar *in_pixels = ibuf->byte_data();
 
   if (in_pixels) {
     /* Straight copy pixel data. */
@@ -202,13 +202,13 @@ bool BlenderImageLoader::load_pixels(const ImageMetaData &metadata, void *out_pi
 
   if (!mismatch) {
     if (metadata.type == IMAGE_DATA_TYPE_FLOAT || metadata.type == IMAGE_DATA_TYPE_FLOAT4) {
-      load_float_pixels(*ibuf, metadata, (float *)out_pixels);
+      load_float_pixels(ibuf, metadata, (float *)out_pixels);
     }
     else if (metadata.type == IMAGE_DATA_TYPE_HALF || metadata.type == IMAGE_DATA_TYPE_HALF4) {
-      load_half_pixels(*ibuf, metadata, (half *)out_pixels);
+      load_half_pixels(ibuf, metadata, (half *)out_pixels);
     }
     else {
-      load_byte_pixels(*ibuf, metadata, (uchar *)out_pixels);
+      load_byte_pixels(ibuf, metadata, (uchar *)out_pixels);
     }
   }
 
@@ -254,9 +254,9 @@ void BlenderSession::builtin_images_load()
    * happen is really weak, and likely to break in the future. We should find
    * a better solution to hand over the data directly to the image manager
    * instead of through callbacks whose timing is difficult to control. */
-  ImageManager &manager = *session->scene->image_manager.get();
-  Device &device = *session->device.get();
-  manager.device_load_builtin(device, *session->scene.get(), session->progress);
+  ImageManager *manager = session->scene->image_manager.get();
+  Device *device = session->device.get();
+  manager->device_load_builtin(device, session->scene.get(), session->progress);
 }
 
 CCL_NAMESPACE_END

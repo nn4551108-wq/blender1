@@ -18,15 +18,15 @@
 
 CCL_NAMESPACE_BEGIN
 
-unique_ptr<PathTraceWork> PathTraceWork::create(Device &device,
-                                                Film &film,
-                                                DeviceScene &device_scene,
+unique_ptr<PathTraceWork> PathTraceWork::create(Device *device,
+                                                Film *film,
+                                                DeviceScene *device_scene,
                                                 const bool *cancel_requested_flag)
 {
-  if (device.info.type == DEVICE_CPU) {
+  if (device->info.type == DEVICE_CPU) {
     return make_unique<PathTraceWorkCPU>(device, film, device_scene, cancel_requested_flag);
   }
-  if (device.info.type == DEVICE_DUMMY) {
+  if (device->info.type == DEVICE_DUMMY) {
     /* Dummy devices can't perform any work. */
     return nullptr;
   }
@@ -34,14 +34,14 @@ unique_ptr<PathTraceWork> PathTraceWork::create(Device &device,
   return make_unique<PathTraceWorkGPU>(device, film, device_scene, cancel_requested_flag);
 }
 
-PathTraceWork::PathTraceWork(Device &device,
-                             Film &film,
-                             DeviceScene &device_scene,
+PathTraceWork::PathTraceWork(Device *device,
+                             Film *film,
+                             DeviceScene *device_scene,
                              const bool *cancel_requested_flag)
-    : device_(&device),
-      film_(&film),
-      device_scene_(&device_scene),
-      buffers_(make_unique<RenderBuffers>(&device)),
+    : device_(*device),
+      film_(*film),
+      device_scene_(*device_scene),
+      buffers_(make_unique<RenderBuffers>(device)),
       effective_buffer_params_(buffers_->params),
       effective_denoised_buffer_params_(buffers_->params),
       cancel_requested_flag_(cancel_requested_flag)
@@ -77,7 +77,7 @@ bool PathTraceWork::has_multiple_works() const
            effective_big_tile_params_.full_y == effective_buffer_params_.full_y);
 }
 
-void PathTraceWork::copy_to_render_buffers(RenderBuffers &render_buffers)
+void PathTraceWork::copy_to_render_buffers(RenderBuffers *render_buffers)
 {
   copy_render_buffers_from_device();
 
@@ -91,12 +91,12 @@ void PathTraceWork::copy_to_render_buffers(RenderBuffers &render_buffers)
   const int64_t offset_in_floats = offset_y * row_stride;
 
   const float *src = buffers_->buffer.data();
-  float *dst = render_buffers.buffer.data() + offset_in_floats;
+  float *dst = render_buffers->buffer.data() + offset_in_floats;
 
   memcpy(dst, src, data_size);
 }
 
-void PathTraceWork::copy_from_render_buffers(const RenderBuffers &render_buffers)
+void PathTraceWork::copy_from_render_buffers(const RenderBuffers *render_buffers)
 {
   const int64_t width = effective_buffer_params_.width;
   const int64_t height = effective_buffer_params_.height;
@@ -107,7 +107,7 @@ void PathTraceWork::copy_from_render_buffers(const RenderBuffers &render_buffers
   const int64_t offset_y = effective_buffer_params_.full_y - effective_big_tile_params_.full_y;
   const int64_t offset_in_floats = offset_y * row_stride;
 
-  const float *src = render_buffers.buffer.data() + offset_in_floats;
+  const float *src = render_buffers->buffer.data() + offset_in_floats;
   float *dst = buffers_->buffer.data();
 
   memcpy(dst, src, data_size);
@@ -115,14 +115,14 @@ void PathTraceWork::copy_from_render_buffers(const RenderBuffers &render_buffers
   copy_render_buffers_to_device();
 }
 
-void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers &render_buffers)
+void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers *render_buffers)
 {
   const int64_t width = effective_denoised_buffer_params_.width;
   const int64_t offset_y = effective_denoised_buffer_params_.full_y -
                            effective_denoised_big_tile_params_.full_y;
   const int64_t offset = offset_y * width;
 
-  render_buffers_host_copy_denoised(*buffers_.get(),
+  render_buffers_host_copy_denoised(buffers_.get(),
                                     effective_denoised_buffer_params_,
                                     render_buffers,
                                     effective_denoised_buffer_params_,
@@ -132,7 +132,7 @@ void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers &rende
 }
 
 bool PathTraceWork::get_render_tile_pixels(const PassAccessor &pass_accessor,
-                                           const PassAccessor::Destination &destination) const
+                                           const PassAccessor::Destination &destination)
 {
   const int offset_y = (effective_buffer_params_.full_y + effective_buffer_params_.window_y) -
                        (effective_big_tile_params_.full_y + effective_big_tile_params_.window_y);
@@ -141,10 +141,10 @@ bool PathTraceWork::get_render_tile_pixels(const PassAccessor &pass_accessor,
   PassAccessor::Destination slice_destination = destination;
   slice_destination.offset += offset_y * width;
 
-  return pass_accessor.get_render_tile_pixels(*buffers_.get(), slice_destination);
+  return pass_accessor.get_render_tile_pixels(buffers_.get(), slice_destination);
 }
 
-bool PathTraceWork::set_render_tile_pixels(const PassAccessor &pass_accessor,
+bool PathTraceWork::set_render_tile_pixels(PassAccessor &pass_accessor,
                                            const PassAccessor::Source &source)
 {
   const int offset_y = effective_buffer_params_.full_y - effective_big_tile_params_.full_y;
@@ -153,17 +153,17 @@ bool PathTraceWork::set_render_tile_pixels(const PassAccessor &pass_accessor,
   PassAccessor::Source slice_source = source;
   slice_source.offset += offset_y * width;
 
-  return pass_accessor.set_render_tile_pixels(*buffers_.get(), slice_source);
+  return pass_accessor.set_render_tile_pixels(buffers_.get(), slice_source);
 }
 
 PassAccessor::PassAccessInfo PathTraceWork::get_display_pass_access_info(PassMode pass_mode) const
 {
-  const KernelFilm &kfilm = device_scene_->data.film;
-  const KernelBackground &kbackground = device_scene_->data.background;
+  const KernelFilm &kfilm = device_scene_.data.film;
+  const KernelBackground &kbackground = device_scene_.data.background;
 
   const BufferParams &params = buffers_->params;
 
-  const BufferPass *display_pass = params.get_actual_display_pass(film_->get_display_pass());
+  const BufferPass *display_pass = params.get_actual_display_pass(film_.get_display_pass());
   if (display_pass == nullptr) {
     /* Happens when interactive session changes display pass but render
      * buffer does not contain it yet. */
@@ -198,15 +198,15 @@ PassAccessor::PassAccessInfo PathTraceWork::get_display_pass_access_info(PassMod
     pass_access_info.use_approximate_shadow_catcher_background = false;
   }
 
-  pass_access_info.show_active_pixels = film_->get_show_active_pixels();
+  pass_access_info.show_active_pixels = film_.get_show_active_pixels();
 
   return pass_access_info;
 }
 
 PassAccessor::Destination PathTraceWork::get_display_destination_template(
-    const PathTraceDisplay &display, const PassMode mode) const
+    const PathTraceDisplay *display, const PassMode mode) const
 {
-  PassAccessor::Destination destination(film_->get_display_pass(), mode);
+  PassAccessor::Destination destination(film_.get_display_pass(), mode);
 
   const BufferParams &effective_big_tile_params = (mode == PassMode::DENOISED) ?
                                                       effective_denoised_big_tile_params_ :
@@ -215,7 +215,7 @@ PassAccessor::Destination PathTraceWork::get_display_destination_template(
                                                     effective_denoised_buffer_params_ :
                                                     effective_buffer_params_;
 
-  const int2 display_texture_size = display.get_texture_size();
+  const int2 display_texture_size = display->get_texture_size();
   const int texture_x = effective_buffer_params.full_x - effective_big_tile_params.full_x +
                         effective_buffer_params.window_x - effective_big_tile_params.window_x;
   const int texture_y = effective_buffer_params.full_y - effective_big_tile_params.full_y +

@@ -299,7 +299,7 @@ const array<Node *> &Node::get_node_array(const SocketType &input) const
 bool Node::has_default_value(const SocketType &input) const
 {
   const void *src = input.default_value;
-  const void *dst = &get_socket_value<char>(this, input);
+  void *dst = &get_socket_value<char>(this, input);
   return memcmp(dst, src, input.packed_size()) == 0;
 }
 
@@ -604,7 +604,7 @@ void float3_array_hash(const Node *node, const SocketType &socket, MD5Hash &md5)
 
 }  // namespace
 
-void Node::hash(MD5Hash &md5) const
+void Node::hash(MD5Hash &md5)
 {
   md5.append(type->name.string());
 
@@ -794,7 +794,7 @@ void Node::set_owner(const NodeOwner *owner_)
   owner = owner_;
 }
 
-void Node::dereference_all_used_nodes() const
+void Node::dereference_all_used_nodes()
 {
   for (const SocketType &socket : type->inputs) {
     if (socket.type == SocketType::NODE) {

@@ -163,7 +163,7 @@ void DeviceQueue::debug_synchronize()
   last_kernels_enqueued_.reset();
 }
 
-string DeviceQueue::debug_active_kernels() const
+string DeviceQueue::debug_active_kernels()
 {
   return device_kernel_mask_as_string(last_kernels_enqueued_);
 }

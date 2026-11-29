@@ -605,7 +605,7 @@ ccl_device_inline void metalrt_intersection_point_shadow_all(
 
   MetalKernelContext context(launch_params_metal);
   if (context.point_or_gsplat_intersect(
-          nullptr, isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type))
+          nullptr, &isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type))
   {
     result.continue_search = metalrt_shadow_all_hit<METALRT_HIT_BOUNDING_BOX>(
         launch_params_metal, payload, object, prim, float2(isect.u, isect.v), isect.t);
@@ -651,7 +651,7 @@ __intersection__point(constant KernelParamsMetal &launch_params_metal [[buffer(1
 
   MetalKernelContext context(launch_params_metal);
   if (context.point_or_gsplat_intersect(
-          nullptr, isect, ray_origin, ray_direction, ray_tmin, isect.t, object, prim, time, type))
+          nullptr, &isect, ray_origin, ray_direction, ray_tmin, isect.t, object, prim, time, type))
   {
     result = metalrt_visibility_test<BoundingBoxIntersectionResult, METALRT_HIT_BOUNDING_BOX>(
         launch_params_metal, payload, object, prim, isect.u);
@@ -701,7 +701,7 @@ __intersection__point_shadow(constant KernelParamsMetal &launch_params_metal [[b
 
   MetalKernelContext context(launch_params_metal);
   if (context.point_or_gsplat_intersect(
-          nullptr, isect, ray_origin, ray_direction, ray_tmin, isect.t, object, prim, time, type))
+          nullptr, &isect, ray_origin, ray_direction, ray_tmin, isect.t, object, prim, time, type))
   {
     result =
         metalrt_visibility_test_shadow<BoundingBoxIntersectionResult, METALRT_HIT_BOUNDING_BOX>(

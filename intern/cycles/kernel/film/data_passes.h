@@ -27,7 +27,7 @@ ccl_device_inline size_t film_write_cryptomatte_pass(ccl_global float *ccl_restr
 ccl_device_inline void film_write_data_passes(KernelGlobals kg,
                                               IntegratorState state,
                                               const uint32_t path_flag,
-                                              const ccl_private ShaderData &sd,
+                                              const ccl_private ShaderData *sd,
                                               ccl_global float *ccl_restrict render_buffer)
 {
 #ifdef __PASSES__
@@ -52,24 +52,24 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
   if (!(path_flag & PATH_RAY_SINGLE_PASS_DONE)) {
     if (INTEGRATOR_STATE(state, path, sample) == 0) {
       if (flag & PASSMASK(DEPTH)) {
-        const float depth = camera_z_depth(kg, sd.P);
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_depth), depth);
+        const float depth = camera_z_depth(kg, sd->P);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_depth, depth);
       }
       if (flag & PASSMASK(OBJECT_ID)) {
-        const float id = object_pass_id(kg, sd.object);
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_object_id), id);
+        const float id = object_pass_id(kg, sd->object);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_object_id, id);
       }
       if (flag & PASSMASK(MATERIAL_ID)) {
         const float id = shader_pass_id(kg, sd);
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_material_id), id);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_material_id, id);
       }
       if (flag & PASSMASK(POSITION)) {
-        const float3 position = sd.P;
+        const float3 position = sd->P;
         film_overwrite_pass_float3(buffer + kernel_data.film.pass_position, position);
       }
     }
 
-    if (!(sd.runtime_flag & (SR_TRANSPARENT | SR_RAY_PORTAL)) ||
+    if (!(sd->runtime_flag & (SR_TRANSPARENT | SR_RAY_PORTAL)) ||
         kernel_data.film.pass_alpha_threshold == 0.0f ||
         average(surface_shader_alpha(sd)) >= kernel_data.film.pass_alpha_threshold)
     {
@@ -102,17 +102,17 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
     if (matte_weight > 0.0f) {
       ccl_global float *cryptomatte_buffer = buffer + kernel_data.film.pass_cryptomatte;
       if (kernel_data.film.cryptomatte_passes & CRYPT_OBJECT) {
-        const float id = object_cryptomatte_id(kg, sd.object);
+        const float id = object_cryptomatte_id(kg, sd->object);
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
       if (kernel_data.film.cryptomatte_passes & CRYPT_MATERIAL) {
-        const float id = kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).cryptomatte_id;
+        const float id = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).cryptomatte_id;
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
       if (kernel_data.film.cryptomatte_passes & CRYPT_ASSET) {
-        const float id = object_cryptomatte_asset_id(kg, sd.object);
+        const float id = object_cryptomatte_asset_id(kg, sd->object);
         cryptomatte_buffer += film_write_cryptomatte_pass(
             cryptomatte_buffer, kernel_data.film.cryptomatte_depth, id, matte_weight);
       }
@@ -139,7 +139,7 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
     const float mist_start = kernel_data.film.mist_start;
     const float mist_inv_depth = kernel_data.film.mist_inv_depth;
 
-    const float depth = camera_distance(kg, sd.P);
+    const float depth = camera_distance(kg, sd->P);
     float mist = saturatef((depth - mist_start) * mist_inv_depth);
 
     /* Falloff */
@@ -199,13 +199,13 @@ ccl_device_inline void film_write_data_passes_background(KernelGlobals kg,
 
     if (INTEGRATOR_STATE(state, path, sample) == 0) {
       if (flag & PASSMASK(DEPTH)) {
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_depth), 0.0f);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_depth, 0.0f);
       }
       if (flag & PASSMASK(OBJECT_ID)) {
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_object_id), 0.0f);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_object_id, 0.0f);
       }
       if (flag & PASSMASK(MATERIAL_ID)) {
-        film_overwrite_pass_float(*(buffer + kernel_data.film.pass_material_id), 0.0f);
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_material_id, 0.0f);
       }
       if (flag & PASSMASK(POSITION)) {
         film_overwrite_pass_float3(buffer + kernel_data.film.pass_position, zero_float3());

@@ -36,7 +36,7 @@ unique_ptr<BlenderDisplayShader> BlenderDisplayShader::create(blender::RenderEng
 int BlenderDisplayShader::get_position_attrib_location()
 {
   if (position_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    blender::gpu::Shader *shader_program = get_shader_program();
     position_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                      position_attribute_name);
   }
@@ -46,7 +46,7 @@ int BlenderDisplayShader::get_position_attrib_location()
 int BlenderDisplayShader::get_tex_coord_attrib_location()
 {
   if (tex_coord_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    blender::gpu::Shader *shader_program = get_shader_program();
     tex_coord_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                       tex_coord_attribute_name);
   }
@@ -63,7 +63,7 @@ BlenderDisplaySpaceShader::BlenderDisplaySpaceShader(blender::RenderEngine &b_en
 {
 }
 
-blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*height*/) const
+blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*height*/)
 {
   blender::gpu::Shader *shader = blender::GPU_shader_get_builtin_shader(
       blender::GPU_SHADER_3D_IMAGE);
@@ -72,7 +72,7 @@ blender::gpu::Shader *BlenderDisplaySpaceShader::bind(int /*width*/, int /*heigh
   return blender::GPU_shader_get_bound();
 }
 
-void BlenderDisplaySpaceShader::unbind() const
+void BlenderDisplaySpaceShader::unbind()
 {
   blender::GPU_shader_unbind();
 }
@@ -579,7 +579,7 @@ void BlenderDisplayDriver::unmap_texture_buffer()
  * Graphics interoperability.
  */
 
-GraphicsInteropDevice BlenderDisplayDriver::graphics_interop_get_device() const
+GraphicsInteropDevice BlenderDisplayDriver::graphics_interop_get_device()
 {
   GraphicsInteropDevice interop_device;
 

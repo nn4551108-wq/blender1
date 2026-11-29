@@ -22,29 +22,29 @@ struct VelvetBsdf {
 
 static_assert(sizeof(ShaderClosure) >= sizeof(VelvetBsdf), "VelvetBsdf is too large!");
 
-ccl_device int bsdf_ashikhmin_velvet_setup(ccl_private VelvetBsdf &bsdf)
+ccl_device int bsdf_ashikhmin_velvet_setup(ccl_private VelvetBsdf *bsdf)
 {
-  const float sigma = fmaxf(bsdf.sigma, 0.01f);
-  bsdf.invsigma2 = 1.0f / (sigma * sigma);
+  const float sigma = fmaxf(bsdf->sigma, 0.01f);
+  bsdf->invsigma2 = 1.0f / (sigma * sigma);
 
-  bsdf.type = CLOSURE_BSDF_ASHIKHMIN_VELVET_ID;
+  bsdf->type = CLOSURE_BSDF_ASHIKHMIN_VELVET_ID;
 
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
-ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure &sc,
+ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure *sc,
                                                const float3 wi,
                                                const float3 wo,
-                                               ccl_private float &pdf)
+                                               ccl_private float *pdf)
 {
-  const ccl_private VelvetBsdf &bsdf = (const ccl_private VelvetBsdf &)sc;
-  const float m_invsigma2 = bsdf.invsigma2;
-  const float3 N = bsdf.N;
+  const ccl_private VelvetBsdf *bsdf = (const ccl_private VelvetBsdf *)sc;
+  const float m_invsigma2 = bsdf->invsigma2;
+  const float3 N = bsdf->N;
 
   const float cosNI = dot(N, wi);
   const float cosNO = dot(N, wo);
   if (!(cosNI > 0 && cosNO > 0)) {
-    pdf = 0.0f;
+    *pdf = 0.0f;
     return zero_spectrum();
   }
 
@@ -54,7 +54,7 @@ ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure &
   const float cosHI = fabsf(dot(wi, H));
 
   if (!(fabsf(cosNH) < 1.0f - 1e-5f && cosHI > 1e-5f)) {
-    pdf = 0.0f;
+    *pdf = 0.0f;
     return zero_spectrum();
   }
   float cosNHdivHI = cosNH / cosHI;
@@ -72,42 +72,42 @@ ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure &
 
   const float out = 0.25f * (D * G) / cosNI;
 
-  pdf = 0.5f * M_1_PI_F;
+  *pdf = 0.5f * M_1_PI_F;
   return make_spectrum(out);
 }
 
-ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure &sc,
+ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure *sc,
                                             const float3 Ng,
                                             const float3 wi,
                                             const float2 rand,
-                                            ccl_private Spectrum &eval,
-                                            ccl_private float3 &wo,
-                                            ccl_private float &pdf)
+                                            ccl_private Spectrum *eval,
+                                            ccl_private float3 *wo,
+                                            ccl_private float *pdf)
 {
-  const ccl_private VelvetBsdf &bsdf = (const ccl_private VelvetBsdf &)sc;
-  const float m_invsigma2 = bsdf.invsigma2;
-  const float3 N = bsdf.N;
+  const ccl_private VelvetBsdf *bsdf = (const ccl_private VelvetBsdf *)sc;
+  const float m_invsigma2 = bsdf->invsigma2;
+  const float3 N = bsdf->N;
 
   // we are viewing the surface from above - send a ray out with uniform
   // distribution over the hemisphere
   sample_uniform_hemisphere(N, rand, wo, pdf);
 
-  if (!(dot(Ng, wo) > 0)) {
-    pdf = 0.0f;
-    eval = zero_spectrum();
+  if (!(dot(Ng, *wo) > 0)) {
+    *pdf = 0.0f;
+    *eval = zero_spectrum();
     return LABEL_NONE;
   }
 
-  const float3 H = normalize(wi + wo);
+  const float3 H = normalize(wi + *wo);
 
   const float cosNI = dot(N, wi);
-  const float cosNO = dot(N, wo);
+  const float cosNO = dot(N, *wo);
   const float cosHI = fabsf(dot(wi, H));
   const float cosNH = dot(N, H);
 
   if (!(cosNI > 1e-5f && fabsf(cosNH) < 1.0f - 1e-5f && cosHI > 1e-5f)) {
-    pdf = 0.0f;
-    eval = zero_spectrum();
+    *pdf = 0.0f;
+    *eval = zero_spectrum();
     return LABEL_NONE;
   }
 
@@ -126,7 +126,7 @@ ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure &sc,
 
   const float power = 0.25f * (D * G) / cosNI;
 
-  eval = make_spectrum(power);
+  *eval = make_spectrum(power);
 
   return LABEL_REFLECT | LABEL_DIFFUSE;
 }

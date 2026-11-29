@@ -54,7 +54,7 @@ void BlenderSync::find_shader(const blender::ID *id,
   Shader *shader = (synced_shader) ? synced_shader : default_shader;
 
   used_shaders.push_back_slow(shader);
-  shader->tag_used(scene);
+  shader->tag_used(&scene);
 }
 
 /* RNA translation utilities */
@@ -85,7 +85,7 @@ static int validate_enum_value(const int value, const int num_values, const int 
   return value;
 }
 
-static DisplacementMethod get_displacement_method(const blender::Material &b_mat)
+static DisplacementMethod get_displacement_method(blender::Material &b_mat)
 {
   const int value = b_mat.displacement_method;
   return (DisplacementMethod)validate_enum_value(value, DISPLACE_NUM_METHODS, DISPLACE_BUMP);
@@ -104,7 +104,7 @@ template<typename NodeType> static ExtensionType get_image_extension(NodeType &b
   return (ExtensionType)validate_enum_value(value, EXTENSION_NUM_TYPES, EXTENSION_REPEAT);
 }
 
-static ImageAlphaType get_image_alpha_type(const blender::Image &b_image)
+static ImageAlphaType get_image_alpha_type(blender::Image &b_image)
 {
   const int value = b_image.alpha_mode;
   return (ImageAlphaType)validate_enum_value(value, IMAGE_ALPHA_NUM_TYPES, IMAGE_ALPHA_AUTO);
@@ -143,22 +143,22 @@ static ustring blender_attribute_name_add_type(const string &name, int type)
   }
 }
 
-int blender_attribute_name_split_type(ustring name, string &r_real_name)
+int blender_attribute_name_split_type(ustring name, string *r_real_name)
 {
   const string_view sname(name);
 
   if (sname.substr(0, object_attr_prefix.size()) == object_attr_prefix) {
-    r_real_name = sname.substr(object_attr_prefix.size());
+    *r_real_name = sname.substr(object_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_OBJECT;
   }
 
   if (sname.substr(0, instancer_attr_prefix.size()) == instancer_attr_prefix) {
-    r_real_name = sname.substr(instancer_attr_prefix.size());
+    *r_real_name = sname.substr(instancer_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_INSTANCER;
   }
 
   if (sname.substr(0, view_layer_attr_prefix.size()) == view_layer_attr_prefix) {
-    r_real_name = sname.substr(view_layer_attr_prefix.size());
+    *r_real_name = sname.substr(view_layer_attr_prefix.size());
     return blender::SHD_ATTRIBUTE_VIEW_LAYER;
   }
 
@@ -169,33 +169,33 @@ int blender_attribute_name_split_type(ustring name, string &r_real_name)
 
 static ustring get_node_input_string(const blender::bNode &b_node, const string &name)
 {
-  const blender::bNodeSocket &b_sock = *b_node.input_by_identifier(blender::UString(name));
-  BLI_assert(b_sock.type == blender::SOCK_STRING);
-  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueString>();
+  const blender::bNodeSocket *b_sock = b_node.input_by_identifier(blender::UString(name));
+  BLI_assert(b_sock->type == blender::SOCK_STRING);
+  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueString>();
   return ustring(default_value.value);
 }
 
 static float3 get_node_output_rgba(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock.type == blender::SOCK_RGBA);
-  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueRGBA>();
+  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock->type == blender::SOCK_RGBA);
+  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueRGBA>();
   return make_float3(default_value.value[0], default_value.value[1], default_value.value[2]);
 }
 
 static float get_node_output_value(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock.type == blender::SOCK_FLOAT);
-  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueFloat>();
+  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock->type == blender::SOCK_FLOAT);
+  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueFloat>();
   return default_value.value;
 }
 
 static float3 get_node_output_vector(blender::bNode &b_node, const string &name)
 {
-  blender::bNodeSocket &b_sock = *b_node.output_by_identifier(blender::UString(name));
-  BLI_assert(b_sock.type == blender::SOCK_VECTOR);
-  const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueVector>();
+  blender::bNodeSocket *b_sock = b_node.output_by_identifier(blender::UString(name));
+  BLI_assert(b_sock->type == blender::SOCK_VECTOR);
+  const auto &default_value = *b_sock->default_value_typed<blender::bNodeSocketValueVector>();
   return make_float3(default_value.value[0], default_value.value[1], default_value.value[2]);
 }
 
@@ -221,19 +221,19 @@ static SocketType::Type convert_socket_type(const blender::bNodeSocket &b_socket
   }
 }
 
-static void set_default_value(ShaderInput &input,
+static void set_default_value(ShaderInput *input,
                               blender::bNodeSocket &b_sock,
-                              const blender::Main &b_data,
-                              const blender::ID &b_id)
+                              blender::Main &b_data,
+                              blender::ID &b_id)
 {
-  Node &node = *input.parent;
-  const SocketType &socket = input.socket_type;
+  Node *node = input->parent;
+  const SocketType &socket = input->socket_type;
 
   /* copy values for non linked inputs */
-  switch (input.type()) {
+  switch (input->type()) {
     case SocketType::FLOAT: {
       const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueFloat>();
-      node.set(socket, default_value.value);
+      node->set(socket, default_value.value);
       break;
     }
     case SocketType::INT: {
@@ -242,18 +242,18 @@ static void set_default_value(ShaderInput &input,
             *b_sock.default_value_typed<blender::bNodeSocketValueBoolean>();
         /* Make sure to call the int overload of set() since this is an integer socket as far as
          * Cycles is concerned. */
-        node.set(socket, default_value.value ? 1 : 0);
+        node->set(socket, default_value.value ? 1 : 0);
       }
       else {
         const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueInt>();
-        node.set(socket, default_value.value);
+        node->set(socket, default_value.value);
       }
       break;
     }
     case SocketType::COLOR: {
       const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueRGBA>();
       const float *value = default_value.value;
-      node.set(socket, make_float3(value[0], value[1], value[2]));
+      node->set(socket, make_float3(value[0], value[1], value[2]));
       break;
     }
     case SocketType::NORMAL:
@@ -261,12 +261,13 @@ static void set_default_value(ShaderInput &input,
     case SocketType::VECTOR: {
       const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueVector>();
       const float *value = default_value.value;
-      node.set(socket, make_float3(value[0], value[1], value[2]));
+      node->set(socket, make_float3(value[0], value[1], value[2]));
       break;
     }
     case SocketType::STRING: {
       const auto &default_value = *b_sock.default_value_typed<blender::bNodeSocketValueString>();
-      node.set(socket, (ustring)blender_absolute_path(b_data, &b_id, default_value.value).c_str());
+      node->set(socket,
+                (ustring)blender_absolute_path(b_data, &b_id, default_value.value).c_str());
       break;
     }
     default:
@@ -274,27 +275,27 @@ static void set_default_value(ShaderInput &input,
   }
 }
 
-static void get_tex_mapping(TextureNode &mapping, const blender::TexMapping *b_mapping)
+static void get_tex_mapping(TextureNode *mapping, const blender::TexMapping *b_mapping)
 {
   if (!b_mapping) {
     return;
   }
 
-  mapping.set_tex_mapping_translation(
+  mapping->set_tex_mapping_translation(
       make_float3(b_mapping->loc[0], b_mapping->loc[1], b_mapping->loc[2]));
-  mapping.set_tex_mapping_rotation(
+  mapping->set_tex_mapping_rotation(
       make_float3(b_mapping->rot[0], b_mapping->rot[1], b_mapping->rot[2]));
-  mapping.set_tex_mapping_scale(
+  mapping->set_tex_mapping_scale(
       make_float3(b_mapping->size[0], b_mapping->size[1], b_mapping->size[2]));
-  mapping.set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
+  mapping->set_tex_mapping_type((TextureMapping::Type)b_mapping->type);
 
-  mapping.set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
-  mapping.set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
-  mapping.set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
+  mapping->set_tex_mapping_x_mapping((TextureMapping::Mapping)b_mapping->projx);
+  mapping->set_tex_mapping_y_mapping((TextureMapping::Mapping)b_mapping->projy);
+  mapping->set_tex_mapping_z_mapping((TextureMapping::Mapping)b_mapping->projz);
 }
 
 static bool is_image_animated(blender::eImageSource b_image_source,
-                              const blender::ImageUser &b_image_user)
+                              blender::ImageUser &b_image_user)
 {
   return (b_image_source == blender::IMA_SRC_MOVIE ||
           b_image_source == blender::IMA_SRC_SEQUENCE) &&
@@ -317,12 +318,12 @@ static std::optional<RaycastNode::AttributeOutputType> raycast_get_attribute_out
   return std::nullopt;
 }
 
-static void raycast_add_output_attribute_sockets(RaycastNode &raycast,
+static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
                                                  const blender::bNode &b_node)
 {
-  const auto &storage = *static_cast<blender::NodeShaderRaycast *>(b_node.storage);
+  auto *storage = static_cast<blender::NodeShaderRaycast *>(b_node.storage);
   for (const blender::NodeRaycastSampleAttributeItem &item :
-       blender::Span(storage.sample_attribute_items, storage.sample_attribute_items_num))
+       blender::Span(storage->sample_attribute_items, storage->sample_attribute_items_num))
   {
     using blender::nodes::RaycastSampleAttributeItemsAccessor;
 
@@ -339,23 +340,24 @@ static void raycast_add_output_attribute_sockets(RaycastNode &raycast,
 
     const ustring attribute_name = get_node_input_string(b_node, input_identifier);
 
-    raycast.add_output_attribute_socket(attribute_name, *attribute_output_type, output_identifier);
+    raycast->add_output_attribute_socket(
+        attribute_name, *attribute_output_type, output_identifier);
 
     /* For color attributes additionally add the corresponding Alpha socket.
      * This is because colors are RGB, access to Alpha needs special handling. */
     if (item.data_type == blender::CD_PROP_COLOR) {
       const ustring alpha_output_identifier(
           RaycastSampleAttributeItemsAccessor::output_socket_identifier_for_item_alpha(item));
-      raycast.add_output_attribute_socket(
+      raycast->add_output_attribute_socket(
           attribute_name, RaycastNode::ATTR_OUTPUT_FLOAT_ALPHA, alpha_output_identifier);
     }
   }
 }
 
-static ShaderNode *add_node(Scene &scene,
-                            const blender::RenderEngine &b_engine,
+static ShaderNode *add_node(Scene *scene,
+                            blender::RenderEngine &b_engine,
                             blender::Main &b_data,
-                            const blender::Scene &b_scene,
+                            blender::Scene &b_scene,
                             ShaderGraph *graph,
                             blender::bNodeTree &b_ntree,
                             blender::bNode &b_node)
@@ -366,84 +368,84 @@ static ShaderNode *add_node(Scene &scene,
   /* existing blender nodes */
   if (b_node.is_type("ShaderNodeRGBCurve"_ustr)) {
     const auto &mapping = *static_cast<blender::CurveMapping *>(b_node.storage);
-    RGBCurvesNode &curves = *graph->create_node<RGBCurvesNode>();
+    RGBCurvesNode *curves = graph->create_node<RGBCurvesNode>();
     array<packed_float3> curve_mapping_curves;
     float min_x;
     float max_x;
     curvemapping_color_to_array(mapping, curve_mapping_curves, RAMP_TABLE_SIZE, true);
-    curvemapping_minmax(mapping, 4, min_x, max_x);
-    curves.set_min_x(min_x);
-    curves.set_max_x(max_x);
-    curves.set_curves(curve_mapping_curves);
-    curves.set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
-    node = &curves;
+    curvemapping_minmax(mapping, 4, &min_x, &max_x);
+    curves->set_min_x(min_x);
+    curves->set_max_x(max_x);
+    curves->set_curves(curve_mapping_curves);
+    curves->set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
+    node = curves;
   }
   if (b_node.is_type("ShaderNodeVectorCurve"_ustr)) {
     const auto &mapping = *static_cast<blender::CurveMapping *>(b_node.storage);
-    VectorCurvesNode &curves = *graph->create_node<VectorCurvesNode>();
+    VectorCurvesNode *curves = graph->create_node<VectorCurvesNode>();
     array<packed_float3> curve_mapping_curves;
     float min_x;
     float max_x;
     curvemapping_color_to_array(mapping, curve_mapping_curves, RAMP_TABLE_SIZE, false);
-    curvemapping_minmax(mapping, 3, min_x, max_x);
-    curves.set_min_x(min_x);
-    curves.set_max_x(max_x);
-    curves.set_curves(curve_mapping_curves);
-    curves.set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
-    node = &curves;
+    curvemapping_minmax(mapping, 3, &min_x, &max_x);
+    curves->set_min_x(min_x);
+    curves->set_max_x(max_x);
+    curves->set_curves(curve_mapping_curves);
+    curves->set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
+    node = curves;
   }
   else if (b_node.is_type("ShaderNodeFloatCurve"_ustr)) {
     const auto &mapping = *static_cast<blender::CurveMapping *>(b_node.storage);
-    FloatCurveNode &curve = *graph->create_node<FloatCurveNode>();
+    FloatCurveNode *curve = graph->create_node<FloatCurveNode>();
     array<float> curve_mapping_curve;
     float min_x;
     float max_x;
     curvemapping_float_to_array(mapping, curve_mapping_curve, RAMP_TABLE_SIZE);
-    curvemapping_minmax(mapping, 1, min_x, max_x);
-    curve.set_min_x(min_x);
-    curve.set_max_x(max_x);
-    curve.set_curve(curve_mapping_curve);
-    curve.set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
-    node = &curve;
+    curvemapping_minmax(mapping, 1, &min_x, &max_x);
+    curve->set_min_x(min_x);
+    curve->set_max_x(max_x);
+    curve->set_curve(curve_mapping_curve);
+    curve->set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);
+    node = curve;
   }
   else if (b_node.is_type("ShaderNodeValToRGB"_ustr)) {
-    RGBRampNode &ramp = *graph->create_node<RGBRampNode>();
+    RGBRampNode *ramp = graph->create_node<RGBRampNode>();
     const auto &b_color_ramp = *static_cast<blender::ColorBand *>(b_node.storage);
     array<packed_float3> ramp_values;
     array<float> ramp_alpha;
     colorramp_to_array(b_color_ramp, ramp_values, ramp_alpha, RAMP_TABLE_SIZE);
-    ramp.set_ramp(ramp_values);
-    ramp.set_ramp_alpha(ramp_alpha);
-    ramp.set_interpolate(b_color_ramp.ipotype != blender::COLBAND_INTERP_CONSTANT);
-    node = &ramp;
+    ramp->set_ramp(ramp_values);
+    ramp->set_ramp_alpha(ramp_alpha);
+    ramp->set_interpolate(b_color_ramp.ipotype != blender::COLBAND_INTERP_CONSTANT);
+    node = ramp;
   }
   else if (b_node.is_type("ShaderNodeRGB"_ustr)) {
-    ColorNode &color = *graph->create_node<ColorNode>();
-    color.set_value(get_node_output_rgba(b_node, "Color"));
-    node = &color;
+    ColorNode *color = graph->create_node<ColorNode>();
+    color->set_value(get_node_output_rgba(b_node, "Color"));
+    node = color;
   }
   else if (b_node.is_type("FunctionNodeInputVector"_ustr)) {
-    ColorNode &value = *graph->create_node<ColorNode>();
+    ColorNode *value = graph->create_node<ColorNode>();
     const auto &storage = *static_cast<const blender::NodeInputVector *>(b_node.storage);
-    value.set_value(make_float3(storage.vector[0], storage.vector[1], storage.vector[2]));
-    node = &value;
+    value->set_value(make_float3(storage.vector[0], storage.vector[1], storage.vector[2]));
+    node = value;
   }
   else if (b_node.is_type("ShaderNodeValue"_ustr)) {
-    ValueNode &value = *graph->create_node<ValueNode>();
-    value.set_value(get_node_output_value(b_node, "Value"));
-    node = &value;
+    ValueNode *value = graph->create_node<ValueNode>();
+    value->set_value(get_node_output_value(b_node, "Value"));
+    node = value;
   }
   else if (b_node.is_type("FunctionNodeInputBool"_ustr)) {
-    ValueNode &value = *graph->create_node<ValueNode>();
+    ValueNode *value = graph->create_node<ValueNode>();
     const auto &storage = *static_cast<const blender::NodeInputBool *>(b_node.storage);
-    value.set_value(bool(storage.boolean));
-    node = &value;
+    value->set_value(bool(storage.boolean));
+    node = value;
   }
   else if (b_node.is_type("FunctionNodeInputInt"_ustr)) {
-    ValueNode &value = *graph->create_node<ValueNode>();
+    ValueNode *value = graph->create_node<ValueNode>();
     const auto &storage = *static_cast<const blender::NodeInputInt *>(b_node.storage);
-    value.set_value(storage.integer);
-    node = &value;
+    value->set_value(storage.integer);
+    node = value;
   }
   else if (b_node.is_type("ShaderNodeCameraData"_ustr)) {
     node = graph->create_node<CameraNode>();
@@ -458,49 +460,49 @@ static ShaderNode *add_node(Scene &scene,
     node = graph->create_node<BrightContrastNode>();
   }
   else if (b_node.is_type("ShaderNodeMixRGB"_ustr)) {
-    MixNode &mix = *graph->create_node<MixNode>();
-    mix.set_mix_type((NodeMix)b_node.custom1);
-    mix.set_use_clamp(b_node.custom2 & blender::SHD_MIXRGB_CLAMP);
-    node = &mix;
+    MixNode *mix = graph->create_node<MixNode>();
+    mix->set_mix_type((NodeMix)b_node.custom1);
+    mix->set_use_clamp(b_node.custom2 & blender::SHD_MIXRGB_CLAMP);
+    node = mix;
   }
   else if (b_node.is_type("ShaderNodeMix"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderMix *>(b_node.storage);
     if (storage.data_type == blender::SOCK_VECTOR) {
       if (storage.factor_mode == blender::NODE_MIX_MODE_UNIFORM) {
-        MixVectorNode &mix_node = *graph->create_node<MixVectorNode>();
-        mix_node.set_use_clamp(storage.clamp_factor);
-        node = &mix_node;
+        MixVectorNode *mix_node = graph->create_node<MixVectorNode>();
+        mix_node->set_use_clamp(storage.clamp_factor);
+        node = mix_node;
       }
       else {
-        MixVectorNonUniformNode &mix_node = *graph->create_node<MixVectorNonUniformNode>();
-        mix_node.set_use_clamp(storage.clamp_factor);
-        node = &mix_node;
+        MixVectorNonUniformNode *mix_node = graph->create_node<MixVectorNonUniformNode>();
+        mix_node->set_use_clamp(storage.clamp_factor);
+        node = mix_node;
       }
     }
     else if (storage.data_type == blender::SOCK_RGBA) {
-      MixColorNode &mix_node = *graph->create_node<MixColorNode>();
-      mix_node.set_blend_type((NodeMix)storage.blend_type);
-      mix_node.set_use_clamp(storage.clamp_factor);
-      mix_node.set_use_clamp_result(storage.clamp_result);
-      node = &mix_node;
+      MixColorNode *mix_node = graph->create_node<MixColorNode>();
+      mix_node->set_blend_type((NodeMix)storage.blend_type);
+      mix_node->set_use_clamp(storage.clamp_factor);
+      mix_node->set_use_clamp_result(storage.clamp_result);
+      node = mix_node;
     }
     else {
-      MixFloatNode &mix_node = *graph->create_node<MixFloatNode>();
-      mix_node.set_use_clamp(storage.clamp_factor);
-      node = &mix_node;
+      MixFloatNode *mix_node = graph->create_node<MixFloatNode>();
+      mix_node->set_use_clamp(storage.clamp_factor);
+      node = mix_node;
     }
   }
   else if (b_node.is_type("ShaderNodeSeparateColor"_ustr)) {
     const auto &storage = *static_cast<blender::NodeCombSepColor *>(b_node.storage);
-    SeparateColorNode &separate_node = *graph->create_node<SeparateColorNode>();
-    separate_node.set_color_type((NodeCombSepColorType)storage.mode);
-    node = &separate_node;
+    SeparateColorNode *separate_node = graph->create_node<SeparateColorNode>();
+    separate_node->set_color_type((NodeCombSepColorType)storage.mode);
+    node = separate_node;
   }
   else if (b_node.is_type("ShaderNodeCombineColor"_ustr)) {
     const auto &storage = *static_cast<blender::NodeCombSepColor *>(b_node.storage);
-    CombineColorNode &combine_node = *graph->create_node<CombineColorNode>();
-    combine_node.set_color_type((NodeCombSepColorType)storage.mode);
-    node = &combine_node;
+    CombineColorNode *combine_node = graph->create_node<CombineColorNode>();
+    combine_node->set_color_type((NodeCombSepColorType)storage.mode);
+    node = combine_node;
   }
   else if (b_node.is_type("ShaderNodeSeparateXYZ"_ustr)) {
     node = graph->create_node<SeparateXYZNode>();
@@ -520,67 +522,67 @@ static ShaderNode *add_node(Scene &scene,
   else if (b_node.is_type("ShaderNodeMapRange"_ustr)) {
     const auto &storage = *static_cast<blender::NodeMapRange *>(b_node.storage);
     if (storage.data_type == blender::CD_PROP_FLOAT3) {
-      VectorMapRangeNode &vector_map_range_node = *graph->create_node<VectorMapRangeNode>();
-      vector_map_range_node.set_use_clamp(storage.clamp);
-      vector_map_range_node.set_range_type((NodeMapRangeType)storage.interpolation_type);
-      node = &vector_map_range_node;
+      VectorMapRangeNode *vector_map_range_node = graph->create_node<VectorMapRangeNode>();
+      vector_map_range_node->set_use_clamp(storage.clamp);
+      vector_map_range_node->set_range_type((NodeMapRangeType)storage.interpolation_type);
+      node = vector_map_range_node;
     }
     else {
-      MapRangeNode &map_range_node = *graph->create_node<MapRangeNode>();
-      map_range_node.set_clamp(storage.clamp);
-      map_range_node.set_range_type((NodeMapRangeType)storage.interpolation_type);
-      node = &map_range_node;
+      MapRangeNode *map_range_node = graph->create_node<MapRangeNode>();
+      map_range_node->set_clamp(storage.clamp);
+      map_range_node->set_range_type((NodeMapRangeType)storage.interpolation_type);
+      node = map_range_node;
     }
   }
   else if (b_node.is_type("ShaderNodeClamp"_ustr)) {
-    ClampNode &clamp_node = *graph->create_node<ClampNode>();
-    clamp_node.set_clamp_type((NodeClampType)b_node.custom1);
-    node = &clamp_node;
+    ClampNode *clamp_node = graph->create_node<ClampNode>();
+    clamp_node->set_clamp_type((NodeClampType)b_node.custom1);
+    node = clamp_node;
   }
   else if (b_node.is_type("ShaderNodeMath"_ustr)) {
-    MathNode &math_node = *graph->create_node<MathNode>();
-    math_node.set_math_type((NodeMathType)b_node.custom1);
-    math_node.set_use_clamp(b_node.custom2);
-    node = &math_node;
+    MathNode *math_node = graph->create_node<MathNode>();
+    math_node->set_math_type((NodeMathType)b_node.custom1);
+    math_node->set_use_clamp(b_node.custom2);
+    node = math_node;
   }
   else if (b_node.is_type("FunctionNodeBooleanMath"_ustr)) {
-    BooleanMathNode &boolean_math_node = *graph->create_node<BooleanMathNode>();
-    boolean_math_node.set_math_type((NodeBooleanMathType)b_node.custom1);
-    node = &boolean_math_node;
+    BooleanMathNode *boolean_math_node = graph->create_node<BooleanMathNode>();
+    boolean_math_node->set_math_type((NodeBooleanMathType)b_node.custom1);
+    node = boolean_math_node;
   }
   else if (b_node.is_type("FunctionNodeIntegerMath"_ustr)) {
-    IntegerMathNode &integer_math_node = *graph->create_node<IntegerMathNode>();
-    integer_math_node.set_math_type((NodeIntegerMathType)b_node.custom1);
-    node = &integer_math_node;
+    IntegerMathNode *integer_math_node = graph->create_node<IntegerMathNode>();
+    integer_math_node->set_math_type((NodeIntegerMathType)b_node.custom1);
+    node = integer_math_node;
   }
   else if (b_node.is_type("ShaderNodeVectorMath"_ustr)) {
-    VectorMathNode &vector_math_node = *graph->create_node<VectorMathNode>();
-    vector_math_node.set_math_type((NodeVectorMathType)b_node.custom1);
-    node = &vector_math_node;
+    VectorMathNode *vector_math_node = graph->create_node<VectorMathNode>();
+    vector_math_node->set_math_type((NodeVectorMathType)b_node.custom1);
+    node = vector_math_node;
   }
   else if (b_node.is_type("ShaderNodeVectorRotate"_ustr)) {
-    VectorRotateNode &vector_rotate_node = *graph->create_node<VectorRotateNode>();
-    vector_rotate_node.set_rotate_type((NodeVectorRotateType)b_node.custom1);
-    vector_rotate_node.set_invert(b_node.custom2);
-    node = &vector_rotate_node;
+    VectorRotateNode *vector_rotate_node = graph->create_node<VectorRotateNode>();
+    vector_rotate_node->set_rotate_type((NodeVectorRotateType)b_node.custom1);
+    vector_rotate_node->set_invert(b_node.custom2);
+    node = vector_rotate_node;
   }
   else if (b_node.is_type("ShaderNodeVectorTransform"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderVectTransform *>(b_node.storage);
-    VectorTransformNode &vtransform = *graph->create_node<VectorTransformNode>();
-    vtransform.set_transform_type((NodeVectorTransformType)storage.type);
-    vtransform.set_convert_from((NodeVectorTransformConvertSpace)storage.convert_from);
-    vtransform.set_convert_to((NodeVectorTransformConvertSpace)storage.convert_to);
-    node = &vtransform;
+    VectorTransformNode *vtransform = graph->create_node<VectorTransformNode>();
+    vtransform->set_transform_type((NodeVectorTransformType)storage.type);
+    vtransform->set_convert_from((NodeVectorTransformConvertSpace)storage.convert_from);
+    vtransform->set_convert_to((NodeVectorTransformConvertSpace)storage.convert_to);
+    node = vtransform;
   }
   else if (b_node.is_type("ShaderNodeNormal"_ustr)) {
-    NormalNode &norm = *graph->create_node<NormalNode>();
-    norm.set_direction(get_node_output_vector(b_node, "Normal"));
-    node = &norm;
+    NormalNode *norm = graph->create_node<NormalNode>();
+    norm->set_direction(get_node_output_vector(b_node, "Normal"));
+    node = norm;
   }
   else if (b_node.is_type("ShaderNodeMapping"_ustr)) {
-    MappingNode &mapping = *graph->create_node<MappingNode>();
-    mapping.set_mapping_type((NodeMappingType)b_node.custom1);
-    node = &mapping;
+    MappingNode *mapping = graph->create_node<MappingNode>();
+    mapping->set_mapping_type((NodeMappingType)b_node.custom1);
+    node = mapping;
   }
   else if (b_node.is_type("ShaderNodeFresnel"_ustr)) {
     node = graph->create_node<FresnelNode>();
@@ -596,9 +598,9 @@ static ShaderNode *add_node(Scene &scene,
   }
   else if (b_node.is_type("ShaderNodeAttribute"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderAttribute *>(b_node.storage);
-    AttributeNode &attr = *graph->create_node<AttributeNode>();
-    attr.set_attribute(blender_attribute_name_add_type(storage.name, storage.type));
-    node = &attr;
+    AttributeNode *attr = graph->create_node<AttributeNode>();
+    attr->set_attribute(blender_attribute_name_add_type(storage.name, storage.type));
+    node = attr;
   }
   else if (b_node.is_type("ShaderNodeBackground"_ustr)) {
     node = graph->create_node<BackgroundNode>();
@@ -610,159 +612,159 @@ static ShaderNode *add_node(Scene &scene,
     node = graph->create_node<DiffuseBsdfNode>();
   }
   else if (b_node.is_type("ShaderNodeSubsurfaceScattering"_ustr)) {
-    SubsurfaceScatteringNode &subsurface = *graph->create_node<SubsurfaceScatteringNode>();
+    SubsurfaceScatteringNode *subsurface = graph->create_node<SubsurfaceScatteringNode>();
 
     switch (b_node.custom1) {
       case blender::SHD_SUBSURFACE_BURLEY:
-        subsurface.set_method(CLOSURE_BSSRDF_BURLEY_ID);
+        subsurface->set_method(CLOSURE_BSSRDF_BURLEY_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK:
-        subsurface.set_method(CLOSURE_BSSRDF_RANDOM_WALK_ID);
+        subsurface->set_method(CLOSURE_BSSRDF_RANDOM_WALK_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK_SKIN:
-        subsurface.set_method(CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID);
+        subsurface->set_method(CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK_LEGACY:
-        subsurface.set_method(CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID);
+        subsurface->set_method(CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID);
         break;
     }
 
-    node = &subsurface;
+    node = subsurface;
   }
   else if (b_node.is_type("ShaderNodeBsdfMetallic"_ustr)) {
-    MetallicBsdfNode &metal = *graph->create_node<MetallicBsdfNode>();
+    MetallicBsdfNode *metal = graph->create_node<MetallicBsdfNode>();
 
     switch (b_node.custom1) {
       case blender::SHD_GLOSSY_BECKMANN:
-        metal.set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_ID);
+        metal->set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_ID);
         break;
       case blender::SHD_GLOSSY_GGX:
-        metal.set_distribution(CLOSURE_BSDF_MICROFACET_GGX_ID);
+        metal->set_distribution(CLOSURE_BSDF_MICROFACET_GGX_ID);
         break;
       case blender::SHD_GLOSSY_MULTI_GGX:
-        metal.set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
+        metal->set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
         break;
     }
 
     switch (b_node.custom2) {
       case blender::SHD_PHYSICAL_CONDUCTOR:
-        metal.set_fresnel_type(CLOSURE_BSDF_PHYSICAL_CONDUCTOR);
+        metal->set_fresnel_type(CLOSURE_BSDF_PHYSICAL_CONDUCTOR);
         break;
       case blender::SHD_CONDUCTOR_F82:
-        metal.set_fresnel_type(CLOSURE_BSDF_F82_CONDUCTOR);
+        metal->set_fresnel_type(CLOSURE_BSDF_F82_CONDUCTOR);
         break;
     }
-    node = &metal;
+    node = metal;
   }
   else if (b_node.is_type("ShaderNodeBsdfAnisotropic"_ustr)) {
-    GlossyBsdfNode &glossy = *graph->create_node<GlossyBsdfNode>();
+    GlossyBsdfNode *glossy = graph->create_node<GlossyBsdfNode>();
 
     switch (b_node.custom1) {
       case blender::SHD_GLOSSY_BECKMANN:
-        glossy.set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_ID);
+        glossy->set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_ID);
         break;
       case blender::SHD_GLOSSY_GGX:
-        glossy.set_distribution(CLOSURE_BSDF_MICROFACET_GGX_ID);
+        glossy->set_distribution(CLOSURE_BSDF_MICROFACET_GGX_ID);
         break;
       case blender::SHD_GLOSSY_ASHIKHMIN_SHIRLEY:
-        glossy.set_distribution(CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID);
+        glossy->set_distribution(CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID);
         break;
       case blender::SHD_GLOSSY_MULTI_GGX:
-        glossy.set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
+        glossy->set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
         break;
     }
-    node = &glossy;
+    node = glossy;
   }
   else if (b_node.is_type("ShaderNodeBsdfGlass"_ustr)) {
-    GlassBsdfNode &glass = *graph->create_node<GlassBsdfNode>();
+    GlassBsdfNode *glass = graph->create_node<GlassBsdfNode>();
     switch (b_node.custom1) {
       case blender::SHD_GLOSSY_BECKMANN:
-        glass.set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID);
+        glass->set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID);
         break;
       case blender::SHD_GLOSSY_GGX:
-        glass.set_distribution(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID);
+        glass->set_distribution(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID);
         break;
       case blender::SHD_GLOSSY_MULTI_GGX:
-        glass.set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
+        glass->set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
         break;
     }
-    node = &glass;
+    node = glass;
   }
   else if (b_node.is_type("ShaderNodeBsdfRefraction"_ustr)) {
-    RefractionBsdfNode &refraction = *graph->create_node<RefractionBsdfNode>();
+    RefractionBsdfNode *refraction = graph->create_node<RefractionBsdfNode>();
     switch (b_node.custom1) {
       case blender::SHD_GLOSSY_BECKMANN:
-        refraction.set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID);
+        refraction->set_distribution(CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID);
         break;
       case blender::SHD_GLOSSY_GGX:
-        refraction.set_distribution(CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID);
+        refraction->set_distribution(CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID);
         break;
     }
-    node = &refraction;
+    node = refraction;
   }
   else if (b_node.is_type("ShaderNodeBsdfToon"_ustr)) {
-    ToonBsdfNode &toon = *graph->create_node<ToonBsdfNode>();
+    ToonBsdfNode *toon = graph->create_node<ToonBsdfNode>();
     switch (b_node.custom1) {
       case blender::SHD_TOON_DIFFUSE:
-        toon.set_component(CLOSURE_BSDF_DIFFUSE_TOON_ID);
+        toon->set_component(CLOSURE_BSDF_DIFFUSE_TOON_ID);
         break;
       case blender::SHD_TOON_GLOSSY:
-        toon.set_component(CLOSURE_BSDF_GLOSSY_TOON_ID);
+        toon->set_component(CLOSURE_BSDF_GLOSSY_TOON_ID);
         break;
     }
-    node = &toon;
+    node = toon;
   }
   else if (b_node.is_type("ShaderNodeBsdfHair"_ustr)) {
-    HairBsdfNode &hair = *graph->create_node<HairBsdfNode>();
+    HairBsdfNode *hair = graph->create_node<HairBsdfNode>();
     switch (b_node.custom1) {
       case blender::SHD_HAIR_REFLECTION:
-        hair.set_component(CLOSURE_BSDF_HAIR_REFLECTION_ID);
+        hair->set_component(CLOSURE_BSDF_HAIR_REFLECTION_ID);
         break;
       case blender::SHD_HAIR_TRANSMISSION:
-        hair.set_component(CLOSURE_BSDF_HAIR_TRANSMISSION_ID);
+        hair->set_component(CLOSURE_BSDF_HAIR_TRANSMISSION_ID);
         break;
     }
-    node = &hair;
+    node = hair;
   }
   else if (b_node.is_type("ShaderNodeBsdfHairPrincipled"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderHairPrincipled *>(b_node.storage);
-    PrincipledHairBsdfNode &principled_hair = *graph->create_node<PrincipledHairBsdfNode>();
-    principled_hair.set_model((NodePrincipledHairModel)validate_enum_value(
+    PrincipledHairBsdfNode *principled_hair = graph->create_node<PrincipledHairBsdfNode>();
+    principled_hair->set_model((NodePrincipledHairModel)validate_enum_value(
         storage.model, NODE_PRINCIPLED_HAIR_MODEL_NUM, NODE_PRINCIPLED_HAIR_HUANG));
-    principled_hair.set_parametrization((NodePrincipledHairParametrization)validate_enum_value(
+    principled_hair->set_parametrization((NodePrincipledHairParametrization)validate_enum_value(
         storage.parametrization,
         NODE_PRINCIPLED_HAIR_PARAMETRIZATION_NUM,
         NODE_PRINCIPLED_HAIR_REFLECTANCE));
-    node = &principled_hair;
+    node = principled_hair;
   }
   else if (b_node.is_type("ShaderNodeBsdfOpenPBR"_ustr)) {
     node = graph->create_node<OpenPBRBsdfNode>();
   }
   else if (b_node.is_type("ShaderNodeBsdfPrincipled"_ustr)) {
-    PrincipledBsdfNode &principled = *graph->create_node<PrincipledBsdfNode>();
+    PrincipledBsdfNode *principled = graph->create_node<PrincipledBsdfNode>();
     switch (b_node.custom1) {
       case blender::SHD_GLOSSY_GGX:
-        principled.set_distribution(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID);
+        principled->set_distribution(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID);
         break;
       case blender::SHD_GLOSSY_MULTI_GGX:
-        principled.set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
+        principled->set_distribution(CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
         break;
     }
     switch (b_node.custom2) {
       case blender::SHD_SUBSURFACE_BURLEY:
-        principled.set_subsurface_method(CLOSURE_BSSRDF_BURLEY_ID);
+        principled->set_subsurface_method(CLOSURE_BSSRDF_BURLEY_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK:
-        principled.set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_ID);
+        principled->set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK_SKIN:
-        principled.set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID);
+        principled->set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_SKIN_ID);
         break;
       case blender::SHD_SUBSURFACE_RANDOM_WALK_LEGACY:
-        principled.set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID);
+        principled->set_subsurface_method(CLOSURE_BSSRDF_RANDOM_WALK_LEGACY_ID);
         break;
     }
-    node = &principled;
+    node = principled;
   }
   else if (b_node.is_type("ShaderNodeBsdfTranslucent"_ustr)) {
     node = graph->create_node<TranslucentBsdfNode>();
@@ -774,71 +776,71 @@ static ShaderNode *add_node(Scene &scene,
     node = graph->create_node<RayPortalBsdfNode>();
   }
   else if (b_node.is_type("ShaderNodeBsdfSheen"_ustr)) {
-    SheenBsdfNode &sheen = *graph->create_node<SheenBsdfNode>();
+    SheenBsdfNode *sheen = graph->create_node<SheenBsdfNode>();
     switch (b_node.custom1) {
       case SHD_SHEEN_ASHIKHMIN:
-        sheen.set_distribution(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID);
+        sheen->set_distribution(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID);
         break;
       case SHD_SHEEN_MICROFIBER:
-        sheen.set_distribution(CLOSURE_BSDF_SHEEN_ID);
+        sheen->set_distribution(CLOSURE_BSDF_SHEEN_ID);
         break;
     }
-    node = &sheen;
+    node = sheen;
   }
   else if (b_node.is_type("ShaderNodeEmission"_ustr)) {
     node = graph->create_node<EmissionNode>();
   }
   else if (b_node.is_type("ShaderNodeAmbientOcclusion"_ustr)) {
-    AmbientOcclusionNode &ao = *graph->create_node<AmbientOcclusionNode>();
-    ao.set_samples(b_node.custom1);
-    ao.set_inside(b_node.custom2 & blender::SHD_AO_INSIDE);
-    ao.set_only_local(b_node.custom2 & blender::SHD_AO_LOCAL);
-    node = &ao;
+    AmbientOcclusionNode *ao = graph->create_node<AmbientOcclusionNode>();
+    ao->set_samples(b_node.custom1);
+    ao->set_inside(b_node.custom2 & blender::SHD_AO_INSIDE);
+    ao->set_only_local(b_node.custom2 & blender::SHD_AO_LOCAL);
+    node = ao;
   }
   else if (b_node.is_type("ShaderNodeVolumeScatter"_ustr)) {
-    ScatterVolumeNode &scatter = *graph->create_node<ScatterVolumeNode>();
+    ScatterVolumeNode *scatter = graph->create_node<ScatterVolumeNode>();
     switch (b_node.custom1) {
       case blender::SHD_PHASE_HENYEY_GREENSTEIN:
-        scatter.set_phase(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID);
+        scatter->set_phase(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID);
         break;
       case blender::SHD_PHASE_FOURNIER_FORAND:
-        scatter.set_phase(CLOSURE_VOLUME_FOURNIER_FORAND_ID);
+        scatter->set_phase(CLOSURE_VOLUME_FOURNIER_FORAND_ID);
         break;
       case blender::SHD_PHASE_DRAINE:
-        scatter.set_phase(CLOSURE_VOLUME_DRAINE_ID);
+        scatter->set_phase(CLOSURE_VOLUME_DRAINE_ID);
         break;
       case blender::SHD_PHASE_RAYLEIGH:
-        scatter.set_phase(CLOSURE_VOLUME_RAYLEIGH_ID);
+        scatter->set_phase(CLOSURE_VOLUME_RAYLEIGH_ID);
         break;
       case blender::SHD_PHASE_MIE:
-        scatter.set_phase(CLOSURE_VOLUME_MIE_ID);
+        scatter->set_phase(CLOSURE_VOLUME_MIE_ID);
         break;
     }
-    node = &scatter;
+    node = scatter;
   }
   else if (b_node.is_type("ShaderNodeVolumeAbsorption"_ustr)) {
     node = graph->create_node<AbsorptionVolumeNode>();
   }
   else if (b_node.is_type("ShaderNodeVolumeCoefficients"_ustr)) {
-    VolumeCoefficientsNode &coeffs = *graph->create_node<VolumeCoefficientsNode>();
+    VolumeCoefficientsNode *coeffs = graph->create_node<VolumeCoefficientsNode>();
     switch (b_node.custom1) {
       case blender::SHD_PHASE_HENYEY_GREENSTEIN:
-        coeffs.set_phase(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID);
+        coeffs->set_phase(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID);
         break;
       case blender::SHD_PHASE_FOURNIER_FORAND:
-        coeffs.set_phase(CLOSURE_VOLUME_FOURNIER_FORAND_ID);
+        coeffs->set_phase(CLOSURE_VOLUME_FOURNIER_FORAND_ID);
         break;
       case blender::SHD_PHASE_DRAINE:
-        coeffs.set_phase(CLOSURE_VOLUME_DRAINE_ID);
+        coeffs->set_phase(CLOSURE_VOLUME_DRAINE_ID);
         break;
       case blender::SHD_PHASE_RAYLEIGH:
-        coeffs.set_phase(CLOSURE_VOLUME_RAYLEIGH_ID);
+        coeffs->set_phase(CLOSURE_VOLUME_RAYLEIGH_ID);
         break;
       case blender::SHD_PHASE_MIE:
-        coeffs.set_phase(CLOSURE_VOLUME_MIE_ID);
+        coeffs->set_phase(CLOSURE_VOLUME_MIE_ID);
         break;
     }
-    node = &coeffs;
+    node = coeffs;
   }
   else if (b_node.is_type("ShaderNodeVolumePrincipled"_ustr)) {
     PrincipledVolumeNode *principled = graph->create_node<PrincipledVolumeNode>();
@@ -848,9 +850,9 @@ static ShaderNode *add_node(Scene &scene,
     node = graph->create_node<GeometryNode>();
   }
   else if (b_node.is_type("ShaderNodeWireframe"_ustr)) {
-    WireframeNode &wire = *graph->create_node<WireframeNode>();
-    wire.set_use_pixel_size(b_node.custom1);
-    node = &wire;
+    WireframeNode *wire = graph->create_node<WireframeNode>();
+    wire->set_use_pixel_size(b_node.custom1);
+    node = wire;
   }
   else if (b_node.is_type("ShaderNodeWavelength"_ustr)) {
     node = graph->create_node<WavelengthNode>();
@@ -881,27 +883,27 @@ static ShaderNode *add_node(Scene &scene,
   }
   else if (b_node.is_type("ShaderNodeVertexColor"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderVertexColor *>(b_node.storage);
-    VertexColorNode &vertex_color_node = *graph->create_node<VertexColorNode>();
-    vertex_color_node.set_layer_name(ustring(storage.layer_name));
-    node = &vertex_color_node;
+    VertexColorNode *vertex_color_node = graph->create_node<VertexColorNode>();
+    vertex_color_node->set_layer_name(ustring(storage.layer_name));
+    node = vertex_color_node;
   }
   else if (b_node.is_type("ShaderNodeBump"_ustr)) {
-    BumpNode &bump = *graph->create_node<BumpNode>();
-    bump.set_invert(b_node.custom1);
-    node = &bump;
+    BumpNode *bump = graph->create_node<BumpNode>();
+    bump->set_invert(b_node.custom1);
+    node = bump;
   }
   else if (b_node.is_type("ShaderNodeScript"_ustr)) {
 #ifdef WITH_OSL
     const auto &storage = *static_cast<blender::NodeShaderScript *>(b_node.storage);
-    if (scene.shader_manager->use_osl()) {
+    if (scene->shader_manager->use_osl()) {
       const string bytecode_hash = storage.bytecode_hash;
       if (!bytecode_hash.empty()) {
-        node = OSLShaderManager::osl_node(*graph, scene, "", bytecode_hash, storage.bytecode);
+        node = OSLShaderManager::osl_node(graph, scene, "", bytecode_hash, storage.bytecode);
       }
       else {
         const string absolute_filepath = blender_absolute_path(
             b_data, &b_ntree.id, storage.filepath);
-        node = OSLShaderManager::osl_node(*graph, scene, absolute_filepath, "");
+        node = OSLShaderManager::osl_node(graph, scene, absolute_filepath, "");
       }
     }
 #else
@@ -913,28 +915,28 @@ static ShaderNode *add_node(Scene &scene,
     const auto &storage = *static_cast<blender::NodeTexImage *>(b_node.storage);
     blender::Image *b_image = blender::id_cast<blender::Image *>(b_node.id);
     blender::ImageUser &b_image_user = const_cast<blender::ImageUser &>(storage.iuser);
-    ImageTextureNode &image = *graph->create_node<ImageTextureNode>();
+    ImageTextureNode *image = graph->create_node<ImageTextureNode>();
 
-    image.set_interpolation(get_image_interpolation(storage));
-    image.set_extension(get_image_extension(storage));
-    image.set_projection((NodeImageProjection)storage.projection);
-    image.set_projection_blend(storage.projection_blend);
+    image->set_interpolation(get_image_interpolation(storage));
+    image->set_extension(get_image_extension(storage));
+    image->set_projection((NodeImageProjection)storage.projection);
+    image->set_projection_blend(storage.projection_blend);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(image, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
       blender::PointerRNA image_rna_ptr = RNA_id_pointer_create(&b_image->id);
-      image.set_colorspace(ustring(b_image->colorspace_settings.name));
-      image.set_animated(is_image_animated(b_image_source, b_image_user));
-      image.set_alpha_type(get_image_alpha_type(*b_image));
+      image->set_colorspace(ustring(b_image->colorspace_settings.name));
+      image->set_animated(is_image_animated(b_image_source, b_image_user));
+      image->set_alpha_type(get_image_alpha_type(*b_image));
 
       if (b_image_source == blender::IMA_SRC_TILED) {
         array<int> tiles;
-        for (const blender::ImageTile &b_tile : b_image->tiles) {
+        for (blender::ImageTile &b_tile : b_image->tiles) {
           tiles.push_back_slow(b_tile.tile_number);
         }
-        image.set_tiles(tiles);
+        image->set_tiles(tiles);
       }
 
       /* builtin images will use callback-based reading because
@@ -952,256 +954,257 @@ static ShaderNode *add_node(Scene &scene,
         const int scene_frame = b_scene.r.cfra;
         const int image_frame = image_user_frame_number(b_image_user, *b_image, scene_frame);
         if (b_image_source != blender::IMA_SRC_TILED) {
-          image.handle = scene.image_manager->add_image(
-              make_unique<BlenderImageLoader>(*b_image,
+          image->handle = scene->image_manager->add_image(
+              make_unique<BlenderImageLoader>(b_image,
                                               &b_image_user,
                                               image_frame,
                                               0,
                                               (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0),
-              image.image_params());
+              image->image_params());
         }
         else {
           vector<unique_ptr<ImageLoader>> loaders;
-          loaders.reserve(image.get_tiles().size());
-          for (const int tile_number : image.get_tiles()) {
+          loaders.reserve(image->get_tiles().size());
+          for (const int tile_number : image->get_tiles()) {
             loaders.push_back(make_unique<BlenderImageLoader>(
-                *b_image,
+                b_image,
                 &b_image_user,
                 image_frame,
                 tile_number,
                 (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0));
           }
 
-          image.handle = scene.image_manager->add_image(std::move(loaders), image.image_params());
+          image->handle = scene->image_manager->add_image(std::move(loaders),
+                                                          image->image_params());
         }
       }
       else {
         const ustring filename = ustring(
             image_user_file_path(b_data, b_image_user, *b_image, b_scene.r.cfra));
-        image.set_filename(filename);
+        image->set_filename(filename);
       }
     }
-    node = &image;
+    node = image;
   }
   else if (b_node.is_type("ShaderNodeTexEnvironment"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexEnvironment *>(b_node.storage);
     blender::Image *b_image = blender::id_cast<blender::Image *>(b_node.id);
     blender::ImageUser &b_image_user = const_cast<blender::ImageUser &>(storage.iuser);
-    EnvironmentTextureNode &env = *graph->create_node<EnvironmentTextureNode>();
+    EnvironmentTextureNode *env = graph->create_node<EnvironmentTextureNode>();
 
-    env.set_interpolation(get_image_interpolation(storage));
-    env.set_projection((NodeEnvironmentProjection)storage.projection);
+    env->set_interpolation(get_image_interpolation(storage));
+    env->set_projection((NodeEnvironmentProjection)storage.projection);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(env, &b_texture_mapping);
 
     if (b_image) {
       const blender::eImageSource b_image_source = blender::eImageSource(b_image->source);
       blender::PointerRNA image_rna_ptr = RNA_id_pointer_create(&b_image->id);
-      env.set_colorspace(ustring(b_image->colorspace_settings.name));
-      env.set_animated(is_image_animated(b_image_source, b_image_user));
-      env.set_alpha_type(get_image_alpha_type(*b_image));
+      env->set_colorspace(ustring(b_image->colorspace_settings.name));
+      env->set_animated(is_image_animated(b_image_source, b_image_user));
+      env->set_alpha_type(get_image_alpha_type(*b_image));
 
       const bool is_builtin = image_is_builtin(*b_image, b_engine);
 
       if (is_builtin) {
         const int scene_frame = b_scene.r.cfra;
         const int image_frame = image_user_frame_number(b_image_user, *b_image, scene_frame);
-        env.handle = scene.image_manager->add_image(
-            make_unique<BlenderImageLoader>(*b_image,
+        env->handle = scene->image_manager->add_image(
+            make_unique<BlenderImageLoader>(b_image,
                                             &b_image_user,
                                             image_frame,
                                             0,
                                             (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0),
-            env.image_params());
+            env->image_params());
       }
       else {
-        env.set_filename(
+        env->set_filename(
             ustring(image_user_file_path(b_data, b_image_user, *b_image, b_scene.r.cfra)));
       }
     }
-    node = &env;
+    node = env;
   }
   else if (b_node.is_type("ShaderNodeTexGradient"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexGradient *>(b_node.storage);
-    GradientTextureNode &gradient = *graph->create_node<GradientTextureNode>();
-    gradient.set_gradient_type((NodeGradientType)storage.gradient_type);
+    GradientTextureNode *gradient = graph->create_node<GradientTextureNode>();
+    gradient->set_gradient_type((NodeGradientType)storage.gradient_type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(gradient, &b_texture_mapping);
-    node = &gradient;
+    node = gradient;
   }
   else if (b_node.is_type("ShaderNodeTexVoronoi"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexVoronoi *>(b_node.storage);
-    VoronoiTextureNode &voronoi = *graph->create_node<VoronoiTextureNode>();
-    voronoi.set_dimensions(storage.dimensions);
-    voronoi.set_feature((NodeVoronoiFeature)storage.feature);
-    voronoi.set_metric((NodeVoronoiDistanceMetric)storage.distance);
-    voronoi.set_use_normalize(storage.normalize);
+    VoronoiTextureNode *voronoi = graph->create_node<VoronoiTextureNode>();
+    voronoi->set_dimensions(storage.dimensions);
+    voronoi->set_feature((NodeVoronoiFeature)storage.feature);
+    voronoi->set_metric((NodeVoronoiDistanceMetric)storage.distance);
+    voronoi->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(voronoi, &b_texture_mapping);
-    node = &voronoi;
+    node = voronoi;
   }
   else if (b_node.is_type("ShaderNodeTexMagic"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexMagic *>(b_node.storage);
-    MagicTextureNode &magic = *graph->create_node<MagicTextureNode>();
-    magic.set_depth(storage.depth);
+    MagicTextureNode *magic = graph->create_node<MagicTextureNode>();
+    magic->set_depth(storage.depth);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(magic, &b_texture_mapping);
-    node = &magic;
+    node = magic;
   }
   else if (b_node.is_type("ShaderNodeTexWave"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexWave *>(b_node.storage);
-    WaveTextureNode &wave = *graph->create_node<WaveTextureNode>();
-    wave.set_wave_type((NodeWaveType)storage.wave_type);
-    wave.set_bands_direction((NodeWaveBandsDirection)storage.bands_direction);
-    wave.set_rings_direction((NodeWaveRingsDirection)storage.rings_direction);
-    wave.set_profile((NodeWaveProfile)storage.wave_profile);
+    WaveTextureNode *wave = graph->create_node<WaveTextureNode>();
+    wave->set_wave_type((NodeWaveType)storage.wave_type);
+    wave->set_bands_direction((NodeWaveBandsDirection)storage.bands_direction);
+    wave->set_rings_direction((NodeWaveRingsDirection)storage.rings_direction);
+    wave->set_profile((NodeWaveProfile)storage.wave_profile);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(wave, &b_texture_mapping);
-    node = &wave;
+    node = wave;
   }
   else if (b_node.is_type("ShaderNodeTexChecker"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexChecker *>(b_node.storage);
-    CheckerTextureNode &checker = *graph->create_node<CheckerTextureNode>();
+    CheckerTextureNode *checker = graph->create_node<CheckerTextureNode>();
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(checker, &b_texture_mapping);
-    node = &checker;
+    node = checker;
   }
   else if (b_node.is_type("ShaderNodeTexBrick"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexBrick *>(b_node.storage);
-    BrickTextureNode &brick = *graph->create_node<BrickTextureNode>();
-    brick.set_offset(storage.offset);
-    brick.set_offset_frequency(storage.offset_freq);
-    brick.set_squash(storage.squash);
-    brick.set_squash_frequency(storage.squash_freq);
+    BrickTextureNode *brick = graph->create_node<BrickTextureNode>();
+    brick->set_offset(storage.offset);
+    brick->set_offset_frequency(storage.offset_freq);
+    brick->set_squash(storage.squash);
+    brick->set_squash_frequency(storage.squash_freq);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(brick, &b_texture_mapping);
-    node = &brick;
+    node = brick;
   }
   else if (b_node.is_type("ShaderNodeTexNoise"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexNoise *>(b_node.storage);
-    NoiseTextureNode &noise = *graph->create_node<NoiseTextureNode>();
-    noise.set_dimensions(storage.dimensions);
-    noise.set_type((NodeNoiseType)storage.type);
-    noise.set_use_normalize(storage.normalize);
+    NoiseTextureNode *noise = graph->create_node<NoiseTextureNode>();
+    noise->set_dimensions(storage.dimensions);
+    noise->set_type((NodeNoiseType)storage.type);
+    noise->set_use_normalize(storage.normalize);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(noise, &b_texture_mapping);
-    node = &noise;
+    node = noise;
   }
   else if (b_node.is_type("ShaderNodeTexGabor"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexGabor *>(b_node.storage);
-    GaborTextureNode &gabor = *graph->create_node<GaborTextureNode>();
-    gabor.set_type((NodeGaborType)storage.type);
+    GaborTextureNode *gabor = graph->create_node<GaborTextureNode>();
+    gabor->set_type((NodeGaborType)storage.type);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(gabor, &b_texture_mapping);
-    node = &gabor;
+    node = gabor;
   }
   else if (b_node.is_type("ShaderNodeTexCoord"_ustr)) {
-    TextureCoordinateNode &tex_coord = *graph->create_node<TextureCoordinateNode>();
-    tex_coord.set_from_dupli(b_node.custom1);
+    TextureCoordinateNode *tex_coord = graph->create_node<TextureCoordinateNode>();
+    tex_coord->set_from_dupli(b_node.custom1);
     if (const blender::ID *b_object = b_node.id) {
-      tex_coord.set_use_transform(true);
-      tex_coord.set_ob_tfm(
+      tex_coord->set_use_transform(true);
+      tex_coord->set_ob_tfm(
           get_transform(blender::id_cast<const blender::Object *>(b_object)->object_to_world()));
     }
-    node = &tex_coord;
+    node = tex_coord;
   }
   else if (b_node.is_type("ShaderNodeTexSky"_ustr)) {
     const auto &storage = *static_cast<blender::NodeTexSky *>(b_node.storage);
-    SkyTextureNode &sky = *graph->create_node<SkyTextureNode>();
-    sky.set_sky_type((NodeSkyType)storage.sky_model);
-    sky.set_sun_direction(normalize(make_float3(
+    SkyTextureNode *sky = graph->create_node<SkyTextureNode>();
+    sky->set_sky_type((NodeSkyType)storage.sky_model);
+    sky->set_sun_direction(normalize(make_float3(
         storage.sun_direction[0], storage.sun_direction[1], storage.sun_direction[2])));
-    sky.set_turbidity(storage.turbidity);
-    sky.set_ground_albedo(storage.ground_albedo);
-    sky.set_sun_disc(storage.sun_disc);
-    sky.set_sun_size(storage.sun_size);
-    sky.set_sun_intensity(storage.sun_intensity);
-    sky.set_sun_elevation(storage.sun_elevation);
-    sky.set_sun_rotation(storage.sun_rotation);
-    sky.set_altitude(storage.altitude);
-    sky.set_air_density(storage.air_density);
-    sky.set_aerosol_density(storage.aerosol_density);
-    sky.set_ozone_density(storage.ozone_density);
+    sky->set_turbidity(storage.turbidity);
+    sky->set_ground_albedo(storage.ground_albedo);
+    sky->set_sun_disc(storage.sun_disc);
+    sky->set_sun_size(storage.sun_size);
+    sky->set_sun_intensity(storage.sun_intensity);
+    sky->set_sun_elevation(storage.sun_elevation);
+    sky->set_sun_rotation(storage.sun_rotation);
+    sky->set_altitude(storage.altitude);
+    sky->set_air_density(storage.air_density);
+    sky->set_aerosol_density(storage.aerosol_density);
+    sky->set_ozone_density(storage.ozone_density);
     const blender::TexMapping &b_texture_mapping = storage.base.tex_mapping;
     get_tex_mapping(sky, &b_texture_mapping);
-    node = &sky;
+    node = sky;
   }
   else if (b_node.is_type("ShaderNodeTexIES"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderTexIES *>(b_node.storage);
-    IESLightNode &ies = *graph->create_node<IESLightNode>();
+    IESLightNode *ies = graph->create_node<IESLightNode>();
     switch (storage.mode) {
       case blender::NODE_IES_EXTERNAL:
-        ies.set_filename(ustring(blender_absolute_path(b_data, &b_ntree.id, storage.filepath)));
+        ies->set_filename(ustring(blender_absolute_path(b_data, &b_ntree.id, storage.filepath)));
         break;
       case blender::NODE_IES_INTERNAL:
         ustring ies_content = ustring(get_text_datablock_content(b_node.id));
-        ies.set_ies(ies_content);
+        ies->set_ies(ies_content);
         break;
     }
-    node = &ies;
+    node = ies;
   }
   else if (b_node.is_type("ShaderNodeTexWhiteNoise"_ustr)) {
-    WhiteNoiseTextureNode &white_noise_node = *graph->create_node<WhiteNoiseTextureNode>();
-    white_noise_node.set_dimensions(b_node.custom1);
-    node = &white_noise_node;
+    WhiteNoiseTextureNode *white_noise_node = graph->create_node<WhiteNoiseTextureNode>();
+    white_noise_node->set_dimensions(b_node.custom1);
+    node = white_noise_node;
   }
   else if (b_node.is_type("ShaderNodeNormalMap"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderNormalMap *>(b_node.storage);
-    NormalMapNode &nmap = *graph->create_node<NormalMapNode>();
-    nmap.set_space(NodeNormalMapSpace(storage.space));
-    nmap.set_attribute(ustring(storage.uv_map));
-    nmap.set_convention(NodeNormalMapConvention(storage.convention));
-    nmap.set_base(NodeNormalMapBase(storage.base));
-    node = &nmap;
+    NormalMapNode *nmap = graph->create_node<NormalMapNode>();
+    nmap->set_space(NodeNormalMapSpace(storage.space));
+    nmap->set_attribute(ustring(storage.uv_map));
+    nmap->set_convention(NodeNormalMapConvention(storage.convention));
+    nmap->set_base(NodeNormalMapBase(storage.base));
+    node = nmap;
   }
   else if (b_node.is_type("ShaderNodeRadialTiling"_ustr)) {
     const auto &storage = *static_cast<blender::NodeRadialTiling *>(b_node.storage);
-    RadialTilingNode &radial_tiling = *graph->create_node<RadialTilingNode>();
-    radial_tiling.set_use_normalize(storage.normalize);
-    node = &radial_tiling;
+    RadialTilingNode *radial_tiling = graph->create_node<RadialTilingNode>();
+    radial_tiling->set_use_normalize(storage.normalize);
+    node = radial_tiling;
   }
   else if (b_node.is_type("ShaderNodeTangent"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderTangent *>(b_node.storage);
-    TangentNode &tangent = *graph->create_node<TangentNode>();
-    tangent.set_direction_type((NodeTangentDirectionType)storage.direction_type);
-    tangent.set_axis((NodeTangentAxis)storage.axis);
-    tangent.set_attribute(ustring(storage.uv_map));
-    node = &tangent;
+    TangentNode *tangent = graph->create_node<TangentNode>();
+    tangent->set_direction_type((NodeTangentDirectionType)storage.direction_type);
+    tangent->set_axis((NodeTangentAxis)storage.axis);
+    tangent->set_attribute(ustring(storage.uv_map));
+    node = tangent;
   }
   else if (b_node.is_type("ShaderNodeUVMap"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderUVMap *>(b_node.storage);
-    UVMapNode &uvm = *graph->create_node<UVMapNode>();
-    uvm.set_attribute(ustring(storage.uv_map));
-    uvm.set_from_dupli(b_node.custom1);
-    node = &uvm;
+    UVMapNode *uvm = graph->create_node<UVMapNode>();
+    uvm->set_attribute(ustring(storage.uv_map));
+    uvm->set_from_dupli(b_node.custom1);
+    node = uvm;
   }
   else if (b_node.is_type("ShaderNodeBevel"_ustr)) {
-    BevelNode &bevel = *graph->create_node<BevelNode>();
-    bevel.set_samples(b_node.custom1);
-    node = &bevel;
+    BevelNode *bevel = graph->create_node<BevelNode>();
+    bevel->set_samples(b_node.custom1);
+    node = bevel;
   }
   else if (b_node.is_type("ShaderNodeDisplacement"_ustr)) {
-    DisplacementNode &disp = *graph->create_node<DisplacementNode>();
-    disp.set_space((NodeNormalMapSpace)b_node.custom1);
-    node = &disp;
+    DisplacementNode *disp = graph->create_node<DisplacementNode>();
+    disp->set_space((NodeNormalMapSpace)b_node.custom1);
+    node = disp;
   }
   else if (b_node.is_type("ShaderNodeVectorDisplacement"_ustr)) {
-    VectorDisplacementNode &disp = *graph->create_node<VectorDisplacementNode>();
-    disp.set_space((NodeNormalMapSpace)b_node.custom1);
-    disp.set_attribute(ustring(""));
-    node = &disp;
+    VectorDisplacementNode *disp = graph->create_node<VectorDisplacementNode>();
+    disp->set_space((NodeNormalMapSpace)b_node.custom1);
+    disp->set_attribute(ustring(""));
+    node = disp;
   }
   else if (b_node.is_type("ShaderNodeOutputAOV"_ustr)) {
     const auto &storage = *static_cast<blender::NodeShaderOutputAOV *>(b_node.storage);
-    OutputAOVNode &aov = *graph->create_node<OutputAOVNode>();
-    aov.set_name(ustring(storage.name));
-    node = &aov;
+    OutputAOVNode *aov = graph->create_node<OutputAOVNode>();
+    aov->set_name(ustring(storage.name));
+    node = aov;
   }
   else if (b_node.is_type("ShaderNodeRaycast"_ustr)) {
-    RaycastNode &raycast = *graph->create_node<RaycastNode>();
-    raycast.set_only_local(b_node.custom1);
+    RaycastNode *raycast = graph->create_node<RaycastNode>();
+    raycast->set_only_local(b_node.custom1);
     raycast_add_output_attribute_sockets(raycast, b_node);
-    node = &raycast;
+    node = raycast;
   }
   else if (b_node.is_type("GeometryNodeInputSceneTime"_ustr)) {
     node = graph->create_node<SceneTimeNode>();
@@ -1214,9 +1217,9 @@ static ShaderNode *add_node(Scene &scene,
   return node;
 }
 
-static bool node_use_modified_socket_name(const ShaderNode &node)
+static bool node_use_modified_socket_name(ShaderNode *node)
 {
-  if (node.special_type == SHADER_SPECIAL_TYPE_OSL) {
+  if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
     return false;
   }
 
@@ -1224,12 +1227,12 @@ static bool node_use_modified_socket_name(const ShaderNode &node)
 }
 
 static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
-                                            ShaderNode &node,
-                                            const blender::bNodeSocket &b_socket)
+                                            ShaderNode *node,
+                                            blender::bNodeSocket &b_socket)
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderInput *input = node.find_input(name.c_str());
+  ShaderInput *input = node->find_input(name.c_str());
 
   if (!input && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
@@ -1265,7 +1268,7 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
       }
     }
 
-    input = node.find_input(name.c_str());
+    input = node->find_input(name.c_str());
 
     if (!input) {
       /* Different internal numbering of two sockets with same name.
@@ -1287,40 +1290,40 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
         name += "1";
       }
 
-      input = node.find_input(name.c_str());
+      input = node->find_input(name.c_str());
     }
   }
 
   return input;
 }
 
-static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
-                                              ShaderNode &node,
-                                              const blender::bNodeSocket &b_socket)
+static ShaderOutput *node_find_output_by_name(blender::bNode &b_node,
+                                              ShaderNode *node,
+                                              blender::bNodeSocket &b_socket)
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
-  ShaderOutput *output = node.find_output(name.c_str());
+  ShaderOutput *output = node->find_output(name.c_str());
 
   if (!output && node_use_modified_socket_name(node)) {
     /* Different internal name for shader. */
     if (name == "Shader") {
       name = "Closure";
-      output = node.find_output(name.c_str());
+      output = node->find_output(name.c_str());
     }
     /* Map internal name for shader. */
     if (b_node.is_type("ShaderNodeMix"_ustr)) {
       if (string_endswith(name, "Result_Float")) {
         string_replace(name, "Result_Float", "Result");
-        output = node.find_output(name.c_str());
+        output = node->find_output(name.c_str());
       }
       else if (string_endswith(name, "Result_Color")) {
         string_replace(name, "Result_Color", "Result");
-        output = node.find_output(name.c_str());
+        output = node->find_output(name.c_str());
       }
       else if (string_endswith(name, "Result_Vector")) {
         string_replace(name, "Result_Vector", "Result");
-        output = node.find_output(name.c_str());
+        output = node->find_output(name.c_str());
       }
     }
     else if (b_node.is_type("FunctionNodeInputVector"_ustr)) {
@@ -1328,7 +1331,7 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
        * that has an output called "Color". */
       if (name == "Vector") {
         name = "Color";
-        output = node.find_output(name.c_str());
+        output = node->find_output(name.c_str());
       }
     }
   }
@@ -1336,21 +1339,21 @@ static ShaderOutput *node_find_output_by_name(const blender::bNode &b_node,
   return output;
 }
 
-static void add_nodes(Scene &scene,
-                      const blender::RenderEngine &b_engine,
+static void add_nodes(Scene *scene,
+                      blender::RenderEngine &b_engine,
                       blender::Main &b_data,
-                      const blender::Scene &b_scene,
-                      const blender::Depsgraph &b_depsgraph,
+                      blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      const blender::bNodeTree &b_ntree,
+                      blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map);
 
-static void add_nodes_inlined(Scene &scene,
-                              const blender::RenderEngine &b_engine,
+static void add_nodes_inlined(Scene *scene,
+                              blender::RenderEngine &b_engine,
                               blender::Main &b_data,
-                              const blender::Scene &b_scene,
-                              const blender::Depsgraph &b_depsgraph,
+                              blender::Scene &b_scene,
+                              blender::Depsgraph &b_depsgraph,
                               ShaderGraph *graph,
                               blender::bNodeTree &b_ntree,
                               const ProxyMap &proxy_input_map,
@@ -1369,23 +1372,22 @@ static void add_nodes_inlined(Scene &scene,
     if (b_node->is_muted() || b_node->is_reroute()) {
       /* replace muted node with internal links */
       for (blender::bNodeInternalLink &b_link : b_node->runtime->internal_links) {
-        const blender::bNodeSocket &to_socket = *b_link.out;
-        const SocketType::Type to_socket_type = convert_socket_type(to_socket);
+        blender::bNodeSocket *to_socket = b_link.out;
+        const SocketType::Type to_socket_type = convert_socket_type(*to_socket);
         if (to_socket_type == SocketType::UNDEFINED) {
           continue;
         }
 
-        ConvertNode &proxy = *graph->create_node<ConvertNode>(
-            to_socket_type, to_socket_type, true);
+        ConvertNode *proxy = graph->create_node<ConvertNode>(to_socket_type, to_socket_type, true);
 
         /* Muted nodes can result in multiple Cycles input sockets mapping to the same Blender
          * input socket, so this needs to be a multimap. */
-        input_map.emplace(b_link.in, proxy.inputs[0]);
-        output_map[b_link.out] = proxy.outputs[0];
+        input_map.emplace(b_link.in, proxy->inputs[0]);
+        output_map[b_link.out] = proxy->outputs[0];
       }
     }
     else if (b_node->is_group()) {
-      const blender::bNodeTree *b_group_ntree = blender::id_cast<blender::bNodeTree *>(b_node->id);
+      blender::bNodeTree *b_group_ntree = blender::id_cast<blender::bNodeTree *>(b_node->id);
 
       ProxyMap group_proxy_input_map;
       ProxyMap group_proxy_output_map;
@@ -1400,14 +1402,14 @@ static void add_nodes_inlined(Scene &scene,
           continue;
         }
 
-        ConvertNode &proxy = *graph->create_node<ConvertNode>(input_type, input_type, true);
+        ConvertNode *proxy = graph->create_node<ConvertNode>(input_type, input_type, true);
 
         /* register the proxy node for internal binding */
-        group_proxy_input_map[b_input->identifier] = &proxy;
+        group_proxy_input_map[b_input->identifier] = proxy;
 
-        input_map.emplace(b_input, proxy.inputs[0]);
+        input_map.emplace(b_input, proxy->inputs[0]);
 
-        set_default_value(*proxy.inputs[0], *b_input, b_data, b_ntree.id);
+        set_default_value(proxy->inputs[0], *b_input, b_data, b_ntree.id);
       }
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const SocketType::Type output_type = convert_socket_type(*b_output);
@@ -1415,12 +1417,12 @@ static void add_nodes_inlined(Scene &scene,
           continue;
         }
 
-        ConvertNode &proxy = *graph->create_node<ConvertNode>(output_type, output_type, true);
+        ConvertNode *proxy = graph->create_node<ConvertNode>(output_type, output_type, true);
 
         /* register the proxy node for internal binding */
-        group_proxy_output_map[b_output->identifier] = &proxy;
+        group_proxy_output_map[b_output->identifier] = proxy;
 
-        output_map[b_output] = proxy.outputs[0];
+        output_map[b_output] = proxy->outputs[0];
       }
 
       if (b_group_ntree) {
@@ -1440,9 +1442,9 @@ static void add_nodes_inlined(Scene &scene,
       for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
         const ProxyMap::const_iterator proxy_it = proxy_input_map.find(b_output->identifier);
         if (proxy_it != proxy_input_map.end()) {
-          ConvertNode &proxy = *proxy_it->second;
+          ConvertNode *proxy = proxy_it->second;
 
-          output_map[b_output] = proxy.outputs[0];
+          output_map[b_output] = proxy->outputs[0];
         }
       }
     }
@@ -1453,11 +1455,11 @@ static void add_nodes_inlined(Scene &scene,
         for (blender::bNodeSocket *b_input : b_node->input_sockets()) {
           const ProxyMap::const_iterator proxy_it = proxy_output_map.find(b_input->identifier);
           if (proxy_it != proxy_output_map.end()) {
-            ConvertNode &proxy = *proxy_it->second;
+            ConvertNode *proxy = proxy_it->second;
 
-            input_map.emplace(b_input, proxy.inputs[0]);
+            input_map.emplace(b_input, proxy->inputs[0]);
 
-            set_default_value(*proxy.inputs[0], *b_input, b_data, b_ntree.id);
+            set_default_value(proxy->inputs[0], *b_input, b_data, b_ntree.id);
           }
         }
       }
@@ -1480,21 +1482,21 @@ static void add_nodes_inlined(Scene &scene,
             /* Skip unavailable sockets. */
             continue;
           }
-          ShaderInput *input = node_find_input_by_name(*b_node, *node, *b_input);
+          ShaderInput *input = node_find_input_by_name(*b_node, node, *b_input);
           if (!input) {
             /* XXX should not happen, report error? */
             continue;
           }
           input_map.emplace(b_input, input);
 
-          set_default_value(*input, *b_input, b_data, b_ntree.id);
+          set_default_value(input, *b_input, b_data, b_ntree.id);
         }
         for (blender::bNodeSocket *b_output : b_node->output_sockets()) {
           if (!b_output->is_available()) {
             /* Skip unavailable sockets. */
             continue;
           }
-          ShaderOutput *output = node_find_output_by_name(*b_node, *node, *b_output);
+          ShaderOutput *output = node_find_output_by_name(*b_node, node, *b_output);
           if (!output) {
             /* XXX should not happen, report error? */
             continue;
@@ -1519,7 +1521,7 @@ static void add_nodes_inlined(Scene &scene,
     blender::bNodeSocket *b_from_sock = b_link->fromsock;
     blender::bNodeSocket *b_to_sock = b_link->tosock;
 
-    const ShaderOutput *output = nullptr;
+    ShaderOutput *output = nullptr;
     const PtrOutputMap::iterator output_it = output_map.find(b_from_sock);
     if (output_it != output_map.end()) {
       output = output_it->second;
@@ -1541,7 +1543,7 @@ static void add_nodes_inlined(Scene &scene,
 }
 
 static void store_shader_node_errors(
-    const blender::Depsgraph &b_depsgraph,
+    blender::Depsgraph &b_depsgraph,
     const blender::Span<blender::nodes::InlineShaderNodeTreeParams::ErrorMessage> errors)
 {
   if (!DEG_is_active(&b_depsgraph)) {
@@ -1557,22 +1559,22 @@ static void store_shader_node_errors(
   }
 }
 
-static void add_nodes(Scene &scene,
-                      const blender::RenderEngine &b_engine,
+static void add_nodes(Scene *scene,
+                      blender::RenderEngine &b_engine,
                       blender::Main &b_data,
-                      const blender::Scene &b_scene,
-                      const blender::Depsgraph &b_depsgraph,
+                      blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      const blender::bNodeTree &b_ntree,
+                      blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map)
 {
-  blender::bNodeTree &localtree = *blender::bke::node_tree_add_tree(
+  blender::bNodeTree *localtree = blender::bke::node_tree_add_tree(
       nullptr, (blender::StringRef(b_ntree.id.name) + " Inlined").c_str(), b_ntree.idname);
   blender::nodes::InlineShaderNodeTreeParams inline_params;
   inline_params.allow_preserving_repeat_zones = false;
   inline_params.target_engine_ = blender::SHD_OUTPUT_CYCLES;
-  blender::nodes::inline_shader_node_tree(b_ntree, localtree, inline_params);
+  blender::nodes::inline_shader_node_tree(b_ntree, *localtree, inline_params);
 
   store_shader_node_errors(b_depsgraph, inline_params.r_error_messages);
 
@@ -1582,20 +1584,20 @@ static void add_nodes(Scene &scene,
                     b_scene,
                     b_depsgraph,
                     graph,
-                    localtree,
+                    *localtree,
                     proxy_input_map,
                     proxy_output_map);
 
-  BKE_id_free(nullptr, &localtree.id);
+  BKE_id_free(nullptr, &localtree->id);
 }
 
-static void add_nodes(Scene &scene,
-                      const blender::RenderEngine &b_engine,
+static void add_nodes(Scene *scene,
+                      blender::RenderEngine &b_engine,
                       blender::Main &b_data,
-                      const blender::Scene &b_scene,
-                      const blender::Depsgraph &b_depsgraph,
+                      blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
-                      const blender::bNodeTree &b_ntree)
+                      blender::bNodeTree &b_ntree)
 {
   static const ProxyMap empty_proxy_map;
   add_nodes(scene,
@@ -1611,17 +1613,17 @@ static void add_nodes(Scene &scene,
 
 /* Look up and constant fold all references to View Layer attributes. */
 void BlenderSync::resolve_view_layer_attributes(Shader *shader,
-                                                ShaderGraph &graph,
-                                                const blender::Depsgraph &b_depsgraph)
+                                                ShaderGraph *graph,
+                                                blender::Depsgraph &b_depsgraph)
 {
   bool updated = false;
 
-  for (ShaderNode *node : graph.nodes) {
+  for (ShaderNode *node : graph->nodes) {
     if (node->is_a(AttributeNode::get_node_type())) {
-      AttributeNode &attr_node = *static_cast<AttributeNode *>(node);
+      AttributeNode *attr_node = static_cast<AttributeNode *>(node);
 
       std::string real_name;
-      const int type = blender_attribute_name_split_type(attr_node.get_attribute(), real_name);
+      const int type = blender_attribute_name_split_type(attr_node->get_attribute(), &real_name);
 
       if (type == blender::SHD_ATTRIBUTE_VIEW_LAYER) {
         /* Look up the value. */
@@ -1658,11 +1660,11 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
             sock->constant_folded_in = true;
           }
 
-          graph.disconnect(output);
+          graph->disconnect(output);
         }
 
         /* Clear the attribute name to avoid further attempts to look up. */
-        attr_node.set_attribute(ustring());
+        attr_node->set_attribute(ustring());
         updated = true;
       }
     }
@@ -1676,14 +1678,14 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
   }
 }
 
-bool BlenderSync::scene_attr_needs_recalc(Shader *shader, const blender::Depsgraph &b_depsgraph)
+bool BlenderSync::scene_attr_needs_recalc(Shader *shader, blender::Depsgraph &b_depsgraph)
 {
   if (shader && shader_map.test_flag(shader, SHADER_WITH_LAYER_ATTRS)) {
-    blender::Scene &scene = *DEG_get_evaluated_scene(&b_depsgraph);
+    blender::Scene *scene = DEG_get_evaluated_scene(&b_depsgraph);
 
-    return shader_map.check_recalc(&scene.id) ||
-           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene.world)) ||
-           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene.camera));
+    return shader_map.check_recalc(&scene->id) ||
+           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->world)) ||
+           shader_map.check_recalc(reinterpret_cast<blender::ID *>(scene->camera));
   }
 
   return false;
@@ -1711,8 +1713,8 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
    */
   blender::Vector<std::pair<std::string, int>> new_shader_view_layer_aovs;
   /* Store info on the new AOVs. */
-  const blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(&b_depsgraph);
-  for (const blender::ViewLayerAOV &b_aov : b_view_layer.aovs) {
+  blender::ViewLayer *const b_view_layer = DEG_get_evaluated_view_layer(&b_depsgraph);
+  for (blender::ViewLayerAOV &b_aov : b_view_layer->aovs) {
     if ((b_aov.flag & blender::AOV_CONFLICT) != 0) {
       continue;
     }
@@ -1749,17 +1751,17 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 
       /* create nodes */
       if (b_mat.nodetree) {
-        add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
+        add_nodes(&scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
       }
       else {
-        DiffuseBsdfNode &diffuse = *graph->create_node<DiffuseBsdfNode>();
-        diffuse.set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
+        DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
+        diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
 
-        ShaderNode &out = *graph->output();
-        graph->connect(&diffuse.output("BSDF"), out.input("Surface"));
+        ShaderNode *out = graph->output();
+        graph->connect(diffuse->output("BSDF"), out->input("Surface"));
       }
 
-      resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
+      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
 
       /* settings */
       blender::PointerRNA mat_rna_ptr = RNA_id_pointer_create(&b_mat.id);
@@ -1784,7 +1786,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * right before compiling.
        */
       if (!preview) {
-        pool.push([graph = shader->graph.get(), &scene = scene] { graph->simplify(scene); });
+        pool.push([graph = shader->graph.get(), &scene = scene] { graph->simplify(&scene); });
         /* NOTE: Update shaders out of the threads since those routines
          * are accessing and writing to a global context.
          */
@@ -1794,7 +1796,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         /* NOTE: Update tagging can access links which are being
          * optimized out.
          */
-        shader->tag_update(scene);
+        shader->tag_update(&scene);
       }
     }
   }
@@ -1806,19 +1808,19 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
   shader_view_layer_aovs = std::move(new_shader_view_layer_aovs);
 
   for (Shader *shader : updated_shaders) {
-    shader->tag_update(scene);
+    shader->tag_update(&scene);
   }
 }
 
 /* Sync World */
 
-void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
+void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
                              blender::bScreen *b_screen,
                              blender::View3D *b_v3d,
                              bool update_all,
                              bool update_time)
 {
-  Background &background = *scene.background;
+  Background *background = scene.background;
   Integrator *integrator = scene.integrator;
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene->id);
   blender::PointerRNA cscene = RNA_pointer_get(&scene_rna_ptr, "cycles");
@@ -1837,7 +1839,8 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
 
     /* create nodes */
     if (new_viewport_parameters.use_scene_world && b_world && b_world->nodetree) {
-      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
+      add_nodes(
+          &scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
 
       /* volume */
       blender::PointerRNA world_rna_ptr = RNA_id_pointer_create(&b_world->id);
@@ -1847,11 +1850,11 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       shader->set_volume_step_rate(get_float(cworld, "volume_step_size"));
     }
     else if (new_viewport_parameters.use_scene_world && b_world) {
-      BackgroundNode &background = *graph->create_node<BackgroundNode>();
-      background.set_color(make_float3(b_world->horr, b_world->horg, b_world->horb));
+      BackgroundNode *background = graph->create_node<BackgroundNode>();
+      background->set_color(make_float3(b_world->horr, b_world->horg, b_world->horb));
 
-      ShaderNode &out = *graph->output();
-      graph->connect(&background.output("Background"), out.input("Surface"));
+      ShaderNode *out = graph->output();
+      graph->connect(background->output("Background"), out->input("Surface"));
     }
     else if (!new_viewport_parameters.use_scene_world) {
       float3 world_color;
@@ -1862,46 +1865,47 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
         world_color = zero_float3();
       }
 
-      BackgroundNode &background = *graph->create_node<BackgroundNode>();
-      LightPathNode &light_path = *graph->create_node<LightPathNode>();
+      BackgroundNode *background = graph->create_node<BackgroundNode>();
+      LightPathNode *light_path = graph->create_node<LightPathNode>();
 
-      MixNode &mix_scene_with_background = *graph->create_node<MixNode>();
-      mix_scene_with_background.set_color2(world_color);
+      MixNode *mix_scene_with_background = graph->create_node<MixNode>();
+      mix_scene_with_background->set_color2(world_color);
 
-      EnvironmentTextureNode &texture_environment = *graph->create_node<EnvironmentTextureNode>();
-      texture_environment.set_tex_mapping_type(TextureMapping::VECTOR);
-      float3 rotation_z = texture_environment.get_tex_mapping_rotation();
+      EnvironmentTextureNode *texture_environment = graph->create_node<EnvironmentTextureNode>();
+      texture_environment->set_tex_mapping_type(TextureMapping::VECTOR);
+      float3 rotation_z = texture_environment->get_tex_mapping_rotation();
       rotation_z[2] = new_viewport_parameters.studiolight_rotate_z;
-      texture_environment.set_tex_mapping_rotation(rotation_z);
-      texture_environment.set_filename(new_viewport_parameters.studiolight_path);
-      texture_environment.set_colorspace(u_colorspace_auto);
+      texture_environment->set_tex_mapping_rotation(rotation_z);
+      texture_environment->set_filename(new_viewport_parameters.studiolight_path);
+      texture_environment->set_colorspace(u_colorspace_auto);
 
-      MixNode &mix_intensity = *graph->create_node<MixNode>();
-      mix_intensity.set_mix_type(NODE_MIX_MUL);
-      mix_intensity.set_fac(1.0f);
-      mix_intensity.set_color2(make_float3(new_viewport_parameters.studiolight_intensity,
-                                           new_viewport_parameters.studiolight_intensity,
-                                           new_viewport_parameters.studiolight_intensity));
+      MixNode *mix_intensity = graph->create_node<MixNode>();
+      mix_intensity->set_mix_type(NODE_MIX_MUL);
+      mix_intensity->set_fac(1.0f);
+      mix_intensity->set_color2(make_float3(new_viewport_parameters.studiolight_intensity,
+                                            new_viewport_parameters.studiolight_intensity,
+                                            new_viewport_parameters.studiolight_intensity));
 
-      TextureCoordinateNode &texture_coordinate = *graph->create_node<TextureCoordinateNode>();
+      TextureCoordinateNode *texture_coordinate = graph->create_node<TextureCoordinateNode>();
 
-      MixNode &mix_background_with_environment = *graph->create_node<MixNode>();
-      mix_background_with_environment.set_fac(
+      MixNode *mix_background_with_environment = graph->create_node<MixNode>();
+      mix_background_with_environment->set_fac(
           new_viewport_parameters.studiolight_background_alpha);
-      mix_background_with_environment.set_color1(world_color);
+      mix_background_with_environment->set_color1(world_color);
 
-      ShaderNode &out = *graph->output();
+      ShaderNode *out = graph->output();
 
-      graph->connect(&texture_coordinate.output("Generated"), texture_environment.input("Vector"));
-      graph->connect(&texture_environment.output("Color"), mix_intensity.input("Color1"));
-      graph->connect(&light_path.output("Is Camera Ray"), mix_scene_with_background.input("Fac"));
-      graph->connect(&mix_intensity.output("Color"), mix_scene_with_background.input("Color1"));
-      graph->connect(&mix_intensity.output("Color"),
-                     mix_background_with_environment.input("Color2"));
-      graph->connect(&mix_background_with_environment.output("Color"),
-                     mix_scene_with_background.input("Color2"));
-      graph->connect(&mix_scene_with_background.output("Color"), background.input("Color"));
-      graph->connect(&background.output("Background"), out.input("Surface"));
+      graph->connect(texture_coordinate->output("Generated"),
+                     texture_environment->input("Vector"));
+      graph->connect(texture_environment->output("Color"), mix_intensity->input("Color1"));
+      graph->connect(light_path->output("Is Camera Ray"), mix_scene_with_background->input("Fac"));
+      graph->connect(mix_intensity->output("Color"), mix_scene_with_background->input("Color1"));
+      graph->connect(mix_intensity->output("Color"),
+                     mix_background_with_environment->input("Color2"));
+      graph->connect(mix_background_with_environment->output("Color"),
+                     mix_scene_with_background->input("Color2"));
+      graph->connect(mix_scene_with_background->output("Color"), background->input("Color"));
+      graph->connect(background->output("Background"), out->input("Surface"));
     }
 
     /* Visibility */
@@ -1921,13 +1925,13 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
       visibility |= get_boolean(cvisibility, "scatter") ? PATH_RAY_VISIBILITY_VOLUME_SCATTER :
                                                           PATH_RAY_VISIBILITY_NONE;
 
-      background.set_visibility(visibility);
+      background->set_visibility(visibility);
     }
 
-    resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
+    resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
 
     shader->set_graph(std::move(graph));
-    shader->tag_update(scene);
+    shader->tag_update(&scene);
   }
 
   /* Fast GI */
@@ -1956,25 +1960,25 @@ void BlenderSync::sync_world(const blender::Depsgraph &b_depsgraph,
     integrator->set_ao_distance(10.0f);
   }
 
-  background.set_transparent((b_scene->r.alphamode & blender::R_ALPHAPREMUL) != 0);
+  background->set_transparent((b_scene->r.alphamode & blender::R_ALPHAPREMUL) != 0);
 
-  if (background.get_transparent()) {
-    background.set_transparent_glass(get_boolean(cscene, "film_transparent_glass"));
-    background.set_transparent_roughness_threshold(
+  if (background->get_transparent()) {
+    background->set_transparent_glass(get_boolean(cscene, "film_transparent_glass"));
+    background->set_transparent_roughness_threshold(
         get_float(cscene, "film_transparent_roughness"));
   }
   else {
-    background.set_transparent_glass(false);
-    background.set_transparent_roughness_threshold(0.0f);
+    background->set_transparent_glass(false);
+    background->set_transparent_roughness_threshold(0.0f);
   }
 
-  background.set_use_shader(view_layer.use_background_shader ||
-                            viewport_parameters.use_custom_shader());
+  background->set_use_shader(view_layer.use_background_shader ||
+                             viewport_parameters.use_custom_shader());
 
-  background.set_lightgroup(
+  background->set_lightgroup(
       ustring((b_world && b_world->lightgroup) ? b_world->lightgroup->name : ""));
 
-  background.tag_update(scene);
+  background->tag_update(&scene);
 }
 
 /* Sync Lights */
@@ -2011,21 +2015,21 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         shader->name = BKE_id_name(b_light.id);
 
         add_nodes(
-            scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
+            &scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
       }
       else {
-        EmissionNode &emission = *graph->create_node<EmissionNode>();
-        emission.set_color(one_float3());
-        emission.set_strength(1.0f);
+        EmissionNode *emission = graph->create_node<EmissionNode>();
+        emission->set_color(one_float3());
+        emission->set_strength(1.0f);
 
-        ShaderNode &out = *graph->output();
-        graph->connect(&emission.output("Emission"), out.input("Surface"));
+        ShaderNode *out = graph->output();
+        graph->connect(emission->output("Emission"), out->input("Surface"));
       }
 
-      resolve_view_layer_attributes(shader, *graph.get(), b_depsgraph);
+      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
 
       shader->set_graph(std::move(graph));
-      shader->tag_update(scene);
+      shader->tag_update(&scene);
     }
   }
   ITER_END;

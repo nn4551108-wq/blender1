@@ -239,10 +239,10 @@ class RenderScheduler {
   void update_state_for_render_work(const RenderWork &render_work);
 
   /* Returns true if any work was scheduled. */
-  bool set_postprocess_render_work(RenderWork &render_work);
+  bool set_postprocess_render_work(RenderWork *render_work);
 
   /*  Set work which is to be performed after all tiles has been rendered. */
-  void set_full_frame_render_work(RenderWork &render_work);
+  void set_full_frame_render_work(RenderWork *render_work);
 
   /* Update start resolution divider based on the accumulated timing information, preserving nice
    * feeling navigation feel. */
@@ -293,22 +293,22 @@ class RenderScheduler {
    *
    * ready_to_display will be false if we may have a denoised result that is outdated due to
    * increased samples. */
-  bool work_need_denoise(bool &delayed, bool &ready_to_display) const;
+  bool work_need_denoise(bool &delayed, bool &ready_to_display);
 
   /* Check whether current work need to update display.
    *
    * The `denoiser_delayed` is what `work_need_denoise()` returned as delayed denoiser flag. */
-  bool work_need_update_display(const bool denoiser_delayed) const;
+  bool work_need_update_display(const bool denoiser_delayed);
 
   /* Check whether it is time to perform rebalancing for the render work, */
   bool work_need_rebalance();
 
   /* Check whether timing of the given work are usable to store timings in the `first_render_time_`
    * for the resolution divider calculation. */
-  bool work_is_usable_for_first_render_estimation(const RenderWork &render_work) const;
+  bool work_is_usable_for_first_render_estimation(const RenderWork &render_work);
 
   /* Check whether timing report about the given work need to reset accumulated average time. */
-  bool work_report_reset_average(const RenderWork &render_work) const;
+  bool work_report_reset_average(const RenderWork &render_work);
 
   /* Check whether render time limit has been reached (or exceeded), and if so store related
    * information in the state so that rendering is considered finished, and is possible to report
@@ -502,8 +502,7 @@ class RenderScheduler {
    * desired one. This call assumes linear dependency of render time from number of pixels
    * (quadratic dependency from the resolution divider): resolution divider of 2 brings render time
    * down by a factor of 4. */
-  int calculate_resolution_divider_for_time(const double desired_time,
-                                            const double actual_time) const;
+  int calculate_resolution_divider_for_time(const double desired_time, const double actual_time);
 
   /* If the number of samples per rendering progression should be limited because of path guiding
    * being activated or is still inside its training phase */

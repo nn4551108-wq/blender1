@@ -44,45 +44,45 @@ HdCyclesSession::HdCyclesSession(Session *session_, const bool keep_nodes)
 HdCyclesSession::HdCyclesSession(const SessionParams &params)
     : session(new Session(params, SceneParams())), keep_nodes(false), _ownCyclesSession(true)
 {
-  Scene &scene = *session->scene.get();
+  Scene *const scene = session->scene.get();
 
   // Create background with ambient light
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    BackgroundNode &bgNode = *graph->create_node<BackgroundNode>();
-    bgNode.set_color(one_float3());
+    BackgroundNode *bgNode = graph->create_node<BackgroundNode>();
+    bgNode->set_color(one_float3());
 
-    graph->connect(&bgNode.output("Background"), graph->output()->input("Surface"));
+    graph->connect(bgNode->output("Background"), graph->output()->input("Surface"));
 
-    scene.default_background->set_graph(std::move(graph));
-    scene.default_background->tag_update(scene);
+    scene->default_background->set_graph(std::move(graph));
+    scene->default_background->tag_update(scene);
   }
 
   // Wire up object color in default surface material
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    ObjectInfoNode &objectNode = *graph->create_node<ObjectInfoNode>();
+    ObjectInfoNode *objectNode = graph->create_node<ObjectInfoNode>();
 
-    DiffuseBsdfNode &diffuseNode = *graph->create_node<DiffuseBsdfNode>();
+    DiffuseBsdfNode *diffuseNode = graph->create_node<DiffuseBsdfNode>();
 
-    graph->connect(&objectNode.output("Color"), diffuseNode.input("Color"));
-    graph->connect(&diffuseNode.output("BSDF"), graph->output()->input("Surface"));
+    graph->connect(objectNode->output("Color"), diffuseNode->input("Color"));
+    graph->connect(diffuseNode->output("BSDF"), graph->output()->input("Surface"));
 
     // Create the instanceId AOV output
     const ustring instanceId(HdAovTokens->instanceId.GetString());
 
-    OutputAOVNode &aovNode = *graph->create_node<OutputAOVNode>();
-    aovNode.set_name(instanceId);
+    OutputAOVNode *aovNode = graph->create_node<OutputAOVNode>();
+    aovNode->set_name(instanceId);
 
-    AttributeNode &instanceIdNode = *graph->create_node<AttributeNode>();
-    instanceIdNode.set_attribute(instanceId);
+    AttributeNode *instanceIdNode = graph->create_node<AttributeNode>();
+    instanceIdNode->set_attribute(instanceId);
 
-    graph->connect(&instanceIdNode.output("Fac"), aovNode.input("Value"));
+    graph->connect(instanceIdNode->output("Fac"), aovNode->input("Value"));
 
-    scene.default_surface->set_graph(std::move(graph));
-    scene.default_surface->tag_update(scene);
+    scene->default_surface->set_graph(std::move(graph));
+    scene->default_surface->tag_update(scene);
   }
 }
 
@@ -95,55 +95,55 @@ HdCyclesSession::~HdCyclesSession()
 
 void HdCyclesSession::UpdateScene()
 {
-  Scene &scene = *session->scene.get();
+  Scene *const scene = session->scene.get();
 
   // Update background depending on presence of a background light
-  if (scene.light_manager->need_update()) {
-    const Light *background_light = nullptr;
+  if (scene->light_manager->need_update()) {
+    Light *background_light = nullptr;
     bool have_lights = false;
-    for (const Object *object : scene.objects) {
+    for (Object *object : scene->objects) {
       if (!object->get_geometry()->is_light()) {
         continue;
       }
 
       have_lights = true;
 
-      const Light &light = *static_cast<Light *>(object->get_geometry());
-      if (light.is_background_light()) {
-        background_light = &light;
+      Light *light = static_cast<Light *>(object->get_geometry());
+      if (light->is_background_light()) {
+        background_light = light;
         break;
       }
     }
 
     if (!background_light) {
-      scene.background->set_shader(scene.default_background);
-      scene.background->set_transparent(true);
+      scene->background->set_shader(scene->default_background);
+      scene->background->set_transparent(true);
 
       /* Set background color depending to non-zero value if there are no
        * lights in the scene, to match behavior of other renderers. */
-      for (ShaderNode *node : scene.default_background->graph->nodes) {
+      for (ShaderNode *node : scene->default_background->graph->nodes) {
         if (node->is_a(BackgroundNode::get_node_type())) {
-          BackgroundNode &bgNode = *static_cast<BackgroundNode *>(node);
-          bgNode.set_color((have_lights) ? zero_float3() : make_float3(0.5f));
+          BackgroundNode *bgNode = static_cast<BackgroundNode *>(node);
+          bgNode->set_color((have_lights) ? zero_float3() : make_float3(0.5f));
         }
       }
     }
     else {
-      scene.background->set_shader(background_light->get_shader());
-      scene.background->set_transparent(false);
+      scene->background->set_shader(background_light->get_shader());
+      scene->background->set_transparent(false);
     }
 
-    scene.background->tag_update(scene);
+    scene->background->tag_update(scene);
   }
 }
 
 void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBindings)
 {
-  Scene &scene = *session->scene.get();
+  Scene *const scene = session->scene.get();
 
   // Delete all existing passes
-  const vector<Pass *> &scene_passes = scene.passes;
-  scene.delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
+  const vector<Pass *> &scene_passes = scene->passes;
+  scene->delete_nodes(set<Pass *>(scene_passes.begin(), scene_passes.end()));
 
   // Update passes with requested AOV bindings
   _aovBindings = aovBindings;
@@ -158,14 +158,14 @@ void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBin
     const PassType type = cyclesAov->second;
     const PassMode mode = PassMode::DENOISED;
 
-    Pass &pass = *scene.create_node<Pass>();
-    pass.set_type(type);
-    pass.set_mode(mode);
-    pass.set_name(ustring(aovBinding.aovName.GetString()));
+    Pass *pass = scene->create_node<Pass>();
+    pass->set_type(type);
+    pass->set_mode(mode);
+    pass->set_name(ustring(aovBinding.aovName.GetString()));
   }
 }
 
-void HdCyclesSession::RemoveAovBinding(const HdRenderBuffer *renderBuffer)
+void HdCyclesSession::RemoveAovBinding(HdRenderBuffer *renderBuffer)
 {
   for (HdRenderPassAovBinding &aovBinding : _aovBindings) {
     if (renderBuffer == aovBinding.renderBuffer) {

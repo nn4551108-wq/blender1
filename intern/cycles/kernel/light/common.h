@@ -54,7 +54,7 @@ ccl_device float3 disk_light_sample(const float3 n, const float2 rand)
   float3 ru;
   float3 rv;
 
-  make_orthonormals(n, ru, rv);
+  make_orthonormals(n, &ru, &rv);
 
   return ellipse_sample(ru, rv, rand);
 }

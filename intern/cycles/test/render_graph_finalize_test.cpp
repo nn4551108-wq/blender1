@@ -61,9 +61,9 @@ template<typename T> class ShaderNodeBuilder {
 
 class ShaderGraphBuilder {
  public:
-  ShaderGraphBuilder(ShaderGraph &graph) : graph_(&graph)
+  ShaderGraphBuilder(ShaderGraph *graph) : graph_(graph)
   {
-    node_map_["Output"] = graph.output();
+    node_map_["Output"] = graph->output();
   }
 
   ShaderNode *find_node(const string &name)
@@ -169,7 +169,7 @@ class ScopedMockLog {
   }
 
   /* Check messages contains this pattern. */
-  void correct_info_message(const char *pattern) const
+  void correct_info_message(const char *pattern)
   {
     for (const string &msg : messages) {
       if (msg.find(pattern) == string::npos) {
@@ -180,7 +180,7 @@ class ScopedMockLog {
   }
 
   /* Check messages do not contain this pattern. */
-  void invalid_info_message(const char *pattern) const
+  void invalid_info_message(const char *pattern)
   {
     for (const string &msg : messages) {
       if (msg.find(pattern) == string::npos) {
@@ -210,7 +210,7 @@ class RenderGraph : public testing::Test {
   ShaderGraph graph;
   ShaderGraphBuilder builder;
 
-  RenderGraph() : testing::Test(), builder(graph) {}
+  RenderGraph() : testing::Test(), builder(&graph) {}
 
   void SetUp() override
   {
@@ -263,7 +263,7 @@ TEST_F(RenderGraph, deduplicate_deep)
       .add_connection("Noise2::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   EXPECT_EQ(graph.nodes.size(), 5);
 
@@ -282,7 +282,7 @@ TEST_F(RenderGraph, constant_fold_rgb_to_bw)
                     .set("Color", make_float3(0.8f, 0.8f, 0.8f)))
       .output_color("RGBToBWNodeNode::Val");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding RGBToBWNodeNode::Val to constant (0.8).");
   log.correct_info_message(
@@ -299,7 +299,7 @@ TEST_F(RenderGraph, constant_fold_emission1)
   builder.add_node(ShaderNodeBuilder<EmissionNode>(graph, "Emission").set("Color", zero_float3()))
       .output_closure("Emission::Emission");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Discarding closure Emission.");
 }
@@ -310,7 +310,7 @@ TEST_F(RenderGraph, constant_fold_emission2)
   builder.add_node(ShaderNodeBuilder<EmissionNode>(graph, "Emission").set("Strength", 0.0f))
       .output_closure("Emission::Emission");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Discarding closure Emission.");
 }
@@ -325,7 +325,7 @@ TEST_F(RenderGraph, constant_fold_background1)
       .add_node(ShaderNodeBuilder<BackgroundNode>(graph, "Background").set("Color", zero_float3()))
       .output_closure("Background::Background");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Discarding closure Background.");
 }
@@ -335,7 +335,7 @@ TEST_F(RenderGraph, constant_fold_background2)
   builder.add_node(ShaderNodeBuilder<BackgroundNode>(graph, "Background").set("Strength", 0.0f))
       .output_closure("Background::Background");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Discarding closure Background.");
 }
@@ -356,7 +356,7 @@ TEST_F(RenderGraph, constant_fold_shader_add)
       .add_connection("AddClosure2::Closure", "AddClosure3::Closure2")
       .output_closure("AddClosure3::Closure");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding AddClosure1::Closure to socket Diffuse::BSDF.");
   log.correct_info_message("Folding AddClosure2::Closure to socket Diffuse::BSDF.");
@@ -385,7 +385,7 @@ TEST_F(RenderGraph, constant_fold_shader_mix)
       .add_connection("MixClosure2::Closure", "MixClosure3::Closure2")
       .output_closure("MixClosure3::Closure");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding MixClosure1::Closure to socket Diffuse::BSDF.");
   log.correct_info_message("Folding MixClosure2::Closure to socket Diffuse::BSDF.");
@@ -404,7 +404,7 @@ TEST_F(RenderGraph, constant_fold_invert)
                     .set("Color", make_float3(0.2f, 0.5f, 0.8f)))
       .output_color("Invert::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Invert::Color to constant (0.68, 0.5, 0.32).");
 }
@@ -420,7 +420,7 @@ TEST_F(RenderGraph, constant_fold_invert_fac_0)
       .add_connection("Attribute::Color", "Invert::Color")
       .output_color("Invert::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Invert::Color to socket Attribute::Color.");
 }
@@ -437,7 +437,7 @@ TEST_F(RenderGraph, constant_fold_invert_fac_0_const)
                     .set("Color", make_float3(0.2f, 0.5f, 0.8f)))
       .output_color("Invert::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Invert::Color to constant (0.2, 0.5, 0.8).");
 }
@@ -457,7 +457,7 @@ TEST_F(RenderGraph, constant_fold_mix_add)
                     .set("Color2", make_float3(0.4f, 0.8f, 0.9f)))
       .output_color("MixAdd::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding MixAdd::Color to constant (0.62, 1.14, 1.42).");
 }
@@ -477,7 +477,7 @@ TEST_F(RenderGraph, constant_fold_mix_add_clamp)
                     .set("Color2", make_float3(0.4f, 0.8f, 0.9f)))
       .output_color("MixAdd::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding MixAdd::Color to constant (0.62, 1, 1).");
 }
@@ -498,7 +498,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_dodge_no_fac_0)
       .add_connection("Attribute2::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding ");
 }
@@ -519,7 +519,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_light_no_fac_0)
       .add_connection("Attribute2::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding ");
 }
@@ -540,7 +540,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_burn_no_fac_0)
       .add_connection("Attribute2::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding ");
 }
@@ -561,7 +561,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_blend_clamped_no_fac_0)
       .add_connection("Attribute2::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding ");
 }
@@ -598,7 +598,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_blend)
       .add_connection("MixBlend2::Color", "MixBlend3::Color2")
       .output_color("MixBlend3::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding MixBlend1::Color to socket Attribute1::Color.");
   log.correct_info_message("Folding MixBlend2::Color to socket Attribute1::Color.");
@@ -620,7 +620,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_sub_same_fac_bad)
       .add_connection("Attribute::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding Mix::");
 }
@@ -640,7 +640,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_sub_same_fac_1)
       .add_connection("Attribute::Color", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Mix::Color to constant (0, 0, 0).");
 }
@@ -709,7 +709,7 @@ static void build_mix_partial_test_graph(ShaderGraphBuilder &builder,
 TEST_F(RenderGraph, constant_fold_part_mix_add_0)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_ADD, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 0 + X (fac 1) == X */
   log.invalid_info_message("Folding Mix_Cx_Fx::Color");
@@ -726,7 +726,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_add_0)
 TEST_F(RenderGraph, constant_fold_part_mix_sub_0)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_SUB, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding Mix_Cx_Fx::Color");
   log.invalid_info_message("Folding Mix_Cx_F1::Color");
@@ -742,7 +742,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_sub_0)
 TEST_F(RenderGraph, constant_fold_part_mix_mul_1)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_MUL, make_float3(1, 1, 1));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 1 * X (fac 1) == X */
   log.invalid_info_message("Folding Mix_Cx_Fx::Color");
@@ -759,7 +759,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_mul_1)
 TEST_F(RenderGraph, constant_fold_part_mix_div_1)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_DIV, make_float3(1, 1, 1));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding Mix_Cx_Fx::Color");
   log.invalid_info_message("Folding Mix_Cx_F1::Color");
@@ -775,7 +775,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_div_1)
 TEST_F(RenderGraph, constant_fold_part_mix_mul_0)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_MUL, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 0 * ? (fac ?) == 0 */
   log.correct_info_message("Folding Mix_Cx_Fx::Color to constant (0, 0, 0).");
@@ -794,7 +794,7 @@ TEST_F(RenderGraph, constant_fold_part_mix_mul_0)
 TEST_F(RenderGraph, constant_fold_part_mix_div_0)
 {
   build_mix_partial_test_graph(builder, NODE_MIX_DIV, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 0 / ? (fac ?) == 0 */
   log.correct_info_message("Folding Mix_Cx_Fx::Color to constant (0, 0, 0).");
@@ -822,7 +822,7 @@ TEST_F(RenderGraph, constant_fold_separate_combine_rgb)
       .add_connection("SeparateRGB::Blue", "CombineRGB::Blue")
       .output_color("CombineRGB::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding SeparateRGB::R to constant (0.3).");
   log.correct_info_message("Folding SeparateRGB::G to constant (0.5).");
@@ -844,7 +844,7 @@ TEST_F(RenderGraph, constant_fold_separate_combine_xyz)
       .add_connection("SeparateXYZ::Z", "CombineXYZ::Z")
       .output_color("CombineXYZ::Vector");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding SeparateXYZ::X to constant (0.3).");
   log.correct_info_message("Folding SeparateXYZ::Y to constant (0.5).");
@@ -870,7 +870,7 @@ TEST_F(RenderGraph, constant_fold_separate_combine_hsv)
       .add_connection("SeparateHSV::Blue", "CombineHSV::Blue")
       .output_color("CombineHSV::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding SeparateHSV::H to constant (0.583333).");
   log.correct_info_message("Folding SeparateHSV::S to constant (0.571429).");
@@ -889,7 +889,7 @@ TEST_F(RenderGraph, constant_fold_gamma)
                     .set("Gamma", 1.5f))
       .output_color("Gamma::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Gamma::Color to constant (0.164317, 0.353553, 0.585662).");
 }
@@ -916,7 +916,7 @@ TEST_F(RenderGraph, constant_fold_gamma_part_0)
       .add_connection("Gamma_xC::Color", "Out::Color2")
       .output_color("Out::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Folding Gamma_Cx::");
   log.correct_info_message("Folding Gamma_xC::Color to constant (1, 1, 1).");
@@ -944,7 +944,7 @@ TEST_F(RenderGraph, constant_fold_gamma_part_1)
       .add_connection("Gamma_xC::Color", "Out::Color2")
       .output_color("Out::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Gamma_Cx::Color to constant (1, 1, 1).");
   log.correct_info_message("Folding Gamma_xC::Color to socket Attribute::Color.");
@@ -962,7 +962,7 @@ TEST_F(RenderGraph, constant_fold_bright_contrast)
                     .set("Contrast", 1.2f))
       .output_color("BrightContrast::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding BrightContrast::Color to constant (0.16, 0.6, 1.04).");
 }
@@ -976,7 +976,7 @@ TEST_F(RenderGraph, constant_fold_blackbody)
       .add_node(ShaderNodeBuilder<BlackbodyNode>(graph, "Blackbody").set("Temperature", 1200.0f))
       .output_color("Blackbody::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Blackbody::Color to constant (3.96553, 0.227897, 0).");
 }
@@ -1001,7 +1001,7 @@ TEST_F(RenderGraph, constant_fold_math)
                     .set("Value2", 0.9f))
       .output_value("Math::Value");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Math::Value to constant (1.6).");
 }
@@ -1019,7 +1019,7 @@ TEST_F(RenderGraph, constant_fold_math_clamp)
                     .set("Value2", 0.9f))
       .output_value("Math::Value");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding clamp::Result to constant (1).");
 }
@@ -1061,7 +1061,7 @@ static void build_math_partial_test_graph(ShaderGraphBuilder &builder,
 TEST_F(RenderGraph, constant_fold_part_math_add_0)
 {
   build_math_partial_test_graph(builder, NODE_MATH_ADD, 0.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X + 0 == 0 + X == X */
   log.correct_info_message("Folding Math_Cx::Value to socket Attribute::Fac.");
@@ -1075,7 +1075,7 @@ TEST_F(RenderGraph, constant_fold_part_math_add_0)
 TEST_F(RenderGraph, constant_fold_part_math_sub_0)
 {
   build_math_partial_test_graph(builder, NODE_MATH_SUBTRACT, 0.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X - 0 == X */
   log.invalid_info_message("Folding Math_Cx::");
@@ -1089,7 +1089,7 @@ TEST_F(RenderGraph, constant_fold_part_math_sub_0)
 TEST_F(RenderGraph, constant_fold_part_math_mul_1)
 {
   build_math_partial_test_graph(builder, NODE_MATH_MULTIPLY, 1.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X * 1 == 1 * X == X */
   log.correct_info_message("Folding Math_Cx::Value to socket Attribute::Fac.");
@@ -1103,7 +1103,7 @@ TEST_F(RenderGraph, constant_fold_part_math_mul_1)
 TEST_F(RenderGraph, constant_fold_part_math_div_1)
 {
   build_math_partial_test_graph(builder, NODE_MATH_DIVIDE, 1.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X / 1 == X */
   log.invalid_info_message("Folding Math_Cx::");
@@ -1117,7 +1117,7 @@ TEST_F(RenderGraph, constant_fold_part_math_div_1)
 TEST_F(RenderGraph, constant_fold_part_math_mul_0)
 {
   build_math_partial_test_graph(builder, NODE_MATH_MULTIPLY, 0.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X * 0 == 0 * X == 0 */
   log.correct_info_message("Folding Math_Cx::Value to constant (0).");
@@ -1132,7 +1132,7 @@ TEST_F(RenderGraph, constant_fold_part_math_mul_0)
 TEST_F(RenderGraph, constant_fold_part_math_div_0)
 {
   build_math_partial_test_graph(builder, NODE_MATH_DIVIDE, 0.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 0 / X == 0 */
   log.correct_info_message("Folding Math_Cx::Value to constant (0).");
@@ -1146,7 +1146,7 @@ TEST_F(RenderGraph, constant_fold_part_math_div_0)
 TEST_F(RenderGraph, constant_fold_part_math_pow_0)
 {
   build_math_partial_test_graph(builder, NODE_MATH_POWER, 0.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X ^ 0 == 1 */
   log.invalid_info_message("Folding Math_Cx::");
@@ -1160,7 +1160,7 @@ TEST_F(RenderGraph, constant_fold_part_math_pow_0)
 TEST_F(RenderGraph, constant_fold_part_math_pow_1)
 {
   build_math_partial_test_graph(builder, NODE_MATH_POWER, 1.0f);
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* 1 ^ X == 1; X ^ 1 == X */
   log.correct_info_message("Folding Math_Cx::Value to constant (1)");
@@ -1180,7 +1180,7 @@ TEST_F(RenderGraph, constant_fold_vector_math)
                     .set("Vector2", make_float3(-1.7f, 0.5f, 0.7f)))
       .output_color("VectorMath::Vector");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding VectorMath::Vector to constant (3, 0, 0).");
 }
@@ -1219,7 +1219,7 @@ static void build_vecmath_partial_test_graph(ShaderGraphBuilder &builder,
 TEST_F(RenderGraph, constant_fold_part_vecmath_add_0)
 {
   build_vecmath_partial_test_graph(builder, NODE_VECTOR_MATH_ADD, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X + 0 == 0 + X == X */
   log.correct_info_message("Folding Math_Cx::Vector to socket Attribute::Vector.");
@@ -1233,7 +1233,7 @@ TEST_F(RenderGraph, constant_fold_part_vecmath_add_0)
 TEST_F(RenderGraph, constant_fold_part_vecmath_sub_0)
 {
   build_vecmath_partial_test_graph(builder, NODE_VECTOR_MATH_SUBTRACT, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X - 0 == X */
   log.invalid_info_message("Folding Math_Cx::");
@@ -1247,7 +1247,7 @@ TEST_F(RenderGraph, constant_fold_part_vecmath_sub_0)
 TEST_F(RenderGraph, constant_fold_part_vecmath_cross_0)
 {
   build_vecmath_partial_test_graph(builder, NODE_VECTOR_MATH_CROSS_PRODUCT, make_float3(0, 0, 0));
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   /* X * 0 == 0 * X == X */
   log.correct_info_message("Folding Math_Cx::Vector to constant (0, 0, 0).");
@@ -1266,7 +1266,7 @@ TEST_F(RenderGraph, constant_fold_bump)
       .add_connection("Geometry1::Normal", "Bump::Normal")
       .output_color("Bump::Normal");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Bump::Normal to socket Geometry1::Normal.");
 }
@@ -1278,7 +1278,7 @@ TEST_F(RenderGraph, constant_fold_bump_no_input)
 {
   builder.add_node(ShaderNodeBuilder<BumpNode>(graph, "Bump")).output_color("Bump::Normal");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Bump::Normal to socket geometry::Normal.");
 }
@@ -1322,7 +1322,7 @@ TEST_F(RenderGraph, constant_fold_rgb_curves)
                     .set("Color", make_float3(0.3f, 0.5f, 0.7f)))
       .output_color("Curves::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Curves::Color to constant (0.275, 0.5, 0.475).");
 }
@@ -1345,7 +1345,7 @@ TEST_F(RenderGraph, constant_fold_rgb_curves_fac_0)
       .add_connection("Attribute::Color", "Curves::Color")
       .output_color("Curves::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Curves::Color to socket Attribute::Color.");
 }
@@ -1368,7 +1368,7 @@ TEST_F(RenderGraph, constant_fold_rgb_curves_fac_0_const)
                     .set("Color", make_float3(0.3f, 0.5f, 0.7f)))
       .output_color("Curves::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Curves::Color to constant (0.3, 0.5, 0.7).");
 }
@@ -1391,7 +1391,7 @@ TEST_F(RenderGraph, constant_fold_vector_curves)
                     .set("Vector", make_float3(0.3f, 0.5f, 0.7f)))
       .output_color("Curves::Vector");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Curves::Vector to constant (0.275, 0.5, 0.475).");
 }
@@ -1414,7 +1414,7 @@ TEST_F(RenderGraph, constant_fold_vector_curves_fac_0)
       .add_connection("Attribute::Vector", "Curves::Vector")
       .output_color("Curves::Vector");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Curves::Vector to socket Attribute::Vector.");
 }
@@ -1441,7 +1441,7 @@ TEST_F(RenderGraph, constant_fold_rgb_ramp)
       .add_connection("Ramp::Alpha", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Ramp::Color to constant (0.14, 0.39, 0.64).");
   log.correct_info_message("Folding Ramp::Alpha to constant (0.89).");
@@ -1469,7 +1469,7 @@ TEST_F(RenderGraph, constant_fold_rgb_ramp_flat)
       .add_connection("Ramp::Alpha", "Mix::Color2")
       .output_color("Mix::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Ramp::Color to constant (0.125, 0.375, 0.625).");
   log.correct_info_message("Folding Ramp::Alpha to constant (0.875).");
@@ -1486,7 +1486,7 @@ TEST_F(RenderGraph, constant_fold_convert_float_color_float)
       .add_connection("Attribute::Fac", "Invert::Color")
       .output_value("Invert::Color");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Folding Invert::Color to socket convert_float_to_color::value_color.");
   log.correct_info_message(
@@ -1506,7 +1506,7 @@ TEST_F(RenderGraph, constant_fold_convert_color_vector_color)
       .add_connection("Attribute::Color", "VecAdd::Vector1")
       .output_color("VecAdd::Vector");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message(
       "Folding VecAdd::Vector to socket convert_color_to_vector::value_vector.");
@@ -1527,7 +1527,7 @@ TEST_F(RenderGraph, constant_fold_convert_color_float_color)
       .add_connection("Attribute::Color", "MathAdd::Value1")
       .output_color("MathAdd::Value");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message(
       "Folding MathAdd::Value to socket convert_color_to_float::value_float.");
@@ -1548,7 +1548,7 @@ TEST_F(RenderGraph, stochastic_sample_math_multiply)
       .add_connection("MathMultiply::Value", "ScatterVolume::Density")
       .output_volume_closure("ScatterVolume::Volume");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Volume attribute node Attribute uses stochastic sampling");
 }
@@ -1567,7 +1567,7 @@ TEST_F(RenderGraph, not_stochastic_sample_math_power)
       .add_connection("MathPower::Value", "ScatterVolume::Density")
       .output_volume_closure("ScatterVolume::Volume");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.invalid_info_message("Volume attribute node Attribute uses stochastic sampling");
 }
@@ -1590,7 +1590,7 @@ TEST_F(RenderGraph, stochastic_sample_principled_volume_mix)
       .add_connection("PrincipledVolume2::Volume", "MixClosure::Closure2")
       .output_volume_closure("MixClosure::Closure");
 
-  graph.finalize(*scene.get());
+  graph.finalize(scene.get());
 
   log.correct_info_message("Volume attribute node Attribute uses stochastic sampling");
 }

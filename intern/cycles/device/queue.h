@@ -182,7 +182,7 @@ class DeviceQueue {
   /* Device this queue has been created for. */
   Device *device = nullptr;
 
-  virtual void *native_queue() const
+  virtual void *native_queue()
   {
     return nullptr;
   }
@@ -199,7 +199,7 @@ class DeviceQueue {
   void debug_enqueue_begin(DeviceKernel kernel, const int work_size);
   void debug_enqueue_end();
   void debug_synchronize();
-  string debug_active_kernels() const;
+  string debug_active_kernels();
 
   /* Combination of kernels enqueued together sync last synchronize. */
   DeviceKernelMask last_kernels_enqueued_ = {false};

@@ -150,10 +150,10 @@ class Geometry : public Node {
   virtual void apply_transform(const Transform &tfm, const bool apply_to_motion) = 0;
 
   /* Attribute Requests */
-  bool need_attribute(const Scene &scene, AttributeStandard std) const;
-  bool need_attribute(const Scene &scene, ustring name) const;
+  bool need_attribute(const Scene *scene, AttributeStandard std);
+  bool need_attribute(Scene *scene, ustring name);
 
-  AttributeRequestSet needed_attributes() const;
+  AttributeRequestSet needed_attributes();
 
   /* UDIM */
   virtual void get_uv_tiles(ustring map, unordered_set<int> &tiles) = 0;
@@ -164,9 +164,9 @@ class Geometry : public Node {
   int motion_step(const float time) const;
 
   /* BVH */
-  void compute_bvh(Device &device,
-                   const DeviceScene &dscene,
-                   const SceneParams &params,
+  void compute_bvh(Device *device,
+                   DeviceScene *dscene,
+                   SceneParams *params,
                    Progress *progress,
                    const size_t n,
                    size_t total);
@@ -219,7 +219,7 @@ class Geometry : public Node {
   }
 
   /* Updates */
-  void tag_update(Scene &scene, bool rebuild);
+  void tag_update(Scene *scene, bool rebuild);
 };
 
 /* Geometry Manager */
@@ -270,54 +270,51 @@ class GeometryManager {
   GeometryManager();
   ~GeometryManager();
 
-  void update_interactive_motion(Scene &scene);
+  void update_interactive_motion(Scene *scene);
 
   /* Device Updates */
-  void device_update_preprocess(Device &device, Scene &scene, Progress &progress);
-  void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
-  void device_free(Device &device, DeviceScene &dscene, bool force_free);
+  void device_update_preprocess(Device *device, Scene *scene, Progress &progress);
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_free(Device *device, DeviceScene *dscene, bool force_free);
 
   /* Updates */
-  void tag_update(Scene &scene, const uint32_t flag);
+  void tag_update(Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
   /* Statistics */
-  void collect_statistics(const Scene &scene, RenderStats &stats) const;
+  void collect_statistics(const Scene *scene, RenderStats *stats);
 
  protected:
-  bool displace(Device &device, const Scene &scene, Mesh &mesh, Progress &progress) const;
+  bool displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress);
 
-  void create_volume_mesh(const Scene &scene, Volume &volume, Progress &progress);
+  void create_volume_mesh(const Scene *scene, Volume *volume, Progress &progress);
 
   /* Attributes */
-  void update_osl_globals(Device &device, Scene &scene);
-  void update_svm_attributes(const Device &device,
-                             DeviceScene &dscene,
-                             Scene &scene,
-                             const vector<AttributeRequestSet> &geom_attributes,
-                             const vector<AttributeRequestSet> &object_attributes) const;
+  void update_osl_globals(Device *device, Scene *scene);
+  void update_svm_attributes(Device *device,
+                             DeviceScene *dscene,
+                             Scene *scene,
+                             vector<AttributeRequestSet> &geom_attributes,
+                             vector<AttributeRequestSet> &object_attributes);
 
   /* Compute verts/triangles/curves offsets in global arrays. */
-  void geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const;
+  void geom_calc_offset(Scene *scene, BVHLayout bvh_layout);
 
   void device_update_object(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
-  void device_update_mesh(const Device &device,
-                          DeviceScene &dscene,
-                          Scene &scene,
-                          Progress &progress) const;
+  void device_update_mesh(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
-  void device_update_attributes(Device &device,
-                                DeviceScene &dscene,
-                                Scene &scene,
+  void device_update_attributes(Device *device,
+                                DeviceScene *dscene,
+                                Scene *scene,
                                 Progress &progress);
 
-  void device_update_bvh(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
+  void device_update_bvh(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
 
-  void device_update_displacement_images(Device &device, Scene &scene, Progress &progress) const;
+  void device_update_displacement_images(Device *device, Scene *scene, Progress &progress);
 
-  void device_update_volume_images(Device &device, Scene &scene, Progress &progress) const;
+  void device_update_volume_images(Device *device, Scene *scene, Progress &progress);
 };
 
 CCL_NAMESPACE_END

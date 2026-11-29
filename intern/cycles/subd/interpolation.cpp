@@ -324,7 +324,7 @@ void SubdAttributeInterpolation::setup_attribute_vertex_smooth(const Attribute &
     if (motion_step >= 0 && mesh_attr.std == ATTR_STD_POSITION && mesh_attr.has_motion()) {
       Attribute *attr_normal = mesh.attributes.find(ATTR_STD_VERTEX_NORMAL);
       if (attr_normal) {
-        attr_normal->add_motion(mesh);
+        attr_normal->add_motion(&mesh);
         mesh_normal_data = attr_normal->data_for_write<packed_normal>(attr_step);
       }
     }

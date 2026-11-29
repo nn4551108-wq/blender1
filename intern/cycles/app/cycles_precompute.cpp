@@ -27,7 +27,7 @@ static float precompute_ggx_E(const float rough, const float mu, const float3 ra
   bsdf.ior = 1.0f;
   bsdf.T = make_float3(1.0f, 0.0f, 0.0f);
 
-  bsdf_microfacet_ggx_setup(bsdf);
+  bsdf_microfacet_ggx_setup(&bsdf);
 
   float3 omega_in;
   Spectrum eval;
@@ -35,15 +35,15 @@ static float precompute_ggx_E(const float rough, const float mu, const float3 ra
   float sampled_eta;
   float2 sampled_roughness;
   bsdf_microfacet_ggx_sample(nullptr,
-                             (ShaderClosure &)bsdf,
+                             (ShaderClosure *)&bsdf,
                              make_float3(0.0f, 0.0f, 1.0f),
                              make_float3(sqrtf(1.0f - sqr(mu)), 0.0f, mu),
                              rand,
-                             eval,
-                             omega_in,
-                             pdf,
-                             sampled_roughness,
-                             sampled_eta);
+                             &eval,
+                             &omega_in,
+                             &pdf,
+                             &sampled_roughness,
+                             &sampled_eta);
   if (pdf != 0.0f) {
     return average(eval) / pdf;
   }
@@ -63,7 +63,7 @@ static float precompute_ggx_glass_E(const float rough,
   bsdf.ior = eta;
   bsdf.T = make_float3(1.0f, 0.0f, 0.0f);
 
-  bsdf_microfacet_ggx_glass_setup(bsdf);
+  bsdf_microfacet_ggx_glass_setup(&bsdf);
 
   float3 omega_in;
   Spectrum eval;
@@ -71,15 +71,15 @@ static float precompute_ggx_glass_E(const float rough,
   float sampled_eta;
   float2 sampled_roughness;
   bsdf_microfacet_ggx_sample(nullptr,
-                             (ShaderClosure &)bsdf,
+                             (ShaderClosure *)&bsdf,
                              make_float3(0.0f, 0.0f, 1.0f),
                              make_float3(sqrtf(1.0f - sqr(mu)), 0.0f, mu),
                              rand,
-                             eval,
-                             omega_in,
-                             pdf,
-                             sampled_roughness,
-                             sampled_eta);
+                             &eval,
+                             &omega_in,
+                             &pdf,
+                             &sampled_roughness,
+                             &sampled_eta);
   if (pdf != 0.0f) {
     return average(eval) / pdf;
   }
@@ -97,7 +97,7 @@ static float precompute_ggx_gen_schlick_s(
   bsdf.ior = eta;
   bsdf.T = make_float3(1.0f, 0.0f, 0.0f);
 
-  bsdf_microfacet_ggx_setup(bsdf);
+  bsdf_microfacet_ggx_setup(&bsdf);
 
   FresnelGeneralizedSchlick fresnel;
   fresnel.tint = {one_float3(), one_float3()};
@@ -114,15 +114,15 @@ static float precompute_ggx_gen_schlick_s(
   float sampled_eta;
   float2 sampled_roughness;
   bsdf_microfacet_ggx_sample(nullptr,
-                             (ShaderClosure &)bsdf,
+                             (ShaderClosure *)&bsdf,
                              make_float3(0.0f, 0.0f, 1.0f),
                              make_float3(sqrtf(1.0f - sqr(mu)), 0.0f, mu),
                              rand,
-                             eval,
-                             omega_in,
-                             pdf,
-                             sampled_roughness,
-                             sampled_eta);
+                             &eval,
+                             &omega_in,
+                             &pdf,
+                             &sampled_roughness,
+                             &sampled_eta);
   if (pdf != 0.0f) {
     /* The idea here is that the resulting Fresnel factor is always bounded by
      * F0..F90, so it's enough to precompute and store the interpolation factor. */

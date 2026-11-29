@@ -95,22 +95,22 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
    * TODO: is it better to declare this outside the loop or keep it local
    * so the compiler can see there is no dependency between iterations? */
   ShaderDataTinyStorage shadow_sd_storage;
-  ccl_private ShaderData &shadow_sd = *AS_SHADER_DATA(&shadow_sd_storage);
+  ccl_private ShaderData *shadow_sd = AS_SHADER_DATA(&shadow_sd_storage);
 
   /* Setup shader data at surface. */
   Intersection isect ccl_optional_struct_init;
-  integrator_state_read_shadow_isect(state, isect, hit);
+  integrator_state_read_shadow_isect(state, &isect, hit);
 
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, ray);
+  integrator_state_read_shadow_ray(state, &ray);
 
-  shader_setup_from_ray(kg, shadow_sd, ray, isect);
+  shader_setup_from_ray(kg, shadow_sd, &ray, &isect);
 
   /* Evaluate shader. */
-  if (!(shadow_sd.shader_flag & SD_HAS_ONLY_VOLUME)) {
+  if (!(shadow_sd->shader_flag & SD_HAS_ONLY_VOLUME)) {
     surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW>(
         kg, state, shadow_sd, nullptr, PATH_RAY_VISIBILITY_SHADOW, PATH_RAY_FLAG_NONE);
-    if (shadow_sd.runtime_flag & SR_CACHE_MISS) {
+    if (shadow_sd->runtime_flag & SR_CACHE_MISS) {
       /* Store resume state at current hit. */
       INTEGRATOR_STATE_WRITE(state, shadow_path, packed_num_hits) = shadow_num_hits_pack(
           num_hits, hit, true);
@@ -130,7 +130,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
 #  endif
 
   /* Disable transparent shadows for ray portals */
-  if (shadow_sd.runtime_flag & SR_RAY_PORTAL) {
+  if (shadow_sd->runtime_flag & SR_RAY_PORTAL) {
     return TRANSPARENT_SHADOW_EVAL_OPAQUE;
   }
 
@@ -156,17 +156,17 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
                                     const int num_hits,
                                     const int hit,
                                     const int num_recorded_hits,
-                                    ccl_private Spectrum &ccl_restrict throughput)
+                                    ccl_private Spectrum *ccl_restrict throughput)
 {
   PROFILING_INIT(kg, PROFILING_SHADE_SHADOW_VOLUME);
 
   /* TODO: deduplicate with surface, or does it not matter for memory usage? */
   ShaderDataTinyStorage shadow_sd_storage;
-  ccl_private ShaderData &shadow_sd = *AS_SHADER_DATA(&shadow_sd_storage);
+  ccl_private ShaderData *shadow_sd = AS_SHADER_DATA(&shadow_sd_storage);
 
   /* Setup shader data. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, ray);
+  integrator_state_read_shadow_ray(state, &ray);
   ray.self.object = OBJECT_NONE;
   ray.self.prim = PRIM_NONE;
   ray.self.light_object = OBJECT_NONE;
@@ -177,24 +177,24 @@ integrate_transparent_volume_shadow(KernelGlobals kg,
                                          ray.tmax;
 
   /* `object` is only needed for light tree with light linking, it is irrelevant for shadow. */
-  shader_setup_from_volume(shadow_sd, ray, OBJECT_NONE);
+  shader_setup_from_volume(shadow_sd, &ray, OBJECT_NONE);
 
   if (kernel_data.integrator.volume_ray_marching) {
     const float step_size = volume_stack_step_size<true>(kg, state);
-    volume_shadow_ray_marching(kg, state, ray, shadow_sd, throughput, step_size);
+    volume_shadow_ray_marching(kg, state, &ray, shadow_sd, throughput, step_size);
   }
   else {
-    volume_shadow_null_scattering(kg, state, ray, shadow_sd, throughput);
+    volume_shadow_null_scattering(kg, state, &ray, shadow_sd, throughput);
   }
 
-  if (shadow_sd.runtime_flag & SR_CACHE_MISS) {
+  if (shadow_sd->runtime_flag & SR_CACHE_MISS) {
     /* Store resume state at current hit. */
     INTEGRATOR_STATE_WRITE(state, shadow_path, packed_num_hits) = shadow_num_hits_pack(
         num_hits, hit, false);
     return TRANSPARENT_SHADOW_EVAL_CACHE_MISS;
   }
 
-  if (is_zero(throughput)) {
+  if (is_zero(*throughput)) {
     return TRANSPARENT_SHADOW_EVAL_OPAQUE;
   }
 
@@ -226,7 +226,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_shadow(
       if (!integrator_state_shadow_volume_stack_is_empty(kg, state)) {
         Spectrum throughput = INTEGRATOR_STATE(state, shadow_path, throughput);
         const TransparentShadowEvalResult result = integrate_transparent_volume_shadow(
-            kg, state, num_hits, hit, num_recorded_hits, throughput);
+            kg, state, num_hits, hit, num_recorded_hits, &throughput);
         if (result != TRANSPARENT_SHADOW_EVAL_CONTINUE) {
           return result;
         }

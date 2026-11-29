@@ -47,7 +47,7 @@ struct OctreeNode {
 };
 
 struct OctreeInternalNode : public OctreeNode {
-  OctreeInternalNode(const OctreeNode &node) : children_(8)
+  OctreeInternalNode(OctreeNode &node) : children_(8)
   {
     bbox = node.bbox;
     depth = node.depth;
@@ -64,7 +64,7 @@ class Octree {
 
   /* Build the octree according to the volume density. */
 #ifdef WITH_OPENVDB
-  void build(Device &, Progress &, openvdb::BoolGrid::ConstPtr &, const Object &, const Shader &);
+  void build(Device *, Progress &, openvdb::BoolGrid::ConstPtr &, const Object *, const Shader *);
 #else
   void build(Device *, Progress &, const Object *, const Shader *);
 #endif
@@ -103,7 +103,7 @@ class Octree {
   /* Randomly sample positions inside the grid to evaluate the shader for the density. */
 #ifdef WITH_OPENVDB
   void evaluate_volume_density(
-      Device &, Progress &, openvdb::BoolGrid::ConstPtr &, const Object &, const Shader &);
+      Device *, Progress &, openvdb::BoolGrid::ConstPtr &, const Object *, const Shader *);
 #else
   void evaluate_volume_density(Device *, Progress &, const Object *, const Shader *);
 #endif
@@ -118,12 +118,12 @@ class Octree {
   bool should_split(std::shared_ptr<OctreeNode> &node) const;
   /* Scale the node size so that the octree has the similar subdivision levels in viewport and
    * final render. */
-  float volume_scale(const Object &object) const;
+  float volume_scale(const Object *object) const;
   float scale_;
   /* Recursively build a node and its child nodes. */
   void recursive_build(std::shared_ptr<OctreeNode> &);
   /* Turn a node into an internal node. */
-  std::shared_ptr<OctreeInternalNode> make_internal(const std::shared_ptr<OctreeNode> &node);
+  std::shared_ptr<OctreeInternalNode> make_internal(std::shared_ptr<OctreeNode> &node);
 
   /* Root node. */
   std::shared_ptr<OctreeNode> root_;

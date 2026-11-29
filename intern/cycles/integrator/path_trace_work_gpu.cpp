@@ -76,37 +76,37 @@ static size_t estimate_single_state_size(const uint64_t kernel_features,
   return state_size;
 }
 
-PathTraceWorkGPU::PathTraceWorkGPU(Device &device,
-                                   Film &film,
-                                   DeviceScene &device_scene,
+PathTraceWorkGPU::PathTraceWorkGPU(Device *device,
+                                   Film *film,
+                                   DeviceScene *device_scene,
                                    const bool *cancel_requested_flag)
     : PathTraceWork(device, film, device_scene, cancel_requested_flag),
-      queue_(device.gpu_queue_create()),
+      queue_(device->gpu_queue_create()),
       integrator_state_soa_kernel_features_(0),
       /* Use MEM_FLAG_NO_HOST_FALLBACK since having this on the GPU is more important
        * than scene memory for performance. */
       integrator_queue_counter_(
-          &device, "integrator_queue_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+          device, "integrator_queue_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       integrator_shader_sort_counter_(
-          &device, "integrator_shader_sort_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      integrator_shader_raytrace_sort_counter_(&device,
+          device, "integrator_shader_sort_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      integrator_shader_raytrace_sort_counter_(device,
                                                "integrator_shader_raytrace_sort_counter",
                                                MEM_READ_WRITE,
                                                MEM_FLAG_NO_HOST_FALLBACK),
       integrator_shader_sort_prefix_sum_(
-          &device, "integrator_shader_sort_prefix_sum", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      integrator_shader_sort_partition_key_offsets_(&device,
+          device, "integrator_shader_sort_prefix_sum", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      integrator_shader_sort_partition_key_offsets_(device,
                                                     "integrator_shader_sort_partition_key_offsets",
                                                     MEM_READ_WRITE,
                                                     MEM_FLAG_NO_HOST_FALLBACK),
       integrator_next_main_path_index_(
-          &device, "integrator_next_main_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+          device, "integrator_next_main_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       integrator_next_shadow_path_index_(
-          &device, "integrator_next_shadow_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      queued_paths_(&device, "queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      num_queued_paths_(&device, "num_queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
-      work_tiles_(&device, "work_tiles", MEM_READ_WRITE),
-      display_rgba_half_(&device, "display buffer half", MEM_READ_WRITE),
+          device, "integrator_next_shadow_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      queued_paths_(device, "queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      num_queued_paths_(device, "num_queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      work_tiles_(device, "work_tiles", MEM_READ_WRITE),
+      display_rgba_half_(device, "display buffer half", MEM_READ_WRITE),
       max_num_paths_(0),
       min_num_active_main_paths_(0),
       max_active_main_path_index_(0)
@@ -121,8 +121,8 @@ void PathTraceWorkGPU::alloc_integrator_soa()
   /* Check if we already allocated memory for the required features.
    * Note that both disabling and enabling features may require memory
    * allocations, so we check for equality. */
-  const int volume_stack_size = device_scene_->data.volume_stack_size;
-  const uint64_t kernel_features = device_scene_->data.kernel_features;
+  const int volume_stack_size = device_scene_.data.volume_stack_size;
+  const uint64_t kernel_features = device_scene_.data.kernel_features;
   if (integrator_state_soa_kernel_features_ == kernel_features &&
       integrator_state_soa_volume_stack_size_ == volume_stack_size)
   {
@@ -258,14 +258,14 @@ void PathTraceWorkGPU::alloc_integrator_queue()
 void PathTraceWorkGPU::alloc_integrator_sorting()
 {
   num_sort_partitions_ = queue_->num_sort_partitions(max_num_paths_,
-                                                     device_scene_->data.max_shaders);
+                                                     device_scene_.data.max_shaders);
 
   integrator_state_gpu_.sort_partition_divisor = (int)divide_up(max_num_paths_,
                                                                 num_sort_partitions_);
 
   if (num_sort_partitions_ > 1 && queue_->supports_local_atomic_sort()) {
     /* Allocate array for partitioned shader sorting using local atomics. */
-    const int num_offsets = (device_scene_->data.max_shaders + 1) * num_sort_partitions_;
+    const int num_offsets = (device_scene_.data.max_shaders + 1) * num_sort_partitions_;
     if (integrator_shader_sort_partition_key_offsets_.size() < num_offsets) {
       integrator_shader_sort_partition_key_offsets_.alloc(num_offsets);
       integrator_shader_sort_partition_key_offsets_.zero_to_device();
@@ -279,7 +279,7 @@ void PathTraceWorkGPU::alloc_integrator_sorting()
   }
   else {
     /* Allocate arrays for shader sorting. */
-    const int sort_buckets = device_scene_->data.max_shaders * num_sort_partitions_;
+    const int sort_buckets = device_scene_.data.max_shaders * num_sort_partitions_;
     if (integrator_shader_sort_counter_.size() < sort_buckets) {
       integrator_shader_sort_counter_.alloc(sort_buckets);
       integrator_shader_sort_counter_.zero_to_device();
@@ -288,7 +288,7 @@ void PathTraceWorkGPU::alloc_integrator_sorting()
       integrator_shader_sort_prefix_sum_.zero_to_device();
     }
 
-    const bool use_raytrace = device_scene_->data.kernel_features & KERNEL_FEATURE_NODE_RAYTRACE;
+    const bool use_raytrace = device_scene_.data.kernel_features & KERNEL_FEATURE_NODE_RAYTRACE;
     if (use_raytrace && integrator_shader_raytrace_sort_counter_.size() < sort_buckets) {
       integrator_shader_raytrace_sort_counter_.alloc(sort_buckets);
       integrator_shader_raytrace_sort_counter_.zero_to_device();
@@ -332,8 +332,7 @@ void PathTraceWorkGPU::init_execution()
   queue_->init_execution();
 
   /* Copy to device side struct in constant memory. */
-  device_->const_copy_to(
-      "integrator_state", &integrator_state_gpu_, sizeof(integrator_state_gpu_));
+  device_.const_copy_to("integrator_state", &integrator_state_gpu_, sizeof(integrator_state_gpu_));
 }
 
 bool PathTraceWorkGPU::update_queue_counter_and_cache()
@@ -349,11 +348,11 @@ bool PathTraceWorkGPU::update_queue_counter_and_cache()
   /* TODO: If the number of kernels with cache misses is small compared to the total
    * number of queued kernels, we could try asynchronously updating the image cache
    * while continuing to work on the majority of states? */
-  IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
-  if (queue_counter.cache_miss) {
+  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
+  if (queue_counter->cache_miss) {
     LOG_DEBUG << "Image cache miss in GPU kernel, updating to load requested tiles";
-    device_->image_load_requested_gpu(*queue_);
-    queue_counter.cache_miss = 0;
+    device_.image_load_requested_gpu(*queue_);
+    queue_counter->cache_miss = 0;
     queue_->copy_to_device(integrator_queue_counter_);
   }
 
@@ -371,12 +370,12 @@ void PathTraceWorkGPU::render_samples(RenderStatistics &statistics,
    * schedules work in halves of available number of paths. */
   work_tile_scheduler_.set_max_num_path_states(max_num_paths_ / 8);
   work_tile_scheduler_.set_accelerated_rt(
-      (device_->get_bvh_layout_mask(device_scene_->data.kernel_features) & BVH_LAYOUT_OPTIX) != 0);
+      (device_.get_bvh_layout_mask(device_scene_.data.kernel_features) & BVH_LAYOUT_OPTIX) != 0);
   work_tile_scheduler_.reset(effective_buffer_params_,
                              start_sample,
                              samples_num,
                              sample_offset,
-                             device_scene_->data.integrator.scrambling_distance);
+                             device_scene_.data.integrator.scrambling_distance);
 
   enqueue_reset();
 
@@ -458,7 +457,7 @@ void PathTraceWorkGPU::enqueue_reset()
   if (integrator_shader_sort_counter_.size() != 0) {
     queue_->zero_to_device(integrator_shader_sort_counter_);
   }
-  if (device_scene_->data.kernel_features & KERNEL_FEATURE_NODE_RAYTRACE &&
+  if (device_scene_.data.kernel_features & KERNEL_FEATURE_NODE_RAYTRACE &&
       integrator_shader_raytrace_sort_counter_.size() != 0)
   {
     queue_->zero_to_device(integrator_shader_raytrace_sort_counter_);
@@ -560,8 +559,8 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
   /* Create array of path indices for which this kernel is queued to be executed. */
   int work_size = kernel_max_active_main_path_index(kernel);
 
-  const IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
-  const int num_queued = queue_counter.num_queued[kernel];
+  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
+  const int num_queued = queue_counter->num_queued[kernel];
 
   if (kernel_uses_sorting(kernel)) {
     /* Compute array of active paths, sorted by shader. */
@@ -677,7 +676,7 @@ void PathTraceWorkGPU::compute_sorted_queued_paths(DeviceKernel queued_kernel,
   /* Compute prefix sum of number of active paths with each shader. */
   {
     const int work_size = 1;
-    int sort_buckets = device_scene_->data.max_shaders * num_sort_partitions_;
+    int sort_buckets = device_scene_.data.max_shaders * num_sort_partitions_;
 
     const DeviceKernelArguments args(&d_counter, &d_prefix_sum, &sort_buckets);
 
@@ -754,12 +753,12 @@ void PathTraceWorkGPU::compact_main_paths(const int num_active_paths)
 
 void PathTraceWorkGPU::compact_shadow_paths(const bool force)
 {
-  const IntegratorQueueCounter &queue_counter = *integrator_queue_counter_.data();
+  IntegratorQueueCounter *queue_counter = integrator_queue_counter_.data();
   const int num_active_paths =
-      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE] +
-      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW] +
-      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW] +
-      queue_counter.num_queued[DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING];
+      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE] +
+      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW] +
+      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW] +
+      queue_counter->num_queued[DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING];
 
   /* Early out if there is nothing that needs to be compacted. */
   if (num_active_paths == 0) {
@@ -901,7 +900,7 @@ bool PathTraceWorkGPU::enqueue_work_tiles(bool &finished)
     /* Get work tiles until the maximum number of path is reached. */
     while (num_paths < max_num_camera_paths) {
       KernelWorkTile work_tile;
-      if (work_tile_scheduler_.get_work(work_tile, max_num_camera_paths - num_paths)) {
+      if (work_tile_scheduler_.get_work(&work_tile, max_num_camera_paths - num_paths)) {
         work_tiles.push_back(work_tile);
         num_paths += work_tile.w * work_tile.h * work_tile.num_samples;
       }
@@ -931,8 +930,8 @@ bool PathTraceWorkGPU::enqueue_work_tiles(bool &finished)
     queue_->copy_to_device(integrator_next_main_path_index_);
   }
 
-  enqueue_work_tiles((device_scene_->data.bake.use) ? DEVICE_KERNEL_INTEGRATOR_INIT_FROM_BAKE :
-                                                      DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA,
+  enqueue_work_tiles((device_scene_.data.bake.use) ? DEVICE_KERNEL_INTEGRATOR_INIT_FROM_BAKE :
+                                                     DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA,
                      work_tiles.data(),
                      work_tiles.size(),
                      num_active_paths,
@@ -1002,7 +1001,7 @@ int PathTraceWorkGPU::num_active_main_paths_paths()
   return num_paths;
 }
 
-bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &display)
+bool PathTraceWorkGPU::should_use_graphics_interop(PathTraceDisplay *display)
 {
   /* There are few aspects with the graphics interop when using multiple devices caused by the fact
    * that the PathTraceDisplay has a single texture:
@@ -1015,8 +1014,9 @@ bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &displ
   }
 
   if (!interop_use_checked_) {
-    Device &device = *queue_->device;
-    interop_use_ = device.should_use_graphics_interop(display.graphics_interop_get_device(), true);
+    Device *device = queue_->device;
+    interop_use_ = device->should_use_graphics_interop(display->graphics_interop_get_device(),
+                                                       true);
 
     if (interop_use_) {
       LOG_INFO << "Using graphics interop GPU display update.";
@@ -1031,11 +1031,11 @@ bool PathTraceWorkGPU::should_use_graphics_interop(const PathTraceDisplay &displ
   return interop_use_;
 }
 
-void PathTraceWorkGPU::copy_to_display(PathTraceDisplay &display,
+void PathTraceWorkGPU::copy_to_display(PathTraceDisplay *display,
                                        PassMode pass_mode,
                                        const int num_samples)
 {
-  if (device_->have_error()) {
+  if (device_.have_error()) {
     /* Don't attempt to update GPU display if the device has errors: the error state will make
      * wrong decisions to happen about interop, causing more chained bugs. */
     return;
@@ -1059,7 +1059,7 @@ void PathTraceWorkGPU::copy_to_display(PathTraceDisplay &display,
   copy_to_display_naive(display, pass_mode, num_samples);
 }
 
-void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
+void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay *display,
                                              PassMode pass_mode,
                                              const int num_samples)
 {
@@ -1096,7 +1096,7 @@ void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
     queue_->zero_to_device(display_rgba_half_);
   }
 
-  PassAccessor::Destination destination(film_->get_display_pass(), pass_mode);
+  PassAccessor::Destination destination(film_.get_display_pass(), pass_mode);
   destination.d_pixels_half_rgba = display_rgba_half_.device_pointer;
 
   get_render_tile_film_pixels(destination, pass_mode, num_samples);
@@ -1104,10 +1104,10 @@ void PathTraceWorkGPU::copy_to_display_naive(PathTraceDisplay &display,
   queue_->copy_from_device(display_rgba_half_);
   queue_->synchronize();
 
-  display.copy_pixels_to_texture(display_rgba_half_.data(), texture_x, texture_y, width, height);
+  display->copy_pixels_to_texture(display_rgba_half_.data(), texture_x, texture_y, width, height);
 }
 
-bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
+bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay *display,
                                                PassMode pass_mode,
                                                const int num_samples)
 {
@@ -1115,7 +1115,7 @@ bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
     device_graphics_interop_ = queue_->graphics_interop_create();
   }
 
-  GraphicsInteropBuffer &interop_buffer = display.graphics_interop_get_buffer();
+  GraphicsInteropBuffer &interop_buffer = display->graphics_interop_get_buffer();
   device_graphics_interop_->set_buffer(interop_buffer);
 
   const device_ptr d_rgba_half = device_graphics_interop_->map();
@@ -1133,21 +1133,21 @@ bool PathTraceWorkGPU::copy_to_display_interop(PathTraceDisplay &display,
   return true;
 }
 
-void PathTraceWorkGPU::destroy_gpu_resources(PathTraceDisplay &display)
+void PathTraceWorkGPU::destroy_gpu_resources(PathTraceDisplay *display)
 {
   if (!device_graphics_interop_) {
     return;
   }
-  display.graphics_interop_activate();
+  display->graphics_interop_activate();
   device_graphics_interop_ = nullptr;
-  display.graphics_interop_deactivate();
+  display->graphics_interop_deactivate();
 }
 
 void PathTraceWorkGPU::get_render_tile_film_pixels(const PassAccessor::Destination &destination,
                                                    PassMode pass_mode,
                                                    const int num_samples)
 {
-  const KernelFilm &kfilm = device_scene_->data.film;
+  const KernelFilm &kfilm = device_scene_.data.film;
 
   const PassAccessor::PassAccessInfo pass_access_info = get_display_pass_access_info(pass_mode);
   if (pass_access_info.type == PASS_NONE) {
@@ -1158,10 +1158,9 @@ void PathTraceWorkGPU::get_render_tile_film_pixels(const PassAccessor::Destinati
                                                     effective_denoised_buffer_params_ :
                                                     effective_buffer_params_;
 
-  const PassAccessorGPU pass_accessor(
-      *queue_.get(), pass_access_info, kfilm.exposure, num_samples);
+  const PassAccessorGPU pass_accessor(queue_.get(), pass_access_info, kfilm.exposure, num_samples);
 
-  pass_accessor.get_render_tile_pixels(*buffers_.get(), effective_buffer_params, destination);
+  pass_accessor.get_render_tile_pixels(buffers_.get(), effective_buffer_params, destination);
 }
 
 int PathTraceWorkGPU::adaptive_sampling_converge_filter_count_active(const float threshold,
@@ -1181,7 +1180,7 @@ int PathTraceWorkGPU::adaptive_sampling_converge_filter_count_active(const float
 int PathTraceWorkGPU::adaptive_sampling_convergence_check_count_active(const float threshold,
                                                                        bool reset)
 {
-  device_vector<uint> num_active_pixels(device_, "num_active_pixels", MEM_READ_WRITE);
+  device_vector<uint> num_active_pixels(&device_, "num_active_pixels", MEM_READ_WRITE);
   num_active_pixels.alloc(1);
 
   queue_->zero_to_device(num_active_pixels);
@@ -1319,7 +1318,7 @@ bool PathTraceWorkGPU::zero_render_buffers()
 
 bool PathTraceWorkGPU::has_shadow_catcher() const
 {
-  return device_scene_->data.integrator.has_shadow_catcher;
+  return device_scene_.data.integrator.has_shadow_catcher;
 }
 
 int PathTraceWorkGPU::shadow_catcher_count_possible_splits()
@@ -1346,13 +1345,13 @@ int PathTraceWorkGPU::shadow_catcher_count_possible_splits()
   return num_queued_paths_.data()[0];
 }
 
-bool PathTraceWorkGPU::kernel_uses_sorting(DeviceKernel kernel) const
+bool PathTraceWorkGPU::kernel_uses_sorting(DeviceKernel kernel)
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE);
 }
 
-bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel) const
+bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel)
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE ||
@@ -1362,21 +1361,21 @@ bool PathTraceWorkGPU::kernel_creates_shadow_paths(DeviceKernel kernel) const
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_DEDICATED_LIGHT);
 }
 
-bool PathTraceWorkGPU::kernel_creates_ao_paths(DeviceKernel kernel) const
+bool PathTraceWorkGPU::kernel_creates_ao_paths(DeviceKernel kernel)
 {
-  return (device_scene_->data.kernel_features & KERNEL_FEATURE_AO) &&
+  return (device_scene_.data.kernel_features & KERNEL_FEATURE_AO) &&
          (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE);
 }
 
-bool PathTraceWorkGPU::kernel_is_shadow_path(DeviceKernel kernel) const
+bool PathTraceWorkGPU::kernel_is_shadow_path(DeviceKernel kernel)
 {
   return (kernel == DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW ||
           kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE);
 }
 
-int PathTraceWorkGPU::kernel_max_active_main_path_index(DeviceKernel kernel) const
+int PathTraceWorkGPU::kernel_max_active_main_path_index(DeviceKernel kernel)
 {
   return (kernel_is_shadow_path(kernel)) ? integrator_next_shadow_path_index_.data()[0] :
                                            max_active_main_path_index_;

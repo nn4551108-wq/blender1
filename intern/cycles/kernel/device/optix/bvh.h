@@ -333,7 +333,8 @@ ccl_device_inline void optix_intersection_curve(const int prim, const int type)
   Intersection isect;
   isect.t = optixGetRayTmax();
 
-  if (curve_intersect(nullptr, isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type)) {
+  if (curve_intersect(nullptr, &isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type))
+  {
     optixReportIntersection(isect.t,
                             CUSTOM_PRIMITIVE_HIT_KIND_CURVE,
                             __float_as_int(isect.u),  /* Attribute_0 */
@@ -380,7 +381,7 @@ extern "C" __global__ void __intersection__point()
   isect.t = optixGetRayTmax();
 
   if (point_or_gsplat_intersect(
-          nullptr, isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type))
+          nullptr, &isect, ray_P, ray_D, ray_tmin, isect.t, object, prim, time, type))
   {
     optixReportIntersection(isect.t, CUSTOM_PRIMITIVE_HIT_KIND_POINT);
   }

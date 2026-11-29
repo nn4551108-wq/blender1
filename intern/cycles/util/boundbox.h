@@ -154,7 +154,7 @@ class BoundBox {
     return result;
   }
 
-  __forceinline bool intersects(const BoundBox &other) const
+  __forceinline bool intersects(const BoundBox &other)
   {
     const float3 center_diff = center() - other.center();
     const float3 total_size = (size() + other.size()) * 0.5f;
@@ -265,7 +265,7 @@ class BoundBox2D {
     return result;
   }
 
-  BoundBox2D clamp(const float mn = 0.0f, const float mx = 1.0f) const
+  BoundBox2D clamp(const float mn = 0.0f, const float mx = 1.0f)
   {
     BoundBox2D result;
 

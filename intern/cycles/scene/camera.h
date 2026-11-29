@@ -219,16 +219,16 @@ class Camera : public Node {
 
   void compute_auto_viewplane();
 
-  void update(Scene &scene);
+  void update(Scene *scene);
 
   void update_interactive_motion();
 
-  void device_update(const Device &device, DeviceScene &dscene, Scene &scene);
-  void device_update_volume(const Device &device, DeviceScene &dscene, const Scene &scene);
-  void device_free(const Device &device, DeviceScene &dscene, Scene &scene);
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_update_volume(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_free(Device *device, DeviceScene *dscene, Scene *scene);
 
   /* Public utility functions. */
-  BoundBox viewplane_bounds_get() const;
+  BoundBox viewplane_bounds_get();
 
   /* Calculates the width of a pixel at point in world space. */
   float world_to_raster_size(const float3 P);
@@ -242,16 +242,16 @@ class Camera : public Node {
 
   bool set_screen_size(int width, int height);
 
-  void set_osl_camera(Scene &scene,
+  void set_osl_camera(Scene *scene,
                       OSLCameraParamQuery &params,
                       const std::string &filepath,
                       const std::string &bytecode_hash = "",
                       const std::string &bytecode = "");
-  void clear_osl_camera(Scene &scene);
+  void clear_osl_camera(Scene *scene);
 
  private:
   /* Private utility functions. */
-  float3 transform_full_raster_to_world(const float raster_x, const float raster_y) const;
+  float3 transform_full_raster_to_world(const float raster_x, const float raster_y);
 };
 
 CCL_NAMESPACE_END

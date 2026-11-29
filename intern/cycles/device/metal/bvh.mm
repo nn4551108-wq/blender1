@@ -755,8 +755,8 @@ bool BVHMetal::build_BLAS_pointcloud(Progress &progress,
   for (size_t step = 0; step < num_motion_steps; ++step) {
     const span<const packed_float3> step_points = attr_P->data_span_at_time_step<packed_float3>(
         step, num_motion_steps);
-    const span<const float> step_radius = attr_R->data_span_at_time_step<float>(step,
-                                                                                num_motion_steps);
+    const span<const float> step_radius = attr_R->data_span_at_time_step<float>(
+        step, num_motion_steps);
 
     for (size_t j = 0; j < num_points; ++j) {
       const PointCloud::Point point = pointcloud->get_point(j);

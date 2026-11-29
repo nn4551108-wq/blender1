@@ -61,7 +61,7 @@ ccl_device_inline float triangle_light_pdf_area_sampling(const float3 Ng,
 }
 
 ccl_device_forceinline float triangle_light_pdf(KernelGlobals kg,
-                                                const ccl_private ShaderData &sd,
+                                                const ccl_private ShaderData *sd,
                                                 const float t)
 {
   /* A naive heuristic to decide between costly solid angle sampling
@@ -69,14 +69,14 @@ ccl_device_forceinline float triangle_light_pdf(KernelGlobals kg,
    * to the length of the edges of the triangle. */
 
   float3 V[3];
-  const bool has_motion = triangle_world_space_vertices(kg, sd.object, sd.prim, sd.time, V);
+  const bool has_motion = triangle_world_space_vertices(kg, sd->object, sd->prim, sd->time, V);
 
   const float3 e0 = V[1] - V[0];
   const float3 e1 = V[2] - V[0];
   const float3 e2 = V[2] - V[1];
   const float longest_edge_squared = max(len_squared(e0), max(len_squared(e1), len_squared(e2)));
   const float3 N = cross(e0, e1);
-  const float distance_to_plane = fabsf(dot(N, sd.wi * t)) / dot(N, N);
+  const float distance_to_plane = fabsf(dot(N, sd->wi * t)) / dot(N, N);
   const float area = 0.5f * len(N);
 
   float pdf;
@@ -84,7 +84,7 @@ ccl_device_forceinline float triangle_light_pdf(KernelGlobals kg,
   if (longest_edge_squared > distance_to_plane * distance_to_plane) {
     /* sd contains the point on the light source
      * calculate Px, the point that we're shading */
-    const float3 Px = sd.P + sd.wi * t;
+    const float3 Px = sd->P + sd->wi * t;
 
     const float3 A = safe_normalize(V[0] - Px);
     const float3 B = safe_normalize(V[1] - Px);
@@ -105,7 +105,7 @@ ccl_device_forceinline float triangle_light_pdf(KernelGlobals kg,
       return 0.0f;
     }
 
-    pdf = triangle_light_pdf_area_sampling(sd.Ng, sd.wi, t) / area;
+    pdf = triangle_light_pdf_area_sampling(sd->Ng, sd->wi, t) / area;
   }
 
   /* Belongs in distribution.h but can reuse computations here. */
@@ -114,7 +114,7 @@ ccl_device_forceinline float triangle_light_pdf(KernelGlobals kg,
 
     if (has_motion && area != 0.0f) {
       /* For motion blur need area of triangle at fixed time as used in the CDF. */
-      triangle_world_space_vertices(kg, sd.object, sd.prim, -1.0f, V);
+      triangle_world_space_vertices(kg, sd->object, sd->prim, -1.0f, V);
       distribution_area = triangle_area(V[0], V[1], V[2]);
     }
 
@@ -130,7 +130,7 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
                                                   const int object,
                                                   const float2 rand,
                                                   const float time,
-                                                  ccl_private LightSample &ls,
+                                                  ccl_private LightSample *ls,
                                                   const float3 P)
 {
   /* A naive heuristic to decide between costly solid angle sampling
@@ -152,9 +152,9 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
   }
 
   /* Do not draw samples from the side without MIS. */
-  ls.shader = kernel_data_fetch(tri_shader, prim);
+  ls->shader = kernel_data_fetch(tri_shader, prim);
   const float distance_to_plane = dot(N0, V[0] - P) / dot(N0, N0);
-  const int ls_shader_flag = kernel_data_fetch(shaders, ls.shader & SHADER_MASK).flags;
+  const int ls_shader_flag = kernel_data_fetch(shaders, ls->shader & SHADER_MASK).flags;
   if (!in_volume_segment &&
       !(ls_shader_flag & (distance_to_plane > 0 ? SD_MIS_BACK : SD_MIS_FRONT)))
   {
@@ -162,15 +162,15 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
   }
 
   float Nl = 0.0f;
-  ls.Ng = safe_normalize_len(N0, Nl);
+  ls->Ng = safe_normalize_len(N0, &Nl);
   const float area = 0.5f * Nl;
 
-  ls.eval_fac = 1.0f;
-  ls.object = object;
-  ls.prim = prim;
-  ls.shader |= SHADER_USE_MIS;
-  ls.type = LIGHT_TRIANGLE;
-  ls.group = object_lightgroup(kg, object);
+  ls->eval_fac = 1.0f;
+  ls->object = object;
+  ls->prim = prim;
+  ls->shader |= SHADER_USE_MIS;
+  ls->type = LIGHT_TRIANGLE;
+  ls->group = object_lightgroup(kg, object);
 
   if (!in_volume_segment && (longest_edge_squared > distance_to_plane * distance_to_plane)) {
     /* A modified version of James Arvo, "Stratified Sampling of Spherical Triangles"
@@ -201,7 +201,7 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
     const float A_hat = rand.x * solid_angle;
     float sin_phi;
     float cos_phi;
-    fast_sincosf(A_hat - alpha, sin_phi, cos_phi);
+    fast_sincosf(A_hat - alpha, &sin_phi, &cos_phi);
     const float u = cos_phi - cos_alpha;
     const float v = sin_phi + sin_alpha * cos_c;
     const float num = (v * cos_phi - u * sin_phi) * cos_alpha - v;
@@ -214,26 +214,26 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
     /* Finally, select a random point along the edge of the new triangle
      * That point on the spherical triangle is the sampled ray direction */
     const float z = 1.0f - rand.y * (1.0f - dot(C_, B));
-    ls.D = z * B + sin_from_cos(z) * safe_normalize(C_ - dot(C_, B) * B);
+    ls->D = z * B + sin_from_cos(z) * safe_normalize(C_ - dot(C_, B) * B);
 
     /* calculate intersection with the planar triangle */
     float unused_u, unused_v;
     if (!ray_triangle_intersect(
-            P, ls.D, 0.0f, FLT_MAX, V[0], V[1], V[2], unused_u, unused_v, ls.t))
+            P, ls->D, 0.0f, FLT_MAX, V[0], V[1], V[2], &unused_u, &unused_v, &ls->t))
     {
-      ls.pdf = 0.0f;
+      ls->pdf = 0.0f;
       return false;
     }
 
-    ls.P = P + ls.D * ls.t;
+    ls->P = P + ls->D * ls->t;
 
     /* distribution_pdf_triangles is calculated over triangle area, but we're sampling over solid
      * angle */
     if (UNLIKELY(solid_angle == 0.0f)) {
-      ls.pdf = 0.0f;
+      ls->pdf = 0.0f;
       return false;
     }
-    ls.pdf = 1.0f / solid_angle;
+    ls->pdf = 1.0f / solid_angle;
   }
   else {
     if (UNLIKELY(area == 0.0f)) {
@@ -254,10 +254,10 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
     }
 
     const float t = 1.0f - u - v;
-    ls.P = t * V[0] + u * V[1] + v * V[2];
+    ls->P = t * V[0] + u * V[1] + v * V[2];
     /* compute incoming direction, distance and pdf */
-    ls.D = normalize_len(ls.P - P, ls.t);
-    ls.pdf = triangle_light_pdf_area_sampling(ls.Ng, -ls.D, ls.t) / area;
+    ls->D = normalize_len(ls->P - P, &ls->t);
+    ls->pdf = triangle_light_pdf_area_sampling(ls->Ng, -ls->D, ls->t) / area;
   }
 
   /* Belongs in distribution.h but can reuse computations here. */
@@ -270,20 +270,20 @@ ccl_device_forceinline bool triangle_light_sample(KernelGlobals kg,
       distribution_area = triangle_area(V[0], V[1], V[2]);
     }
 
-    ls.pdf_selection = distribution_area * kernel_data.integrator.distribution_pdf_triangles;
+    ls->pdf_selection = distribution_area * kernel_data.integrator.distribution_pdf_triangles;
   }
 
-  return (ls.pdf > 0.0f);
+  return (ls->pdf > 0.0f);
 }
 
 /* Find the ray segment lit by the triangle light. */
 ccl_device_inline bool triangle_light_valid_ray_segment(KernelGlobals kg,
                                                         const float3 P,
                                                         const float3 D,
-                                                        ccl_private Interval<float> &t_range,
-                                                        const ccl_private LightSample &ls)
+                                                        ccl_private Interval<float> *t_range,
+                                                        const ccl_private LightSample *ls)
 {
-  const int shader_flag = kernel_data_fetch(shaders, ls.shader & SHADER_MASK).flags;
+  const int shader_flag = kernel_data_fetch(shaders, ls->shader & SHADER_MASK).flags;
   const int SD_MIS_BOTH = SD_MIS_BACK | SD_MIS_FRONT;
   if ((shader_flag & SD_MIS_BOTH) == SD_MIS_BOTH) {
     /* Both sides are sampled, the complete ray segment is visible. */
@@ -292,14 +292,14 @@ ccl_device_inline bool triangle_light_valid_ray_segment(KernelGlobals kg,
 
   /* Only one side is sampled, intersect the ray and the triangle light plane to find the visible
    * ray segment. Flip normal if Emission Sampling is set to back. */
-  const float3 N = ls.Ng;
+  const float3 N = ls->Ng;
   return ray_plane_intersect((shader_flag & SD_MIS_BACK) ? -N : N, P, D, t_range);
 }
 
 template<bool in_volume_segment>
 ccl_device_forceinline bool triangle_light_tree_parameters(
     KernelGlobals kg,
-    const ccl_global KernelLightTreeEmitter &kemitter,
+    const ccl_global KernelLightTreeEmitter *kemitter,
     const float3 centroid,
     const float3 P,
     const float3 N,
@@ -311,19 +311,19 @@ ccl_device_forceinline bool triangle_light_tree_parameters(
   /* TODO: a cheap substitute for minimal distance between point and primitive. Does it worth the
    * overhead to compute the accurate minimal distance? */
   float min_distance;
-  point_to_centroid = safe_normalize_len(centroid - P, min_distance);
+  point_to_centroid = safe_normalize_len(centroid - P, &min_distance);
   distance = make_float2(min_distance, min_distance);
 
   cos_theta_u = FLT_MAX;
 
   float3 vertices[3];
-  triangle_vertices(kg, kemitter.object_id, kemitter.triangle.id, vertices);
+  triangle_vertices(kg, kemitter->object_id, kemitter->triangle.id, vertices);
 
   bool shape_above_surface = false;
   for (int i = 0; i < 3; i++) {
     const float3 corner = vertices[i];
     float distance_point_to_corner;
-    const float3 point_to_corner = safe_normalize_len(corner - P, distance_point_to_corner);
+    const float3 point_to_corner = safe_normalize_len(corner - P, &distance_point_to_corner);
     cos_theta_u = fminf(cos_theta_u, dot(point_to_centroid, point_to_corner));
     shape_above_surface |= dot(point_to_corner, N) > 0;
     if (!in_volume_segment) {

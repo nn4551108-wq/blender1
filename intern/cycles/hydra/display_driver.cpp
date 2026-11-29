@@ -20,8 +20,8 @@
 
 HDCYCLES_NAMESPACE_OPEN_SCOPE
 
-HdCyclesDisplayDriver::HdCyclesDisplayDriver(HdCyclesSession &renderParam, Hgi *hgi)
-    : _renderParam(&renderParam), _hgi(hgi)
+HdCyclesDisplayDriver::HdCyclesDisplayDriver(HdCyclesSession *renderParam, Hgi *hgi)
+    : _renderParam(renderParam), _hgi(hgi)
 {
 }
 
@@ -193,7 +193,7 @@ void HdCyclesDisplayDriver::unmap_texture_buffer()
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }
 
-GraphicsInteropDevice HdCyclesDisplayDriver::graphics_interop_get_device() const
+GraphicsInteropDevice HdCyclesDisplayDriver::graphics_interop_get_device()
 {
   GraphicsInteropDevice interop_device;
   interop_device.type = GraphicsInteropDevice::OPENGL;
@@ -267,7 +267,7 @@ void HdCyclesDisplayDriver::draw(const Params &params)
     renderBuffer->SetResource(VtValue(texture_));
   }
 
-  const HgiGLTexture *const texture = dynamic_cast<HgiGLTexture *>(texture_.Get());
+  HgiGLTexture *const texture = dynamic_cast<HgiGLTexture *>(texture_.Get());
   if (!texture || !need_update_ || pbo_size_.x != params.size.x || pbo_size_.y != params.size.y) {
     return;
   }

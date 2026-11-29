@@ -45,10 +45,10 @@ class Light : public Geometry {
   /* Normalize power by the surface area of the light. */
   NODE_SOCKET_API(bool, normalize)
 
-  void tag_update(Scene &scene) const;
+  void tag_update(Scene *scene);
 
   /* Check whether the light has contribution the scene. */
-  bool has_contribution(const Scene &scene, const Object &object);
+  bool has_contribution(const Scene *scene, const Object *object);
 
   /* Shader */
   Shader *get_shader() const;
@@ -61,13 +61,13 @@ class Light : public Geometry {
   void get_uv_tiles(ustring map, unordered_set<int> &tiles) override;
   PrimitiveType primitive_type() const override;
 
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object,
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object,
                       const uint shader_flags) const;
-  virtual void copy_to_kernel(KernelLight &klight,
-                              const Scene &scene,
-                              const Object &object) const = 0;
+  virtual void copy_to_kernel(KernelLight *klight,
+                              const Scene *scene,
+                              const Object *object) const = 0;
 
   virtual bool is_traceable() const = 0;
 
@@ -94,9 +94,9 @@ class PointLight : public Light {
   PointLight(const NodeType &node_type, const Geometry::Type type) : Light(node_type, type) {};
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object) const override;
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object) const override;
   bool is_traceable() const override
   {
     return radius > 0.0f;
@@ -111,9 +111,9 @@ class SpotLight : public PointLight {
   NODE_DECLARE;
 
   SpotLight();
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object) const override;
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object) const override;
 
   NODE_SOCKET_API(float, angle)
   NODE_SOCKET_API(float, smooth)
@@ -126,9 +126,9 @@ class AreaLight : public Light {
   AreaLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object) const override;
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object) const override;
   bool is_traceable() const override
   {
     return sizeu * sizev > 0.0f;
@@ -153,9 +153,9 @@ class SunLight : public Light {
   SunLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object) const override;
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object) const override;
   bool is_traceable() const override
   {
     return false;
@@ -171,9 +171,9 @@ class BackgroundLight : public Light {
   BackgroundLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight &klight,
-                      const Scene &scene,
-                      const Object &object) const override;
+  void copy_to_kernel(KernelLight *klight,
+                      const Scene *scene,
+                      const Object *object) const override;
   bool is_traceable() const override
   {
     return false;
@@ -211,41 +211,36 @@ class LightManager {
   int add_ies_from_file(const string &filename);
   void remove_ies(const int slot);
 
-  void device_update(Device &device, DeviceScene &dscene, Scene &scene, Progress &progress);
-  void device_free(const Device &device,
-                   DeviceScene &dscene,
-                   const bool free_background = true) const;
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_free(Device *device, DeviceScene *dscene, const bool free_background = true);
 
-  void tag_update(const Scene *scene, const uint32_t flag);
+  void tag_update(Scene *scene, const uint32_t flag);
 
   bool need_update() const;
 
   /* Check whether there is a background light. */
-  bool has_background_light(const Scene &scene) const;
+  bool has_background_light(Scene *scene);
 
  protected:
   /* Optimization: disable light which is either unsupported or
    * which doesn't contribute to the scene or which is only used for MIS
    * and scene doesn't need MIS.
    */
-  void test_enabled_lights(Scene &scene);
+  void test_enabled_lights(Scene *scene);
   /* Count lights in the scene. */
-  void count_lights(KernelIntegrator &kintegrator, const Scene &scene) const;
+  void count_lights(KernelIntegrator *kintegrator, const Scene *scene);
 
-  void device_update_lights(DeviceScene &dscene, const Scene &scene) const;
-  void device_update_distribution(const Device &device,
-                                  DeviceScene &dscene,
-                                  const Scene &scene,
-                                  Progress &progress) const;
-  void device_update_tree(const Device &device,
-                          DeviceScene &dscene,
-                          const Scene &scene,
-                          Progress &progress) const;
-  void device_update_background(Device &device,
-                                DeviceScene &dscene,
-                                Scene &scene,
-                                Progress &progress) const;
-  void device_update_ies(DeviceScene &dscene);
+  void device_update_lights(DeviceScene *dscene, Scene *scene);
+  void device_update_distribution(Device *device,
+                                  DeviceScene *dscene,
+                                  Scene *scene,
+                                  Progress &progress);
+  void device_update_tree(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress);
+  void device_update_background(Device *device,
+                                DeviceScene *dscene,
+                                Scene *scene,
+                                Progress &progress);
+  void device_update_ies(DeviceScene *dscene);
 
   struct IESSlot {
     IESFile ies;

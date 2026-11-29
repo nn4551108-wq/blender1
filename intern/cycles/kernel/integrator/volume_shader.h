@@ -29,50 +29,50 @@ CCL_NAMESPACE_BEGIN
 
 /* Merging */
 
-ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData &sd)
+ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData *sd)
 {
   /* Merge identical closures to save closure space with stacked volumes. */
-  for (int i = 0; i < sd.num_closure; i++) {
-    ccl_private ShaderClosure &sci = sd.closure[i];
+  for (int i = 0; i < sd->num_closure; i++) {
+    ccl_private ShaderClosure *sci = &sd->closure[i];
 
-    if (!CLOSURE_IS_VOLUME_SCATTER(sci.type)) {
+    if (!CLOSURE_IS_VOLUME_SCATTER(sci->type)) {
       continue;
     }
 
-    for (int j = i + 1; j < sd.num_closure; j++) {
-      ccl_private const ShaderClosure &scj = sd.closure[j];
+    for (int j = i + 1; j < sd->num_closure; j++) {
+      ccl_private ShaderClosure *scj = &sd->closure[j];
       if (!volume_phase_equal(sci, scj)) {
         continue;
       }
 
-      sci.weight += scj.weight;
-      sci.sample_weight += scj.sample_weight;
+      sci->weight += scj->weight;
+      sci->sample_weight += scj->sample_weight;
 
       /* Remove the merged closure, shifting the remaining ones. */
-      for (int k = j; k < sd.num_closure - 1; k++) {
-        sd.closure[k] = sd.closure[k + 1];
+      for (int k = j; k < sd->num_closure - 1; k++) {
+        sd->closure[k] = sd->closure[k + 1];
       }
 
-      sd.num_closure--;
-      kernel_assert(sd.num_closure >= 0);
+      sd->num_closure--;
+      kernel_assert(sd->num_closure >= 0);
       j--;
     }
   }
 }
 
-ccl_device_inline void volume_shader_copy_phases(ccl_private ShaderVolumePhases &ccl_restrict
+ccl_device_inline void volume_shader_copy_phases(ccl_private ShaderVolumePhases *ccl_restrict
                                                      phases,
-                                                 const ccl_private ShaderData &ccl_restrict sd)
+                                                 const ccl_private ShaderData *ccl_restrict sd)
 {
-  phases.num_closure = 0;
+  phases->num_closure = 0;
 
-  for (int i = 0; i < sd.num_closure; i++) {
-    const ccl_private ShaderClosure &from_sc = sd.closure[i];
-    if (CLOSURE_IS_VOLUME_SCATTER(from_sc.type)) {
+  for (int i = 0; i < sd->num_closure; i++) {
+    const ccl_private ShaderClosure *from_sc = &sd->closure[i];
+    if (CLOSURE_IS_VOLUME_SCATTER(from_sc->type)) {
       /* ShaderVolumeClosure is a subset of ShaderClosure, so this is fine for all volume scatter
        * closures. */
-      phases.closure[phases.num_closure++] = *((const ccl_private ShaderVolumeClosure *)&from_sc);
-      if (phases.num_closure >= MAX_VOLUME_CLOSURE) {
+      phases->closure[phases->num_closure++] = *((const ccl_private ShaderVolumeClosure *)from_sc);
+      if (phases->num_closure >= MAX_VOLUME_CLOSURE) {
         break;
       }
     }
@@ -87,10 +87,10 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
                                                      float rand_phase_guiding,
                                                      const float3 P,
                                                      const float3 D,
-                                                     ccl_private ShaderVolumePhases &phases)
+                                                     ccl_private ShaderVolumePhases *phases)
 {
   /* Have any phase functions to guide? */
-  const int num_phases = phases.num_closure;
+  const int num_phases = phases->num_closure;
   if (!kernel_data.integrator.use_volume_guiding || num_phases == 0) {
     INTEGRATOR_STATE_WRITE(state, guiding, use_volume_guiding) = false;
     return;
@@ -108,21 +108,21 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
     float sum = 0.0f;
 
     for (phase_id = 0; phase_id < num_phases; phase_id++) {
-      const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
-      sum += svc.sample_weight;
+      const ccl_private ShaderVolumeClosure *svc = &phases->closure[phase_id];
+      sum += svc->sample_weight;
     }
 
     const float r = rand_phase_guiding * sum;
     float partial_sum = 0.0f;
 
     for (phase_id = 0; phase_id < num_phases; phase_id++) {
-      const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
-      const float next_sum = partial_sum + svc.sample_weight;
+      const ccl_private ShaderVolumeClosure *svc = &phases->closure[phase_id];
+      const float next_sum = partial_sum + svc->sample_weight;
 
       if (r <= next_sum) {
         /* Rescale to reuse. */
-        rand_phase_guiding = (r - partial_sum) / svc.sample_weight;
-        phase_weight = svc.sample_weight / sum;
+        rand_phase_guiding = (r - partial_sum) / svc->sample_weight;
+        phase_weight = svc->sample_weight / sum;
         break;
       }
 
@@ -130,11 +130,11 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
     }
 
     /* Adjust the sample weight of the component used for guiding. */
-    phases.closure[phase_id].sample_weight *= volume_guiding_probability;
+    phases->closure[phase_id].sample_weight *= volume_guiding_probability;
   }
 
   /* Init guiding for selected phase function. */
-  const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
+  const ccl_private ShaderVolumeClosure *svc = &phases->closure[phase_id];
   const float phase_g = volume_phase_get_g(svc);
   if (!guiding_phase_init(kg, P, D, phase_g, rand_phase_guiding)) {
     INTEGRATOR_STATE_WRITE(state, guiding, use_volume_guiding) = false;
@@ -156,60 +156,60 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
 /* Randomly sample a volume phase function proportional to ShaderClosure.sample_weight. */
 /* TODO: this isn't quite correct, we don't weight anisotropy properly depending on color channels,
  * even if this is perhaps not a common case */
-const ccl_device_inline ccl_private ShaderVolumeClosure &volume_shader_phase_pick(
-    const ccl_private ShaderVolumePhases &phases, ccl_private float2 &rand_phase)
+const ccl_device_inline ccl_private ShaderVolumeClosure *volume_shader_phase_pick(
+    const ccl_private ShaderVolumePhases *phases, ccl_private float2 *rand_phase)
 {
   int sampled = 0;
 
-  if (phases.num_closure > 1) {
+  if (phases->num_closure > 1) {
     /* Pick a phase closure based on sample weights. */
     /* For reservoir sampling, always accept the first in the stream. */
-    float sum = phases.closure[0].sample_weight;
+    float sum = phases->closure[0].sample_weight;
 
-    for (int i = 1; i < phases.num_closure; i++) {
-      const float sample_weight = phases.closure[i].sample_weight;
+    for (int i = 1; i < phases->num_closure; i++) {
+      const float sample_weight = phases->closure[i].sample_weight;
       sum += sample_weight;
       const float thresh = sample_weight / sum;
 
       /* Rescale random number to reuse for volume phase direction sample. */
-      if (rand_phase.x < thresh) {
+      if (rand_phase->x < thresh) {
         sampled = i;
-        rand_phase.x /= thresh;
+        rand_phase->x /= thresh;
       }
       else {
-        rand_phase.x = (rand_phase.x - thresh) / (1.0f - thresh);
+        rand_phase->x = (rand_phase->x - thresh) / (1.0f - thresh);
       }
     }
   }
 
-  return phases.closure[sampled];
+  return &phases->closure[sampled];
 }
 
 ccl_device_inline float _volume_shader_phase_eval_mis(
-    const ccl_private ShaderData &sd,
-    const ccl_private ShaderVolumePhases &phases,
+    const ccl_private ShaderData *sd,
+    const ccl_private ShaderVolumePhases *phases,
     const float3 wo,
     const ccl_private ShaderVolumeClosure *skip_svc,
-    ccl_private BsdfEval &result_eval,
+    ccl_private BsdfEval *result_eval,
     float sum_pdf,
     float sum_sample_weight)
 {
-  for (int i = 0; i < phases.num_closure; i++) {
-    const ccl_private ShaderVolumeClosure &svc = phases.closure[i];
+  for (int i = 0; i < phases->num_closure; i++) {
+    const ccl_private ShaderVolumeClosure *svc = &phases->closure[i];
 
-    if (&svc == skip_svc) {
+    if (svc == skip_svc) {
       continue;
     }
 
     float phase_pdf = 0.0f;
-    const Spectrum eval = volume_phase_eval(sd, svc, wo, phase_pdf);
+    const Spectrum eval = volume_phase_eval(sd, svc, wo, &phase_pdf);
 
     if (phase_pdf != 0.0f) {
-      bsdf_eval_accum(result_eval, eval * svc.sample_weight);
-      sum_pdf += phase_pdf * svc.sample_weight;
+      bsdf_eval_accum(result_eval, eval * svc->sample_weight);
+      sum_pdf += phase_pdf * svc->sample_weight;
     }
 
-    sum_sample_weight += svc.sample_weight;
+    sum_sample_weight += svc->sample_weight;
   }
 
   bsdf_eval_mul(result_eval, 1.0f / sum_sample_weight);
@@ -218,10 +218,10 @@ ccl_device_inline float _volume_shader_phase_eval_mis(
 
 ccl_device float volume_shader_phase_eval(ccl_attr_maybe_unused KernelGlobals kg,
                                           ccl_attr_maybe_unused IntegratorState state,
-                                          const ccl_private ShaderData &sd,
-                                          const ccl_private ShaderVolumePhases &phases,
+                                          const ccl_private ShaderData *sd,
+                                          const ccl_private ShaderVolumePhases *phases,
                                           const float3 wo,
-                                          ccl_private BsdfEval &phase_eval,
+                                          ccl_private BsdfEval *phase_eval,
                                           const uint light_shader_flags)
 {
   bsdf_eval_init(phase_eval, zero_spectrum());
@@ -250,27 +250,27 @@ ccl_device float volume_shader_phase_eval(ccl_attr_maybe_unused KernelGlobals kg
 
 /* Sample direction for a picked phase function, and return evaluation and PDF for all phase
  * functions combined using MIS. */
-ccl_device int volume_shader_phase_sample(const ccl_private ShaderData &sd,
-                                          const ccl_private ShaderVolumePhases &phases,
-                                          const ccl_private ShaderVolumeClosure &svc,
+ccl_device int volume_shader_phase_sample(const ccl_private ShaderData *sd,
+                                          const ccl_private ShaderVolumePhases *phases,
+                                          const ccl_private ShaderVolumeClosure *svc,
                                           const float2 rand_phase,
-                                          ccl_private BsdfEval &phase_eval,
-                                          ccl_private float3 &wo,
-                                          ccl_private float &pdf,
-                                          ccl_private float &sampled_roughness)
+                                          ccl_private BsdfEval *phase_eval,
+                                          ccl_private float3 *wo,
+                                          ccl_private float *pdf,
+                                          ccl_private float *sampled_roughness)
 {
-  sampled_roughness = 1.0f - fabsf(volume_phase_get_g(svc));
+  *sampled_roughness = 1.0f - fabsf(volume_phase_get_g(svc));
   Spectrum eval = zero_spectrum();
 
-  pdf = 0.0f;
-  const int label = volume_phase_sample(sd, svc, rand_phase, eval, wo, pdf);
+  *pdf = 0.0f;
+  const int label = volume_phase_sample(sd, svc, rand_phase, &eval, wo, pdf);
 
-  if (pdf != 0.0f) {
-    if (phases.num_closure > 1) {
-      const float sample_weight = svc.sample_weight;
+  if (*pdf != 0.0f) {
+    if (phases->num_closure > 1) {
+      const float sample_weight = svc->sample_weight;
       bsdf_eval_init(phase_eval, eval * sample_weight);
-      pdf = _volume_shader_phase_eval_mis(
-          sd, phases, wo, &svc, phase_eval, pdf * sample_weight, sample_weight);
+      *pdf = _volume_shader_phase_eval_mis(
+          sd, phases, *wo, svc, phase_eval, *pdf * sample_weight, sample_weight);
     }
     else {
       bsdf_eval_init(phase_eval, eval);
@@ -283,15 +283,15 @@ ccl_device int volume_shader_phase_sample(const ccl_private ShaderData &sd,
 #  if defined(__PATH_GUIDING__)
 ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
                                                  IntegratorState state,
-                                                 const ccl_private ShaderData &sd,
-                                                 const ccl_private ShaderVolumePhases &phases,
-                                                 const ccl_private ShaderVolumeClosure &svc,
+                                                 const ccl_private ShaderData *sd,
+                                                 const ccl_private ShaderVolumePhases *phases,
+                                                 const ccl_private ShaderVolumeClosure *svc,
                                                  const float2 rand_phase,
-                                                 ccl_private BsdfEval &phase_eval,
-                                                 ccl_private float3 &wo,
-                                                 ccl_private float &phase_pdf,
-                                                 ccl_private float &unguided_phase_pdf,
-                                                 ccl_private float &sampled_roughness)
+                                                 ccl_private BsdfEval *phase_eval,
+                                                 ccl_private float3 *wo,
+                                                 ccl_private float *phase_pdf,
+                                                 ccl_private float *unguided_phase_pdf,
+                                                 ccl_private float *sampled_roughness)
 {
   const bool use_volume_guiding = INTEGRATOR_STATE(state, guiding, use_volume_guiding);
   const float guiding_sampling_prob = INTEGRATOR_STATE(
@@ -312,37 +312,37 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
   /* Initialize to zero. */
   int label = LABEL_NONE;
 
-  unguided_phase_pdf = 0.0f;
+  *unguided_phase_pdf = 0.0f;
   float guide_pdf = 0.0f;
 
   bsdf_eval_init(phase_eval, zero_spectrum());
 
   if (sample_guiding) {
     /* Sample guiding distribution. */
-    sampled_roughness = 1.0f - fabsf(volume_phase_get_g(svc));
+    *sampled_roughness = 1.0f - fabsf(volume_phase_get_g(svc));
     guide_pdf = guiding_phase_sample(kg, rand_phase, wo);
-    phase_pdf = 0.0f;
+    *phase_pdf = 0.0f;
 
     if (guide_pdf != 0.0f) {
-      unguided_phase_pdf = _volume_shader_phase_eval_mis(
-          sd, phases, wo, nullptr, phase_eval, 0.0f, 0.0f);
-      phase_pdf = (guiding_sampling_prob * guide_pdf) +
-                  ((1.0f - guiding_sampling_prob) * (unguided_phase_pdf));
+      *unguided_phase_pdf = _volume_shader_phase_eval_mis(
+          sd, phases, *wo, nullptr, phase_eval, 0.0f, 0.0f);
+      *phase_pdf = (guiding_sampling_prob * guide_pdf) +
+                   ((1.0f - guiding_sampling_prob) * (*unguided_phase_pdf));
       label = LABEL_VOLUME_SCATTER;
     }
   }
   else {
     /* Sample phase. */
-    phase_pdf = 0.0f;
+    *phase_pdf = 0.0f;
     label = volume_shader_phase_sample(
         sd, phases, svc, rand_phase, phase_eval, wo, unguided_phase_pdf, sampled_roughness);
 
-    if (unguided_phase_pdf != 0.0f) {
-      phase_pdf = unguided_phase_pdf;
+    if (*unguided_phase_pdf != 0.0f) {
+      *phase_pdf = *unguided_phase_pdf;
       if (use_volume_guiding) {
-        guide_pdf = guiding_phase_pdf(kg, wo);
-        phase_pdf *= 1.0f - guiding_sampling_prob;
-        phase_pdf += guiding_sampling_prob * guide_pdf;
+        guide_pdf = guiding_phase_pdf(kg, *wo);
+        *phase_pdf *= 1.0f - guiding_sampling_prob;
+        *phase_pdf += guiding_sampling_prob * guide_pdf;
       }
 
       kernel_assert(reduce_min(bsdf_eval_sum(phase_eval)) >= 0.0f);
@@ -362,23 +362,23 @@ ccl_device int volume_shader_phase_guided_sample(KernelGlobals kg,
 
 #  ifdef __OBJECT_MOTION__
 ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
-                                                 ccl_private ShaderData &ccl_restrict sd)
+                                                 ccl_private ShaderData *ccl_restrict sd)
 {
-  if ((sd.object_flag & SD_OBJECT_HAS_VOLUME_MOTION) == 0) {
+  if ((sd->object_flag & SD_OBJECT_HAS_VOLUME_MOTION) == 0) {
     return;
   }
 
   const AttributeDescriptor v_desc = find_attribute(kg, sd, ATTR_STD_VOLUME_VELOCITY);
   kernel_assert(is_attribute_found(v_desc));
 
-  const float3 P = sd.P;
+  const float3 P = sd->P;
   const float velocity_scale =
-      kernel_data_fetch(objects, sd.object).mesh_volume.volume_velocity_scale;
+      kernel_data_fetch(objects, sd->object).mesh_volume.volume_velocity_scale;
   const float time_offset = kernel_data.cam.motion_position == MOTION_POSITION_CENTER ? 0.5f :
                                                                                         0.0f;
   const float time = kernel_data.cam.motion_position == MOTION_POSITION_END ?
-                         (1.0f - kernel_data.cam.shuttertime) + sd.time :
-                         sd.time;
+                         (1.0f - kernel_data.cam.shuttertime) + sd->time :
+                         sd->time;
 
   /* Use a 1st order semi-lagrangian advection scheme to estimate what volume quantity
    * existed, or will exist, at the given time:
@@ -412,25 +412,25 @@ ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
    */
 
   /* Always use linear interpolation for velocity. */
-  const int cubic_flag = sd.shader_flag & SD_VOLUME_CUBIC;
-  sd.shader_flag &= ~SD_VOLUME_CUBIC;
+  const int cubic_flag = sd->shader_flag & SD_VOLUME_CUBIC;
+  sd->shader_flag &= ~SD_VOLUME_CUBIC;
 
   /* Find velocity. */
-  float3 velocity = primitive_volume_attribute<float3>(kg, &sd, v_desc, false);
-  object_dir_transform(kg, sd, velocity);
+  float3 velocity = primitive_volume_attribute<float3>(kg, sd, v_desc, false);
+  object_dir_transform(kg, sd, &velocity);
 
   /* Find advected P. */
-  sd.P = P - (time - time_offset) * velocity_scale * velocity;
+  sd->P = P - (time - time_offset) * velocity_scale * velocity;
 
   /* Find advected velocity. */
-  velocity = primitive_volume_attribute<float3>(kg, &sd, v_desc, false);
-  object_dir_transform(kg, sd, velocity);
+  velocity = primitive_volume_attribute<float3>(kg, sd, v_desc, false);
+  object_dir_transform(kg, sd, &velocity);
 
   /* Find advected P. */
-  sd.P = P - (time - time_offset) * velocity_scale * velocity;
+  sd->P = P - (time - time_offset) * velocity_scale * velocity;
 
   /* Restore flag. */
-  sd.shader_flag |= cubic_flag;
+  sd->shader_flag |= cubic_flag;
 }
 #  endif
 
@@ -439,7 +439,7 @@ ccl_device_inline void volume_shader_motion_blur(KernelGlobals kg,
 template<const bool shadow, const uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
                                                 ConstIntegratorGenericState state,
-                                                ccl_private ShaderData &ccl_restrict sd,
+                                                ccl_private ShaderData *ccl_restrict sd,
                                                 const ccl_private VolumeStack &entry,
                                                 const PathRayVisibility path_visibility,
                                                 const uint32_t path_flag)
@@ -450,16 +450,16 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 
   /* Setup shader-data from stack. It's mostly setup already in shader_setup_from_volume, this
    * switching should be quick. */
-  sd.object = entry.object;
-  sd.shader = entry.shader;
+  sd->object = entry.object;
+  sd->shader = entry.shader;
 
-  sd.shader_flag = kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).flags;
-  sd.object_flag &= ~SD_OBJECT_FLAGS;
+  sd->shader_flag = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).flags;
+  sd->object_flag &= ~SD_OBJECT_FLAGS;
 
-  if (sd.object != OBJECT_NONE) {
-    sd.object_flag |= kernel_data_fetch(object_flag, sd.object);
+  if (sd->object != OBJECT_NONE) {
+    sd->object_flag |= kernel_data_fetch(object_flag, sd->object);
 
-    if (shadow && !(kernel_data_fetch(objects, sd.object).visibility & path_visibility)) {
+    if (shadow && !(kernel_data_fetch(objects, sd->object).visibility & path_visibility)) {
       /* If volume is invisible to shadow ray, the hit is not registered, but the volume is still
        * in the stack. Skip the volume in such cases. */
       /* NOTE: `SHADOW_CATCHER_PATH_VISIBILITY()` is omitted because `path_visibility` is just
@@ -470,7 +470,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 #  ifdef __OBJECT_MOTION__
     /* TODO: this is inefficient for motion blur, we should be caching matrices instead of
      * recomputing them each step. */
-    shader_setup_object_transforms(kg, sd, sd.time);
+    shader_setup_object_transforms(kg, sd, sd->time);
 
     volume_shader_motion_blur(kg, sd);
 #  endif
@@ -479,7 +479,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
   /* Evaluate shader. */
 #  ifdef __OSL__
   if (kernel_data.kernel_features & KERNEL_FEATURE_OSL_SHADING) {
-    osl_eval_nodes<SHADER_TYPE_VOLUME>(kg, state, sd, path_visibility, path_flag);
+    osl_eval_nodes<SHADER_TYPE_VOLUME>(kg, state, *sd, path_visibility, path_flag);
   }
   else
 #  endif
@@ -496,7 +496,7 @@ ccl_device_inline bool volume_shader_eval_entry(KernelGlobals kg,
 template<const bool shadow, typename ConstIntegratorGenericState>
 ccl_device_inline void volume_shader_eval(KernelGlobals kg,
                                           ConstIntegratorGenericState state,
-                                          ccl_private ShaderData &ccl_restrict sd,
+                                          ccl_private ShaderData *ccl_restrict sd,
                                           const PathRayVisibility path_visibility,
                                           const uint32_t path_flag)
 {
@@ -515,11 +515,11 @@ ccl_device_inline void volume_shader_eval(KernelGlobals kg,
 
   /* reset closures once at the start, we will be accumulating the closures
    * for all volumes in the stack into a single array of closures */
-  sd.num_closure = 0;
-  sd.num_closure_left = max_closures;
-  sd.shader_flag = 0;
-  sd.runtime_flag = SR_IS_VOLUME_SHADER_EVAL | (sd.runtime_flag & ~SR_CLOSURE_FLAG);
-  sd.object_flag = 0;
+  sd->num_closure = 0;
+  sd->num_closure_left = max_closures;
+  sd->shader_flag = 0;
+  sd->runtime_flag = SR_IS_VOLUME_SHADER_EVAL | (sd->runtime_flag & ~SR_CLOSURE_FLAG);
+  sd->object_flag = 0;
 
   for (int i = 0;; i++) {
     const VolumeStack entry = volume_stack_read<shadow>(state, i);

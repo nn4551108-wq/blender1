@@ -66,25 +66,25 @@ class Film : public Node {
   ~Film() override;
 
   /* add default passes to scene */
-  static void add_default(Scene &scene);
+  static void add_default(Scene *scene);
 
-  void device_update(const Device &device, DeviceScene &dscene, Scene &scene);
-  void device_free(const Device &device, const DeviceScene &dscene, Scene &scene);
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_free(Device *device, DeviceScene *dscene, Scene *scene);
 
-  int get_aov_offset(const Scene &scene, string name, bool &is_color) const;
+  int get_aov_offset(Scene *scene, string name, bool &is_color);
 
-  bool update_lightgroups(Scene &scene) const;
+  bool update_lightgroups(Scene *scene);
 
   /* Update passes so that they contain all passes required for the configured functionality. */
-  void update_passes(Scene &scene);
+  void update_passes(Scene *scene);
 
-  uint64_t get_kernel_features(const Scene &scene) const;
+  uint64_t get_kernel_features(const Scene *scene) const;
 
  private:
-  void add_auto_pass(Scene &scene, PassType type, const char *name = nullptr) const;
-  void add_auto_pass(Scene &scene, PassType type, PassMode mode, const char *name = nullptr) const;
-  void remove_auto_passes(Scene &scene) const;
-  void finalize_passes(Scene &scene, const bool use_denoise) const;
+  void add_auto_pass(Scene *scene, PassType type, const char *name = nullptr);
+  void add_auto_pass(Scene *scene, PassType type, PassMode mode, const char *name = nullptr);
+  void remove_auto_passes(Scene *scene);
+  void finalize_passes(Scene *scene, const bool use_denoise);
 };
 
 CCL_NAMESPACE_END

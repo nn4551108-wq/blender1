@@ -12,7 +12,7 @@ HDCYCLES_NAMESPACE_OPEN_SCOPE
 
 class HdCyclesOutputDriver final : public CCL_NS::OutputDriver {
  public:
-  HdCyclesOutputDriver(HdCyclesSession &renderParam);
+  HdCyclesOutputDriver(HdCyclesSession *renderParam);
 
  private:
   void write_render_tile(const Tile &tile) override;

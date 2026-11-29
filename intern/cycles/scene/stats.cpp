@@ -170,7 +170,7 @@ void NamedSampleCountStats::add(const ustring &name, const uint64_t samples, con
   entries.emplace(name, NamedSampleCountPair(name, samples, hits));
 }
 
-string NamedSampleCountStats::full_report(const int indent_level) const
+string NamedSampleCountStats::full_report(const int indent_level)
 {
   const string indent(indent_level * kIndentNumSpaces, ' ');
 
@@ -219,7 +219,7 @@ string MeshStats::full_report(const int indent_level)
 
 ImageStats::ImageStats() = default;
 
-string ImageStats::full_report(const int indent_level) const
+string ImageStats::full_report(const int indent_level)
 {
   const string indent(indent_level * kIndentNumSpaces, ' ');
   const string double_indent = indent + string(kIndentNumSpaces, ' ');
@@ -336,7 +336,7 @@ RenderStats::RenderStats()
   has_profiling = false;
 }
 
-void RenderStats::collect_profiling(const Scene &scene, const Profiler &prof)
+void RenderStats::collect_profiling(Scene *scene, Profiler &prof)
 {
   has_profiling = true;
 
@@ -373,7 +373,7 @@ void RenderStats::collect_profiling(const Scene &scene, const Profiler &prof)
   light.add_entry("Shader Evaluation", prof.get_event(PROFILING_SHADE_LIGHT_EVAL));
 
   shaders.entries.clear();
-  for (const Shader *shader : scene.shaders) {
+  for (Shader *shader : scene->shaders) {
     uint64_t samples;
     uint64_t hits;
     if (prof.get_shader(shader->id, samples, hits)) {
@@ -382,7 +382,7 @@ void RenderStats::collect_profiling(const Scene &scene, const Profiler &prof)
   }
 
   objects.entries.clear();
-  for (const Object *object : scene.objects) {
+  for (Object *object : scene->objects) {
     uint64_t samples;
     uint64_t hits;
     if (prof.get_object(object->get_device_index(), samples, hits)) {

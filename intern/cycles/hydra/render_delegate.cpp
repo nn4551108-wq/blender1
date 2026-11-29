@@ -144,7 +144,7 @@ HdCyclesDelegate::~HdCyclesDelegate() = default;
 
 void HdCyclesDelegate::SetDrivers(const HdDriverVector &drivers)
 {
-  for (const HdDriver *hdDriver : drivers) {
+  for (HdDriver *hdDriver : drivers) {
     if (hdDriver->name == HgiTokens->renderDriver && hdDriver->driver.IsHolding<Hgi *>()) {
       _hgi = hdDriver->driver.UncheckedGet<Hgi *>();
       break;
@@ -206,7 +206,7 @@ bool HdCyclesDelegate::Resume()
 HdRenderPassSharedPtr HdCyclesDelegate::CreateRenderPass(HdRenderIndex *index,
                                                          const HdRprimCollection &collection)
 {
-  return HdRenderPassSharedPtr(new HdCyclesRenderPass(index, collection, *_renderParam.get()));
+  return HdRenderPassSharedPtr(new HdCyclesRenderPass(index, collection, _renderParam.get()));
 }
 
 HdInstancer *HdCyclesDelegate::CreateInstancer(HdSceneDelegate *delegate,
@@ -375,7 +375,7 @@ HdAovDescriptor HdCyclesDelegate::GetDefaultAovDescriptor(const TfToken &name) c
 
 HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() const
 {
-  const Scene &scene = *_renderParam->session->scene.get();
+  Scene *const scene = _renderParam->session->scene.get();
 
   HdRenderSettingDescriptorList descriptors;
 
@@ -395,10 +395,10 @@ HdRenderSettingDescriptorList HdCyclesDelegate::GetRenderSettingDescriptors() co
       VtValue(0),
   });
 
-  for (const SocketType &socket : scene.integrator->type->inputs) {
+  for (const SocketType &socket : scene->integrator->type->inputs) {
     descriptors.push_back({socket.ui_name.string(),
                            TfToken("cycles:integrator:" + socket.name.string()),
-                           GetNodeValue(scene.integrator, socket)});
+                           GetNodeValue(scene->integrator, socket)});
   }
 
   return descriptors;
@@ -444,8 +444,8 @@ void HdCyclesDelegate::SetRenderSetting(const PXR_NS::TfToken &key, const PXR_NS
 
 VtValue HdCyclesDelegate::GetRenderSetting(const TfToken &key) const
 {
-  const Scene *const scene = _renderParam->session->scene.get();
-  const Session *const session = _renderParam->session;
+  Scene *const scene = _renderParam->session->scene.get();
+  Session *const session = _renderParam->session;
 
   if (key == HdCyclesRenderSettingsTokens->stageMetersPerUnit) {
     return VtValue(_renderParam->GetStageMetersPerUnit());

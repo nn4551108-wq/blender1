@@ -30,7 +30,7 @@ ccl_device_forceinline uint integrate_intersect_shadow_visibility(ConstIntegrato
 
 ccl_device bool integrate_intersect_shadow_opaque(KernelGlobals kg,
                                                   IntegratorShadowState state,
-                                                  const ccl_private Ray &ray,
+                                                  const ccl_private Ray *ray,
                                                   const uint visibility)
 {
   /* Mask which will pick only opaque visibility bits from the `visibility`.
@@ -41,7 +41,7 @@ ccl_device bool integrate_intersect_shadow_opaque(KernelGlobals kg,
                                          PATH_RAY_VISIBILITY_SHADOW_OPAQUE) |
                                      PATH_RAY_VISIBILITY_SHADOW_OPAQUE;
 
-  const bool opaque_hit = scene_intersect_shadow(kg, ray, visibility & opaque_mask);
+  const bool opaque_hit = scene_intersect_shadow(kg, *ray, visibility & opaque_mask);
 
   /* Only record the number of hits if nothing was hit, so that the shadow shading kernel does not
    * consider any intersections. There is no need to write anything to the state if the hit is
@@ -66,13 +66,13 @@ ccl_device_forceinline int integrate_shadow_max_transparent_hits(KernelGlobals k
 #  ifndef __KERNEL_GPU__
 ccl_device int shadow_intersections_compare(const void *a, const void *b)
 {
-  const Intersection &isect_a = *(const Intersection *)a;
-  const Intersection &isect_b = *(const Intersection *)b;
+  const Intersection *isect_a = (const Intersection *)a;
+  const Intersection *isect_b = (const Intersection *)b;
 
-  if (isect_a.t < isect_b.t) {
+  if (isect_a->t < isect_b->t) {
     return -1;
   }
-  if (isect_a.t > isect_b.t) {
+  if (isect_a->t > isect_b->t) {
     return 1;
   }
   return 0;
@@ -94,10 +94,10 @@ ccl_device_inline void sort_shadow_intersections(IntegratorShadowState state, ui
       {
         struct Intersection tmp_j ccl_optional_struct_init;
         struct Intersection tmp_j_1 ccl_optional_struct_init;
-        integrator_state_read_shadow_isect(state, tmp_j, j);
-        integrator_state_read_shadow_isect(state, tmp_j_1, j + 1);
-        integrator_state_write_shadow_isect(state, tmp_j_1, j);
-        integrator_state_write_shadow_isect(state, tmp_j, j + 1);
+        integrator_state_read_shadow_isect(state, &tmp_j, j);
+        integrator_state_read_shadow_isect(state, &tmp_j_1, j + 1);
+        integrator_state_write_shadow_isect(state, &tmp_j_1, j);
+        integrator_state_write_shadow_isect(state, &tmp_j, j + 1);
         swapped = true;
       }
     }
@@ -111,7 +111,7 @@ ccl_device_inline void sort_shadow_intersections(IntegratorShadowState state, ui
 
 ccl_device bool integrate_intersect_shadow_transparent(KernelGlobals kg,
                                                        IntegratorShadowState state,
-                                                       const ccl_private Ray &ray,
+                                                       const ccl_private Ray *ray,
                                                        const uint visibility)
 {
   /* Limit the number hits to the max transparent bounces allowed and the size that we
@@ -120,7 +120,7 @@ ccl_device bool integrate_intersect_shadow_transparent(KernelGlobals kg,
   uint num_hits = 0;
   float3 throughput = one_float3();
   scene_intersect_shadow_all(
-      kg, state, ray, visibility, max_transparent_hits, num_hits, throughput);
+      kg, state, *ray, visibility, max_transparent_hits, &num_hits, &throughput);
 
   const bool opaque_hit = is_zero(throughput);
 
@@ -155,8 +155,8 @@ ccl_device void integrator_intersect_shadow(KernelGlobals kg, IntegratorShadowSt
 
   /* Read ray from integrator state into local memory. */
   Ray ray ccl_optional_struct_init;
-  integrator_state_read_shadow_ray(state, ray);
-  integrator_state_read_shadow_ray_self(state, ray);
+  integrator_state_read_shadow_ray(state, &ray);
+  integrator_state_read_shadow_ray_self(state, &ray);
   /* Compute visibility. */
   const uint visibility = integrate_intersect_shadow_visibility(state);
 
@@ -164,10 +164,10 @@ ccl_device void integrator_intersect_shadow(KernelGlobals kg, IntegratorShadowSt
   /* TODO: compile different kernels depending on this? Especially for OptiX
    * conditional trace calls are bad. */
   const bool opaque_hit = (kernel_data.integrator.transparent_shadows) ?
-                              integrate_intersect_shadow_transparent(kg, state, ray, visibility) :
-                              integrate_intersect_shadow_opaque(kg, state, ray, visibility);
+                              integrate_intersect_shadow_transparent(kg, state, &ray, visibility) :
+                              integrate_intersect_shadow_opaque(kg, state, &ray, visibility);
 #else
-  const bool opaque_hit = integrate_intersect_shadow_opaque(kg, state, ray, visibility);
+  const bool opaque_hit = integrate_intersect_shadow_opaque(kg, state, &ray, visibility);
 #endif
 
   if (opaque_hit) {

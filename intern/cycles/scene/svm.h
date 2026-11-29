@@ -31,17 +31,17 @@ class SVMShaderManager : public ShaderManager {
   SVMShaderManager();
   ~SVMShaderManager() override;
 
-  void device_update_specific(Device &device,
-                              DeviceScene &dscene,
-                              Scene &scene,
+  void device_update_specific(Device *device,
+                              DeviceScene *dscene,
+                              Scene *scene,
                               Progress &progress) override;
-  void device_free(Device &device, DeviceScene &dscene, Scene &scene) override;
+  void device_free(Device *device, DeviceScene *dscene, Scene *scene) override;
 
  protected:
-  void device_update_shader(Scene &scene,
-                            Shader &shader,
+  void device_update_shader(Scene *scene,
+                            Shader *shader,
                             Progress &progress,
-                            array<int> &svm_nodes) const;
+                            array<int> *svm_nodes);
 };
 
 /* Graph Compiler */
@@ -76,17 +76,17 @@ class SVMCompiler {
     string full_report() const;
   };
 
-  SVMCompiler(Scene &scene, Progress &progress);
-  void compile(Shader &shader, array<int> &svm_nodes, const int index, Summary *summary = nullptr);
+  SVMCompiler(Scene *scene, Progress &progress);
+  void compile(Shader *shader, array<int> &svm_nodes, const int index, Summary *summary = nullptr);
 
   /* Create input and output node parameters for struct T passed to add_node. */
   SVMInputInt input_int(const char *name);
   SVMInputFloat input_float(const char *name);
   SVMInputFloat3 input_float3(const char *name);
-  SVMInputFloat3 input_float3_from_offset(SVMStackOffset offset) const;
+  SVMInputFloat3 input_float3_from_offset(SVMStackOffset offset);
   SVMStackOffset input_link(const char *name);
   SVMStackOffset output(const char *name);
-  SVMStackOffset output(ShaderOutput &shader_output);
+  SVMStackOffset output(ShaderOutput *shader_output);
 
   /* Add simple SVM node without parameters. */
   void add_node(ShaderNodeType type);
@@ -138,24 +138,24 @@ class SVMCompiler {
 
   /* Low level input and output handling for some special nodes. Usually the functions
    * above should be used instead of these. */
-  SVMStackOffset stack_assign(ShaderInput &input);
-  SVMStackOffset stack_find_offset(const ShaderIO &io);
-  void stack_clear_offset(const ShaderIO &io, const SVMStackOffset offset);
-  void stack_link(const ShaderInput *input, ShaderOutput &output);
+  SVMStackOffset stack_assign(ShaderInput *input);
+  SVMStackOffset stack_find_offset(const ShaderIO *io);
+  void stack_clear_offset(const ShaderIO *io, const SVMStackOffset offset);
+  void stack_link(ShaderInput *input, ShaderOutput *output);
 
   uint attribute(ustring name);
-  uint attribute(AttributeStandard std) const;
+  uint attribute(AttributeStandard std);
   uint attribute_standard(ustring name);
-  SVMStackOffset closure_mix_weight_offset() const
+  SVMStackOffset closure_mix_weight_offset()
   {
     return mix_weight_offset;
   }
-  SVMStackOffset get_bump_state_offset() const
+  SVMStackOffset get_bump_state_offset()
   {
     return bump_state_offset;
   }
 
-  ShaderType output_type() const
+  ShaderType output_type()
   {
     return current_type;
   }
@@ -183,7 +183,7 @@ class SVMCompiler {
       return *this;
     }
 
-    bool empty() const
+    bool empty()
     {
       for (int i = 0; i < SVM_STACK_SIZE; i++) {
         if (users[i]) {
@@ -194,7 +194,7 @@ class SVMCompiler {
       return true;
     }
 
-    void print() const
+    void print()
     {
       printf("stack <");
 
@@ -210,7 +210,7 @@ class SVMCompiler {
 
   /* Global state of the compiler accessible from the compilation routines. */
   struct CompilerState {
-    explicit CompilerState(const ShaderGraph &graph);
+    explicit CompilerState(ShaderGraph *graph);
 
     /* ** Global state, used by various compilation steps. ** */
 
@@ -240,44 +240,42 @@ class SVMCompiler {
 
   ShaderNodeType node_type(const ShaderNode *shader_node,
                            const ShaderNodeType type,
-                           const bool use_derivatives) const;
+                           const bool use_derivatives);
 
-  SVMStackOffset stack_assign(ShaderOutput &output);
+  SVMStackOffset stack_assign(ShaderOutput *output);
   SVMStackOffset stack_find_offset(const int size);
 
-  void stack_clear_temporary(ShaderNode &node);
-  int stack_size(SocketType::Type type) const;
-  int stack_size(const ShaderIO &io) const;
-  void stack_clear_users(ShaderNode &node, const ShaderNodeSet &done);
-  bool is_sole_user(const ShaderNode *node,
-                    const ShaderOutput &output,
-                    const ShaderNodeSet &done) const;
-  void stack_zero_incomplete_derivatives(const ShaderNode &node);
+  void stack_clear_temporary(ShaderNode *node);
+  int stack_size(SocketType::Type type);
+  int stack_size(const ShaderIO *io);
+  void stack_clear_users(ShaderNode *node, ShaderNodeSet &done);
+  bool is_sole_user(const ShaderNode *node, const ShaderOutput *output, const ShaderNodeSet &done);
+  void stack_zero_incomplete_derivatives(const ShaderNode *node);
 
   /* Stack size that will be allocated for the outputs of this node. */
-  int stack_node_output_size(const ShaderNode &node) const;
+  int stack_node_output_size(const ShaderNode *node);
 
   /* single closure */
   void find_dependencies(ShaderNodeSet &dependencies,
                          const ShaderNodeSet &done,
-                         ShaderInput &input,
-                         const ShaderNode *skip_node = nullptr) const;
+                         ShaderInput *input,
+                         ShaderNode *skip_node = nullptr);
   void find_aov_nodes_and_dependencies(ShaderNodeSet &aov_nodes,
-                                       ShaderGraph &graph,
-                                       const CompilerState &state) const;
-  void generate_node(ShaderNode &node, const ShaderNodeSet &done);
-  void generate_closure_node(ShaderNode &node, CompilerState &state);
-  void generated_shared_closure_nodes(ShaderNode &root_node,
+                                       ShaderGraph *graph,
+                                       CompilerState *state);
+  void generate_node(ShaderNode *node, ShaderNodeSet &done);
+  void generate_closure_node(ShaderNode *node, CompilerState *state);
+  void generated_shared_closure_nodes(ShaderNode *root_node,
                                       ShaderNode *node,
-                                      CompilerState &state,
+                                      CompilerState *state,
                                       const ShaderNodeSet &shared);
-  void generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState &state);
+  void generate_svm_nodes(const ShaderNodeSet &nodes, CompilerState *state);
 
   /* multi closure */
-  void generate_multi_closure(ShaderNode &root_node, ShaderNode *node, CompilerState &state);
+  void generate_multi_closure(ShaderNode *root_node, ShaderNode *node, CompilerState *state);
 
   /* compile */
-  void compile_type(const Shader &shader, ShaderGraph &graph, ShaderType type);
+  void compile_type(Shader *shader, ShaderGraph *graph, ShaderType type);
 
   std::atomic_int *svm_node_types_used;
   array<int> current_svm_nodes;

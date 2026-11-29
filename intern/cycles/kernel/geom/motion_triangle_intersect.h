@@ -31,7 +31,7 @@ CCL_NAMESPACE_BEGIN
  */
 
 ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
-                                                 ccl_private Intersection &isect,
+                                                 ccl_private Intersection *isect,
                                                  const float3 P,
                                                  const float3 dir,
                                                  const float tmin,
@@ -49,7 +49,7 @@ ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, t)) {
+  if (ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], &u, &v, &t)) {
 #if defined(__VISIBILITY_FLAG__) && !defined(__KERNEL_HIPRT__)
     /* Visibility flag test. we do it here under the assumption that most triangles are culled by
      * node flags.
@@ -57,12 +57,12 @@ ccl_device_inline bool motion_triangle_intersect(KernelGlobals kg,
     if (kernel_data_fetch(prim_visibility, prim_addr) & visibility)
 #endif
     {
-      isect.t = t;
-      isect.u = u;
-      isect.v = v;
-      isect.prim = prim;
-      isect.object = object;
-      isect.type = PRIMITIVE_MOTION_TRIANGLE;
+      isect->t = t;
+      isect->u = u;
+      isect->v = v;
+      isect->prim = prim;
+      isect->object = object;
+      isect->type = PRIMITIVE_MOTION_TRIANGLE;
       return true;
     }
   }
@@ -94,7 +94,7 @@ ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
   float t;
   float u;
   float v;
-  if (!ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], u, v, t)) {
+  if (!ray_triangle_intersect(P, dir, tmin, tmax, verts[0], verts[1], verts[2], &u, &v, &t)) {
     return false;
   }
 
@@ -109,13 +109,13 @@ ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
   }
 
   /* Record intersection. */
-  ccl_private Intersection &isect = local_isect->hits[hit_index];
-  isect.t = t;
-  isect.u = u;
-  isect.v = v;
-  isect.prim = prim;
-  isect.object = object;
-  isect.type = PRIMITIVE_MOTION_TRIANGLE;
+  ccl_private Intersection *isect = &local_isect->hits[hit_index];
+  isect->t = t;
+  isect->u = u;
+  isect->v = v;
+  isect->prim = prim;
+  isect->object = object;
+  isect->type = PRIMITIVE_MOTION_TRIANGLE;
 
   /* Record geometric normal. */
   local_isect->Ng[hit_index] = normalize(cross(verts[1] - verts[0], verts[2] - verts[0]));

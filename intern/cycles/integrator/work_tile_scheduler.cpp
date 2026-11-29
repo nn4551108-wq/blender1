@@ -82,7 +82,7 @@ void WorkTileScheduler::reset_scheduler_state()
   total_work_size_ = total_tiles_num_ * num_tiles_per_sample_range_;
 }
 
-bool WorkTileScheduler::get_work(KernelWorkTile &work_tile_, const int max_work_size)
+bool WorkTileScheduler::get_work(KernelWorkTile *work_tile_, const int max_work_size)
 {
   /* Note that the `max_work_size` can be higher than the `max_num_path_states_`: this is because
    * the path trace work can decide to use smaller tile sizes and greedily schedule multiple tiles,
@@ -131,7 +131,7 @@ bool WorkTileScheduler::get_work(KernelWorkTile &work_tile_, const int max_work_
     return false;
   }
 
-  work_tile_ = work_tile;
+  *work_tile_ = work_tile;
 
   return true;
 }

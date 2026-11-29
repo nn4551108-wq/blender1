@@ -27,7 +27,7 @@ CCL_NAMESPACE_BEGIN
 
 class DenoiserPipeline {
  public:
-  DenoiserPipeline(const DeviceInfo &denoiser_device_info, const DenoiseParams &params);
+  DenoiserPipeline(DeviceInfo &denoiser_device_info, const DenoiseParams &params);
   ~DenoiserPipeline();
 
   bool run();
@@ -121,7 +121,7 @@ class DenoiseImage {
    * on the device. Channels are reshuffled following the provided mapping. */
   void read_pixels(const DenoiseImageLayer &layer,
                    const BufferParams &params,
-                   float *input_pixels) const;
+                   float *input_pixels);
   bool read_previous_pixels(const DenoiseImageLayer &layer,
                             const BufferParams &params,
                             float *input_pixels);
@@ -136,7 +136,7 @@ class DenoiseImage {
 
   /* Read pixels from an open ImageInput into the pixels buffer.
    * Updates in_spec, num_channels, and pixels. */
-  bool read_pixels(ImageInput &in);
+  bool read_pixels(ImageInput *in);
 
   void close_input();
 };
@@ -145,7 +145,7 @@ class DenoiseImage {
 
 class DenoiseTask {
  public:
-  DenoiseTask(Device &device, DenoiserPipeline &denoiser, const int frame);
+  DenoiseTask(Device *device, DenoiserPipeline *denoiser, const int frame);
   ~DenoiseTask();
 
   /* Task stages */

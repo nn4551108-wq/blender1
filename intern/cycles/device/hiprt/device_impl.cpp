@@ -493,10 +493,8 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_curve_blas(BVHHIPRT *bvh, Hair *hai
       else {
         BoundBox bounds = BoundBox::empty;
         for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-          curve.bounds_grow(k,
-                            attr_P->data_span<packed_float3>(attr_step),
-                            attr_R->data_span<float>(attr_step),
-                            bounds);
+          curve.bounds_grow(
+              k, attr_P->data_span<packed_float3>(attr_step), attr_R->data_span<float>(attr_step), bounds);
         }
         bvh->custom_primitive_bound[num_bounds] = bounds;
         num_bounds++;
@@ -559,9 +557,8 @@ hiprtGeometryBuildInput HIPRTDevice::prepare_point_blas(BVHHIPRT *bvh, PointClou
       const PointCloud::Point point = pointcloud->get_point(j);
       BoundBox bounds = BoundBox::empty;
       for (int attr_step = 0; attr_step < attr_P->num_motion_steps(); attr_step++) {
-        point.bounds_grow(attr_P->data_span<packed_float3>(attr_step),
-                          attr_R->data_span<float>(attr_step),
-                          bounds);
+        point.bounds_grow(
+            attr_P->data_span<packed_float3>(attr_step), attr_R->data_span<float>(attr_step), bounds);
       }
 
       bvh->custom_primitive_bound[num_bounds] = bounds;

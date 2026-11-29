@@ -31,9 +31,9 @@ void Hair::Curve::bounds_grow(const int k, span<const float4> keys, BoundBox &bo
   float3 lower;
   float3 upper;
 
-  curvebounds(lower.x, upper.x, P, 0);
-  curvebounds(lower.y, upper.y, P, 1);
-  curvebounds(lower.z, upper.z, P, 2);
+  curvebounds(&lower.x, &upper.x, P, 0);
+  curvebounds(&lower.y, &upper.y, P, 1);
+  curvebounds(&lower.z, &upper.z, P, 2);
 
   const float mr = max(keys[1].w, keys[2].w);
 
@@ -56,9 +56,9 @@ void Hair::Curve::bounds_grow(const int k,
   float3 lower;
   float3 upper;
 
-  curvebounds(lower.x, upper.x, P, 0);
-  curvebounds(lower.y, upper.y, P, 1);
-  curvebounds(lower.z, upper.z, P, 2);
+  curvebounds(&lower.x, &upper.x, P, 0);
+  curvebounds(&lower.y, &upper.y, P, 1);
+  curvebounds(&lower.z, &upper.z, P, 2);
 
   const float mr = max(curve_radius[first_key + k], curve_radius[first_key + k + 1]);
 
@@ -87,9 +87,9 @@ void Hair::Curve::bounds_grow(const int k,
   float3 lower;
   float3 upper;
 
-  curvebounds(lower.x, upper.x, P, 0);
-  curvebounds(lower.y, upper.y, P, 1);
-  curvebounds(lower.z, upper.z, P, 2);
+  curvebounds(&lower.x, &upper.x, P, 0);
+  curvebounds(&lower.y, &upper.y, P, 1);
+  curvebounds(&lower.z, &upper.z, P, 2);
 
   const float mr = max(curve_radius[first_key + k], curve_radius[first_key + k + 1]);
 
@@ -109,9 +109,9 @@ void Hair::Curve::bounds_grow(span<const float4, 4> keys, BoundBox &bounds) cons
   float3 lower;
   float3 upper;
 
-  curvebounds(lower.x, upper.x, P, 0);
-  curvebounds(lower.y, upper.y, P, 1);
-  curvebounds(lower.z, upper.z, P, 2);
+  curvebounds(&lower.x, &upper.x, P, 0);
+  curvebounds(&lower.y, &upper.y, P, 1);
+  curvebounds(&lower.z, &upper.z, P, 2);
 
   const float mr = max(keys[1].w, keys[2].w);
 
@@ -120,17 +120,17 @@ void Hair::Curve::bounds_grow(span<const float4, 4> keys, BoundBox &bounds) cons
 }
 
 /* Get position and radius arrays for a given time-ordered motion step. */
-static void hair_step_buffers(const Attribute &attr_P,
-                              const Attribute &attr_R,
+static void hair_step_buffers(const Attribute *attr_P,
+                              const Attribute *attr_R,
                               const size_t step,
                               const packed_float3 *&P,
                               const float *&R)
 {
   /* Radius motion follows the position motion steps, if it has fewer steps the
    * read falls back to the center radius. */
-  const int num_steps = attr_P.num_motion_steps();
-  P = attr_P.data_at_time_step<packed_float3>(step, num_steps);
-  R = attr_R.data_at_time_step<float>(step, num_steps);
+  const int num_steps = attr_P->num_motion_steps();
+  P = attr_P->data_at_time_step<packed_float3>(step, num_steps);
+  R = attr_R->data_at_time_step<float>(step, num_steps);
 }
 
 void Hair::Curve::motion_keys(const Attribute *attr_P,
@@ -148,15 +148,15 @@ void Hair::Curve::motion_keys(const Attribute *attr_P,
   /* Fetch vertex coordinates. */
   float4 curr_keys[2];
   float4 next_keys[2];
-  keys_for_step(*attr_P, *attr_R, step, k0, k1, curr_keys);
-  keys_for_step(*attr_P, *attr_R, step + 1, k0, k1, next_keys);
+  keys_for_step(attr_P, attr_R, step, k0, k1, curr_keys);
+  keys_for_step(attr_P, attr_R, step + 1, k0, k1, next_keys);
   /* Interpolate between steps. */
   r_keys[0] = (1.0f - t) * curr_keys[0] + t * next_keys[0];
   r_keys[1] = (1.0f - t) * curr_keys[1] + t * next_keys[1];
 }
 
-void Hair::Curve::cardinal_motion_keys(const Attribute &attr_P,
-                                       const Attribute &attr_R,
+void Hair::Curve::cardinal_motion_keys(const Attribute *attr_P,
+                                       const Attribute *attr_R,
                                        const size_t num_steps,
                                        const float time,
                                        size_t k0,
@@ -181,8 +181,8 @@ void Hair::Curve::cardinal_motion_keys(const Attribute &attr_P,
   r_keys[3] = (1.0f - t) * curr_keys[3] + t * next_keys[3];
 }
 
-void Hair::Curve::keys_for_step(const Attribute &attr_P,
-                                const Attribute &attr_R,
+void Hair::Curve::keys_for_step(const Attribute *attr_P,
+                                const Attribute *attr_R,
                                 const size_t step,
                                 size_t k0,
                                 size_t k1,
@@ -197,8 +197,8 @@ void Hair::Curve::keys_for_step(const Attribute &attr_P,
   r_keys[1] = make_float4(P[first_key + k1], R[first_key + k1]);
 }
 
-void Hair::Curve::cardinal_keys_for_step(const Attribute &attr_P,
-                                         const Attribute &attr_R,
+void Hair::Curve::cardinal_keys_for_step(const Attribute *attr_P,
+                                         const Attribute *attr_R,
                                          const size_t step,
                                          size_t k0,
                                          size_t k1,
@@ -247,10 +247,10 @@ void Hair::add_builtin_attributes()
 
 void Hair::resize_curves(const int numcurves, const int numkeys)
 {
-  Attribute &attr_P = *attributes.add(ATTR_STD_POSITION);
-  attr_P.resize(numkeys);
-  Attribute &attr_R = *attributes.add(ATTR_STD_RADIUS);
-  attr_R.resize(numkeys);
+  Attribute *attr_P = attributes.add(ATTR_STD_POSITION);
+  attr_P->resize(numkeys);
+  Attribute *attr_R = attributes.add(ATTR_STD_RADIUS);
+  attr_R->resize(numkeys);
   curve_first_key.resize(numcurves);
   curve_shader.resize(numcurves);
 
@@ -273,14 +273,14 @@ void Hair::copy_center_to_motion_step(const int motion_step)
   const int attr_step = motion_step + 1;
   const size_t numkeys = num_keys();
 
-  Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
-  if (attr_P.has_motion()) {
-    std::copy_n(get_position().data(), numkeys, attr_P.data_for_write<packed_float3>(attr_step));
+  Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
+  if (attr_P->has_motion()) {
+    std::copy_n(get_position().data(), numkeys, attr_P->data_for_write<packed_float3>(attr_step));
   }
 
-  Attribute &attr_R = *attributes.find(ATTR_STD_RADIUS);
-  if (attr_R.has_motion()) {
-    std::copy_n(get_radius().data(), numkeys, attr_R.data_for_write<float>(attr_step));
+  Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
+  if (attr_R->has_motion()) {
+    std::copy_n(get_radius().data(), numkeys, attr_R->data_for_write<float>(attr_step));
   }
 
   Attribute *attr_vN = attributes.find(ATTR_STD_VERTEX_NORMAL);
@@ -293,7 +293,7 @@ void Hair::copy_center_to_motion_step(const int motion_step)
 
 void Hair::get_uv_tiles(ustring map, unordered_set<int> &tiles)
 {
-  const Attribute *attr;
+  Attribute *attr;
 
   if (map.empty()) {
     attr = attributes.find(ATTR_STD_UV);
@@ -303,7 +303,7 @@ void Hair::get_uv_tiles(ustring map, unordered_set<int> &tiles)
   }
 
   if (attr) {
-    attr->get_uv_tiles(*this, ATTR_PRIM_GEOMETRY, tiles);
+    attr->get_uv_tiles(this, ATTR_PRIM_GEOMETRY, tiles);
   }
 }
 
@@ -376,9 +376,9 @@ void Hair::compute_bounds()
 void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
 {
   /* compute uniform scale */
-  const float3 c0 = transform_get_column(tfm, 0);
-  const float3 c1 = transform_get_column(tfm, 1);
-  const float3 c2 = transform_get_column(tfm, 2);
+  const float3 c0 = transform_get_column(&tfm, 0);
+  const float3 c1 = transform_get_column(&tfm, 1);
+  const float3 c2 = transform_get_column(&tfm, 2);
   const float scalar = powf(fabsf(dot(cross(c0, c1), c2)), 1.0f / 3.0f);
 
   /* apply transform to curve keys */
@@ -398,14 +398,14 @@ void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
   tag_radius_modified();
 
   if (apply_to_motion) {
-    Attribute &attr_P = *attributes.find(ATTR_STD_POSITION);
+    Attribute *attr_P = attributes.find(ATTR_STD_POSITION);
     Attribute *attr_R = attributes.find(ATTR_STD_RADIUS);
 
-    if (attr_P.has_motion()) {
+    if (attr_P->has_motion()) {
       const bool has_motion_radius = attr_R->has_motion();
       const size_t nk = num_keys();
-      for (int step = 1; step <= int(attr_P.motion.size()); step++) {
-        packed_float3 *motion_P = attr_P.data_for_write<packed_float3>(step);
+      for (int step = 1; step <= int(attr_P->motion.size()); step++) {
+        packed_float3 *motion_P = attr_P->data_for_write<packed_float3>(step);
         float *motion_R = has_motion_radius ? attr_R->data_for_write<float>(step) : nullptr;
         for (size_t i = 0; i < nk; i++) {
           motion_P[i] = transform_point(&tfm, motion_P[i]);
@@ -418,7 +418,7 @@ void Hair::apply_transform(const Transform &tfm, const bool apply_to_motion)
   }
 }
 
-void Hair::pack_curves(const Scene &scene,
+void Hair::pack_curves(Scene *scene,
                        span<KernelCurve> curves,
                        span<KernelCurveSegment> curve_segments)
 {
@@ -431,10 +431,10 @@ void Hair::pack_curves(const Scene &scene,
   for (size_t i = 0; i < curve_num; i++) {
     const Curve curve = get_curve(i);
     int shader_id = curve_shader[i];
-    const Shader &shader = *((shader_id < used_shaders.size()) ?
-                                 static_cast<Shader *>(used_shaders[shader_id]) :
-                                 scene.default_surface);
-    shader_id = scene.shader_manager->get_shader_id(shader, false);
+    Shader *shader = (shader_id < used_shaders.size()) ?
+                         static_cast<Shader *>(used_shaders[shader_id]) :
+                         scene->default_surface;
+    shader_id = scene->shader_manager->get_shader_id(shader, false);
 
     curves[i].shader_id = shader_id;
     curves[i].first_key = curve.first_key;
@@ -460,22 +460,22 @@ PrimitiveType Hair::primitive_type() const
 }
 
 /* Fill in coordinates for curve transparency shader evaluation on device. */
-static int fill_shader_input(const Hair &hair,
+static int fill_shader_input(const Hair *hair,
                              const size_t object_index,
                              device_vector<KernelShaderEvalInput> &d_input)
 {
   int d_input_size = 0;
   KernelShaderEvalInput *d_input_data = d_input.data();
 
-  const int num_curves = hair.num_curves();
+  const int num_curves = hair->num_curves();
   for (int i = 0; i < num_curves; i++) {
-    const Hair::Curve curve = hair.get_curve(i);
+    const Hair::Curve curve = hair->get_curve(i);
     const int num_segments = curve.num_segments();
 
     for (int j = 0; j < num_segments + 1; j++) {
       KernelShaderEvalInput in;
       in.object = object_index;
-      in.prim = hair.prim_offset + i;
+      in.prim = hair->prim_offset + i;
       in.u = (j < num_segments) ? 0.0f : 1.0f;
       in.v = (j < num_segments) ? __int_as_float(j) : __int_as_float(j - 1);
       d_input_data[d_input_size++] = in;
@@ -511,8 +511,8 @@ bool Hair::need_shadow_transparency() const
   }
 
   for (const Node *node : used_shaders) {
-    const Shader &shader = *static_cast<const Shader *>(node);
-    if (shader.has_surface_transparent && shader.get_use_transparent_shadow()) {
+    const Shader *shader = static_cast<const Shader *>(node);
+    if (shader->has_surface_transparent && shader->get_use_transparent_shadow()) {
       return true;
     }
   }
@@ -527,8 +527,8 @@ bool Hair::need_update_shadow_transparency() const
   }
 
   for (const Node *node : used_shaders) {
-    const Shader &shader = *static_cast<const Shader *>(node);
-    if (shader.need_update_shadow_transparency) {
+    const Shader *shader = static_cast<const Shader *>(node);
+    if (shader->need_update_shadow_transparency) {
       return true;
     }
   }
@@ -536,13 +536,13 @@ bool Hair::need_update_shadow_transparency() const
   return false;
 }
 
-bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progress &progress)
+bool Hair::update_shadow_transparency(Device *device, Scene *scene, Progress &progress)
 {
   if (!need_shadow_transparency()) {
     /* If no shaders with shadow transparency, remove attribute. */
-    const Attribute *attr = attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
+    Attribute *attr = attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
     if (attr) {
-      attributes.remove(*attr);
+      attributes.remove(attr);
       return true;
     }
     return false;
@@ -568,8 +568,8 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
   /* Find object index. */
   size_t object_index = OBJECT_NONE;
 
-  for (size_t i = 0; i < scene.objects.size(); i++) {
-    if (scene.objects[i]->get_geometry() == this) {
+  for (size_t i = 0; i < scene->objects.size(); i++) {
+    if (scene->objects[i]->get_geometry() == this) {
       object_index = i;
       break;
     }
@@ -583,14 +583,14 @@ bool Hair::update_shadow_transparency(Device &device, const Scene &scene, Progre
       num_keys(),
       1,
       [this, object_index](device_vector<KernelShaderEvalInput> &d_input) {
-        return fill_shader_input(*this, object_index, d_input);
+        return fill_shader_input(this, object_index, d_input);
       },
       [attr_data, &is_fully_opaque](const device_vector<float> &d_output) {
         read_shader_output(attr_data, is_fully_opaque, d_output);
       });
 
   if (is_fully_opaque) {
-    attributes.remove(*attr);
+    attributes.remove(attr);
     return attribute_exists;
   }
 

@@ -156,21 +156,21 @@ void BVHEmbree::build(Progress &progress,
   rtcSetSceneBuildQuality(scene, build_quality);
 
   int i = 0;
-  for (const Object *ob : objects) {
+  for (Object *ob : objects) {
     if (params.top_level) {
       if (!ob->is_traceable()) {
         ++i;
         continue;
       }
       if (!ob->get_geometry()->is_instanced()) {
-        add_object(*ob, i);
+        add_object(ob, i);
       }
       else {
-        add_instance(*ob, i);
+        add_instance(ob, i);
       }
     }
     else {
-      add_object(*ob, i);
+      add_object(ob, i);
     }
     ++i;
     if (progress.get_cancel()) {
@@ -238,26 +238,26 @@ RTCError BVHEmbree::offload_scenes_to_gpu(const vector<RTCScene> &scenes)
 }
 #  endif
 
-void BVHEmbree::add_object(const Object &ob, const int i)
+void BVHEmbree::add_object(Object *ob, const int i)
 {
-  Geometry &geom = *ob.get_geometry();
+  Geometry *geom = ob->get_geometry();
 
-  if (geom.is_mesh() || geom.is_volume()) {
-    const Mesh &mesh = static_cast<Mesh &>(geom);
-    if (mesh.num_triangles() > 0) {
+  if (geom->is_mesh() || geom->is_volume()) {
+    Mesh *mesh = static_cast<Mesh *>(geom);
+    if (mesh->num_triangles() > 0) {
       add_triangles(ob, mesh, i);
     }
   }
-  else if (geom.is_hair()) {
-    const Hair &hair = static_cast<Hair &>(geom);
-    if (hair.is_traceable()) {
+  else if (geom->is_hair()) {
+    Hair *hair = static_cast<Hair *>(geom);
+    if (hair->is_traceable()) {
       add_curves(ob, hair, i);
     }
   }
-  else if (geom.is_pointcloud()) {
-    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
-    if (pointcloud.num_points() > 0) {
-      if (pointcloud.primitive_type() & PRIMITIVE_POINT) {
+  else if (geom->is_pointcloud()) {
+    PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+    if (pointcloud->num_points() > 0) {
+      if (pointcloud->primitive_type() & PRIMITIVE_POINT) {
         add_points(ob, pointcloud, i);
       }
       else {
@@ -267,12 +267,12 @@ void BVHEmbree::add_object(const Object &ob, const int i)
   }
 }
 
-void BVHEmbree::add_instance(const Object &ob, const int i)
+void BVHEmbree::add_instance(Object *ob, const int i)
 {
-  BVHEmbree *instance_bvh = static_cast<BVHEmbree *>(ob.get_geometry()->bvh.get());
+  BVHEmbree *instance_bvh = static_cast<BVHEmbree *>(ob->get_geometry()->bvh.get());
   assert(instance_bvh != nullptr);
 
-  const size_t num_object_motion_steps = ob.use_motion() ? ob.get_motion().size() : 1;
+  const size_t num_object_motion_steps = ob->use_motion() ? ob->get_motion().size() : 1;
   const size_t num_motion_steps = min(num_object_motion_steps, (size_t)RTC_MAX_TIME_STEP_COUNT);
   assert(num_object_motion_steps <= RTC_MAX_TIME_STEP_COUNT);
 
@@ -280,9 +280,9 @@ void BVHEmbree::add_instance(const Object &ob, const int i)
   rtcSetGeometryInstancedScene(geom_id, instance_bvh->scene);
   rtcSetGeometryTimeStepCount(geom_id, num_motion_steps);
 
-  if (ob.use_motion()) {
-    array<DecomposedTransform> decomp(ob.get_motion().size());
-    transform_motion_decompose(decomp.data(), ob.get_motion().data(), ob.get_motion().size());
+  if (ob->use_motion()) {
+    array<DecomposedTransform> decomp(ob->get_motion().size());
+    transform_motion_decompose(decomp.data(), ob->get_motion().data(), ob->get_motion().size());
     for (size_t step = 0; step < num_motion_steps; ++step) {
       RTCQuaternionDecomposition rtc_decomp;
       rtcInitQuaternionDecomposition(&rtc_decomp);
@@ -299,7 +299,7 @@ void BVHEmbree::add_instance(const Object &ob, const int i)
   }
   else {
     rtcSetGeometryTransform(
-        geom_id, 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, (const float *)&ob.get_tfm());
+        geom_id, 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, (const float *)&ob->get_tfm());
   }
 
   rtcSetGeometryUserData(geom_id,
@@ -310,7 +310,7 @@ void BVHEmbree::add_instance(const Object &ob, const int i)
 #  endif
   );
 
-  rtcSetGeometryMask(geom_id, ob.visibility_for_tracing());
+  rtcSetGeometryMask(geom_id, ob->visibility_for_tracing());
   rtcSetGeometryEnableFilterFunctionFromArguments(geom_id, true);
 
   rtcCommitGeometry(geom_id);
@@ -318,27 +318,27 @@ void BVHEmbree::add_instance(const Object &ob, const int i)
   rtcReleaseGeometry(geom_id);
 }
 
-void BVHEmbree::add_triangles(const Object &ob, const Mesh &mesh, const int i)
+void BVHEmbree::add_triangles(const Object *ob, const Mesh *mesh, const int i)
 {
   const Attribute *attr_P = nullptr;
   size_t num_motion_steps = 1;
-  if (mesh.has_motion_blur()) {
-    attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  if (mesh->has_motion_blur()) {
+    attr_P = mesh->attributes.find(ATTR_STD_POSITION);
     if (attr_P->has_motion()) {
-      num_motion_steps = mesh.get_motion_steps();
+      num_motion_steps = mesh->get_motion_steps();
     }
   }
 
   assert(num_motion_steps <= RTC_MAX_TIME_STEP_COUNT);
   num_motion_steps = min(num_motion_steps, (size_t)RTC_MAX_TIME_STEP_COUNT);
 
-  const size_t num_triangles = mesh.num_triangles();
+  const size_t num_triangles = mesh->num_triangles();
 
   RTCGeometry geom_id = rtcNewGeometry(rtc_device, RTC_GEOMETRY_TYPE_TRIANGLE);
   rtcSetGeometryBuildQuality(geom_id, build_quality);
   rtcSetGeometryTimeStepCount(geom_id, num_motion_steps);
 
-  const int *triangles = mesh.get_triangles().data();
+  const int *triangles = mesh->get_triangles().data();
   if (!rtc_device_is_sycl) {
     rtcSetSharedGeometryBuffer(geom_id,
                                RTC_BUFFER_TYPE_INDEX,
@@ -380,7 +380,7 @@ void BVHEmbree::add_triangles(const Object &ob, const Mesh &mesh, const int i)
   }
   set_tri_vertex_buffer(geom_id, mesh, false);
 
-  rtcSetGeometryMask(geom_id, ob.visibility_for_tracing());
+  rtcSetGeometryMask(geom_id, ob->visibility_for_tracing());
   rtcSetGeometryEnableFilterFunctionFromArguments(geom_id, true);
 
   rtcCommitGeometry(geom_id);
@@ -388,18 +388,18 @@ void BVHEmbree::add_triangles(const Object &ob, const Mesh &mesh, const int i)
   rtcReleaseGeometry(geom_id);
 }
 
-void BVHEmbree::set_tri_vertex_buffer(RTCGeometry geom_id, const Mesh &mesh, const bool update)
+void BVHEmbree::set_tri_vertex_buffer(RTCGeometry geom_id, const Mesh *mesh, const bool update)
 {
-  const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
   size_t num_motion_steps = 1;
-  if (mesh.has_motion_blur() && attr_P->has_motion()) {
-    num_motion_steps = mesh.get_motion_steps();
+  if (mesh->has_motion_blur() && attr_P->has_motion()) {
+    num_motion_steps = mesh->get_motion_steps();
     if (num_motion_steps > RTC_MAX_TIME_STEP_COUNT) {
       assert(0);
       num_motion_steps = RTC_MAX_TIME_STEP_COUNT;
     }
   }
-  const size_t num_verts = mesh.num_verts();
+  const size_t num_verts = mesh->num_verts();
 
   for (int t = 0; t < num_motion_steps; ++t) {
     const packed_float3 *verts = attr_P->data_at_time_step<packed_float3>(t, num_motion_steps);
@@ -462,14 +462,14 @@ void BVHEmbree::set_tri_vertex_buffer(RTCGeometry geom_id, const Mesh &mesh, con
  */
 template<typename T>
 void pack_motion_verts(const size_t num_curves,
-                       const Hair &hair,
+                       const Hair *hair,
                        const T *verts,
                        const float *curve_radius,
                        float4 *rtc_verts,
                        CurveShapeType curve_shape)
 {
   for (size_t j = 0; j < num_curves; ++j) {
-    const Hair::Curve c = hair.get_curve(j);
+    const Hair::Curve c = hair->get_curve(j);
     int fk = c.first_key;
 
     if (curve_shape == CURVE_THICK_LINEAR) {
@@ -496,19 +496,19 @@ void pack_motion_verts(const size_t num_curves,
   }
 }
 
-void BVHEmbree::set_curve_vertex_buffer(RTCGeometry geom_id, const Hair &hair, const bool update)
+void BVHEmbree::set_curve_vertex_buffer(RTCGeometry geom_id, const Hair *hair, const bool update)
 {
-  const Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
-  const Attribute *attr_R = hair.attributes.find(ATTR_STD_RADIUS);
+  const Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_R = hair->attributes.find(ATTR_STD_RADIUS);
   size_t num_motion_steps = 1;
-  if (hair.has_motion_blur() && attr_P->has_motion()) {
-    num_motion_steps = hair.get_motion_steps();
+  if (hair->has_motion_blur() && attr_P->has_motion()) {
+    num_motion_steps = hair->get_motion_steps();
   }
 
-  const size_t num_curves = hair.num_curves();
+  const size_t num_curves = hair->num_curves();
   size_t num_keys = 0;
   for (size_t j = 0; j < num_curves; ++j) {
-    const Hair::Curve c = hair.get_curve(j);
+    const Hair::Curve c = hair->get_curve(j);
     num_keys += c.num_keys;
   }
 
@@ -544,14 +544,14 @@ void BVHEmbree::set_curve_vertex_buffer(RTCGeometry geom_id, const Hair &hair, c
 
     assert(rtc_verts);
     if (rtc_verts) {
-      const size_t num_curves = hair.num_curves();
+      const size_t num_curves = hair->num_curves();
       pack_motion_verts<packed_float3>(
           num_curves,
           hair,
           attr_P->data_at_time_step<packed_float3>(t, num_motion_steps),
           attr_R->data_at_time_step<float>(t, num_motion_steps),
           rtc_verts,
-          hair.curve_shape);
+          hair->curve_shape);
     }
 
     if (update) {
@@ -561,17 +561,17 @@ void BVHEmbree::set_curve_vertex_buffer(RTCGeometry geom_id, const Hair &hair, c
 }
 
 void BVHEmbree::set_point_vertex_buffer(RTCGeometry geom_id,
-                                        const PointCloud &pointcloud,
+                                        const PointCloud *pointcloud,
                                         const bool update)
 {
-  const Attribute *attr_P = pointcloud.attributes.find(ATTR_STD_POSITION);
-  const Attribute *attr_R = pointcloud.attributes.find(ATTR_STD_RADIUS);
+  const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
   size_t num_motion_steps = 1;
-  if (pointcloud.has_motion_blur() && attr_P->has_motion()) {
-    num_motion_steps = pointcloud.get_motion_steps();
+  if (pointcloud->has_motion_blur() && attr_P->has_motion()) {
+    num_motion_steps = pointcloud->get_motion_steps();
   }
 
-  const size_t num_points = pointcloud.num_points();
+  const size_t num_points = pointcloud->num_points();
 
   /* Copy the point data to Embree. */
   for (int t = 0; t < num_motion_steps; ++t) {
@@ -615,15 +615,15 @@ void BVHEmbree::set_point_vertex_buffer(RTCGeometry geom_id,
   }
 }
 
-void BVHEmbree::add_points(const Object &ob, const PointCloud &pointcloud, const int i)
+void BVHEmbree::add_points(const Object *ob, const PointCloud *pointcloud, const int i)
 {
-  assert(pointcloud.primitive_type() & PRIMITIVE_POINT);
+  assert(pointcloud->primitive_type() & PRIMITIVE_POINT);
 
   size_t num_motion_steps = 1;
-  if (pointcloud.has_motion_blur()) {
-    const Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
-    if (attr_P.has_motion()) {
-      num_motion_steps = pointcloud.get_motion_steps();
+  if (pointcloud->has_motion_blur()) {
+    const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+    if (attr_P->has_motion()) {
+      num_motion_steps = pointcloud->get_motion_steps();
     }
   }
 
@@ -636,7 +636,7 @@ void BVHEmbree::add_points(const Object &ob, const PointCloud &pointcloud, const
 
   set_point_vertex_buffer(geom_id, pointcloud, false);
 
-  rtcSetGeometryMask(geom_id, ob.visibility_for_tracing());
+  rtcSetGeometryMask(geom_id, ob->visibility_for_tracing());
   rtcSetGeometryEnableFilterFunctionFromArguments(geom_id, true);
 
   rtcCommitGeometry(geom_id);
@@ -646,42 +646,42 @@ void BVHEmbree::add_points(const Object &ob, const PointCloud &pointcloud, const
 
 static void gsplat_bounds_func(const RTCBoundsFunctionArguments *args)
 {
-  const auto &pointcloud = *reinterpret_cast<const PointCloud *>(args->geometryUserPtr);
+  const auto *pointcloud = reinterpret_cast<const PointCloud *>(args->geometryUserPtr);
 
   /* TODO(sergey): Somehow avoid attribute lookup on every gsplat. */
-  const Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
-  const Attribute &attr_R = *pointcloud.attributes.find(ATTR_STD_RADIUS);
+  const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_R = pointcloud->attributes.find(ATTR_STD_RADIUS);
 
   size_t num_motion_steps = 1;
-  if (pointcloud.has_motion_blur()) {
-    if (attr_P.has_motion()) {
-      num_motion_steps = pointcloud.get_motion_steps();
+  if (pointcloud->has_motion_blur()) {
+    if (attr_P->has_motion()) {
+      num_motion_steps = pointcloud->get_motion_steps();
     }
   }
 
-  const packed_float3 point = attr_P.data_at_time_step<packed_float3>(
+  const packed_float3 point = attr_P->data_at_time_step<packed_float3>(
       args->timeStep, num_motion_steps)[args->primID];
-  const float radius = attr_R.data_at_time_step<float>(args->timeStep,
-                                                       num_motion_steps)[args->primID];
+  const float radius = attr_R->data_at_time_step<float>(args->timeStep,
+                                                        num_motion_steps)[args->primID];
 
-  RTCBounds &bounds_o = *args->bounds_o;
-  bounds_o.lower_x = point.x - radius;
-  bounds_o.lower_y = point.y - radius;
-  bounds_o.lower_z = point.z - radius;
-  bounds_o.upper_x = point.x + radius;
-  bounds_o.upper_y = point.y + radius;
-  bounds_o.upper_z = point.z + radius;
+  RTCBounds *bounds_o = args->bounds_o;
+  bounds_o->lower_x = point.x - radius;
+  bounds_o->lower_y = point.y - radius;
+  bounds_o->lower_z = point.z - radius;
+  bounds_o->upper_x = point.x + radius;
+  bounds_o->upper_y = point.y + radius;
+  bounds_o->upper_z = point.z + radius;
 }
 
-void BVHEmbree::add_gsplats(const Object &ob, const PointCloud &pointcloud, const int i)
+void BVHEmbree::add_gsplats(const Object *ob, const PointCloud *pointcloud, const int i)
 {
-  assert(pointcloud.primitive_type() & PRIMITIVE_GSPLAT);
+  assert(pointcloud->primitive_type() & PRIMITIVE_GSPLAT);
 
   size_t num_motion_steps = 1;
-  if (pointcloud.has_motion_blur()) {
-    const Attribute &attr_P = *pointcloud.attributes.find(ATTR_STD_POSITION);
-    if (attr_P.has_motion()) {
-      num_motion_steps = pointcloud.get_motion_steps();
+  if (pointcloud->has_motion_blur()) {
+    const Attribute *attr_P = pointcloud->attributes.find(ATTR_STD_POSITION);
+    if (attr_P->has_motion()) {
+      num_motion_steps = pointcloud->get_motion_steps();
     }
   }
 
@@ -689,10 +689,10 @@ void BVHEmbree::add_gsplats(const Object &ob, const PointCloud &pointcloud, cons
 
   rtcSetGeometryBuildQuality(geom_id, build_quality);
 
-  rtcSetGeometryUserData(geom_id, const_cast<PointCloud *>(&pointcloud));
-  rtcSetGeometryMask(geom_id, ob.visibility_for_tracing());
+  rtcSetGeometryUserData(geom_id, const_cast<PointCloud *>(pointcloud));
+  rtcSetGeometryMask(geom_id, ob->visibility_for_tracing());
 
-  rtcSetGeometryUserPrimitiveCount(geom_id, pointcloud.num_points());
+  rtcSetGeometryUserPrimitiveCount(geom_id, pointcloud->num_points());
   rtcSetGeometryTimeStepCount(geom_id, num_motion_steps);
   rtcSetGeometryBoundsFunction(geom_id, gsplat_bounds_func, nullptr);
 
@@ -701,28 +701,28 @@ void BVHEmbree::add_gsplats(const Object &ob, const PointCloud &pointcloud, cons
   rtcReleaseGeometry(geom_id);
 }
 
-void BVHEmbree::add_curves(const Object &ob, const Hair &hair, const int i)
+void BVHEmbree::add_curves(const Object *ob, const Hair *hair, const int i)
 {
-  const Attribute *attr_P = hair.attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_P = hair->attributes.find(ATTR_STD_POSITION);
   size_t num_motion_steps = 1;
-  if (hair.has_motion_blur() && attr_P->has_motion()) {
-    num_motion_steps = hair.get_motion_steps();
+  if (hair->has_motion_blur() && attr_P->has_motion()) {
+    num_motion_steps = hair->get_motion_steps();
   }
 
   assert(num_motion_steps <= RTC_MAX_TIME_STEP_COUNT);
   num_motion_steps = min(num_motion_steps, (size_t)RTC_MAX_TIME_STEP_COUNT);
 
-  const size_t num_curves = hair.num_curves();
+  const size_t num_curves = hair->num_curves();
   size_t num_segments = 0;
   for (size_t j = 0; j < num_curves; ++j) {
-    const Hair::Curve c = hair.get_curve(j);
+    const Hair::Curve c = hair->get_curve(j);
     assert(c.num_segments() > 0);
     num_segments += c.num_segments();
   }
 
-  const enum RTCGeometryType type = (hair.curve_shape == CURVE_THICK_LINEAR ?
+  const enum RTCGeometryType type = (hair->curve_shape == CURVE_THICK_LINEAR ?
                                          RTC_GEOMETRY_TYPE_ROUND_LINEAR_CURVE :
-                                     hair.curve_shape == CURVE_RIBBON ?
+                                     hair->curve_shape == CURVE_RIBBON ?
                                          RTC_GEOMETRY_TYPE_FLAT_CATMULL_ROM_CURVE :
                                          RTC_GEOMETRY_TYPE_ROUND_CATMULL_ROM_CURVE);
 
@@ -749,10 +749,10 @@ void BVHEmbree::add_curves(const Object &ob, const Hair &hair, const int i)
 
   size_t rtc_index = 0;
   for (size_t j = 0; j < num_curves; ++j) {
-    const Hair::Curve c = hair.get_curve(j);
+    const Hair::Curve c = hair->get_curve(j);
     for (size_t k = 0; k < c.num_segments(); ++k) {
       rtc_indices[rtc_index] = c.first_key + k;
-      if (hair.curve_shape != CURVE_THICK_LINEAR) {
+      if (hair->curve_shape != CURVE_THICK_LINEAR) {
         /* Room for extra CVs at Catmull-Rom splines. */
         rtc_indices[rtc_index] += j * 2;
       }
@@ -766,7 +766,7 @@ void BVHEmbree::add_curves(const Object &ob, const Hair &hair, const int i)
 
   set_curve_vertex_buffer(geom_id, hair, false);
 
-  rtcSetGeometryMask(geom_id, ob.visibility_for_tracing());
+  rtcSetGeometryMask(geom_id, ob->visibility_for_tracing());
   rtcSetGeometryEnableFilterFunctionFromArguments(geom_id, true);
 
   rtcCommitGeometry(geom_id);
@@ -780,37 +780,37 @@ void BVHEmbree::refit(Progress &progress)
 
   /* Update all vertex buffers, then tell Embree to rebuild/-fit the BVHs. */
   unsigned geom_id = 0;
-  for (const Object *ob : objects) {
+  for (Object *ob : objects) {
     if (!params.top_level || (ob->is_traceable() && !ob->get_geometry()->is_instanced())) {
-      Geometry &geom = *ob->get_geometry();
+      Geometry *geom = ob->get_geometry();
 
-      if (geom.is_mesh() || geom.is_volume()) {
-        const Mesh &mesh = static_cast<Mesh &>(geom);
-        if (mesh.num_triangles() > 0) {
+      if (geom->is_mesh() || geom->is_volume()) {
+        Mesh *mesh = static_cast<Mesh *>(geom);
+        if (mesh->num_triangles() > 0) {
           RTCGeometry geom = rtcGetGeometry(scene, geom_id);
           set_tri_vertex_buffer(geom, mesh, true);
           rtcCommitGeometry(geom);
         }
       }
-      else if (geom.is_hair()) {
-        const Hair &hair = static_cast<Hair &>(geom);
-        if (hair.is_traceable()) {
+      else if (geom->is_hair()) {
+        Hair *hair = static_cast<Hair *>(geom);
+        if (hair->is_traceable()) {
           RTCGeometry geom = rtcGetGeometry(scene, geom_id + 1);
           set_curve_vertex_buffer(geom, hair, true);
           rtcCommitGeometry(geom);
         }
       }
-      else if (geom.is_pointcloud()) {
-        const PointCloud &pointcloud = static_cast<const PointCloud &>(geom);
-        if (pointcloud.num_points() > 0) {
+      else if (geom->is_pointcloud()) {
+        const PointCloud *pointcloud = static_cast<const PointCloud *>(geom);
+        if (pointcloud->num_points() > 0) {
           RTCGeometry geom = rtcGetGeometry(scene, geom_id);
-          if (pointcloud.primitive_type() & PRIMITIVE_POINT) {
+          if (pointcloud->primitive_type() & PRIMITIVE_POINT) {
             set_point_vertex_buffer(geom, pointcloud, true);
           }
           else {
-            assert(pointcloud.primitive_type() & PRIMITIVE_GSPLAT);
-            rtcSetGeometryUserData(geom, const_cast<PointCloud *>(&pointcloud));
-            rtcSetGeometryUserPrimitiveCount(geom, pointcloud.num_points());
+            assert(pointcloud->primitive_type() & PRIMITIVE_GSPLAT);
+            rtcSetGeometryUserData(geom, const_cast<PointCloud *>(pointcloud));
+            rtcSetGeometryUserPrimitiveCount(geom, pointcloud->num_points());
             rtcSetGeometryBoundsFunction(geom, gsplat_bounds_func, nullptr);
           }
           rtcCommitGeometry(geom);

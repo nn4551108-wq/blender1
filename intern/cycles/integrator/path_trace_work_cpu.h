@@ -28,9 +28,9 @@ class CPUKernels;
  * queues on the render device which makes this work be only usable on CPU. */
 class PathTraceWorkCPU : public PathTraceWork {
  public:
-  PathTraceWorkCPU(Device &device,
-                   Film &film,
-                   DeviceScene &device_scene,
+  PathTraceWorkCPU(Device *device,
+                   Film *film,
+                   DeviceScene *device_scene,
                    const bool *cancel_requested_flag);
 
   void init_execution() override;
@@ -41,10 +41,10 @@ class PathTraceWorkCPU : public PathTraceWork {
                       const int samples_num,
                       const int sample_offset) override;
 
-  void copy_to_display(PathTraceDisplay &display,
+  void copy_to_display(PathTraceDisplay *display,
                        PassMode pass_mode,
                        const int num_samples) override;
-  void destroy_gpu_resources(PathTraceDisplay &display) override;
+  void destroy_gpu_resources(PathTraceDisplay *display) override;
 
   bool copy_render_buffers_from_device() override;
   bool copy_render_buffers_to_device() override;
@@ -72,7 +72,7 @@ class PathTraceWorkCPU : public PathTraceWork {
 
  protected:
   /* Core path tracing routine. Renders given work time on the given queue. */
-  void render_samples_full_pipeline(ThreadKernelGlobalsCPU &kernel_globals,
+  void render_samples_full_pipeline(ThreadKernelGlobalsCPU *kernel_globals,
                                     const KernelWorkTile &work_tile,
                                     const int samples_num);
 

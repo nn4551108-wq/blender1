@@ -83,7 +83,7 @@ class BVHNode {
   void update_time();
 
   /* Dump the content of the tree as a graphviz file. */
-  void dump_graph(const char *filename) const;
+  void dump_graph(const char *filename);
 
   // Properties.
   BoundBox bounds;

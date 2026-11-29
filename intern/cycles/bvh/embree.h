@@ -42,18 +42,18 @@ class BVHEmbree : public BVH {
   ~BVHEmbree() override;
 
  protected:
-  void add_object(const Object &ob, const int i);
-  void add_instance(const Object &ob, const int i);
-  void add_curves(const Object &ob, const Hair &hair, const int i);
-  void add_points(const Object &ob, const PointCloud &pointcloud, const int i);
-  void add_gsplats(const Object &ob, const PointCloud &pointcloud, const int i);
-  void add_triangles(const Object &ob, const Mesh &mesh, const int i);
+  void add_object(Object *ob, const int i);
+  void add_instance(Object *ob, const int i);
+  void add_curves(const Object *ob, const Hair *hair, const int i);
+  void add_points(const Object *ob, const PointCloud *pointcloud, const int i);
+  void add_gsplats(const Object *ob, const PointCloud *pointcloud, const int i);
+  void add_triangles(const Object *ob, const Mesh *mesh, const int i);
 
  private:
-  void set_tri_vertex_buffer(RTCGeometry geom_id, const Mesh &mesh, const bool update);
-  void set_curve_vertex_buffer(RTCGeometry geom_id, const Hair &hair, const bool update);
+  void set_tri_vertex_buffer(RTCGeometry geom_id, const Mesh *mesh, const bool update);
+  void set_curve_vertex_buffer(RTCGeometry geom_id, const Hair *hair, const bool update);
   void set_point_vertex_buffer(RTCGeometry geom_id,
-                               const PointCloud &pointcloud,
+                               const PointCloud *pointcloud,
                                const bool update);
 
   RTCDevice rtc_device;

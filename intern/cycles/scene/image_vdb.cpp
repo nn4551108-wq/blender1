@@ -172,7 +172,7 @@ bool VDBImageLoader::is_vdb_loader() const
 }
 
 #ifdef WITH_OPENVDB
-openvdb::GridBase::ConstPtr VDBImageLoader::get_grid() const
+openvdb::GridBase::ConstPtr VDBImageLoader::get_grid()
 {
   return grid;
 }

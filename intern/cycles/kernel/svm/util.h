@@ -155,7 +155,7 @@ ccl_device_inline void stack_store_float3(ccl_private float *stack, const uint a
   copy_v3_v3(stack + a, f);
 }
 
-ccl_device_inline void stack_store_int(ccl_private float stack[], const uint a, const int i)
+ccl_device_inline void stack_store_int(ccl_private float *stack, const uint a, const int i)
 {
   kernel_assert(a < SVM_STACK_SIZE);
 
@@ -202,13 +202,13 @@ ccl_device_inline bool stack_valid(const uint a)
  * multiple of sizeof(uint) and its memory layout must match the byte-code encoding. Returns
  * a const reference into the byte-code array and advances the offset past the struct. */
 template<typename T>
-ccl_device_inline const ccl_global T &svm_node_get(KernelGlobals kg, ccl_private int &offset)
+ccl_device_inline const ccl_global T &svm_node_get(KernelGlobals kg, ccl_private int *const offset)
 {
   static_assert(alignof(T) <= alignof(uint));
   static_assert(sizeof(T) % sizeof(uint) == 0);
   const ccl_global T &node = *reinterpret_cast<const ccl_global T *>(
-      &kernel_data_fetch(svm_nodes, offset));
-  offset += sizeof(T) / sizeof(uint);
+      &kernel_data_fetch(svm_nodes, *offset));
+  *offset += sizeof(T) / sizeof(uint);
   return node;
 }
 
@@ -222,47 +222,47 @@ ccl_device_inline float4 svm_node_get_data_float4(KernelGlobals kg, const int of
 
 /* Shading Helpers */
 
-ccl_device_forceinline float3 dPdx(const ccl_private ShaderData &sd)
+ccl_device_forceinline float3 dPdx(const ccl_private ShaderData *sd)
 {
-  return sd.dPdu * sd.du.dx + sd.dPdv * sd.dv.dx;
+  return sd->dPdu * sd->du.dx + sd->dPdv * sd->dv.dx;
 }
 
-ccl_device_forceinline float3 dPdy(const ccl_private ShaderData &sd)
+ccl_device_forceinline float3 dPdy(const ccl_private ShaderData *sd)
 {
-  return sd.dPdu * sd.du.dy + sd.dPdv * sd.dv.dy;
+  return sd->dPdu * sd->du.dy + sd->dPdv * sd->dv.dy;
 }
 
 /* Shading position, returns Float3Type = float3 (no derivatives) or dual3 (with derivatives). */
 
 template<typename Float3Type>
-ccl_device_inline Float3Type shading_position(const ccl_private ShaderData &sd)
+ccl_device_inline Float3Type shading_position(const ccl_private ShaderData *sd)
 {
   if constexpr (is_dual_v<Float3Type>) {
-    dual3 P(sd.P);
+    dual3 P(sd->P);
     P.dx = dPdx(sd);
     P.dy = dPdy(sd);
     return P;
   }
   else {
-    return sd.P;
+    return sd->P;
   }
 }
 
 /* Shading incoming direction, returns Float3Type = float3 or dual3. */
 
 template<typename Float3Type>
-ccl_device_inline Float3Type shading_incoming(const ccl_private ShaderData &sd)
+ccl_device_inline Float3Type shading_incoming(const ccl_private ShaderData *sd)
 {
   if constexpr (is_dual_v<Float3Type>) {
-    dual3 I(sd.wi);
+    dual3 I(sd->wi);
     float3 dIdx, dIdy;
-    make_orthonormals(sd.wi, dIdx, dIdy);
-    I.dx = sd.dI * dIdx;
-    I.dy = sd.dI * dIdy;
+    make_orthonormals(sd->wi, &dIdx, &dIdy);
+    I.dx = sd->dI * dIdx;
+    I.dy = sd->dI * dIdy;
     return I;
   }
   else {
-    return sd.wi;
+    return sd->wi;
   }
 }
 

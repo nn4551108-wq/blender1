@@ -85,7 +85,7 @@ static inline blender::Mesh *object_copy_mesh_data(const BObjectInfo &b_ob_info)
   return mesh;
 }
 
-int blender_attribute_name_split_type(ustring name, string &r_real_name);
+int blender_attribute_name_split_type(ustring name, string *r_real_name);
 
 static inline blender::Mesh *object_to_mesh(BObjectInfo &b_ob_info)
 {
@@ -117,14 +117,14 @@ static inline blender::Mesh *object_to_mesh(BObjectInfo &b_ob_info)
   return mesh;
 }
 
-static inline void free_object_to_mesh(const BObjectInfo &b_ob_info, blender::Mesh &mesh)
+static inline void free_object_to_mesh(BObjectInfo &b_ob_info, blender::Mesh &mesh)
 {
   if (!b_ob_info.is_real_object_data()) {
     return;
   }
   /* Free mesh if we didn't just use the existing one. */
-  const blender::Object &object = *b_ob_info.real_object;
-  if (object_get_data(object, b_ob_info.use_adaptive_subdivision) != &mesh.id) {
+  blender::Object *object = b_ob_info.real_object;
+  if (object_get_data(*object, b_ob_info.use_adaptive_subdivision) != &mesh.id) {
     BKE_id_free(nullptr, &mesh.id);
   }
 }
@@ -148,22 +148,22 @@ static inline void colorramp_to_array(const blender::ColorBand &ramp,
 }
 
 static inline void curvemap_minmax_curve(const blender::CurveMap &curve,
-                                         float &min_x,
-                                         float &max_x)
+                                         float *min_x,
+                                         float *max_x)
 {
   const blender::Span<blender::CurveMapPoint> points(curve.curve, curve.totpoint);
-  min_x = min(min_x, points.first().x);
-  max_x = max(max_x, points.last().x);
+  *min_x = min(*min_x, points.first().x);
+  *max_x = max(*max_x, points.last().x);
 }
 
 static inline void curvemapping_minmax(const blender::CurveMapping &cumap,
                                        const int num_curves,
-                                       float &min_x,
-                                       float &max_x)
+                                       float *min_x,
+                                       float *max_x)
 {
   // const int num_curves = cumap.curves.length(); /* Gives linking error so far. */
-  min_x = FLT_MAX;
-  max_x = -FLT_MAX;
+  *min_x = FLT_MAX;
+  *max_x = -FLT_MAX;
   for (int i = 0; i < num_curves; ++i) {
     const blender::CurveMap &map(cumap.cm[i]);
     curvemap_minmax_curve(map, min_x, max_x);
@@ -194,7 +194,7 @@ static inline void curvemapping_float_to_array(const blender::CurveMapping &cuma
   float min = 0.0f;
   float max = 1.0f;
 
-  curvemapping_minmax(cumap, 1, min, max);
+  curvemapping_minmax(cumap, 1, &min, &max);
 
   const float range = max - min;
 
@@ -233,7 +233,7 @@ static inline void curvemapping_color_to_array(const blender::CurveMapping &cuma
    * There might be some better estimations here tho.
    */
   const int num_curves = rgb_curve ? 4 : 3;
-  curvemapping_minmax(cumap, num_curves, min_x, max_x);
+  curvemapping_minmax(cumap, num_curves, &min_x, &max_x);
 
   const float range_x = max_x - min_x;
 
@@ -301,7 +301,7 @@ static inline int render_resolution_y(const blender::RenderData &b_render)
   return b_render.ysch * b_render.size / 100;
 }
 
-static inline string image_user_file_path(const blender::Main &data,
+static inline string image_user_file_path(blender::Main &data,
                                           blender::ImageUser &iuser,
                                           blender::Image &ima,
                                           const int cfra)
@@ -321,12 +321,12 @@ static inline int image_user_frame_number(blender::ImageUser &iuser,
   return iuser.framenr;
 }
 
-static inline bool image_is_builtin(blender::Image &ima, const blender::RenderEngine &engine)
+static inline bool image_is_builtin(blender::Image &ima, blender::RenderEngine &engine)
 {
   const blender::eImageSource image_source = blender::eImageSource(ima.source);
   if (image_source == blender::IMA_SRC_TILED) {
     /* If any tile is marked as generated, then treat the entire Image as built-in. */
-    for (const blender::ImageTile &tile : ima.tiles) {
+    for (blender::ImageTile &tile : ima.tiles) {
       if (tile.gen_flag & blender::IMA_GEN_TILE) {
         return true;
       }
@@ -486,8 +486,8 @@ static inline void set_string(blender::PointerRNA &ptr, const char *name, const 
 
 /* Relative Paths */
 
-static inline string blender_absolute_path(const blender::Main &b_data,
-                                           const blender::ID *b_id,
+static inline string blender_absolute_path(blender::Main &b_data,
+                                           blender::ID *b_id,
                                            const string &path)
 {
   if (path.size() >= 2 && path[0] == '/' && path[1] == '/') {
@@ -517,7 +517,7 @@ static inline string get_text_datablock_content(const blender::ID *id)
   const auto &text = *blender::id_cast<const blender::Text *>(id);
 
   string content;
-  for (const blender::TextLine &line : text.lines) {
+  for (blender::TextLine &line : text.lines) {
     content += line.line ? line.line : "";
     content += "\n";
   }
@@ -607,12 +607,12 @@ static inline blender::FluidDomainSettings *object_fluid_gas_domain_find(blender
 {
   for (blender::ModifierData &b_mod : b_ob.modifiers) {
     if (b_mod.type == blender::eModifierType_Fluid) {
-      auto &b_mmd = reinterpret_cast<blender::FluidModifierData &>(b_mod);
+      auto *b_mmd = reinterpret_cast<blender::FluidModifierData *>(&b_mod);
 
-      if (b_mmd.type == blender::MOD_FLUID_TYPE_DOMAIN &&
-          b_mmd.domain->type == blender::FLUID_DOMAIN_TYPE_GAS)
+      if (b_mmd->type == blender::MOD_FLUID_TYPE_DOMAIN &&
+          b_mmd->domain->type == blender::FLUID_DOMAIN_TYPE_GAS)
       {
-        return b_mmd.domain;
+        return b_mmd->domain;
       }
     }
   }
@@ -635,11 +635,11 @@ static blender::SubsurfModifierData *object_subdivision_modifier(blender::Object
   if ((md->mode & enabled_mode) == 0) {
     return nullptr;
   }
-  blender::SubsurfModifierData &subsurf = *reinterpret_cast<blender::SubsurfModifierData *>(md);
-  if ((subsurf.flags & blender::eSubsurfModifierFlag_UseAdaptiveSubdivision) == 0) {
+  blender::SubsurfModifierData *subsurf = reinterpret_cast<blender::SubsurfModifierData *>(md);
+  if ((subsurf->flags & blender::eSubsurfModifierFlag_UseAdaptiveSubdivision) == 0) {
     return nullptr;
   }
-  return &subsurf;
+  return subsurf;
 }
 
 static inline Mesh::SubdivisionType object_subdivision_type(blender::Object &b_ob,
@@ -650,7 +650,7 @@ static inline Mesh::SubdivisionType object_subdivision_type(blender::Object &b_o
     return Mesh::SUBDIVISION_NONE;
   }
 
-  const blender::SubsurfModifierData *subsurf = object_subdivision_modifier(b_ob, preview);
+  blender::SubsurfModifierData *subsurf = object_subdivision_modifier(b_ob, preview);
 
   if (subsurf) {
     if (subsurf->subdivType == blender::SUBSURF_TYPE_CATMULL_CLARK) {
@@ -672,7 +672,7 @@ static inline void object_subdivision_to_mesh(blender::Object &b_ob,
     return;
   }
 
-  const blender::SubsurfModifierData *subsurf = object_subdivision_modifier(b_ob, preview);
+  blender::SubsurfModifierData *subsurf = object_subdivision_modifier(b_ob, preview);
 
   if (!subsurf) {
     mesh.set_subdivision_type(Mesh::SUBDIVISION_NONE);
@@ -717,7 +717,7 @@ static inline void object_subdivision_to_mesh(blender::Object &b_ob,
   }
 }
 
-static inline PathRayVisibility object_ray_visibility(const blender::Object &b_ob)
+static inline PathRayVisibility object_ray_visibility(blender::Object &b_ob)
 {
   PathRayVisibility visibility = PATH_RAY_VISIBILITY_NONE;
 
@@ -751,9 +751,9 @@ static inline PathRayVisibility object_ray_visibility(const blender::Object &b_o
  *
  * NOTE: This code is run prior to object motion blur initialization. so can not access properties
  * set by `sync_object_motion_init()`. */
-static inline bool object_need_motion_attribute(BObjectInfo &b_ob_info, const Scene &scene)
+static inline bool object_need_motion_attribute(BObjectInfo &b_ob_info, Scene *scene)
 {
-  const Scene::MotionType need_motion = scene.need_motion();
+  const Scene::MotionType need_motion = scene->need_motion();
   if (need_motion == Scene::MOTION_NONE) {
     /* Simple case: neither motion pass nor motion blur is needed, no need in the motion related
      * attributes. */
@@ -803,14 +803,14 @@ class EdgeMap {
     edges_.insert(std::pair<int, int>(v0, v1));
   }
 
-  bool exists(int v0, int v1) const
+  bool exists(int v0, int v1)
   {
     get_sorted_verts(v0, v1);
     return edges_.contains(std::pair<int, int>(v0, v1));
   }
 
  protected:
-  void get_sorted_verts(int &v0, int &v1) const
+  void get_sorted_verts(int &v0, int &v1)
   {
     if (v0 > v1) {
       swap(v0, v1);

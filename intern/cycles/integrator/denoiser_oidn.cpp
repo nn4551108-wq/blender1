@@ -23,7 +23,7 @@ OIDNDenoiser::OIDNDenoiser(Device *denoiser_device, const DenoiseParams &params)
     : Denoiser(denoiser_device, params)
 #ifdef WITH_OPENIMAGEDENOISE
       ,
-      base_(*this)
+      base_(this)
 #endif
 {
   DCHECK_EQ(params.type, DENOISER_OPENIMAGEDENOISE);
@@ -40,8 +40,8 @@ OIDNDenoiser::OIDNDenoiser(Device *denoiser_device, const DenoiseParams &params)
 #ifdef WITH_OPENIMAGEDENOISE
 static bool oidn_progress_monitor_function(void *user_ptr, double /*n*/)
 {
-  const OIDNDenoiser &oidn_denoiser = *reinterpret_cast<OIDNDenoiser *>(user_ptr);
-  return !oidn_denoiser.is_cancelled();
+  OIDNDenoiser *oidn_denoiser = reinterpret_cast<OIDNDenoiser *>(user_ptr);
+  return !oidn_denoiser->is_cancelled();
 }
 
 class OIDNPass {
@@ -102,16 +102,16 @@ class OIDNDenoiseContext {
   friend class OIDNDenoiser;
 
  public:
-  OIDNDenoiseContext(OIDNDenoiser &denoiser,
+  OIDNDenoiseContext(OIDNDenoiser *denoiser,
                      const DenoiseParams &denoise_params,
                      const BufferParams &buffer_params,
-                     RenderBuffers &render_buffers,
+                     RenderBuffers *render_buffers,
                      const int num_samples,
                      const bool allow_inplace_modification)
-      : denoiser_(&denoiser),
+      : denoiser_(denoiser),
         denoise_params_(denoise_params),
         buffer_params_(buffer_params),
-        render_buffers_(&render_buffers),
+        render_buffers_(render_buffers),
         num_samples_(num_samples),
         allow_inplace_modification_(allow_inplace_modification),
         pass_sample_count_(buffer_params_.get_pass_offset(PASS_SAMPLE_COUNT))
@@ -246,7 +246,7 @@ class OIDNDenoiseContext {
   /* Special reader of the input pass.
    * To save memory it will read pixels into the output, and let the denoiser to perform an
    * in-place operation. */
-  OIDNPass read_input_pass(const OIDNPass &oidn_input_pass, const OIDNPass &oidn_output_pass)
+  OIDNPass read_input_pass(OIDNPass &oidn_input_pass, const OIDNPass &oidn_output_pass)
   {
     const bool use_compositing = oidn_input_pass.use_compositing;
 
@@ -271,8 +271,7 @@ class OIDNDenoiseContext {
   }
 
   /* Read pass pixels using PassAccessor into the given destination. */
-  void read_pass_pixels(const OIDNPass &oidn_pass,
-                        const PassAccessor::Destination &destination) const
+  void read_pass_pixels(const OIDNPass &oidn_pass, const PassAccessor::Destination &destination)
   {
     PassAccessor::PassAccessInfo pass_access_info;
     pass_access_info.type = oidn_pass.type;
@@ -297,11 +296,11 @@ class OIDNDenoiseContext {
     buffer_params.window_width = buffer_params.width;
     buffer_params.window_height = buffer_params.height;
 
-    pass_accessor.get_render_tile_pixels(*render_buffers_, buffer_params, destination);
+    pass_accessor.get_render_tile_pixels(render_buffers_, buffer_params, destination);
   }
 
   /* Read pass pixels using PassAccessor into a temporary buffer which is owned by the pass.. */
-  void read_pass_pixels_into_buffer(OIDNPass &oidn_pass) const
+  void read_pass_pixels_into_buffer(OIDNPass &oidn_pass)
   {
     LOG_DEBUG << "Allocating temporary buffer for pass " << oidn_pass.name << " ("
               << pass_type_as_string(oidn_pass.type) << ")";
@@ -345,7 +344,7 @@ class OIDNDenoiseContext {
                              stride * pass_stride * sizeof(float));
   }
 
-  void set_pass_from_buffer(OIDNFilter oidn_filter, const char *name, OIDNPass &oidn_pass) const
+  void set_pass_from_buffer(OIDNFilter oidn_filter, const char *name, OIDNPass &oidn_pass)
   {
     const int64_t width = buffer_params_.width;
     const int64_t height = buffer_params_.height;
@@ -375,12 +374,12 @@ class OIDNDenoiseContext {
     }
   }
 
-  void set_input_pass(OIDNFilter oidn_filter, const OIDNPass &oidn_pass)
+  void set_input_pass(OIDNFilter oidn_filter, OIDNPass &oidn_pass)
   {
     set_pass_referenced(oidn_filter, oidn_pass.name, oidn_pass);
   }
 
-  void set_guiding_passes(OIDNFilter oidn_filter, const OIDNPass &oidn_pass)
+  void set_guiding_passes(OIDNFilter oidn_filter, OIDNPass &oidn_pass)
   {
     if (oidn_albedo_pass_) {
       if (oidn_pass.use_denoising_albedo) {
@@ -480,7 +479,7 @@ class OIDNDenoiseContext {
     }
   }
 
-  bool is_pass_scale_needed(const OIDNPass &oidn_pass) const
+  bool is_pass_scale_needed(OIDNPass &oidn_pass) const
   {
     if (pass_sample_count_ != PASS_UNUSED) {
       /* With adaptive sampling pixels will have different number of samples in them, so need to
@@ -501,7 +500,7 @@ class OIDNDenoiseContext {
     return true;
   }
 
-  void scale_pass_in_render_buffers(const OIDNPass &oidn_pass)
+  void scale_pass_in_render_buffers(OIDNPass &oidn_pass)
   {
     const int64_t x = buffer_params_.full_x;
     const int64_t y = buffer_params_.full_y;
@@ -633,41 +632,41 @@ bool OIDNDenoiser::denoise_create_if_needed(const OIDNDenoiseContext &context)
   return true;
 }
 
-bool OIDNDenoiser::denoise_run(OIDNDenoiseContext &context, const PassType pass_type) const
+bool OIDNDenoiser::denoise_run(OIDNDenoiseContext &context, const PassType pass_type)
 {
   return context.denoise_pass(pass_type);
 }
 
-static unique_ptr<DeviceQueue> create_device_queue(const RenderBuffers &render_buffers)
+static unique_ptr<DeviceQueue> create_device_queue(const RenderBuffers *render_buffers)
 {
-  Device &device = *render_buffers.buffer.device;
-  if (device.info.has_gpu_queue) {
-    return device.gpu_queue_create();
+  Device *device = render_buffers->buffer.device;
+  if (device->info.has_gpu_queue) {
+    return device->gpu_queue_create();
   }
   return nullptr;
 }
 
 static void copy_render_buffers_from_device(unique_ptr<DeviceQueue> &queue,
-                                            RenderBuffers &render_buffers)
+                                            RenderBuffers *render_buffers)
 {
   if (queue) {
-    queue->copy_from_device(render_buffers.buffer);
+    queue->copy_from_device(render_buffers->buffer);
     queue->synchronize();
   }
   else {
-    render_buffers.copy_from_device();
+    render_buffers->copy_from_device();
   }
 }
 
 static void copy_render_buffers_to_device(unique_ptr<DeviceQueue> &queue,
-                                          RenderBuffers &render_buffers)
+                                          RenderBuffers *render_buffers)
 {
   if (queue) {
-    queue->copy_to_device(render_buffers.buffer);
+    queue->copy_to_device(render_buffers->buffer);
     queue->synchronize();
   }
   else {
-    render_buffers.copy_to_device();
+    render_buffers->copy_to_device();
   }
 }
 
@@ -687,11 +686,11 @@ bool OIDNDenoiser::denoise_buffer(const BufferParams &buffer_params,
   const thread_scoped_lock lock(mutex_);
 
   /* Make sure the host-side data is available for denoising. */
-  unique_ptr<DeviceQueue> queue = create_device_queue(*render_buffers);
-  copy_render_buffers_from_device(queue, *render_buffers);
+  unique_ptr<DeviceQueue> queue = create_device_queue(render_buffers);
+  copy_render_buffers_from_device(queue, render_buffers);
 
   OIDNDenoiseContext context(
-      *this, params_, buffer_params, *render_buffers, num_samples, allow_inplace_modification);
+      this, params_, buffer_params, render_buffers, num_samples, allow_inplace_modification);
 
   if (context.need_denoising()) {
     context.read_guiding_passes();
@@ -726,7 +725,7 @@ bool OIDNDenoiser::denoise_buffer(const BufferParams &buffer_params,
 
     /* TODO: It may be possible to avoid this copy, but we have to ensure that when other code
      * copies data from the device it doesn't overwrite the denoiser buffers. */
-    copy_render_buffers_to_device(queue, *render_buffers);
+    copy_render_buffers_to_device(queue, render_buffers);
   }
 #else
   (void)buffer_params;

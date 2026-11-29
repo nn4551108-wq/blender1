@@ -28,12 +28,12 @@ ccl_device bool light_sample_shader_eval_nee_constant(KernelGlobals kg,
                                                       ccl_private Spectrum &eval)
 {
   eval = one_spectrum();
-  const bool is_constant = surface_shader_constant_emission(kg, shader_id, eval);
+  const bool is_constant = surface_shader_constant_emission(kg, shader_id, &eval);
 
   if (is_light) {
-    const ccl_global KernelLight &klight = kernel_data_fetch(lights, prim);
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, prim);
     eval *= rgb_to_spectrum(
-        make_float3(klight.strength[0], klight.strength[1], klight.strength[2]));
+        make_float3(klight->strength[0], klight->strength[1], klight->strength[2]));
   }
 
   return is_constant;
@@ -51,18 +51,18 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                                  const float time,
                                  ccl_private Spectrum &r_eval)
 {
-  const ccl_global KernelLight &klight = kernel_data_fetch(lights, light_id);
+  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
 
   /* setup shading at emitter */
   Spectrum eval = zero_spectrum();
 
-  if (!surface_shader_constant_emission(kg, klight.shader_id, eval)) {
+  if (!surface_shader_constant_emission(kg, klight->shader_id, &eval)) {
     /* Setup shader data and call surface_shader_eval once, better
      * for GPU coherence and compile times. */
     PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
 
     ShaderDataTinyStorage emission_sd_storage;
-    ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
+    ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
     const float3 P = (t == FLT_MAX) ? -ray_D : ray_P + ray_D * t;
     float3 Ng = zero_float3();
@@ -74,8 +74,8 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                              P,
                              Ng,
                              -ray_D,
-                             klight.shader_id,
-                             klight.object_id,
+                             klight->shader_id,
+                             klight->object_id,
                              light_id,
                              uv.x,
                              uv.y,
@@ -84,14 +84,14 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                              false,
                              true);
 
-    PROFILING_SHADER(emission_sd.object, emission_sd.shader);
+    PROFILING_SHADER(emission_sd->object, emission_sd->shader);
     PROFILING_EVENT(PROFILING_SHADE_LIGHT_EVAL);
 
     /* No proper path flag, we're evaluating this for all closures. that's
      * weak but we'd have to do multiple evaluations otherwise. */
     surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
         kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
-    if (emission_sd.runtime_flag & SR_CACHE_MISS) {
+    if (emission_sd->runtime_flag & SR_CACHE_MISS) {
       return SHADER_EVAL_CACHE_MISS;
     }
 
@@ -100,9 +100,9 @@ light_sample_shader_eval_forward(KernelGlobals kg,
   }
 
   {
-    const ccl_global KernelLight &klight = kernel_data_fetch(lights, light_id);
+    const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
     eval *= rgb_to_spectrum(
-        make_float3(klight.strength[0], klight.strength[1], klight.strength[2]));
+        make_float3(klight->strength[0], klight->strength[1], klight->strength[2]));
   }
 
   r_eval = eval;
@@ -120,7 +120,7 @@ ccl_device_inline float light_sample_terminate_probability(KernelGlobals kg,
 }
 
 ccl_device_inline bool light_sample_terminate(KernelGlobals kg,
-                                              ccl_private BsdfEval &ccl_restrict eval,
+                                              ccl_private BsdfEval *ccl_restrict eval,
                                               const float rand_terminate)
 {
   if (bsdf_eval_is_zero(eval)) {
@@ -167,27 +167,27 @@ ccl_device_inline bool light_sample_terminate(KernelGlobals kg,
  * point. */
 
 ccl_device_inline float3 shadow_ray_smooth_surface_offset(
-    KernelGlobals kg, const ccl_private ShaderData &ccl_restrict sd, const float3 Ng)
+    KernelGlobals kg, const ccl_private ShaderData *ccl_restrict sd, const float3 Ng)
 {
   float3 V[3];
   float3 N[3];
 
-  if (sd.type == PRIMITIVE_MOTION_TRIANGLE) {
+  if (sd->type == PRIMITIVE_MOTION_TRIANGLE) {
     motion_triangle_vertices_and_normals(kg, sd, V, N);
   }
   else {
-    kernel_assert(sd.type == PRIMITIVE_TRIANGLE);
+    kernel_assert(sd->type == PRIMITIVE_TRIANGLE);
     triangle_vertices_and_normals(kg, sd, V, N);
   }
 
-  const float u = 1.0f - sd.u - sd.v;
-  const float v = sd.u;
-  const float w = sd.v;
+  const float u = 1.0f - sd->u - sd->v;
+  const float v = sd->u;
+  const float w = sd->v;
   const float3 P = V[0] * u + V[1] * v + V[2] * w; /* Local space */
   float3 n = N[0] * u + N[1] * v + N[2] * w;       /* We get away without normalization */
 
-  if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    object_dir_transform(kg, sd, n); /* Normal x scale, to world space */
+  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    object_dir_transform(kg, sd, &n); /* Normal x scale, to world space */
   }
 
   /* Parabolic approximation */
@@ -223,26 +223,26 @@ ccl_device_inline float3 shadow_ray_smooth_surface_offset(
 /* Ray offset to avoid shadow terminator artifact. */
 
 ccl_device_inline float3 shadow_ray_offset(KernelGlobals kg,
-                                           const ccl_private ShaderData &ccl_restrict sd,
+                                           const ccl_private ShaderData *ccl_restrict sd,
                                            const float3 L,
-                                           ccl_private bool &r_skip_self)
+                                           ccl_private bool *r_skip_self)
 {
-  float3 P = sd.P;
+  float3 P = sd->P;
 
-  if ((sd.type & PRIMITIVE_TRIANGLE) && (sd.shader & SHADER_SMOOTH_NORMAL)) {
+  if ((sd->type & PRIMITIVE_TRIANGLE) && (sd->shader & SHADER_SMOOTH_NORMAL)) {
     const float offset_cutoff =
-        kernel_data_fetch(objects, sd.object).shadow_terminator_geometry_offset;
+        kernel_data_fetch(objects, sd->object).shadow_terminator_geometry_offset;
     /* Do ray offset (heavy stuff) only for close to be terminated triangles:
      * offset_cutoff = 0.1f means that 10-20% of rays will be affected. Also
      * make a smooth transition near the threshold. */
     if (offset_cutoff > 0.0f) {
-      float NL = dot(sd.N, L);
+      float NL = dot(sd->N, L);
       const bool transmit = (NL < 0.0f);
       if (NL < 0) {
         NL = -NL;
       }
 
-      const float3 Ng = (transmit ? -sd.Ng : sd.Ng);
+      const float3 Ng = (transmit ? -sd->Ng : sd->Ng);
       const float NgL = dot(Ng, L);
 
       const float offset_amount = (NL < offset_cutoff) ?
@@ -254,7 +254,7 @@ ccl_device_inline float3 shadow_ray_offset(KernelGlobals kg,
 
         /* Only skip self intersections if light direction and geometric normal point in the same
          * direction, otherwise we're meant to hit this surface. */
-        r_skip_self = (NgL > 0.0f);
+        *r_skip_self = (NgL > 0.0f);
       }
     }
   }
@@ -262,61 +262,61 @@ ccl_device_inline float3 shadow_ray_offset(KernelGlobals kg,
   return P;
 }
 
-ccl_device_inline void shadow_ray_setup(const ccl_private ShaderData &ccl_restrict sd,
-                                        const ccl_private LightSample &ccl_restrict ls,
+ccl_device_inline void shadow_ray_setup(const ccl_private ShaderData *ccl_restrict sd,
+                                        const ccl_private LightSample *ccl_restrict ls,
                                         const float3 P,
-                                        ccl_private Ray &ray,
+                                        ccl_private Ray *ray,
                                         const bool skip_self)
 {
   /* Setup ray. */
-  ray.P = P;
-  ray.tmin = 0.0f;
+  ray->P = P;
+  ray->tmin = 0.0f;
 
-  if (ls.t == FLT_MAX) {
+  if (ls->t == FLT_MAX) {
     /* Distant light. */
-    ray.D = ls.D;
-    ray.tmax = ls.t;
+    ray->D = ls->D;
+    ray->tmax = ls->t;
   }
   else {
     /* Other lights, avoid self-intersection. */
-    ray.D = ls.P - P;
-    ray.D = safe_normalize_len(ray.D, ray.tmax);
+    ray->D = ls->P - P;
+    ray->D = safe_normalize_len(ray->D, &ray->tmax);
   }
 
-  if ((ls.shader & SHADER_CAST_SHADOW) == 0) {
+  if ((ls->shader & SHADER_CAST_SHADOW) == 0) {
     /* Result in invalid shadow ray. */
-    ray.tmin = ray.tmax;
+    ray->tmin = ray->tmax;
   }
 
-  ray.dP = differential_make_compact(sd.dP);
-  ray.dD = differential_zero_compact();
-  ray.time = sd.time;
+  ray->dP = differential_make_compact(sd->dP);
+  ray->dD = differential_zero_compact();
+  ray->time = sd->time;
 
   /* Fill in intersection surface and light details. */
-  ray.self.object = (skip_self) ? sd.object : OBJECT_NONE;
-  ray.self.prim = (skip_self) ? sd.prim : PRIM_NONE;
-  ray.self.light_object = ls.object;
-  ray.self.light_prim = ls.prim;
+  ray->self.object = (skip_self) ? sd->object : OBJECT_NONE;
+  ray->self.prim = (skip_self) ? sd->prim : PRIM_NONE;
+  ray->self.light_object = ls->object;
+  ray->self.light_prim = ls->prim;
 }
 
 /* Create shadow ray towards light sample. */
 ccl_device_inline void light_sample_to_surface_shadow_ray(
     KernelGlobals kg,
-    const ccl_private ShaderData &ccl_restrict sd,
-    const ccl_private LightSample &ccl_restrict ls,
-    ccl_private Ray &ray)
+    const ccl_private ShaderData *ccl_restrict sd,
+    const ccl_private LightSample *ccl_restrict ls,
+    ccl_private Ray *ray)
 {
   bool skip_self = true;
-  const float3 P = shadow_ray_offset(kg, sd, ls.D, skip_self);
+  const float3 P = shadow_ray_offset(kg, sd, ls->D, &skip_self);
   shadow_ray_setup(sd, ls, P, ray, skip_self);
 }
 
 /* Create shadow ray towards light sample. */
 ccl_device_inline void light_sample_to_volume_shadow_ray(
-    const ccl_private ShaderData &ccl_restrict sd,
-    const ccl_private LightSample &ccl_restrict ls,
+    const ccl_private ShaderData *ccl_restrict sd,
+    const ccl_private LightSample *ccl_restrict ls,
     const float3 P,
-    ccl_private Ray &ray)
+    ccl_private Ray *ray)
 {
   shadow_ray_setup(sd, ls, P, ray, false);
 }
@@ -368,7 +368,7 @@ ccl_device_inline bool light_sample_from_volume_segment(KernelGlobals kg,
                                                         const int object_receiver,
                                                         const int bounce,
                                                         const uint32_t path_flag,
-                                                        ccl_private LightSample &ls)
+                                                        ccl_private LightSample *ls)
 {
   const int runtime_flags = SR_BSDF_HAS_TRANSMISSION;
 
@@ -400,7 +400,7 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
                                            const int runtime_flags,
                                            const int bounce,
                                            const uint32_t path_flag,
-                                           ccl_private LightSample &ls)
+                                           ccl_private LightSample *ls)
 {
   /* Randomly select a light. */
 #ifdef __LIGHT_TREE__
@@ -425,20 +425,20 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
 /* Update light sample with new shading point position for MNEE. The position on the light is fixed
  * except for directional light. */
 ccl_device_forceinline void light_sample_update(KernelGlobals kg,
-                                                ccl_private LightSample &ls,
+                                                ccl_private LightSample *ls,
                                                 const float3 P,
                                                 const float3 N,
                                                 const uint32_t path_flag)
 {
-  const ccl_global KernelLight &klight = kernel_data_fetch(lights, ls.prim);
+  const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls->prim);
 
-  if (ls.type == LIGHT_POINT) {
+  if (ls->type == LIGHT_POINT) {
     point_light_mnee_sample_update(klight, ls, P, N, path_flag);
   }
-  else if (ls.type == LIGHT_SPOT) {
+  else if (ls->type == LIGHT_SPOT) {
     spot_light_mnee_sample_update(kg, klight, ls, P, N, path_flag);
   }
-  else if (ls.type == LIGHT_AREA) {
+  else if (ls->type == LIGHT_AREA) {
     area_light_mnee_sample_update(klight, ls, P);
   }
   else {
@@ -446,7 +446,7 @@ ccl_device_forceinline void light_sample_update(KernelGlobals kg,
   }
 
   /* Re-apply already computed selection pdf. */
-  ls.pdf *= ls.pdf_selection;
+  ls->pdf *= ls->pdf_selection;
 }
 
 /* Forward sampling.
@@ -462,14 +462,14 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
     IntegratorState state,
     const PathRayVisibility path_visibility,
     const uint32_t path_flag,
-    const ccl_private ShaderData &sd)
+    const ccl_private ShaderData *sd)
 {
   bool has_mis = !(path_flag & PATH_RAY_MIS_SKIP) &&
-                 (sd.shader_flag &
-                  ((sd.runtime_flag & SR_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
+                 (sd->shader_flag &
+                  ((sd->runtime_flag & SR_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
 
 #ifdef __HAIR__
-  has_mis &= (sd.type & PRIMITIVE_TRIANGLE);
+  has_mis &= (sd->type & PRIMITIVE_TRIANGLE);
 #endif
 
   if (!has_mis) {
@@ -477,7 +477,7 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
   }
 
   const float bsdf_pdf = INTEGRATOR_STATE(state, path, mis_ray_pdf);
-  const float t = sd.ray_length;
+  const float t = sd->ray_length;
   float pdf = triangle_light_pdf(kg, sd, t);
 
   /* Light selection pdf. */
@@ -487,10 +487,10 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
     const float dt = INTEGRATOR_STATE(state, ray, previous_dt);
     const float3 N = INTEGRATOR_STATE(state, path, mis_origin_n);
 
-    const uint lookup_offset = kernel_data_fetch(object_lookup_offset, sd.object);
-    const uint prim_offset = kernel_data_fetch(object_prim_offset, sd.object);
+    const uint lookup_offset = kernel_data_fetch(object_lookup_offset, sd->object);
+    const uint prim_offset = kernel_data_fetch(object_prim_offset, sd->object);
     const uint triangle = kernel_data_fetch(triangle_to_tree,
-                                            sd.prim - prim_offset + lookup_offset);
+                                            sd->prim - prim_offset + lookup_offset);
 
     pdf *= light_tree_pdf(kg,
                           ray_P,
@@ -498,7 +498,7 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
                           dt,
                           path_visibility,
                           path_flag,
-                          sd.object,
+                          sd->object,
                           triangle,
                           light_link_receiver_forward(kg, state));
   }

@@ -155,7 +155,7 @@ bool OIDNDenoiserGPU::is_device_supported(const DeviceInfo &device)
 }
 
 OIDNDenoiserGPU::OIDNDenoiserGPU(Device *denoiser_device, const DenoiseParams &params)
-    : DenoiserGPU(denoiser_device, params), base_(*this)
+    : DenoiserGPU(denoiser_device, params), base_(this)
 {
   DCHECK_EQ(params.type, DENOISER_OPENIMAGEDENOISE);
 }

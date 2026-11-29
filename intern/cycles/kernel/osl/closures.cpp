@@ -82,12 +82,12 @@ void OSLRenderServices::register_closures(OSL::ShadingSystem *ss)
 template<typename IntegratorGenericState>
 void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
                             IntegratorGenericState state,
-                            ShaderData &sd,
+                            ShaderData *sd,
                             const PathRayVisibility path_visibility,
                             const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -109,18 +109,18 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
 
   /* execute shader for this point */
   OSL::ShadingSystem *ss = (OSL::ShadingSystem *)kg->osl.ss;
-  OSL::ShaderGlobals &globals = reinterpret_cast<OSL::ShaderGlobals &>(kg->osl.shader_globals);
+  OSL::ShaderGlobals *globals = reinterpret_cast<OSL::ShaderGlobals *>(&kg->osl.shader_globals);
   OSL::ShadingContext *octx = kg->osl.context;
-  const int shader = sd.shader & SHADER_MASK;
+  const int shader = sd->shader & SHADER_MASK;
 
-  if (sd.object == OBJECT_NONE) {
+  if (sd->object == OBJECT_NONE) {
     /* background */
     if (kg->osl.globals->background_state) {
       ss->execute(*octx,
                   *(kg->osl.globals->background_state),
                   kg->osl.thread_index,
                   0,
-                  globals,
+                  *globals,
                   nullptr,
                   nullptr);
     }
@@ -129,29 +129,29 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
     /* automatic bump shader */
     if (kg->osl.globals->bump_state[shader]) {
       /* save state */
-      const float3 P = sd.P;
-      const float dP = sd.dP;
-      const OSL::Vec3 dPdx = globals.dPdx;
-      const OSL::Vec3 dPdy = globals.dPdy;
+      const float3 P = sd->P;
+      const float dP = sd->dP;
+      const OSL::Vec3 dPdx = globals->dPdx;
+      const OSL::Vec3 dPdy = globals->dPdy;
 
       /* set state as if undisplaced */
-      if (sd.shader_flag & SD_HAS_DISPLACEMENT) {
+      if (sd->shader_flag & SD_HAS_DISPLACEMENT) {
         const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_POSITION_UNDISPLACED);
         kernel_assert(is_attribute_found(desc));
 
         dual3 P = primitive_surface_attribute<dual3>(kg, sd, desc);
-        object_position_transform(kg, sd, P);
+        object_position_transform(kg, sd, &P);
 
-        sd.P = P.val;
-        sd.dP = differential_make_compact(P);
+        sd->P = P.val;
+        sd->dP = differential_make_compact(P);
 
-        globals.P = TO_VEC3(sd.P);
-        globals.dPdx = TO_VEC3(P.dx);
-        globals.dPdy = TO_VEC3(P.dy);
+        globals->P = TO_VEC3(sd->P);
+        globals->dPdx = TO_VEC3(P.dx);
+        globals->dPdy = TO_VEC3(P.dy);
 
         /* Set normal as if undisplaced. */
         primitive_normal_set_undisplaced(kg, sd, desc.offset);
-        globals.N = TO_VEC3(sd.N);
+        globals->N = TO_VEC3(sd->N);
       }
 
       /* execute bump shader */
@@ -159,20 +159,20 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
                   *(kg->osl.globals->bump_state[shader]),
                   kg->osl.thread_index,
                   0,
-                  globals,
+                  *globals,
                   nullptr,
                   nullptr);
 
       /* reset state */
-      sd.P = P;
-      sd.dP = dP;
+      sd->P = P;
+      sd->dP = dP;
 
       /* Apply bump output to sd->N since it's used for shadow terminator logic, for example. */
-      sd.N = TO_FLOAT3(globals.N);
+      sd->N = TO_FLOAT3(globals->N);
 
-      globals.P = TO_VEC3(P);
-      globals.dPdx = TO_VEC3(dPdx);
-      globals.dPdy = TO_VEC3(dPdy);
+      globals->P = TO_VEC3(P);
+      globals->dPdx = TO_VEC3(dPdx);
+      globals->dPdy = TO_VEC3(dPdy);
     }
 
     /* surface shader */
@@ -181,7 +181,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
                   *(kg->osl.globals->surface_state[shader]),
                   kg->osl.thread_index,
                   0,
-                  globals,
+                  *globals,
                   nullptr,
                   nullptr);
     }
@@ -189,7 +189,7 @@ void osl_eval_nodes_surface(const ThreadKernelGlobalsCPU *kg,
 
   /* flatten closure tree */
   if (kg->osl.shader_globals.Ci) {
-    flatten_closure_tree(kg, sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
+    flatten_closure_tree(kg, *sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
   }
 }
 
@@ -201,7 +201,7 @@ void osl_eval_nodes<SHADER_TYPE_SURFACE, IntegratorShadowState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_surface(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_surface(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -211,7 +211,7 @@ void osl_eval_nodes<SHADER_TYPE_SURFACE, IntegratorState>(const ThreadKernelGlob
                                                           const PathRayVisibility path_visibility,
                                                           const uint32_t path_flag)
 {
-  osl_eval_nodes_surface(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_surface(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -222,7 +222,7 @@ void osl_eval_nodes<SHADER_TYPE_SURFACE, IntegratorBakeState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_surface(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_surface(kg, state, &sd, path_visibility, path_flag);
 }
 
 /* Volume */
@@ -230,12 +230,12 @@ void osl_eval_nodes<SHADER_TYPE_SURFACE, IntegratorBakeState>(
 template<typename IntegratorGenericState>
 void osl_eval_nodes_volume(const ThreadKernelGlobalsCPU *kg,
                            IntegratorGenericState state,
-                           ShaderData &sd,
+                           ShaderData *sd,
                            const PathRayVisibility path_visibility,
                            const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -257,23 +257,23 @@ void osl_eval_nodes_volume(const ThreadKernelGlobalsCPU *kg,
 
   /* execute shader */
   OSL::ShadingSystem *ss = (OSL::ShadingSystem *)kg->osl.ss;
-  OSL::ShaderGlobals &globals = reinterpret_cast<OSL::ShaderGlobals &>(kg->osl.shader_globals);
+  OSL::ShaderGlobals *globals = reinterpret_cast<OSL::ShaderGlobals *>(&kg->osl.shader_globals);
   OSL::ShadingContext *octx = kg->osl.context;
-  const int shader = sd.shader & SHADER_MASK;
+  const int shader = sd->shader & SHADER_MASK;
 
   if (kg->osl.globals->volume_state[shader]) {
     ss->execute(*octx,
                 *(kg->osl.globals->volume_state[shader]),
                 kg->osl.thread_index,
                 0,
-                globals,
+                *globals,
                 nullptr,
                 nullptr);
   }
 
   /* flatten closure tree */
   if (kg->osl.shader_globals.Ci) {
-    flatten_closure_tree(kg, sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
+    flatten_closure_tree(kg, *sd, path_visibility, path_flag, kg->osl.shader_globals.Ci);
   }
 }
 
@@ -285,7 +285,7 @@ void osl_eval_nodes<SHADER_TYPE_VOLUME, IntegratorShadowState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_volume(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_volume(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -295,7 +295,7 @@ void osl_eval_nodes<SHADER_TYPE_VOLUME, IntegratorState>(const ThreadKernelGloba
                                                          const PathRayVisibility path_visibility,
                                                          const uint32_t path_flag)
 {
-  osl_eval_nodes_volume(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_volume(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -306,7 +306,7 @@ void osl_eval_nodes<SHADER_TYPE_VOLUME, IntegratorBakeState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_volume(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_volume(kg, state, &sd, path_visibility, path_flag);
 }
 
 /* Displacement */
@@ -314,12 +314,12 @@ void osl_eval_nodes<SHADER_TYPE_VOLUME, IntegratorBakeState>(
 template<typename IntegratorGenericState>
 void osl_eval_nodes_displacement(const ThreadKernelGlobalsCPU *kg,
                                  IntegratorGenericState state,
-                                 ShaderData &sd,
+                                 ShaderData *sd,
                                  const PathRayVisibility path_visibility,
                                  const uint32_t path_flag)
 {
   /* setup shader globals from shader data */
-  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, kg->osl.shader_globals);
+  shaderdata_to_shaderglobals(sd, path_visibility, path_flag, &kg->osl.shader_globals);
 
   /* clear trace data */
   kg->osl.tracedata.init = false;
@@ -338,22 +338,22 @@ void osl_eval_nodes_displacement(const ThreadKernelGlobalsCPU *kg,
 
   /* execute shader */
   OSL::ShadingSystem *ss = (OSL::ShadingSystem *)kg->osl.ss;
-  OSL::ShaderGlobals &globals = reinterpret_cast<OSL::ShaderGlobals &>(kg->osl.shader_globals);
+  OSL::ShaderGlobals *globals = reinterpret_cast<OSL::ShaderGlobals *>(&kg->osl.shader_globals);
   OSL::ShadingContext *octx = kg->osl.context;
-  const int shader = sd.shader & SHADER_MASK;
+  const int shader = sd->shader & SHADER_MASK;
 
   if (kg->osl.globals->displacement_state[shader]) {
     ss->execute(*octx,
                 *(kg->osl.globals->displacement_state[shader]),
                 kg->osl.thread_index,
                 0,
-                globals,
+                *globals,
                 nullptr,
                 nullptr);
   }
 
   /* get back position */
-  sd.P = TO_FLOAT3(globals.P);
+  sd->P = TO_FLOAT3(globals->P);
 }
 
 template<>
@@ -364,7 +364,7 @@ void osl_eval_nodes<SHADER_TYPE_DISPLACEMENT, IntegratorShadowState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_displacement(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_displacement(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -375,7 +375,7 @@ void osl_eval_nodes<SHADER_TYPE_DISPLACEMENT, IntegratorState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_displacement(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_displacement(kg, state, &sd, path_visibility, path_flag);
 }
 
 template<>
@@ -386,7 +386,7 @@ void osl_eval_nodes<SHADER_TYPE_DISPLACEMENT, IntegratorBakeState>(
     const PathRayVisibility path_visibility,
     const uint32_t path_flag)
 {
-  osl_eval_nodes_displacement(kg, state, sd, path_visibility, path_flag);
+  osl_eval_nodes_displacement(kg, state, &sd, path_visibility, path_flag);
 }
 
 /* Camera */
@@ -409,7 +409,7 @@ packed_float3 osl_eval_camera(const ThreadKernelGlobalsCPU *kg,
   }
 
   /* Setup shader globals from the sensor position. */
-  cameradata_to_shaderglobals(sd, sensor, dSdx, dSdy, rand_lens, kg->osl.shader_globals);
+  cameradata_to_shaderglobals(&sd, sensor, dSdx, dSdy, rand_lens, &kg->osl.shader_globals);
 
   /* Clear trace data. */
   kg->osl.tracedata.init = false;
@@ -418,14 +418,14 @@ packed_float3 osl_eval_camera(const ThreadKernelGlobalsCPU *kg,
   kg->osl.shader_globals.kg = kg;
 
   /* Execute the shader. */
-  OSL::ShadingSystem &ss = *(OSL::ShadingSystem *)kg->osl.ss;
-  OSL::ShaderGlobals &globals = reinterpret_cast<OSL::ShaderGlobals &>(kg->osl.shader_globals);
-  OSL::ShadingContext &octx = *kg->osl.context;
+  OSL::ShadingSystem *ss = (OSL::ShadingSystem *)kg->osl.ss;
+  OSL::ShaderGlobals *globals = reinterpret_cast<OSL::ShaderGlobals *>(&kg->osl.shader_globals);
+  OSL::ShadingContext *octx = kg->osl.context;
 
   float output[21] = {0.0f};
 
-  ss.execute(
-      octx, *kg->osl.globals->camera_state, kg->osl.thread_index, 0, globals, nullptr, output);
+  ss->execute(
+      *octx, *kg->osl.globals->camera_state, kg->osl.thread_index, 0, *globals, nullptr, output);
 
   P = make_float3(output[0], output[1], output[2]);
   dPdx = make_float3(output[3], output[4], output[5]);

@@ -143,16 +143,16 @@ class Integrator : public Node {
   Integrator();
   ~Integrator() override;
 
-  void device_update(const Device &device, DeviceScene &dscene, Scene &scene);
-  void device_free(const Device &device, DeviceScene &dscene, bool force_free = false) const;
+  void device_update(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_free(Device *device, DeviceScene *dscene, bool force_free = false);
 
-  void tag_update(Scene &scene, const uint32_t flag);
+  void tag_update(Scene *scene, const uint32_t flag);
 
   uint64_t get_kernel_features() const;
 
   AdaptiveSampling get_adaptive_sampling() const;
   DenoiseParams get_denoise_params() const;
-  GuidingParams get_guiding_params(const Device &device) const;
+  GuidingParams get_guiding_params(const Device *device) const;
 
   bool is_modified() const;
   void clear_modified();

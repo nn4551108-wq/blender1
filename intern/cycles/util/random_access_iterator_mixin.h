@@ -122,7 +122,7 @@ template<typename Derived> class random_access_iterator_mixin {
     return *(*static_cast<const Derived *>(this) + i);
   }
 
-  auto &iter_prop_mutable() const
+  auto &iter_prop_mutable()
   {
     const auto &const_iter_prop = static_cast<const Derived *>(this)->iter_prop();
     return const_cast<std::remove_const_t<std::remove_reference_t<decltype(const_iter_prop)>> &>(

@@ -31,7 +31,7 @@ class LinearQuadPatch final : public Patch {
 
   void eval(
       float3 *P, float3 *dPdu, float3 *dPdv, float3 *N, const float u, float v) const override;
-  BoundBox bound() const;
+  BoundBox bound();
 };
 
 /* Bicubic Patch */
@@ -42,7 +42,7 @@ class BicubicPatch final : public Patch {
 
   void eval(
       float3 *P, float3 *dPdu, float3 *dPdv, float3 *N, const float u, float v) const override;
-  BoundBox bound() const;
+  BoundBox bound();
 };
 
 CCL_NAMESPACE_END

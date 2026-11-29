@@ -152,9 +152,9 @@ void OpenGLShader::bind(const int width, const int height)
   glUniform2f(fullscreen_location_, width, height);
 }
 
-void OpenGLShader::unbind() const {}
+void OpenGLShader::unbind() {}
 
-uint OpenGLShader::get_shader_program() const
+uint OpenGLShader::get_shader_program()
 {
   return shader_program_;
 }

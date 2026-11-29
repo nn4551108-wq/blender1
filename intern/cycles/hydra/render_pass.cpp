@@ -26,29 +26,29 @@ HDCYCLES_NAMESPACE_OPEN_SCOPE
 
 HdCyclesRenderPass::HdCyclesRenderPass(HdRenderIndex *index,
                                        const HdRprimCollection &collection,
-                                       HdCyclesSession &renderParam)
-    : HdRenderPass(index, collection), _renderParam(&renderParam)
+                                       HdCyclesSession *renderParam)
+    : HdRenderPass(index, collection), _renderParam(renderParam)
 {
-  Session &session = *_renderParam->session;
+  Session *const session = _renderParam->session;
   // Reset cancel state so session thread can continue rendering
-  session.progress.reset();
+  session->progress.reset();
 
-  session.set_output_driver(make_unique<HdCyclesOutputDriver>(renderParam));
+  session->set_output_driver(make_unique<HdCyclesOutputDriver>(renderParam));
 
-  const auto &renderDelegate = *static_cast<const HdCyclesDelegate *>(
+  const auto *const renderDelegate = static_cast<const HdCyclesDelegate *>(
       GetRenderIndex()->GetRenderDelegate());
-  if (renderDelegate.IsDisplaySupported()) {
+  if (renderDelegate->IsDisplaySupported()) {
 #ifdef WITH_HYDRA_DISPLAY_DRIVER
-    session.set_display_driver(
-        make_unique<HdCyclesDisplayDriver>(renderParam, renderDelegate.GetHgi()));
+    session->set_display_driver(
+        make_unique<HdCyclesDisplayDriver>(renderParam, renderDelegate->GetHgi()));
 #endif
   }
 }
 
 HdCyclesRenderPass::~HdCyclesRenderPass()
 {
-  Session &session = *_renderParam->session;
-  session.cancel(true);
+  Session *const session = _renderParam->session;
+  session->cancel(true);
 }
 
 bool HdCyclesRenderPass::IsConverged() const
@@ -62,7 +62,7 @@ bool HdCyclesRenderPass::IsConverged() const
   return true;
 }
 
-void HdCyclesRenderPass::ResetConverged() const
+void HdCyclesRenderPass::ResetConverged()
 {
   for (const HdRenderPassAovBinding &aovBinding : _renderParam->GetAovBindings()) {
     if (auto *const renderBuffer = static_cast<HdCyclesRenderBuffer *>(aovBinding.renderBuffer)) {
@@ -75,17 +75,17 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
                                   const TfTokenVector & /*renderTags*/)
 {
   Scene *const scene = _renderParam->session->scene.get();
-  Session &session = *_renderParam->session;
+  Session *const session = _renderParam->session;
 
-  if (session.progress.get_cancel()) {
+  if (session->progress.get_cancel()) {
     return;  // Something went wrong and cannot continue without recreating the session
   }
 
   if (scene->mutex.try_lock()) {
-    const auto &renderDelegate = *static_cast<HdCyclesDelegate *>(
+    auto *const renderDelegate = static_cast<HdCyclesDelegate *>(
         GetRenderIndex()->GetRenderDelegate());
 
-    const unsigned int settingsVersion = renderDelegate.GetRenderSettingsVersion();
+    const unsigned int settingsVersion = renderDelegate->GetRenderSettingsVersion();
 
     // Update requested AOV bindings
     const HdRenderPassAovBindingVector &aovBindings = renderPassState->GetAovBindings();
@@ -95,7 +95,7 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
     {
       _renderParam->SyncAovBindings(aovBindings);
 
-      if (renderDelegate.IsDisplaySupported()) {
+      if (renderDelegate->IsDisplaySupported()) {
         // Update display pass to the first requested color AOV
         const HdRenderPassAovBinding displayAovBinding = !aovBindings.empty() ?
                                                              aovBindings.front() :
@@ -122,14 +122,14 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
     if (const auto *const camera = static_cast<const HdCyclesCamera *>(
             renderPassState->GetCamera()))
     {
-      camera->ApplyCameraSettings(_renderParam, *scene->camera);
+      camera->ApplyCameraSettings(_renderParam, scene->camera);
     }
     else {
       HdCyclesCamera::ApplyCameraSettings(_renderParam,
                                           renderPassState->GetWorldToViewMatrix(),
                                           renderPassState->GetProjectionMatrix(),
                                           renderPassState->GetClipPlanes(),
-                                          *scene->camera);
+                                          scene->camera);
     }
 
     // Reset session if the session, scene, camera or AOV bindings changed
@@ -153,16 +153,16 @@ void HdCyclesRenderPass::_Execute(const HdRenderPassStateSharedPtr &renderPassSt
       buffer_params.width = buffer_params.window_width;
       buffer_params.height = buffer_params.window_height;
 
-      session.reset(session.params, buffer_params);
+      session->reset(session->params, buffer_params);
     }
 
     scene->mutex.unlock();
 
     // Start Cycles render thread if not already running
-    session.start();
+    session->start();
   }
 
-  session.draw();
+  session->draw();
 }
 
 void HdCyclesRenderPass::_MarkCollectionDirty() {}

@@ -15,14 +15,14 @@ class Scene;
 
 class BlenderObjectCulling {
  public:
-  BlenderObjectCulling(const Scene &scene, blender::Scene &b_scene);
+  BlenderObjectCulling(Scene *scene, blender::Scene &b_scene);
 
-  void init_object(Scene &scene, blender::Object &b_ob);
-  bool test(const Scene &scene, const blender::Object &b_ob, const Transform &tfm) const;
+  void init_object(Scene *scene, blender::Object &b_ob);
+  bool test(Scene *scene, blender::Object &b_ob, const Transform &tfm);
 
  private:
-  bool test_camera(const Scene &scene, span<const float3, 8> bb) const;
-  bool test_distance(const Scene &scene, span<const float3, 8> bb) const;
+  bool test_camera(Scene *scene, span<const float3, 8> bb);
+  bool test_distance(Scene *scene, span<const float3, 8> bb);
 
   bool use_scene_camera_cull_;
   bool use_camera_cull_;

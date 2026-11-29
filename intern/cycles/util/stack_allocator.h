@@ -91,14 +91,14 @@ template<int SIZE, typename T> class ccl_try_align(16) StackAllocator {
 
   /* Object construction/destruction. */
 
-  void construct(T *p, const T &val) const
+  void construct(T *p, const T &val)
   {
     if (p != nullptr) {
       new (p) T(val);
     }
   }
 
-  void destroy(T *p) const
+  void destroy(T *p)
   {
     p->~T();
   }

@@ -31,7 +31,7 @@ class OIDNDenoiser : public Denoiser {
   OIDNDenoiserBase base_;
 
   bool denoise_create_if_needed(const class OIDNDenoiseContext &context);
-  bool denoise_run(class OIDNDenoiseContext &context, const PassType pass_type) const;
+  bool denoise_run(class OIDNDenoiseContext &context, const PassType pass_type);
   bool commit_and_execute_filter(OIDNFilter filter);
   void set_common_filter_params(OIDNFilter filter);
 #endif

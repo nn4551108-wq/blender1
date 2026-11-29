@@ -43,23 +43,23 @@ struct GuidingRISSample {
 };
 
 ccl_device_forceinline bool calculate_ris_target(
-    ccl_attr_maybe_unused ccl_private GuidingRISSample &ris_sample,
+    ccl_attr_maybe_unused ccl_private GuidingRISSample *ris_sample,
     ccl_attr_maybe_unused const ccl_private float guiding_sampling_prob)
 {
 #if defined(__PATH_GUIDING__)
   const float pi_factor = 2.0f;
-  if (ris_sample.avg_bsdf_eval > 0.0f && ris_sample.bsdf_pdf > 1e-10f &&
-      ris_sample.guide_pdf > 0.0f)
+  if (ris_sample->avg_bsdf_eval > 0.0f && ris_sample->bsdf_pdf > 1e-10f &&
+      ris_sample->guide_pdf > 0.0f)
   {
-    ris_sample.ris_target = (ris_sample.avg_bsdf_eval *
-                             ((((1.0f - guiding_sampling_prob) * (1.0f / (pi_factor * M_PI_F))) +
-                               (guiding_sampling_prob * ris_sample.incoming_radiance_pdf))));
-    ris_sample.ris_pdf = (0.5f * (ris_sample.bsdf_pdf + ris_sample.guide_pdf));
-    ris_sample.ris_weight = ris_sample.ris_target / ris_sample.ris_pdf;
+    ris_sample->ris_target = (ris_sample->avg_bsdf_eval *
+                              ((((1.0f - guiding_sampling_prob) * (1.0f / (pi_factor * M_PI_F))) +
+                                (guiding_sampling_prob * ris_sample->incoming_radiance_pdf))));
+    ris_sample->ris_pdf = (0.5f * (ris_sample->bsdf_pdf + ris_sample->guide_pdf));
+    ris_sample->ris_weight = ris_sample->ris_target / ris_sample->ris_pdf;
     return true;
   }
-  ris_sample.ris_target = 0.0f;
-  ris_sample.ris_pdf = 0.0f;
+  ris_sample->ris_target = 0.0f;
+  ris_sample->ris_pdf = 0.0f;
   return false;
 #else
   return false;
@@ -129,7 +129,7 @@ ccl_device_forceinline openpgl::cpp::PathSegment *guiding_next_segment(KernelGlo
 ccl_device_forceinline void guiding_record_surface_segment(
     ccl_attr_maybe_unused KernelGlobals kg,
     ccl_attr_maybe_unused IntegratorState state,
-    ccl_attr_maybe_unused const ccl_private ShaderData &sd)
+    ccl_attr_maybe_unused const ccl_private ShaderData *sd)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 1
   if (!kernel_data.integrator.train_guiding) {
@@ -144,11 +144,11 @@ ccl_device_forceinline void guiding_record_surface_segment(
   state->guiding.path_segment = guiding_next_segment(kg);
 
   if (state->guiding.path_segment != nullptr) {
-    float3 p = sd.P;
+    float3 p = sd->P;
     kernel_assert(is_guiding_valid(p));
     p = clamp_guiding_position(p);
     openpgl::cpp::SetPosition(state->guiding.path_segment, guiding_point3f(p));
-    openpgl::cpp::SetDirectionOut(state->guiding.path_segment, guiding_vec3f(sd.wi));
+    openpgl::cpp::SetDirectionOut(state->guiding.path_segment, guiding_vec3f(sd->wi));
     openpgl::cpp::SetVolumeScatter(state->guiding.path_segment, false);
     openpgl::cpp::SetScatteredContribution(state->guiding.path_segment, zero);
     openpgl::cpp::SetDirectContribution(state->guiding.path_segment, zero);
@@ -456,7 +456,7 @@ ccl_device_forceinline void guiding_record_volume_emission(ccl_attr_maybe_unused
 ccl_device_forceinline void guiding_record_light_surface_segment(
     ccl_attr_maybe_unused KernelGlobals kg,
     ccl_attr_maybe_unused IntegratorState state,
-    ccl_attr_maybe_unused const ccl_private Intersection &ccl_restrict isect)
+    ccl_attr_maybe_unused const ccl_private Intersection *ccl_restrict isect)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 1
   if (!kernel_data.integrator.train_guiding) {
@@ -469,7 +469,7 @@ ccl_device_forceinline void guiding_record_light_surface_segment(
   const pgl_vec3f one = guiding_vec3f(one_float3());
   const float3 ray_P = INTEGRATOR_STATE(state, ray, P);
   const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
-  const float3 P = ray_P + isect.t * ray_D;
+  const float3 P = ray_P + isect->t * ray_D;
 
   state->guiding.path_segment = guiding_next_segment(kg);
 
@@ -618,7 +618,7 @@ ccl_device_forceinline void guiding_record_continuation_probability(
 ccl_device_forceinline void guiding_write_debug_passes(
     ccl_attr_maybe_unused KernelGlobals kg,
     ccl_attr_maybe_unused IntegratorState state,
-    ccl_attr_maybe_unused const ccl_private ShaderData &sd,
+    ccl_attr_maybe_unused const ccl_private ShaderData *sd,
     ccl_attr_maybe_unused ccl_global float *ccl_restrict render_buffer)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 4
@@ -641,14 +641,14 @@ ccl_device_forceinline void guiding_write_debug_passes(
   if (kernel_data.film.pass_guiding_avg_roughness != PASS_UNUSED) {
     float avg_roughness = 0.0f;
     float sum_sample_weight = 0.0f;
-    for (int i = 0; i < sd.num_closure; i++) {
-      const ccl_private ShaderClosure &sc = sd.closure[i];
+    for (int i = 0; i < sd->num_closure; i++) {
+      const ccl_private ShaderClosure *sc = &sd->closure[i];
 
-      if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
+      if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
         continue;
       }
-      avg_roughness += sc.sample_weight * bsdf_get_specular_roughness_squared(sc);
-      sum_sample_weight += sc.sample_weight;
+      avg_roughness += sc->sample_weight * bsdf_get_specular_roughness_squared(sc);
+      sum_sample_weight += sc->sample_weight;
     }
 
     avg_roughness = avg_roughness > 0.0f ? avg_roughness / sum_sample_weight : 0.0f;
@@ -682,13 +682,13 @@ ccl_device_forceinline bool guiding_bsdf_init(ccl_attr_maybe_unused KernelGlobal
 
 ccl_device_forceinline float guiding_bsdf_sample(ccl_attr_maybe_unused KernelGlobals kg,
                                                  ccl_attr_maybe_unused const float2 rand_bsdf,
-                                                 ccl_attr_maybe_unused ccl_private float3 &wo)
+                                                 ccl_attr_maybe_unused ccl_private float3 *wo)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 4
   pgl_vec3f pgl_wo;
   const pgl_point2f rand = {rand_bsdf.x, rand_bsdf.y};
   const float pdf = guiding_ssd->SamplePDF(rand, pgl_wo);
-  wo = make_float3(pgl_wo.x, pgl_wo.y, pgl_wo.z);
+  *wo = make_float3(pgl_wo.x, pgl_wo.y, pgl_wo.z);
   return pdf;
 #else
   return 0.0f;
@@ -740,13 +740,13 @@ ccl_device_forceinline bool guiding_phase_init(ccl_attr_maybe_unused KernelGloba
 
 ccl_device_forceinline float guiding_phase_sample(ccl_attr_maybe_unused KernelGlobals kg,
                                                   ccl_attr_maybe_unused const float2 rand_phase,
-                                                  ccl_attr_maybe_unused ccl_private float3 &wo)
+                                                  ccl_attr_maybe_unused ccl_private float3 *wo)
 {
 #if defined(__PATH_GUIDING__) && PATH_GUIDING_LEVEL >= 4
   pgl_vec3f pgl_wo;
   const pgl_point2f rand = {rand_phase.x, rand_phase.y};
   const float pdf = guiding_vsd->SamplePDF(rand, pgl_wo);
-  wo = make_float3(pgl_wo.x, pgl_wo.y, pgl_wo.z);
+  *wo = make_float3(pgl_wo.x, pgl_wo.y, pgl_wo.z);
   return pdf;
 #else
   return 0.0f;

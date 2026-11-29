@@ -22,9 +22,9 @@ enum ComputeDevice {
   COMPUTE_DEVICE_NUM
 };
 
-int blender_device_threads(const blender::Scene &b_scene)
+int blender_device_threads(blender::Scene &b_scene)
 {
-  const blender::RenderData &b_r = b_scene.r;
+  blender::RenderData &b_r = b_scene.r;
   int threads_override = blender::BLI_system_num_threads_override_get();
   if (threads_override > 0 || (b_r.mode & blender::R_FIXED_THREADS) != 0) {
     return BKE_render_num_threads(&b_r);

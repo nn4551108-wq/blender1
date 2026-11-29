@@ -16,29 +16,29 @@
 CCL_NAMESPACE_BEGIN
 
 /* Fill in coordinates for mesh displacement shader evaluation on device. */
-static int fill_shader_input(const Scene &scene,
-                             const Mesh &mesh,
+static int fill_shader_input(const Scene *scene,
+                             const Mesh *mesh,
                              const size_t object_index,
                              device_vector<KernelShaderEvalInput> &d_input)
 {
   int d_input_size = 0;
   KernelShaderEvalInput *d_input_data = d_input.data();
 
-  const array<int> &mesh_shaders = mesh.get_shader();
-  const array<Node *> &mesh_used_shaders = mesh.get_used_shaders();
-  const int num_verts = mesh.num_verts();
+  const array<int> &mesh_shaders = mesh->get_shader();
+  const array<Node *> &mesh_used_shaders = mesh->get_used_shaders();
+  const int num_verts = mesh->num_verts();
 
   vector<bool> done(num_verts, false);
 
-  const int num_triangles = mesh.num_triangles();
+  const int num_triangles = mesh->num_triangles();
   for (int i = 0; i < num_triangles; i++) {
-    const Mesh::Triangle t = mesh.get_triangle(i);
+    const Mesh::Triangle t = mesh->get_triangle(i);
     const int shader_index = mesh_shaders[i];
-    const Shader &shader = *((shader_index < mesh_used_shaders.size()) ?
-                                 static_cast<Shader *>(mesh_used_shaders[shader_index]) :
-                                 scene.default_surface);
+    Shader *shader = (shader_index < mesh_used_shaders.size()) ?
+                         static_cast<Shader *>(mesh_used_shaders[shader_index]) :
+                         scene->default_surface;
 
-    if (!shader.has_displacement || shader.get_displacement_method() == DISPLACE_BUMP) {
+    if (!shader->has_displacement || shader->get_displacement_method() == DISPLACE_BUMP) {
       continue;
     }
 
@@ -51,7 +51,7 @@ static int fill_shader_input(const Scene &scene,
 
       /* set up object, primitive and barycentric coordinates */
       const int object = object_index;
-      const int prim = mesh.prim_offset + i;
+      const int prim = mesh->prim_offset + i;
       float u;
       float v;
 
@@ -84,33 +84,33 @@ static int fill_shader_input(const Scene &scene,
 }
 
 /* Read back mesh displacement shader output. */
-static void read_shader_output(const Scene &scene,
-                               Mesh &mesh,
+static void read_shader_output(const Scene *scene,
+                               Mesh *mesh,
                                const device_vector<float> &d_output)
 {
-  const array<int> &mesh_shaders = mesh.get_shader();
-  const array<Node *> &mesh_used_shaders = mesh.get_used_shaders();
-  const span<packed_float3> mesh_verts = mesh.get_position_for_write();
-  const int num_verts = mesh.num_verts();
-  const int num_motion_steps = mesh.get_motion_steps();
+  const array<int> &mesh_shaders = mesh->get_shader();
+  const array<Node *> &mesh_used_shaders = mesh->get_used_shaders();
+  const span<packed_float3> mesh_verts = mesh->get_position_for_write();
+  const int num_verts = mesh->num_verts();
+  const int num_motion_steps = mesh->get_motion_steps();
   vector<bool> done(num_verts, false);
 
   const float *d_output_data = d_output.data();
   int d_output_index = 0;
 
-  Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
   if (!attr_P->has_motion()) {
     attr_P = nullptr;
   }
-  const int num_triangles = mesh.num_triangles();
+  const int num_triangles = mesh->num_triangles();
   for (int i = 0; i < num_triangles; i++) {
-    const Mesh::Triangle t = mesh.get_triangle(i);
+    const Mesh::Triangle t = mesh->get_triangle(i);
     const int shader_index = mesh_shaders[i];
-    const Shader &shader = *((shader_index < mesh_used_shaders.size()) ?
-                                 static_cast<Shader *>(mesh_used_shaders[shader_index]) :
-                                 scene.default_surface);
+    Shader *shader = (shader_index < mesh_used_shaders.size()) ?
+                         static_cast<Shader *>(mesh_used_shaders[shader_index]) :
+                         scene->default_surface;
 
-    if (!shader.has_displacement || shader.get_displacement_method() == DISPLACE_BUMP) {
+    if (!shader->has_displacement || shader->get_displacement_method() == DISPLACE_BUMP) {
       continue;
     }
 
@@ -139,16 +139,16 @@ static void read_shader_output(const Scene &scene,
 /* Compute unnormalized vertex normals by accumulating face normals from the
  * specified triangles. Vertices not touched by any included triangle are left
  * at zero. */
-static void compute_vertex_normals(const Mesh &mesh,
+static void compute_vertex_normals(const Mesh *mesh,
                                    span<const packed_float3> verts_data,
                                    const vector<bool> &tri_recompute,
                                    vector<float3> &vN)
 {
-  const size_t num_triangles = mesh.num_triangles();
+  const size_t num_triangles = mesh->num_triangles();
 
   for (size_t i = 0; i < num_triangles; i++) {
     if (tri_recompute[i]) {
-      const Mesh::Triangle triangle = mesh.get_triangle(i);
+      const Mesh::Triangle triangle = mesh->get_triangle(i);
       for (size_t j = 0; j < 3; j++) {
         vN[triangle.v[j]] = zero_float3();
       }
@@ -157,7 +157,7 @@ static void compute_vertex_normals(const Mesh &mesh,
 
   for (size_t i = 0; i < num_triangles; i++) {
     if (tri_recompute[i]) {
-      const Mesh::Triangle triangle = mesh.get_triangle(i);
+      const Mesh::Triangle triangle = mesh->get_triangle(i);
       const float3 fN = triangle.compute_normal(verts_data);
       for (size_t j = 0; j < 3; j++) {
         vN[triangle.v[j]] += fN;
@@ -169,18 +169,18 @@ static void compute_vertex_normals(const Mesh &mesh,
 /* Store normalized vertex normals into a packed_normal attribute, applying
  * flip for negative-scaled transforms. Only vertices of included triangles
  * are written. */
-static void store_vertex_normals(const Mesh &mesh,
+static void store_vertex_normals(const Mesh *mesh,
                                  const vector<float3> &vN_float,
                                  const vector<bool> &tri_recompute,
                                  const bool flip,
                                  span<packed_normal> vN)
 {
-  const size_t num_verts = mesh.num_verts();
+  const size_t num_verts = mesh->num_verts();
   vector<bool> done(num_verts, false);
 
-  for (size_t i = 0; i < mesh.num_triangles(); i++) {
+  for (size_t i = 0; i < mesh->num_triangles(); i++) {
     if (tri_recompute[i]) {
-      const Mesh::Triangle triangle = mesh.get_triangle(i);
+      const Mesh::Triangle triangle = mesh->get_triangle(i);
       for (size_t j = 0; j < 3; j++) {
         const int vert = triangle.v[j];
         if (done[vert]) {
@@ -200,7 +200,7 @@ static void store_vertex_normals(const Mesh &mesh,
 
 /* Apply vertex normal delta from displacement to a set of corner normals.
  * For flat shaded triangles, use the new face normal directly. */
-static void apply_corner_normal_delta(const Mesh &mesh,
+static void apply_corner_normal_delta(const Mesh *mesh,
                                       span<const packed_float3> verts_data,
                                       const vector<float3> &post_vN,
                                       span<const float3> pre_vN,
@@ -208,13 +208,13 @@ static void apply_corner_normal_delta(const Mesh &mesh,
                                       const bool flip,
                                       span<packed_normal> cN)
 {
-  const bool *smooth = mesh.get_smooth().data();
+  const bool *smooth = mesh->get_smooth().data();
 
-  for (size_t i = 0; i < mesh.num_triangles(); i++) {
+  for (size_t i = 0; i < mesh->num_triangles(); i++) {
     if (!tri_recompute[i]) {
       continue;
     }
-    const Mesh::Triangle triangle = mesh.get_triangle(i);
+    const Mesh::Triangle triangle = mesh->get_triangle(i);
     if (smooth && smooth[i]) {
       for (size_t j = 0; j < 3; j++) {
         const int vert = triangle.v[j];
@@ -240,13 +240,13 @@ static void apply_corner_normal_delta(const Mesh &mesh,
 
 /* Save pre-displacement vertex normals so we can compute the delta after
  * displacement and apply it to corner normals. Also saves per motion step. */
-static void save_pre_displacement_normals(const Mesh &mesh,
+static void save_pre_displacement_normals(const Mesh *mesh,
                                           array<float3> &pre_displace_vN,
                                           vector<array<float3>> &pre_displace_motion_vN)
 {
-  const size_t num_verts = mesh.num_verts();
-  const size_t num_triangles = mesh.num_triangles();
-  const bool flip = mesh.transform_negative_scaled;
+  const size_t num_verts = mesh->num_verts();
+  const size_t num_triangles = mesh->num_triangles();
+  const bool flip = mesh->transform_negative_scaled;
   const vector<bool> all_tris(num_triangles, true);
 
   auto compute_normals = [&](span<const packed_float3> verts_data) {
@@ -264,12 +264,12 @@ static void save_pre_displacement_normals(const Mesh &mesh,
     return result;
   };
 
-  pre_displace_vN = compute_normals(mesh.get_position());
+  pre_displace_vN = compute_normals(mesh->get_position());
 
-  const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
-  const Attribute *attr_cN = mesh.attributes.find(ATTR_STD_CORNER_NORMAL);
-  if (mesh.has_motion_blur() && attr_P->has_motion() && attr_cN && attr_cN->has_motion()) {
-    const int num_steps = mesh.get_motion_steps() - 1;
+  const Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
+  const Attribute *attr_cN = mesh->attributes.find(ATTR_STD_CORNER_NORMAL);
+  if (mesh->has_motion_blur() && attr_P->has_motion() && attr_cN && attr_cN->has_motion()) {
+    const int num_steps = mesh->get_motion_steps() - 1;
     pre_displace_motion_vN.resize(num_steps);
     for (int attr_step = 1; attr_step <= num_steps; attr_step++) {
       const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
@@ -279,7 +279,7 @@ static void save_pre_displacement_normals(const Mesh &mesh,
 }
 
 /* Update corner normals after displacement, including motion blur steps. */
-static void recompute_displaced_corner_normals(Mesh &mesh,
+static void recompute_displaced_corner_normals(Mesh *mesh,
                                                const vector<float3> &vN_float,
                                                const array<float3> &pre_displace_vN,
                                                const vector<array<float3>> &pre_displace_motion_vN,
@@ -287,9 +287,9 @@ static void recompute_displaced_corner_normals(Mesh &mesh,
                                                const bool flip)
 {
   /* Static corner normals. */
-  Attribute *attr_cN = mesh.attributes.find(ATTR_STD_CORNER_NORMAL);
+  Attribute *attr_cN = mesh->attributes.find(ATTR_STD_CORNER_NORMAL);
   apply_corner_normal_delta(mesh,
-                            mesh.get_position(),
+                            mesh->get_position(),
                             vN_float,
                             pre_displace_vN,
                             tri_recompute,
@@ -297,42 +297,47 @@ static void recompute_displaced_corner_normals(Mesh &mesh,
                             attr_cN->data_span_for_write<packed_normal>());
 
   /* Motion corner normals. */
-  const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
 
-  if (mesh.has_motion_blur() && attr_P->has_motion() && attr_cN && attr_cN->has_motion()) {
-    const size_t num_verts = mesh.num_verts();
+  if (mesh->has_motion_blur() && attr_P->has_motion() && attr_cN && attr_cN->has_motion()) {
+    const size_t num_verts = mesh->num_verts();
 
-    for (int attr_step = 1; attr_step < mesh.get_motion_steps(); attr_step++) {
+    for (int attr_step = 1; attr_step < mesh->get_motion_steps(); attr_step++) {
       const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
       const span<packed_normal> mcN = attr_cN->data_span_for_write<packed_normal>(attr_step);
 
       vector<float3> mN_float(num_verts, zero_float3());
       compute_vertex_normals(mesh, mP, tri_recompute, mN_float);
 
-      apply_corner_normal_delta(
-          mesh, mP, mN_float, pre_displace_motion_vN[attr_step - 1], tri_recompute, flip, mcN);
+      apply_corner_normal_delta(mesh,
+                                mP,
+                                mN_float,
+                                pre_displace_motion_vN[attr_step - 1],
+                                tri_recompute,
+                                flip,
+                                mcN);
     }
   }
 }
 
 /* Update vertex normals after displacement, including motion blur steps. */
-static void recompute_displaced_vertex_normals(Mesh &mesh,
+static void recompute_displaced_vertex_normals(Mesh *mesh,
                                                const vector<float3> &vN_float,
                                                const vector<bool> &tri_recompute,
                                                const bool flip)
 {
-  const size_t num_verts = mesh.num_verts();
+  const size_t num_verts = mesh->num_verts();
 
   /* Static vertex normals. */
-  Attribute *attr_vN = mesh.attributes.find(ATTR_STD_VERTEX_NORMAL);
+  Attribute *attr_vN = mesh->attributes.find(ATTR_STD_VERTEX_NORMAL);
   store_vertex_normals(
       mesh, vN_float, tri_recompute, flip, attr_vN->data_span_for_write<packed_normal>());
 
   /* Motion vertex normals. */
-  const Attribute *attr_P = mesh.attributes.find(ATTR_STD_POSITION);
+  Attribute *attr_P = mesh->attributes.find(ATTR_STD_POSITION);
 
-  if (mesh.has_motion_blur() && attr_P->has_motion() && attr_vN && attr_vN->has_motion()) {
-    for (int attr_step = 1; attr_step < mesh.get_motion_steps(); attr_step++) {
+  if (mesh->has_motion_blur() && attr_P->has_motion() && attr_vN && attr_vN->has_motion()) {
+    for (int attr_step = 1; attr_step < mesh->get_motion_steps(); attr_step++) {
       const span<const packed_float3> mP = attr_P->data_span<packed_float3>(attr_step);
       const span<packed_normal> mN = attr_vN->data_span_for_write<packed_normal>(attr_step);
 
@@ -343,18 +348,15 @@ static void recompute_displaced_vertex_normals(Mesh &mesh,
   }
 }
 
-bool GeometryManager::displace(Device &device,
-                               const Scene &scene,
-                               Mesh &mesh,
-                               Progress &progress) const
+bool GeometryManager::displace(Device *device, Scene *scene, Mesh *mesh, Progress &progress)
 {
   /* verify if we have a displacement shader */
-  if (!mesh.has_true_displacement()) {
+  if (!mesh->has_true_displacement()) {
     return false;
   }
 
-  const size_t num_verts = mesh.num_verts();
-  const size_t num_triangles = mesh.num_triangles();
+  const size_t num_verts = mesh->num_verts();
+  const size_t num_triangles = mesh->num_triangles();
 
   if (num_triangles == 0) {
     return false;
@@ -367,7 +369,7 @@ bool GeometryManager::displace(Device &device,
   bool need_recompute_vertex_normals = false;
   bool need_recompute_all_vertex_normals = false;
 
-  const bool has_corner_normals = mesh.attributes.find(ATTR_STD_CORNER_NORMAL) != nullptr;
+  const bool has_corner_normals = mesh->attributes.find(ATTR_STD_CORNER_NORMAL) != nullptr;
   array<float3> pre_displace_vN;
   vector<array<float3>> pre_displace_motion_vN;
 
@@ -378,16 +380,16 @@ bool GeometryManager::displace(Device &device,
   }
 
   /* Add undisplaced attributes right before doing displacement. */
-  mesh.add_undisplaced(scene);
+  mesh->add_undisplaced(scene);
 
-  const string msg = string_printf("Computing Displacement %s", mesh.name.c_str());
+  const string msg = string_printf("Computing Displacement %s", mesh->name.c_str());
   progress.set_status("Updating Mesh", msg);
 
   /* find object index. todo: is arbitrary */
   size_t object_index = OBJECT_NONE;
 
-  for (size_t i = 0; i < scene.objects.size(); i++) {
-    if (scene.objects[i]->get_geometry() == &mesh) {
+  for (size_t i = 0; i < scene->objects.size(); i++) {
+    if (scene->objects[i]->get_geometry() == mesh) {
       object_index = i;
       break;
     }
@@ -399,10 +401,10 @@ bool GeometryManager::displace(Device &device,
           SHADER_EVAL_DISPLACE,
           num_verts,
           3,
-          [&scene, &mesh, object_index](device_vector<KernelShaderEvalInput> &d_input) {
+          [scene, mesh, object_index](device_vector<KernelShaderEvalInput> &d_input) {
             return fill_shader_input(scene, mesh, object_index, d_input);
           },
-          [&scene, &mesh](const device_vector<float> &d_output) {
+          [scene, mesh](const device_vector<float> &d_output) {
             read_shader_output(scene, mesh, d_output);
           }))
   {
@@ -412,32 +414,32 @@ bool GeometryManager::displace(Device &device,
   /* For displacement method both, we don't need to recompute the vertex normals
    * as bump mapping in the shader will already alter the vertex normal, so we start
    * from the non-displaced vertex normals to avoid applying the perturbation twice. */
-  for (Node *node : mesh.get_used_shaders()) {
-    const Shader &shader = *static_cast<Shader *>(node);
-    if (shader.has_displacement && shader.get_displacement_method() == DISPLACE_TRUE) {
+  for (Node *node : mesh->get_used_shaders()) {
+    Shader *shader = static_cast<Shader *>(node);
+    if (shader->has_displacement && shader->get_displacement_method() == DISPLACE_TRUE) {
       need_recompute_vertex_normals = true;
       break;
     }
   }
 
   if (need_recompute_vertex_normals) {
-    const bool flip = mesh.transform_negative_scaled;
+    const bool flip = mesh->transform_negative_scaled;
     vector<bool> tri_recompute(num_triangles, need_recompute_all_vertex_normals);
 
     if (!need_recompute_all_vertex_normals) {
       for (size_t i = 0; i < num_triangles; i++) {
-        const int shader_index = mesh.shader[i];
-        const Shader &shader = *((shader_index < mesh.used_shaders.size()) ?
-                                     static_cast<Shader *>(mesh.used_shaders[shader_index]) :
-                                     scene.default_surface);
+        const int shader_index = mesh->shader[i];
+        Shader *shader = (shader_index < mesh->used_shaders.size()) ?
+                             static_cast<Shader *>(mesh->used_shaders[shader_index]) :
+                             scene->default_surface;
 
-        tri_recompute[i] = shader.has_displacement &&
-                           shader.get_displacement_method() == DISPLACE_TRUE;
+        tri_recompute[i] = shader->has_displacement &&
+                           shader->get_displacement_method() == DISPLACE_TRUE;
       }
     }
 
     vector<float3> vN_float(num_verts, zero_float3());
-    compute_vertex_normals(mesh, mesh.get_position(), tri_recompute, vN_float);
+    compute_vertex_normals(mesh, mesh->get_position(), tri_recompute, vN_float);
 
     if (has_corner_normals) {
       recompute_displaced_corner_normals(
@@ -448,7 +450,7 @@ bool GeometryManager::displace(Device &device,
     }
   }
 
-  mesh.update_tangents(scene, false);
+  mesh->update_tangents(scene, false);
 
   return true;
 }

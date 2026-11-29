@@ -24,7 +24,7 @@ ccl_device_noinline void svm_node_vector_rotate(
       const float3 rotation = stack_load(stack, node.rotation);  // Default XYZ.
       const Transform rotationTransform = euler_to_transform(rotation);
       if (node.invert) {
-        result = transform_direction_transposed(rotationTransform, vector - center) + center;
+        result = transform_direction_transposed(&rotationTransform, vector - center) + center;
       }
       else {
         result = transform_direction(&rotationTransform, vector - center) + center;

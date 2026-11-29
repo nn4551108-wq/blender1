@@ -147,11 +147,11 @@ void ApplyPrimvars(AttributeSet &attributes,
       return;
   }
 
-  Attribute &attr = *attributes.add(name, attrType, elem);
-  attr.std = std;
+  Attribute *const attr = attributes.add(name, attrType, elem);
+  attr->std = std;
 
-  assert(size == attr.data_sizeof() * attr.size);
-  std::memcpy(attr.data_for_write(), data, size);
+  assert(size == attr->data_sizeof() * attr->size);
+  std::memcpy(attr->data_for_write(), data, size);
 }
 
 HDCYCLES_NAMESPACE_CLOSE_SCOPE

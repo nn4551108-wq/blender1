@@ -22,15 +22,15 @@ ccl_device_inline bool svm_node_aov_check(const uint32_t path_flag,
 
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device void svm_node_aov_color(KernelGlobals kg,
-                                   ccl_private const ShaderData &sd,
+                                   ccl_private ShaderData *sd,
                                    ConstIntegratorGenericState state,
-                                   ccl_private const float *ccl_restrict stack,
+                                   ccl_private float *ccl_restrict stack,
                                    const ccl_global SVMNodeAOVColor &ccl_restrict node,
                                    ccl_global float *render_buffer)
 {
   IF_KERNEL_NODES_FEATURE (AOV) {
     /* Don't write AOV on texture cache miss, we'll try again when the texture exists. */
-    if (sd.runtime_flag & SR_CACHE_MISS) {
+    if (sd->runtime_flag & SR_CACHE_MISS) {
       return;
     }
 
@@ -41,15 +41,15 @@ ccl_device void svm_node_aov_color(KernelGlobals kg,
 
 template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
 ccl_device void svm_node_aov_value(KernelGlobals kg,
-                                   ccl_private const ShaderData &sd,
+                                   ccl_private ShaderData *sd,
                                    ConstIntegratorGenericState state,
-                                   ccl_private const float *ccl_restrict stack,
+                                   ccl_private float *ccl_restrict stack,
                                    const ccl_global SVMNodeAOVValue &ccl_restrict node,
                                    ccl_global float *render_buffer)
 {
   IF_KERNEL_NODES_FEATURE (AOV) {
     /* Don't write AOV on texture cache miss, we'll try again when the texture exists. */
-    if (sd.runtime_flag & SR_CACHE_MISS) {
+    if (sd->runtime_flag & SR_CACHE_MISS) {
       return;
     }
 

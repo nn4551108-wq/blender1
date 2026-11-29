@@ -104,7 +104,7 @@ class DedicatedTaskPool {
   void wait();   /* wait until all tasks are done */
   void cancel(); /* cancel all tasks, keep worker thread running */
 
-  bool canceled() const; /* for worker thread, test if canceled */
+  bool canceled(); /* for worker thread, test if canceled */
 
  protected:
   void num_decrease(const int done);

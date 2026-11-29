@@ -112,7 +112,7 @@ void HdCyclesPoints::PopulateWidths(HdSceneDelegate *sceneDelegate)
 
 void HdCyclesPoints::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
 {
-  const Scene &scene = *(Scene *)_geom->get_owner();
+  Scene *const scene = (Scene *)_geom->get_owner();
 
   const HdSceneIndexPrim prim = GetPrim(sceneDelegate, GetId());
   const HdPrimvarsSchema primvars = HdPrimvarsSchema::GetFromParent(prim.dataSource);

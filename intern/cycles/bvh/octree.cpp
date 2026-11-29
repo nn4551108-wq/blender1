@@ -103,7 +103,7 @@ bool Octree::should_split(std::shared_ptr<OctreeNode> &node) const
 /* Check if a interior mask grid intersects with a bounding box defined by `p_min` and `p_max`. */
 static bool vdb_voxel_intersect(const float3 p_min,
                                 const float3 p_max,
-                                const openvdb::BoolGrid::ConstPtr &grid,
+                                openvdb::BoolGrid::ConstPtr &grid,
                                 const openvdb::tools::FindActiveValues<openvdb::BoolTree> &find)
 {
   if (grid->empty()) {
@@ -183,7 +183,7 @@ static void fill_shader_input(device_vector<KernelShaderEvalInput> &d_input,
 
 /* Read back the volume density. */
 static void read_shader_output(const device_vector<float> &d_output,
-                               const Octree &octree,
+                               const Octree *octree,
                                const int num_channels,
                                const int resolution,
                                vector<Extrema<float>> &sigmas)
@@ -195,7 +195,7 @@ static void read_shader_output(const device_vector<float> &d_output,
     for (int z = r.cols().begin(); z < r.cols().end(); ++z) {
       for (int y = r.rows().begin(); y < r.rows().end(); ++y) {
         for (int x = r.pages().begin(); x < r.pages().end(); ++x) {
-          const int index = octree.flatten_index(x, y, z);
+          const int index = octree->flatten_index(x, y, z);
           sigmas[index].min = d_output_data[index * num_channels + 0];
           sigmas[index].max = d_output_data[index * num_channels + 1];
         }
@@ -204,13 +204,13 @@ static void read_shader_output(const device_vector<float> &d_output,
   });
 }
 
-void Octree::evaluate_volume_density(Device &device,
+void Octree::evaluate_volume_density(Device *device,
                                      Progress &progress,
 #ifdef WITH_OPENVDB
                                      openvdb::BoolGrid::ConstPtr &interior_mask,
 #endif
-                                     const Object &object,
-                                     const Shader &shader)
+                                     const Object *object,
+                                     const Shader *shader)
 {
   /* For heterogeneous volume, the grid resolution is 2^max_depth in each 3D dimension;
    * for homogeneous volume, only one grid is needed. */
@@ -240,51 +240,51 @@ void Octree::evaluate_volume_density(Device &device,
       num_channels,
       [&](device_vector<KernelShaderEvalInput> &d_input) {
 #ifdef WITH_OPENVDB
-        fill_shader_input(d_input, this, &object, &shader, interior_mask, resolution_);
+        fill_shader_input(d_input, this, object, shader, interior_mask, resolution_);
 #else
-        fill_shader_input(d_input, this, &object, &shader, resolution_);
+        fill_shader_input(d_input, this, object, shader, resolution_);
 #endif
         return size;
       },
-      [&](const device_vector<float> &d_output) {
-        read_shader_output(d_output, *this, num_channels, resolution_, sigmas_);
+      [&](device_vector<float> &d_output) {
+        read_shader_output(d_output, this, num_channels, resolution_, sigmas_);
       });
 }
 
-float Octree::volume_scale(const Object &object) const
+float Octree::volume_scale(const Object *object) const
 {
-  const Geometry &geom = *object.get_geometry();
-  if (geom.is_volume()) {
-    const Volume &volume = static_cast<const Volume &>(geom);
-    if (volume.get_object_space()) {
+  const Geometry *geom = object->get_geometry();
+  if (geom->is_volume()) {
+    const Volume *volume = static_cast<const Volume *>(geom);
+    if (volume->get_object_space()) {
       /* The density changes with object scale, we scale the density accordingly in the final
        * render. */
-      if (volume.transform_applied) {
+      if (volume->transform_applied) {
         const float3 unit = normalize(one_float3());
-        return 1.0f / len(transform_direction(&object.get_tfm(), unit));
+        return 1.0f / len(transform_direction(&object->get_tfm(), unit));
       }
     }
     else {
       /* The density does not change with object scale, we scale the node in the viewport to it's
        * true size. */
-      if (!volume.transform_applied) {
+      if (!volume->transform_applied) {
         const float3 unit = normalize(one_float3());
-        return len(transform_direction(&object.get_tfm(), unit));
+        return len(transform_direction(&object->get_tfm(), unit));
       }
     }
   }
   else {
     /* TODO(weizhen): use the maximal scale of all instances. */
-    if (!geom.transform_applied) {
+    if (!geom->transform_applied) {
       const float3 unit = normalize(one_float3());
-      return len(transform_direction(&object.get_tfm(), unit));
+      return len(transform_direction(&object->get_tfm(), unit));
     }
   }
 
   return 1.0f;
 }
 
-std::shared_ptr<OctreeInternalNode> Octree::make_internal(const std::shared_ptr<OctreeNode> &node)
+std::shared_ptr<OctreeInternalNode> Octree::make_internal(std::shared_ptr<OctreeNode> &node)
 {
   num_nodes_ += 8;
   auto internal = std::make_shared<OctreeInternalNode>(*node);
@@ -349,21 +349,21 @@ bool Octree::is_flattened() const
   return is_flattened_;
 }
 
-void Octree::build(Device &device,
+void Octree::build(Device *device,
                    Progress &progress,
 #ifdef WITH_OPENVDB
                    openvdb::BoolGrid::ConstPtr &interior_mask,
 #endif
-                   const Object &object,
-                   const Shader &shader)
+                   const Object *object,
+                   const Shader *shader)
 {
-  const char *name = object.get_asset_name().c_str();
+  const char *name = object->get_asset_name().c_str();
   progress.set_substatus(string_printf("Evaluating density for %s", name));
 
 #ifdef WITH_OPENVDB
   evaluate_volume_density(device, progress, interior_mask, object, shader);
 #else
-  evaluate_volume_density(&device, progress, &object, &shader);
+  evaluate_volume_density(device, progress, object, shader);
 #endif
   if (progress.get_cancel()) {
     return;

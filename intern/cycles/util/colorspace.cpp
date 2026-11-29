@@ -573,7 +573,7 @@ inline void processor_apply_pixels_rgba(const OCIO::Processor *processor,
 
     for (int64_t j = 0; j < num_rows; j++) {
       T *pixel = pixels + (row + j) * y_stride;
-      const float4 *float_pixel = float_pixels.data() + j * width;
+      float4 *float_pixel = float_pixels.data() + j * width;
       for (int64_t i = 0; i < width; i++, pixel += 4, float_pixel++) {
         float4 value = *float_pixel;
 
@@ -635,7 +635,7 @@ inline void processor_apply_pixels_grayscale(const OCIO::Processor *processor,
 
     for (int64_t j = 0; j < num_rows; j++) {
       T *pixel = pixels + (row + j) * y_stride;
-      const float *float_pixel = float_pixels.data() + j * width * 3;
+      float *float_pixel = float_pixels.data() + j * width * 3;
       for (int64_t i = 0; i < width; i++, pixel++, float_pixel += 3) {
         float f = average(make_float3(float_pixel[0], float_pixel[1], float_pixel[2]));
         if (compress_as_srgb) {
@@ -738,7 +738,7 @@ void ColorSpaceManager::init_fallback_config()
 }
 
 #ifdef WITH_OCIO
-static bool to_scene_linear_transform(const OCIO::ConstConfigRcPtr &config,
+static bool to_scene_linear_transform(OCIO::ConstConfigRcPtr &config,
                                       const char *colorspace,
                                       Transform &to_scene_linear)
 {
@@ -746,7 +746,7 @@ static bool to_scene_linear_transform(const OCIO::ConstConfigRcPtr &config,
   try {
     processor = config->getProcessor("scene_linear", colorspace);
   }
-  catch (const OCIO::Exception &) {
+  catch (OCIO::Exception &) {
     return false;
   }
 
@@ -831,7 +831,7 @@ Transform ColorSpaceManager::get_xyz_to_scene_linear_rgb()
   try {
     config = OCIO::GetCurrentConfig();
   }
-  catch (const OCIO::Exception &exception) {
+  catch (OCIO::Exception &exception) {
     LOG_WARNING << "OCIO config error: " << exception.what();
     return xyz_to_rgb;
   }

@@ -27,17 +27,17 @@ triangle_interpolate(const float u, const float v, const T f0, const T f1, const
 }
 
 /* Normal on triangle. */
-ccl_device_inline float3 triangle_normal(KernelGlobals kg, ccl_private ShaderData &sd)
+ccl_device_inline float3 triangle_normal(KernelGlobals kg, ccl_private ShaderData *sd)
 {
   /* load triangle vertices */
-  const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
-  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
+  const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
   const float3 v0 = kernel_data_fetch(tri_verts, position_offset + tri_vindex.x);
   const float3 v1 = kernel_data_fetch(tri_verts, position_offset + tri_vindex.y);
   const float3 v2 = kernel_data_fetch(tri_verts, position_offset + tri_vindex.z);
 
   /* return normal */
-  if (object_negative_scale_applied(sd.object_flag)) {
+  if (object_negative_scale_applied(sd->object_flag)) {
     return normalize(cross(v2 - v0, v1 - v0));
   }
   return normalize(cross(v1 - v0, v2 - v0));
@@ -45,10 +45,10 @@ ccl_device_inline float3 triangle_normal(KernelGlobals kg, ccl_private ShaderDat
 
 /* Face normal of undisplaced triangle, from vertex positions stored as attribute. */
 ccl_device_inline float3 triangle_face_normal_undisplaced(KernelGlobals kg,
-                                                          ccl_private const ShaderData &sd,
+                                                          ccl_private const ShaderData *sd,
                                                           const int position_attr_offset)
 {
-  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
+  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
   const float3 v0 = attribute_data_fetch<float3>(
       kg, ATTR_ELEMENT_VERTEX, position_attr_offset + tri_vindex.x);
   const float3 v1 = attribute_data_fetch<float3>(
@@ -56,7 +56,7 @@ ccl_device_inline float3 triangle_face_normal_undisplaced(KernelGlobals kg,
   const float3 v2 = attribute_data_fetch<float3>(
       kg, ATTR_ELEMENT_VERTEX, position_attr_offset + tri_vindex.z);
 
-  if (object_negative_scale_applied(sd.object_flag)) {
+  if (object_negative_scale_applied(sd->object_flag)) {
     return normalize(cross(v2 - v0, v1 - v0));
   }
   return normalize(cross(v1 - v0, v2 - v0));
@@ -68,9 +68,9 @@ ccl_device_inline void triangle_point_normal(KernelGlobals kg,
                                              const int prim,
                                              const float u,
                                              const float v,
-                                             ccl_private float3 &P,
-                                             ccl_private float3 &Ng,
-                                             ccl_private int &shader)
+                                             ccl_private float3 *P,
+                                             ccl_private float3 *Ng,
+                                             ccl_private int *shader)
 {
   /* load triangle vertices */
   const int position_offset = kernel_data_fetch(objects, object).position_offset;
@@ -81,18 +81,18 @@ ccl_device_inline void triangle_point_normal(KernelGlobals kg,
 
   /* compute point */
   const float w = 1.0f - u - v;
-  P = (w * v0 + u * v1 + v * v2);
+  *P = (w * v0 + u * v1 + v * v2);
   /* get object flags */
   const uint object_flag = kernel_data_fetch(object_flag, object);
   /* compute normal */
   if (object_negative_scale_applied(object_flag)) {
-    Ng = normalize(cross(v2 - v0, v1 - v0));
+    *Ng = normalize(cross(v2 - v0, v1 - v0));
   }
   else {
-    Ng = normalize(cross(v1 - v0, v2 - v0));
+    *Ng = normalize(cross(v1 - v0, v2 - v0));
   }
   /* shader */
-  shader = kernel_data_fetch(tri_shader, prim);
+  *shader = kernel_data_fetch(tri_shader, prim);
 }
 
 /* Triangle vertex locations */
@@ -112,23 +112,23 @@ ccl_device_inline void triangle_vertices(KernelGlobals kg,
 /* Triangle vertex locations and vertex normals */
 
 ccl_device_inline void triangle_vertices_and_normals(KernelGlobals kg,
-                                                     ccl_private const ShaderData &sd,
+                                                     ccl_private const ShaderData *sd,
                                                      float3 P[3],
                                                      float3 N[3])
 {
-  const int position_offset = kernel_data_fetch(objects, sd.object).position_offset;
-  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
+  const int position_offset = kernel_data_fetch(objects, sd->object).position_offset;
+  const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
   P[0] = kernel_data_fetch(tri_verts, position_offset + tri_vindex.x);
   P[1] = kernel_data_fetch(tri_verts, position_offset + tri_vindex.y);
   P[2] = kernel_data_fetch(tri_verts, position_offset + tri_vindex.z);
 
-  const int normal_offset = kernel_data_fetch(objects, sd.object).mesh_volume.normal_offset;
+  const int normal_offset = kernel_data_fetch(objects, sd->object).mesh_volume.normal_offset;
   int i0, i1, i2;
 
-  if (sd.object_flag & SD_OBJECT_HAS_CORNER_NORMALS) {
-    i0 = sd.prim * 3 + 0;
-    i1 = sd.prim * 3 + 1;
-    i2 = sd.prim * 3 + 2;
+  if (sd->object_flag & SD_OBJECT_HAS_CORNER_NORMALS) {
+    i0 = sd->prim * 3 + 0;
+    i1 = sd->prim * 3 + 1;
+    i2 = sd->prim * 3 + 2;
   }
   else {
     i0 = tri_vindex.x;
@@ -209,18 +209,18 @@ ccl_device_inline float3 triangle_smooth_normal(KernelGlobals kg,
  * space interpolation as assumed by normal map baking exactly. An exact match avoids
  * discontinuities across UV seams.*/
 ccl_device_inline float3 triangle_smooth_normal_unnormalized_object_space(
-    KernelGlobals kg, ccl_private const ShaderData &sd)
+    KernelGlobals kg, ccl_private const ShaderData *sd)
 {
-  const int normal_offset = kernel_data_fetch(objects, sd.object).mesh_volume.normal_offset;
+  const int normal_offset = kernel_data_fetch(objects, sd->object).mesh_volume.normal_offset;
   int i0, i1, i2;
 
-  if (sd.object_flag & SD_OBJECT_HAS_CORNER_NORMALS) {
-    i0 = sd.prim * 3 + 0;
-    i1 = sd.prim * 3 + 1;
-    i2 = sd.prim * 3 + 2;
+  if (sd->object_flag & SD_OBJECT_HAS_CORNER_NORMALS) {
+    i0 = sd->prim * 3 + 0;
+    i1 = sd->prim * 3 + 1;
+    i2 = sd->prim * 3 + 2;
   }
   else {
-    const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
+    const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
     i0 = tri_vindex.x;
     i1 = tri_vindex.y;
     i2 = tri_vindex.z;
@@ -229,14 +229,14 @@ ccl_device_inline float3 triangle_smooth_normal_unnormalized_object_space(
   float3 n[3];
   attribute_data_fetch_normals(kg, normal_offset, i0, i1, i2, n);
 
-  if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
-    object_inverse_normal_transform(kg, sd, n[0]);
-    object_inverse_normal_transform(kg, sd, n[1]);
-    object_inverse_normal_transform(kg, sd, n[2]);
+  if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+    object_inverse_normal_transform(kg, sd, &n[0]);
+    object_inverse_normal_transform(kg, sd, &n[1]);
+    object_inverse_normal_transform(kg, sd, &n[2]);
   }
 
-  const float3 N = safe_normalize(triangle_interpolate(sd.u, sd.v, n[0], n[1], n[2]));
-  return is_zero(N) ? sd.Ng : N;
+  const float3 N = safe_normalize(triangle_interpolate(sd->u, sd->v, n[0], n[1], n[2]));
+  return is_zero(N) ? sd->Ng : N;
 }
 
 /* Ray differentials on triangle */
@@ -244,8 +244,8 @@ ccl_device_inline float3 triangle_smooth_normal_unnormalized_object_space(
 ccl_device_inline void triangle_dPdudv(KernelGlobals kg,
                                        const int object,
                                        const int prim,
-                                       ccl_private float3 &dPdu,
-                                       ccl_private float3 &dPdv)
+                                       ccl_private float3 *dPdu,
+                                       ccl_private float3 *dPdv)
 {
   /* fetch triangle vertex coordinates */
   const int position_offset = kernel_data_fetch(objects, object).position_offset;
@@ -255,8 +255,8 @@ ccl_device_inline void triangle_dPdudv(KernelGlobals kg,
   const float3 p2 = kernel_data_fetch(tri_verts, position_offset + tri_vindex.z);
 
   /* compute derivatives of P w.r.t. uv */
-  dPdu = (p1 - p0);
-  dPdv = (p2 - p0);
+  *dPdu = (p1 - p0);
+  *dPdv = (p2 - p0);
 }
 
 /* Partial derivative of f w.r.t. x, namely ∂f/∂x.
@@ -292,7 +292,7 @@ ccl_device_inline T triangle_attribute_dfdy(const ccl_private differential &du,
  * (float, float3, etc.) or a dual type (dual1, dual3, etc.) to include derivatives. */
 template<typename T>
 ccl_device T triangle_attribute(KernelGlobals kg,
-                                const ccl_private ShaderData &sd,
+                                const ccl_private ShaderData *sd,
                                 const AttributeDescriptor desc)
 {
   using BaseT = dual_base_t<T>;
@@ -301,14 +301,14 @@ ccl_device T triangle_attribute(KernelGlobals kg,
     int i0, i1, i2;
 
     if (desc.element & ATTR_ELEMENT_VERTEX) {
-      const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd.prim);
+      const uint3 tri_vindex = kernel_data_fetch(tri_vindex, sd->prim);
       i0 = tri_vindex.x;
       i1 = tri_vindex.y;
       i2 = tri_vindex.z;
     }
     else {
       /* Corner attributes. */
-      const int tri = sd.prim * 3;
+      const int tri = sd->prim * 3;
       i0 = tri + 0;
       i1 = tri + 1;
       i2 = tri + 2;
@@ -319,20 +319,20 @@ ccl_device T triangle_attribute(KernelGlobals kg,
 
     if constexpr (is_dual_v<T>) {
       T result;
-      result.val = triangle_interpolate(sd.u, sd.v, f[0], f[1], f[2]);
+      result.val = triangle_interpolate(sd->u, sd->v, f[0], f[1], f[2]);
 #ifdef __RAY_DIFFERENTIALS__
-      result.dx = triangle_attribute_dfdx(sd.du, sd.dv, f[0], f[1], f[2]);
-      result.dy = triangle_attribute_dfdy(sd.du, sd.dv, f[0], f[1], f[2]);
+      result.dx = triangle_attribute_dfdx(sd->du, sd->dv, f[0], f[1], f[2]);
+      result.dy = triangle_attribute_dfdy(sd->du, sd->dv, f[0], f[1], f[2]);
 #endif
       return result;
     }
     else {
-      return triangle_interpolate(sd.u, sd.v, f[0], f[1], f[2]);
+      return triangle_interpolate(sd->u, sd->v, f[0], f[1], f[2]);
     }
   }
 
   if (desc.element & ATTR_ELEMENT_FACE) {
-    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd.prim));
+    return T(attribute_data_fetch<BaseT>(kg, desc.element, desc.offset + sd->prim));
   }
   return make_zero<T>();
 }

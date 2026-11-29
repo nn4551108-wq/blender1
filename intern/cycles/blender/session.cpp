@@ -141,7 +141,7 @@ void BlenderSession::create_session()
   sync = make_unique<BlenderSync>(
       b_engine, *b_data, *b_scene, scene, !background, use_developer_ui, session->progress);
   if (b_v3d) {
-    sync->sync_view(b_depsgraph, b_v3d, *b_rv3d, width, height);
+    sync->sync_view(b_depsgraph, b_v3d, b_rv3d, width, height);
   }
   else {
     sync->sync_camera(*b_render, width, height, "");
@@ -149,7 +149,7 @@ void BlenderSession::create_session()
 
   /* set buffer parameters */
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, *scene->camera, width, height);
+      b_v3d, b_rv3d, scene->camera, width, height);
   session->reset(session_params, buffer_params);
 
   /* Viewport and preview (as in, material preview) does not do tiled rendering, so can inform
@@ -240,7 +240,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
   sync->sync_camera(*b_render, width, height, "");
 
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      nullptr, nullptr, *scene->camera, width, height);
+      nullptr, nullptr, scene->camera, width, height);
   session->reset(session_params, buffer_params);
 
   /* reset time */
@@ -281,7 +281,7 @@ static void add_cryptomatte_layer(blender::RenderResult &b_rr, string name, stri
   render_add_metadata(b_rr, prefix + "manifest", manifest);
 }
 
-void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string &view_layer_name)
+void BlenderSession::stamp_view_layer_metadata(Scene *scene, const string &view_layer_name)
 {
   blender::RenderResult *b_rr = RE_engine_get_result(&b_engine);
   const string prefix = "cycles." + view_layer_name + ".";
@@ -302,20 +302,20 @@ void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string 
 #endif
 
   /* Write cryptomatte metadata. */
-  if (scene.film->get_cryptomatte_passes() & CRYPT_OBJECT) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_OBJECT) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoObject",
-                          scene.object_manager->get_cryptomatte_objects(scene));
+                          scene->object_manager->get_cryptomatte_objects(scene));
   }
-  if (scene.film->get_cryptomatte_passes() & CRYPT_MATERIAL) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_MATERIAL) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoMaterial",
-                          scene.shader_manager->get_cryptomatte_materials(scene));
+                          scene->shader_manager->get_cryptomatte_materials(scene));
   }
-  if (scene.film->get_cryptomatte_passes() & CRYPT_ASSET) {
+  if (scene->film->get_cryptomatte_passes() & CRYPT_ASSET) {
     add_cryptomatte_layer(*b_rr,
                           view_layer_name + ".CryptoAsset",
-                          scene.object_manager->get_cryptomatte_assets(scene));
+                          scene->object_manager->get_cryptomatte_assets(scene));
   }
 
   /* Store synchronization and bare-render times. */
@@ -347,18 +347,18 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
 
   session->full_buffer_written_cb = [&](string_view filename) { full_buffer_written(filename); };
 
-  const blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(b_depsgraph);
+  blender::ViewLayer &b_view_layer = *DEG_get_evaluated_view_layer(b_depsgraph);
 
   /* get buffer parameters */
   const SessionParams session_params = BlenderSync::get_session_params(
       b_engine, b_userpref, *b_scene, background, pixelsize);
   BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, *scene->camera, width, height);
+      b_v3d, b_rv3d, scene->camera, width, height);
 
   /* temporary render result to find needed passes and views */
-  blender::RenderResult &b_rr = *RE_engine_begin_result(
+  blender::RenderResult *b_rr = RE_engine_begin_result(
       &b_engine, 0, 0, 1, 1, b_view_layer.name, nullptr);
-  const blender::RenderLayer &b_rlay = *b_rr.layers.first();
+  blender::RenderLayer *b_rlay = b_rr->layers.first();
 
   {
     const thread_scoped_lock lock(draw_state_.mutex);
@@ -369,11 +369,11 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   }
 
   /* Compute render passes and film settings. */
-  sync->sync_render_passes(b_rlay, b_view_layer);
+  sync->sync_render_passes(*b_rlay, b_view_layer);
 
-  const int num_views = b_rr.views.count();
+  const int num_views = b_rr->views.count();
 
-  for (const auto [view_index, b_view] : b_rr.views.enumerate()) {
+  for (const auto [view_index, b_view] : b_rr->views.enumerate()) {
     b_rview_name = b_view.name;
 
     buffer_params.layer = b_view_layer.name;
@@ -448,7 +448,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
 
     if ((b_engine.flag & blender::RE_ENGINE_PREVIEW) == 0 && background && print_render_stats) {
       RenderStats stats;
-      session->collect_statistics(stats);
+      session->collect_statistics(&stats);
       printf("Render statistics:\n%s\n", stats.full_report().c_str());
     }
 
@@ -458,10 +458,10 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
   }
 
   /* add metadata */
-  stamp_view_layer_metadata(*scene, b_rlay_name);
+  stamp_view_layer_metadata(scene, b_rlay_name);
 
   /* free result without merging */
-  RE_engine_end_result(&b_engine, &b_rr, true, false, false);
+  RE_engine_end_result(&b_engine, b_rr, true, false, false);
 
   /* When tiled rendering is used there will be no "write" done for the tile. Forcefully clear
    * highlighted tiles now, so that the highlight will be removed while processing full frame
@@ -520,10 +520,10 @@ void BlenderSession::render_frame_finish()
   full_buffer_files_.clear();
 }
 
-static bool bake_setup_pass(Scene &scene, const string &bake_type, const int bake_filter)
+static bool bake_setup_pass(Scene *scene, const string &bake_type, const int bake_filter)
 {
-  Integrator *integrator = scene.integrator;
-  Film *film = scene.film;
+  Integrator *integrator = scene->integrator;
+  Film *film = scene->film;
 
   const bool filter_direct = (bake_filter & blender::R_BAKE_PASS_FILTER_DIRECT) != 0;
   const bool filter_indirect = (bake_filter & blender::R_BAKE_PASS_FILTER_INDIRECT) != 0;
@@ -646,10 +646,10 @@ static bool bake_setup_pass(Scene &scene, const string &bake_type, const int bak
   }
 
   /* Create pass. */
-  Pass &pass = *scene.create_node<Pass>();
-  pass.set_name(ustring("Combined"));
-  pass.set_type(type);
-  pass.set_include_albedo(include_albedo);
+  Pass *pass = scene->create_node<Pass>();
+  pass->set_name(ustring("Combined"));
+  pass->set_type(type);
+  pass->set_include_albedo(include_albedo);
 
   /* Disable direct indirect light for performance when not needed. */
   integrator->set_use_direct_light(use_direct_light);
@@ -679,7 +679,7 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
       b_engine, b_userpref, *b_scene, background, pixelsize);
 
   /* Initialize bake manager, before we load the baking kernels. */
-  scene->bake_manager->set_baking(*scene, true);
+  scene->bake_manager->set_baking(scene, true);
 
   session->set_display_driver(nullptr);
   session->set_output_driver(make_unique<BlenderOutputDriver>(b_engine));
@@ -699,12 +699,12 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
 
   /* Save the current state of the denoiser, as it might be disabled by the pass configuration
    * (for passed which do not support denoising). */
-  Integrator &integrator = *scene->integrator;
-  const bool was_denoiser_enabled = integrator.get_use_denoise();
+  Integrator *integrator = scene->integrator;
+  const bool was_denoiser_enabled = integrator->get_use_denoise();
 
   /* Add render pass that we want to bake, and name it Combined so that it is
    * used as that on the Blender side. */
-  if (!bake_setup_pass(*scene, bake_type, bake_filter)) {
+  if (!bake_setup_pass(scene, bake_type, bake_filter)) {
     session->cancel(true);
   }
 
@@ -763,7 +763,7 @@ void BlenderSession::bake(blender::Depsgraph &b_depsgraph_,
 
   /* Restore the state of denoiser to before it was possibly disabled by the pass, so that the
    * next baking pass can use the original value. */
-  integrator.set_use_denoise(was_denoiser_enabled);
+  integrator->set_use_denoise(was_denoiser_enabled);
 }
 
 void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
@@ -819,7 +819,7 @@ void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
                   session_params.denoise_device);
 
   if (b_rv3d) {
-    sync->sync_view(b_depsgraph, b_v3d, *b_rv3d, width, height);
+    sync->sync_view(b_depsgraph, b_v3d, b_rv3d, width, height);
   }
   else {
     sync->sync_camera(*b_render, width, height, "");
@@ -827,7 +827,7 @@ void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
 
   /* get buffer parameters */
   const BufferParams buffer_params = BlenderSync::get_buffer_params(
-      b_v3d, b_rv3d, *scene->camera, width, height);
+      b_v3d, b_rv3d, scene->camera, width, height);
 
   /* reset if needed */
   if (scene->need_reset()) {
@@ -860,7 +860,7 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
 
   const int pass_index = space_image.iuser.pass;
   if (pass_index != draw_state_.last_pass_index) {
-    const blender::RenderPass *b_display_pass = RE_engine_pass_by_index_get(
+    blender::RenderPass *b_display_pass = RE_engine_pass_by_index_get(
         &b_engine, b_rlay_name.c_str(), pass_index);
     if (!b_display_pass) {
       /* Fall back to displaying the first pass, like image editor drawing does too. */
@@ -870,21 +870,21 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
       return;
     }
 
-    Scene &scene = *session->scene.get();
+    Scene *scene = session->scene.get();
 
     /* Only try to lock, so the user interface stays responsive while
      * the session thread holds the mutex. */
-    const thread_scoped_lock lock(scene.mutex, std::try_to_lock);
+    const thread_scoped_lock lock(scene->mutex, std::try_to_lock);
     if (!lock) {
       return;
     }
 
-    const Pass *pass = Pass::find(scene.passes, b_display_pass->name);
+    const Pass *pass = Pass::find(scene->passes, b_display_pass->name);
     if (!pass) {
       return;
     }
 
-    scene.film->set_display_pass(pass->get_type());
+    scene->film->set_display_pass(pass->get_type());
 
     draw_state_.last_pass_index = pass_index;
   }
@@ -947,7 +947,7 @@ void BlenderSession::view_draw(const int w, const int h)
     else {
       /* update camera from 3d view */
 
-      sync->sync_view(b_depsgraph, b_v3d, *b_rv3d, width, height);
+      sync->sync_view(b_depsgraph, b_v3d, b_rv3d, width, height);
 
       if (scene->camera->is_modified()) {
         reset = true;
@@ -961,7 +961,7 @@ void BlenderSession::view_draw(const int w, const int h)
       const SessionParams session_params = BlenderSync::get_session_params(
           b_engine, b_userpref, *b_scene, background, pixelsize);
       const BufferParams buffer_params = BlenderSync::get_buffer_params(
-          b_v3d, b_rv3d, *scene->camera, width, height);
+          b_v3d, b_rv3d, scene->camera, width, height);
       if (view_paused == false) {
         session->reset(session_params, buffer_params);
         start_resize_time = 0.0;
@@ -979,12 +979,12 @@ void BlenderSession::view_draw(const int w, const int h)
   session->draw();
 }
 
-void BlenderSession::get_status(string &status, string &substatus) const
+void BlenderSession::get_status(string &status, string &substatus)
 {
   session->progress.get_status(status, substatus);
 }
 
-void BlenderSession::get_progress(double &progress, double &total_time, double &render_time) const
+void BlenderSession::get_progress(double &progress, double &total_time, double &render_time)
 {
   session->progress.get_time(total_time, render_time);
   progress = session->progress.get_progress();

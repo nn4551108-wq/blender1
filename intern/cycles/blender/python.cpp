@@ -246,13 +246,13 @@ static PyObject *render_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
-  blender::Depsgraph &b_depsgraph = *static_cast<blender::Depsgraph *>(
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
+  blender::Depsgraph *b_depsgraph = static_cast<blender::Depsgraph *>(
       PyLong_AsVoidPtr(pydepsgraph));
 
   /* Allow Blender to execute other Python scripts. */
   Py_BEGIN_ALLOW_THREADS;
-  session.render(b_depsgraph);
+  session->render(*b_depsgraph);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -266,11 +266,11 @@ static PyObject *render_frame_finish_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
 
   /* Allow Blender to execute other Python scripts. */
   Py_BEGIN_ALLOW_THREADS;
-  session.render_frame_finish();
+  session->render_frame_finish();
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -296,17 +296,17 @@ static PyObject *draw_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(py_session);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(py_session);
 
-  blender::ID &b_screen = *(blender::ID *)PyLong_AsVoidPtr(py_screen);
+  blender::ID *b_screen = (blender::ID *)PyLong_AsVoidPtr(py_screen);
 
-  blender::SpaceImage &b_space_image = *static_cast<blender::SpaceImage *>(
+  blender::SpaceImage *b_space_image = static_cast<blender::SpaceImage *>(
       pylong_as_voidptr_typesafe(py_space_image));
 
   /* Release GIL, this is required because draw() can indirectly cause
    * a Python render_stats handler to be run, which can deadlock otherwise. */
   Py_BEGIN_ALLOW_THREADS;
-  session.draw(blender::id_cast<blender::bScreen &>(b_screen), b_space_image);
+  session->draw(blender::id_cast<blender::bScreen &>(*b_screen), *b_space_image);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -342,14 +342,14 @@ static PyObject *bake_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
 
-  blender::Depsgraph &b_depsgraph = *static_cast<blender::Depsgraph *>(
+  blender::Depsgraph *b_depsgraph = static_cast<blender::Depsgraph *>(
       PyLong_AsVoidPtr(pydepsgraph));
-  blender::Object &b_object = *static_cast<blender::Object *>(PyLong_AsVoidPtr(pyobject));
+  blender::Object *b_object = static_cast<blender::Object *>(PyLong_AsVoidPtr(pyobject));
 
   Py_BEGIN_ALLOW_THREADS;
-  session.bake(b_depsgraph, b_object, pass_type, pass_filter, width, height);
+  session->bake(*b_depsgraph, *b_object, pass_type, pass_filter, width, height);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -399,9 +399,9 @@ static PyObject *view_pause_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
   Py_BEGIN_ALLOW_THREADS;
-  session.view_pause(pause);
+  session->view_pause(pause);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -424,14 +424,14 @@ static PyObject *reset_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
 
-  blender::Main &b_data = *static_cast<blender::Main *>(PyLong_AsVoidPtr(pydata));
-  blender::Depsgraph &b_depsgraph = *static_cast<blender::Depsgraph *>(
+  blender::Main *b_data = static_cast<blender::Main *>(PyLong_AsVoidPtr(pydata));
+  blender::Depsgraph *b_depsgraph = static_cast<blender::Depsgraph *>(
       PyLong_AsVoidPtr(pydepsgraph));
 
   Py_BEGIN_ALLOW_THREADS;
-  session.reset_session(b_data, b_depsgraph);
+  session->reset_session(*b_data, *b_depsgraph);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -451,13 +451,13 @@ static PyObject *sync_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  BlenderSession &session = *(BlenderSession *)PyLong_AsVoidPtr(pysession);
+  BlenderSession *session = (BlenderSession *)PyLong_AsVoidPtr(pysession);
 
-  blender::Depsgraph &b_depsgraph = *static_cast<blender::Depsgraph *>(
+  blender::Depsgraph *b_depsgraph = static_cast<blender::Depsgraph *>(
       PyLong_AsVoidPtr(pydepsgraph));
 
   Py_BEGIN_ALLOW_THREADS;
-  session.synchronize(b_depsgraph);
+  session->synchronize(*b_depsgraph);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -623,20 +623,20 @@ static PyObject *denoise_func(PyObject * /*self*/, PyObject *args, PyObject *key
   }
 
   /* Get device specification from preferences and scene. */
-  blender::UserDef &b_preferences = *static_cast<blender::UserDef *>(
+  blender::UserDef *b_preferences = static_cast<blender::UserDef *>(
       PyLong_AsVoidPtr(pypreferences));
-  blender::Scene &b_scene = *static_cast<blender::Scene *>(PyLong_AsVoidPtr(pyscene));
+  blender::Scene *b_scene = static_cast<blender::Scene *>(PyLong_AsVoidPtr(pyscene));
 
   DeviceInfo preferences_device;
   const DeviceInfo pathtrace_device = blender_device_info(
-      b_preferences, b_scene, true, true, preferences_device);
+      *b_preferences, *b_scene, true, true, preferences_device);
 
   /* Get denoising parameters from view layer. */
   blender::ViewLayer *b_view_layer = static_cast<blender::ViewLayer *>(
       PyLong_AsVoidPtr(pyviewlayer));
 
   DenoiseParams params = BlenderSync::get_denoise_params(
-      b_scene, b_view_layer, true, preferences_device);
+      *b_scene, b_view_layer, true, preferences_device);
   params.use = true;
 
   /* Parse file paths list. */
@@ -732,9 +732,9 @@ static PyObject *debug_flags_update_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  blender::Scene &b_scene = *static_cast<blender::Scene *>(PyLong_AsVoidPtr(pyscene));
+  blender::Scene *b_scene = static_cast<blender::Scene *>(PyLong_AsVoidPtr(pyscene));
 
-  debug_flags_sync_from_scene(b_scene);
+  debug_flags_sync_from_scene(*b_scene);
 
   debug_flags_set = true;
 

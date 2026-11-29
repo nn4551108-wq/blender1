@@ -241,7 +241,7 @@ ccl_device_forceinline bool bvh_shadow_all_anyhit_filter(
 
     constexpr uint max_record_hits = INTEGRATOR_SHADOW_ISECT_SIZE;
     if (num_recorded_hits <= max_record_hits || isect.t < payload.max_record_isect_t) {
-      integrator_state_write_shadow_isect(state, isect, payload.record_isect_index);
+      integrator_state_write_shadow_isect(state, &isect, payload.record_isect_index);
 
       if (num_recorded_hits >= max_record_hits) {
         /* If the maximum number of hits is reached, find the furthest intersection to replace it

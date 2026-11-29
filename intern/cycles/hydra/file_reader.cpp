@@ -39,7 +39,7 @@ HDCYCLES_NAMESPACE_OPEN_SCOPE
 /* Dummy task whose only purpose is to provide render tag tokens to the render index. */
 class DummyHdTask : public HdTask {
  public:
-  DummyHdTask(const HdSceneDelegate * /*delegate*/, const SdfPath &id)
+  DummyHdTask(HdSceneDelegate * /*delegate*/, const SdfPath &id)
       : HdTask(id), tags({HdRenderTagTokens->geometry, HdRenderTagTokens->render})
   {
   }
@@ -148,8 +148,8 @@ void HdCyclesFileReader::read(Session *session, const char *filepath, const bool
       if (prim.IsA<UsdGeomCamera>()) {
         HdSprim *sprim = render_index->GetSprim(HdPrimTypeTokens->camera, prim.GetPath());
         if (sprim) {
-          const HdCyclesCamera &camera = *dynamic_cast<HdCyclesCamera *>(sprim);
-          camera.ApplyCameraSettings(render_delegate.GetRenderParam(), *session->scene->camera);
+          HdCyclesCamera *camera = dynamic_cast<HdCyclesCamera *>(sprim);
+          camera->ApplyCameraSettings(render_delegate.GetRenderParam(), session->scene->camera);
           break;
         }
       }

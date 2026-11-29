@@ -28,7 +28,7 @@ CCL_NAMESPACE_BEGIN
 
 template<typename Float3Type>
 ccl_device_inline Float3Type volume_normalized_position(KernelGlobals kg,
-                                                        const ccl_private ShaderData &sd,
+                                                        const ccl_private ShaderData *sd,
                                                         Float3Type P)
 {
   const AttributeDescriptor desc = find_attribute(kg, sd, ATTR_STD_GENERATED_TRANSFORM);

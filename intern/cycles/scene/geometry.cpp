@@ -47,7 +47,7 @@ NODE_ABSTRACT_DEFINE(Geometry)
 }
 
 Geometry::Geometry(const NodeType &node_type, const Type type)
-    : Node(node_type), geometry_type(type), attributes(*this, ATTR_PRIM_GEOMETRY)
+    : Node(node_type), geometry_type(type), attributes(this, ATTR_PRIM_GEOMETRY)
 {
   need_update_rebuild = false;
   need_update_bvh_for_offset = false;
@@ -89,22 +89,22 @@ span<const packed_float3> Geometry::get_position() const
 
 span<packed_float3> Geometry::get_position_for_write()
 {
-  Attribute &attr = *attributes.add(ATTR_STD_POSITION);
-  attr.modified = true;
+  Attribute *attr = attributes.add(ATTR_STD_POSITION);
+  attr->modified = true;
   tag_modified();
-  return attr.data_span_for_write<packed_float3>();
+  return attr->data_span_for_write<packed_float3>();
 }
 
 void Geometry::tag_position_modified()
 {
-  Attribute &attr = *attributes.add(ATTR_STD_POSITION);
-  attr.modified = true;
+  Attribute *attr = attributes.add(ATTR_STD_POSITION);
+  attr->modified = true;
   tag_modified();
 }
 
 bool Geometry::position_is_modified() const
 {
-  const Attribute *attr = attributes.find(ATTR_STD_POSITION);
+  Attribute *attr = attributes.find(ATTR_STD_POSITION);
   return (attr) ? attr->modified : false;
 }
 
@@ -116,22 +116,22 @@ span<const float> Geometry::get_radius() const
 
 span<float> Geometry::get_radius_for_write()
 {
-  Attribute &attr = *attributes.add(ATTR_STD_RADIUS);
-  attr.modified = true;
+  Attribute *attr = attributes.add(ATTR_STD_RADIUS);
+  attr->modified = true;
   tag_modified();
-  return attr.data_span_for_write<float>();
+  return attr->data_span_for_write<float>();
 }
 
 void Geometry::tag_radius_modified()
 {
-  Attribute &attr = *attributes.add(ATTR_STD_RADIUS);
-  attr.modified = true;
+  Attribute *attr = attributes.add(ATTR_STD_RADIUS);
+  attr->modified = true;
   tag_modified();
 }
 
 bool Geometry::radius_is_modified() const
 {
-  const Attribute *attr = attributes.find(ATTR_STD_RADIUS);
+  Attribute *attr = attributes.find(ATTR_STD_RADIUS);
   return (attr) ? attr->modified : false;
 }
 
@@ -184,8 +184,8 @@ bool Geometry::is_instanced() const
 bool Geometry::has_true_displacement() const
 {
   for (Node *node : used_shaders) {
-    const Shader &shader = *static_cast<Shader *>(node);
-    if (shader.has_displacement && shader.get_displacement_method() != DISPLACE_BUMP) {
+    Shader *shader = static_cast<Shader *>(node);
+    if (shader->has_displacement && shader->get_displacement_method() != DISPLACE_BUMP) {
       return true;
     }
   }
@@ -202,23 +202,23 @@ bool Geometry::has_motion_blur() const
   return attr_P && attr_P->has_motion();
 }
 
-void Geometry::tag_update(Scene &scene, bool rebuild)
+void Geometry::tag_update(Scene *scene, bool rebuild)
 {
   if (rebuild) {
     need_update_rebuild = true;
-    scene.light_manager->tag_update(&scene, LightManager::MESH_NEED_REBUILD);
+    scene->light_manager->tag_update(scene, LightManager::MESH_NEED_REBUILD);
   }
   else {
     for (Node *node : used_shaders) {
-      const Shader &shader = *static_cast<Shader *>(node);
-      if (shader.emission_sampling != EMISSION_SAMPLING_NONE) {
-        scene.light_manager->tag_update(&scene, LightManager::EMISSIVE_MESH_MODIFIED);
+      Shader *shader = static_cast<Shader *>(node);
+      if (shader->emission_sampling != EMISSION_SAMPLING_NONE) {
+        scene->light_manager->tag_update(scene, LightManager::EMISSIVE_MESH_MODIFIED);
         break;
       }
     }
   }
 
-  scene.geometry_manager->tag_update(scene, GeometryManager::GEOMETRY_MODIFIED);
+  scene->geometry_manager->tag_update(scene, GeometryManager::GEOMETRY_MODIFIED);
 }
 
 /* Geometry Manager */
@@ -231,14 +231,14 @@ GeometryManager::GeometryManager()
 
 GeometryManager::~GeometryManager() = default;
 
-void GeometryManager::update_interactive_motion(Scene &scene)
+void GeometryManager::update_interactive_motion(Scene *scene)
 {
   bool update = false;
 
-  parallel_for(blocked_range<size_t>(0, scene.geometry.size(), 32),
+  parallel_for(blocked_range<size_t>(0, scene->geometry.size(), 32),
                [&](const blocked_range<size_t> &r) {
                  for (size_t i = r.begin(); i != r.end(); i++) {
-                   Geometry *geom = scene.geometry[i];
+                   Geometry *geom = scene->geometry[i];
 
                    Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
                    if (attr_P == nullptr || !attr_P->has_motion()) {
@@ -271,10 +271,10 @@ void GeometryManager::update_interactive_motion(Scene &scene)
   }
 }
 
-void GeometryManager::update_osl_globals(Device &device, Scene &scene)
+void GeometryManager::update_osl_globals(Device *device, Scene *scene)
 {
 #ifdef WITH_OSL
-  OSLGlobals *og = device.get_cpu_osl_memory();
+  OSLGlobals *og = device->get_cpu_osl_memory();
   if (og == nullptr) {
     /* Can happen when rendering with multiple GPUs, but no CPU (in which case the name maps filled
      * below are not used anyway) */
@@ -284,11 +284,11 @@ void GeometryManager::update_osl_globals(Device &device, Scene &scene)
   og->object_name_map.clear();
   og->object_names.clear();
 
-  for (size_t i = 0; i < scene.objects.size(); i++) {
+  for (size_t i = 0; i < scene->objects.size(); i++) {
     /* set object name to object index map */
-    const Object &object = *scene.objects[i];
-    og->object_name_map[object.name] = i;
-    og->object_names.push_back(object.name);
+    Object *object = scene->objects[i];
+    og->object_name_map[object->name] = i;
+    og->object_names.push_back(object->name);
   }
 #else
   (void)device;
@@ -375,7 +375,7 @@ static void update_attribute_realloc_flags(uint32_t &device_update_flags,
   }
 }
 
-void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
+void GeometryManager::geom_calc_offset(Scene *scene, BVHLayout bvh_layout)
 {
   size_t tri_size = 0;
 
@@ -387,48 +387,48 @@ void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
   size_t face_size = 0;
   size_t corner_size = 0;
 
-  for (Geometry *geom : scene.geometry) {
+  for (Geometry *geom : scene->geometry) {
     bool prim_offset_changed = false;
 
     if (geom->is_mesh() || geom->is_volume()) {
-      Mesh &mesh = *static_cast<Mesh *>(geom);
+      Mesh *mesh = static_cast<Mesh *>(geom);
 
-      prim_offset_changed = (mesh.prim_offset != tri_size);
+      prim_offset_changed = (mesh->prim_offset != tri_size);
 
-      mesh.prim_offset = tri_size;
+      mesh->prim_offset = tri_size;
 
-      mesh.face_offset = face_size;
-      mesh.corner_offset = corner_size;
+      mesh->face_offset = face_size;
+      mesh->corner_offset = corner_size;
 
-      tri_size += mesh.num_triangles();
+      tri_size += mesh->num_triangles();
 
-      face_size += mesh.get_num_subd_faces();
-      corner_size += mesh.subd_face_corners.size();
+      face_size += mesh->get_num_subd_faces();
+      corner_size += mesh->subd_face_corners.size();
     }
     else if (geom->is_hair()) {
-      Hair &hair = *static_cast<Hair *>(geom);
+      Hair *hair = static_cast<Hair *>(geom);
 
-      prim_offset_changed = (hair.curve_segment_offset != curve_segment_size);
-      hair.curve_segment_offset = curve_segment_size;
-      hair.prim_offset = curve_size;
+      prim_offset_changed = (hair->curve_segment_offset != curve_segment_size);
+      hair->curve_segment_offset = curve_segment_size;
+      hair->prim_offset = curve_size;
 
-      curve_size += hair.num_curves();
-      curve_segment_size += hair.num_segments();
+      curve_size += hair->num_curves();
+      curve_segment_size += hair->num_segments();
     }
     else if (geom->is_pointcloud()) {
-      PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+      PointCloud *pointcloud = static_cast<PointCloud *>(geom);
 
-      prim_offset_changed = (pointcloud.prim_offset != point_size);
+      prim_offset_changed = (pointcloud->prim_offset != point_size);
 
       /* Changing Render As on point cloud is likely to change its underlying BVH type (i.e. Render
        * As Points uses hardware-accelerated point primitives, and Render As GSplats uses custom
        * primitives). */
-      if (pointcloud.render_as_is_modified()) {
+      if (pointcloud->render_as_is_modified()) {
         geom->need_update_rebuild = true;
       }
 
-      pointcloud.prim_offset = point_size;
-      point_size += pointcloud.num_points();
+      pointcloud->prim_offset = point_size;
+      point_size += pointcloud->num_points();
     }
 
     if (prim_offset_changed) {
@@ -440,14 +440,14 @@ void GeometryManager::geom_calc_offset(Scene &scene, BVHLayout bvh_layout) const
                                        ((bvh_layout == BVH_LAYOUT_METAL ||
                                          bvh_layout == BVH_LAYOUT_MULTI_METAL ||
                                          bvh_layout == BVH_LAYOUT_MULTI_METAL_EMBREE) &&
-                                        scene.params.bvh_type == BVH_TYPE_STATIC);
+                                        scene->params.bvh_type == BVH_TYPE_STATIC);
       geom->need_update_rebuild |= need_update_rebuild;
       geom->need_update_bvh_for_offset = true;
     }
   }
 }
 
-void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Progress &progress)
+void GeometryManager::device_update_preprocess(Device *device, Scene *scene, Progress &progress)
 {
   if (!need_update() && !need_flags_update) {
     return;
@@ -455,9 +455,9 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
 
   uint32_t device_update_flags = 0;
 
-  const scoped_callback_timer timer([&scene](double time) {
-    if (scene.update_stats) {
-      scene.update_stats->geometry.times.add_entry({"device_update_preprocess", time});
+  const scoped_callback_timer timer([scene](double time) {
+    if (scene->update_stats) {
+      scene->update_stats->geometry.times.add_entry({"device_update_preprocess", time});
     }
   });
 
@@ -466,69 +466,69 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
   /* Update flags. */
   bool volume_images_updated = false;
 
-  for (Geometry *geom : scene.geometry) {
+  for (Geometry *geom : scene->geometry) {
     const bool prev_has_volume = geom->has_volume;
     geom->has_volume = false;
 
     update_attribute_realloc_flags(device_update_flags, geom->attributes);
 
     if (geom->is_mesh()) {
-      const Mesh &mesh = *static_cast<Mesh *>(geom);
-      update_attribute_realloc_flags(device_update_flags, mesh.subd_attributes);
+      Mesh *mesh = static_cast<Mesh *>(geom);
+      update_attribute_realloc_flags(device_update_flags, mesh->subd_attributes);
     }
 
     for (Node *node : geom->get_used_shaders()) {
-      const Shader &shader = *static_cast<Shader *>(node);
-      if (shader.has_volume) {
+      Shader *shader = static_cast<Shader *>(node);
+      if (shader->has_volume) {
         geom->has_volume = true;
       }
 
-      if (shader.has_surface_bssrdf) {
+      if (shader->has_surface_bssrdf) {
         geom->has_surface_bssrdf = true;
       }
 
-      if (shader.need_update_uvs) {
+      if (shader->need_update_uvs) {
         device_update_flags |= ATTR_FLOAT2_NEEDS_REALLOC;
 
         /* Attributes might need to be tessellated if added. */
         if (geom->is_mesh()) {
-          Mesh &mesh = *static_cast<Mesh *>(geom);
-          if (mesh.need_tessellation()) {
-            mesh.tag_modified();
+          Mesh *mesh = static_cast<Mesh *>(geom);
+          if (mesh->need_tessellation()) {
+            mesh->tag_modified();
           }
         }
       }
 
-      if (shader.need_update_attribute) {
+      if (shader->need_update_attribute) {
         device_update_flags |= ATTRS_NEED_REALLOC;
 
         /* Attributes might need to be tessellated if added. */
         if (geom->is_mesh()) {
-          Mesh &mesh = *static_cast<Mesh *>(geom);
-          if (mesh.need_tessellation()) {
-            mesh.tag_modified();
+          Mesh *mesh = static_cast<Mesh *>(geom);
+          if (mesh->need_tessellation()) {
+            mesh->tag_modified();
           }
         }
       }
 
-      if (shader.need_update_displacement) {
+      if (shader->need_update_displacement) {
         /* tag displacement related sockets as modified */
         if (geom->is_mesh()) {
-          Mesh &mesh = *static_cast<Mesh *>(geom);
-          mesh.tag_position_modified();
-          mesh.tag_subd_dicing_rate_modified();
-          mesh.tag_subd_max_level_modified();
-          mesh.tag_subd_objecttoworld_modified();
+          Mesh *mesh = static_cast<Mesh *>(geom);
+          mesh->tag_position_modified();
+          mesh->tag_subd_dicing_rate_modified();
+          mesh->tag_subd_max_level_modified();
+          mesh->tag_subd_objecttoworld_modified();
 
           device_update_flags |= ATTRS_NEED_REALLOC;
         }
       }
 
       if (geom->is_hair()) {
-        if (shader.shadow_transparency_needs_realloc) {
+        if (shader->shadow_transparency_needs_realloc) {
           device_update_flags |= ATTR_FLOAT_NEEDS_REALLOC;
         }
-        if (shader.need_update_shadow_transparency) {
+        if (shader->need_update_shadow_transparency) {
           Attribute *attr = geom->attributes.find(ATTR_STD_SHADOW_TRANSPARENCY);
           if (attr) {
             attr->modified = true;
@@ -555,7 +555,7 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
         volume_images_updated = true;
       }
 
-      Volume &volume = *static_cast<Volume *>(geom);
+      Volume *volume = static_cast<Volume *>(geom);
       create_volume_mesh(scene, volume, progress);
 
       /* always reallocate when we have a volume, as we need to rebuild the BVH */
@@ -564,50 +564,50 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
 
     if (geom->has_volume) {
       if (geom->is_modified()) {
-        scene.volume_manager->tag_update({geom});
+        scene->volume_manager->tag_update({geom});
       }
       if (!prev_has_volume) {
-        scene.volume_manager->tag_update();
+        scene->volume_manager->tag_update();
       }
     }
     else if (prev_has_volume) {
-      scene.volume_manager->tag_update({geom});
+      scene->volume_manager->tag_update({geom});
     }
 
     if (geom->has_volume != prev_has_volume) {
       /* Camera inside volume detection depends on which geometry has volumes. */
-      scene.camera->need_flags_update = true;
+      scene->camera->need_flags_update = true;
     }
 
     if (geom->is_hair()) {
-      const Hair &hair = *static_cast<Hair *>(geom);
+      Hair *hair = static_cast<Hair *>(geom);
 
-      if (hair.need_update_rebuild) {
+      if (hair->need_update_rebuild) {
         device_update_flags |= DEVICE_CURVE_DATA_NEEDS_REALLOC;
       }
-      else if (hair.is_modified()) {
+      else if (hair->is_modified()) {
         device_update_flags |= DEVICE_CURVE_DATA_MODIFIED;
       }
     }
 
     if (geom->is_mesh()) {
-      const Mesh &mesh = *static_cast<Mesh *>(geom);
+      Mesh *mesh = static_cast<Mesh *>(geom);
 
-      if (mesh.need_update_rebuild) {
+      if (mesh->need_update_rebuild) {
         device_update_flags |= DEVICE_MESH_DATA_NEEDS_REALLOC;
       }
-      else if (mesh.is_modified()) {
+      else if (mesh->is_modified()) {
         device_update_flags |= DEVICE_MESH_DATA_MODIFIED;
       }
     }
 
     if (geom->is_pointcloud()) {
-      const PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
+      PointCloud *pointcloud = static_cast<PointCloud *>(geom);
 
-      if (pointcloud.need_update_rebuild) {
+      if (pointcloud->need_update_rebuild) {
         device_update_flags |= DEVICE_POINT_DATA_NEEDS_REALLOC;
       }
-      else if (pointcloud.is_modified()) {
+      else if (pointcloud->is_modified()) {
         device_update_flags |= DEVICE_POINT_DATA_MODIFIED;
       }
     }
@@ -626,155 +626,155 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
   }
 
   /* tag the device arrays for reallocation or modification */
-  DeviceScene &dscene = scene.dscene;
+  DeviceScene *dscene = &scene->dscene;
 
   if (device_update_flags & (DEVICE_MESH_DATA_NEEDS_REALLOC | DEVICE_CURVE_DATA_NEEDS_REALLOC |
                              DEVICE_POINT_DATA_NEEDS_REALLOC))
   {
-    scene.bvh.reset();
+    scene->bvh.reset();
 
-    dscene.bvh_nodes.tag_realloc();
-    dscene.bvh_leaf_nodes.tag_realloc();
-    dscene.object_node.tag_realloc();
-    dscene.prim_type.tag_realloc();
-    dscene.prim_visibility.tag_realloc();
-    dscene.prim_index.tag_realloc();
-    dscene.prim_object.tag_realloc();
-    dscene.prim_time.tag_realloc();
+    dscene->bvh_nodes.tag_realloc();
+    dscene->bvh_leaf_nodes.tag_realloc();
+    dscene->object_node.tag_realloc();
+    dscene->prim_type.tag_realloc();
+    dscene->prim_visibility.tag_realloc();
+    dscene->prim_index.tag_realloc();
+    dscene->prim_object.tag_realloc();
+    dscene->prim_time.tag_realloc();
 
     if (device_update_flags & DEVICE_MESH_DATA_NEEDS_REALLOC) {
-      dscene.tri_vindex.tag_realloc();
-      dscene.tri_shader.tag_realloc();
+      dscene->tri_vindex.tag_realloc();
+      dscene->tri_shader.tag_realloc();
     }
 
     if (device_update_flags & DEVICE_CURVE_DATA_NEEDS_REALLOC) {
-      dscene.curves.tag_realloc();
-      dscene.curve_segments.tag_realloc();
+      dscene->curves.tag_realloc();
+      dscene->curve_segments.tag_realloc();
     }
 
     if (device_update_flags & DEVICE_POINT_DATA_NEEDS_REALLOC) {
-      dscene.points_shader.tag_realloc();
+      dscene->points_shader.tag_realloc();
     }
   }
 
   if ((update_flags & VISIBILITY_MODIFIED) != 0) {
-    dscene.prim_visibility.tag_modified();
+    dscene->prim_visibility.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_float.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_float.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT_MODIFIED) {
-    dscene.attributes_float.tag_modified();
+    dscene->attributes_float.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT2_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_float2.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_float2.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT2_MODIFIED) {
-    dscene.attributes_float2.tag_modified();
+    dscene->attributes_float2.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT3_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_float3.tag_realloc();
-    dscene.tri_verts.tag_realloc();
-    dscene.curve_keys.tag_realloc();
-    dscene.points.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_float3.tag_realloc();
+    dscene->tri_verts.tag_realloc();
+    dscene->curve_keys.tag_realloc();
+    dscene->points.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT3_MODIFIED) {
-    dscene.attributes_float3.tag_modified();
+    dscene->attributes_float3.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT4_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_float4.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_float4.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT4_MODIFIED) {
-    dscene.attributes_float4.tag_modified();
+    dscene->attributes_float4.tag_modified();
   }
 
   if (device_update_flags & ATTR_UCHAR4_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_uchar4.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_uchar4.tag_realloc();
   }
   else if (device_update_flags & ATTR_UCHAR4_MODIFIED) {
-    dscene.attributes_uchar4.tag_modified();
+    dscene->attributes_uchar4.tag_modified();
   }
 
   if (device_update_flags & ATTR_NORMAL_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_normal.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_normal.tag_realloc();
   }
   else if (device_update_flags & ATTR_NORMAL_MODIFIED) {
-    dscene.attributes_normal.tag_modified();
+    dscene->attributes_normal.tag_modified();
   }
 
   if (device_update_flags & ATTR_QUATERNION_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_quaternion.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_quaternion.tag_realloc();
   }
   else if (device_update_flags & ATTR_QUATERNION_MODIFIED) {
-    dscene.attributes_quaternion.tag_modified();
+    dscene->attributes_quaternion.tag_modified();
   }
 
   if (device_update_flags & ATTR_SPHERICAL_HARMONICS_REST_NEEDS_REALLOC) {
-    dscene.attributes_map.tag_realloc();
-    dscene.attributes_spherical_harmonics_rest.tag_realloc();
+    dscene->attributes_map.tag_realloc();
+    dscene->attributes_spherical_harmonics_rest.tag_realloc();
   }
   else if (device_update_flags & ATTR_SPHERICAL_HARMONICS_REST_MODIFIED) {
-    dscene.attributes_spherical_harmonics_rest.tag_modified();
+    dscene->attributes_spherical_harmonics_rest.tag_modified();
   }
 
   if (device_update_flags & DEVICE_MESH_DATA_MODIFIED) {
     /* if anything else than vertices or shaders are modified, we would need to reallocate, so
      * these are the only arrays that can be updated */
-    dscene.tri_shader.tag_modified();
+    dscene->tri_shader.tag_modified();
   }
 
   if (device_update_flags & DEVICE_CURVE_DATA_MODIFIED) {
-    dscene.curves.tag_modified();
-    dscene.curve_segments.tag_modified();
+    dscene->curves.tag_modified();
+    dscene->curve_segments.tag_modified();
   }
 
   if (device_update_flags & DEVICE_POINT_DATA_MODIFIED) {
-    dscene.points_shader.tag_modified();
+    dscene->points_shader.tag_modified();
   }
 
   need_flags_update = false;
 }
 
-void GeometryManager::device_update_displacement_images(Device &device,
-                                                        Scene &scene,
-                                                        Progress &progress) const
+void GeometryManager::device_update_displacement_images(Device *device,
+                                                        Scene *scene,
+                                                        Progress &progress)
 {
   progress.set_status("Updating Displacement Images");
-  ImageManager &image_manager = *scene.image_manager.get();
+  ImageManager *image_manager = scene->image_manager.get();
   set<const ImageSingle *> bump_images;
 #ifdef WITH_OSL
   bool has_osl_node = false;
 #endif
-  for (Geometry *geom : scene.geometry) {
+  for (Geometry *geom : scene->geometry) {
     if (geom->is_modified()) {
       /* Geometry-level check for hair shadow transparency.
        * This matches the logic in the `Hair::update_shadow_transparency()`, avoiding access to
        * possible non-loaded images. */
       bool need_shadow_transparency = false;
       if (geom->is_hair()) {
-        const Hair &hair = *static_cast<Hair *>(geom);
-        need_shadow_transparency = hair.need_shadow_transparency();
+        Hair *hair = static_cast<Hair *>(geom);
+        need_shadow_transparency = hair->need_shadow_transparency();
       }
 
       for (Node *node : geom->get_used_shaders()) {
-        Shader &shader = *static_cast<Shader *>(node);
-        const bool is_true_displacement = (shader.has_displacement &&
-                                           shader.get_displacement_method() != DISPLACE_BUMP);
+        Shader *shader = static_cast<Shader *>(node);
+        const bool is_true_displacement = (shader->has_displacement &&
+                                           shader->get_displacement_method() != DISPLACE_BUMP);
         if (!is_true_displacement && !need_shadow_transparency) {
           continue;
         }
-        for (ShaderNode *node : shader.graph->nodes) {
+        for (ShaderNode *node : shader->graph->nodes) {
 #ifdef WITH_OSL
           if (node->special_type == SHADER_SPECIAL_TYPE_OSL) {
             has_osl_node = true;
@@ -784,9 +784,9 @@ void GeometryManager::device_update_displacement_images(Device &device,
             continue;
           }
 
-          const ImageSlotTextureNode &image_node = *static_cast<ImageSlotTextureNode *>(node);
-          if (!image_node.handle.empty()) {
-            image_node.handle.add_to_set(bump_images);
+          ImageSlotTextureNode *image_node = static_cast<ImageSlotTextureNode *>(node);
+          if (!image_node->handle.empty()) {
+            image_node->handle.add_to_set(bump_images);
           }
         }
       }
@@ -797,28 +797,26 @@ void GeometryManager::device_update_displacement_images(Device &device,
   /* If any OSL node is used for displacement, it may reference a texture. But it's
    * unknown which ones, so have to load them all. */
   if (has_osl_node) {
-    OSLShaderManager::osl_image_handles(device, &image_manager, bump_images);
+    OSLShaderManager::osl_image_handles(device, image_manager, bump_images);
   }
 #endif
 
-  image_manager.device_load_images(device, scene, progress, bump_images);
+  image_manager->device_load_images(device, scene, progress, bump_images);
 }
 
-void GeometryManager::device_update_volume_images(Device &device,
-                                                  Scene &scene,
-                                                  Progress &progress) const
+void GeometryManager::device_update_volume_images(Device *device, Scene *scene, Progress &progress)
 {
   progress.set_status("Updating Volume Images");
   TaskPool pool;
-  ImageManager &image_manager = *scene.image_manager.get();
+  ImageManager *image_manager = scene->image_manager.get();
   set<const ImageSingle *> volume_images;
 
-  for (const Geometry *geom : scene.geometry) {
+  for (Geometry *geom : scene->geometry) {
     if (!geom->is_modified()) {
       continue;
     }
 
-    for (const Attribute &attr : geom->attributes.attributes) {
+    for (Attribute &attr : geom->attributes.attributes) {
       if (!(attr.element & ATTR_ELEMENT_VOXEL)) {
         continue;
       }
@@ -830,61 +828,61 @@ void GeometryManager::device_update_volume_images(Device &device,
     }
   }
 
-  image_manager.device_load_images(device, scene, progress, volume_images);
+  image_manager->device_load_images(device, scene, progress, volume_images);
 }
 
-void GeometryManager::device_update(Device &device,
-                                    DeviceScene &dscene,
-                                    Scene &scene,
+void GeometryManager::device_update(Device *device,
+                                    DeviceScene *dscene,
+                                    Scene *scene,
                                     Progress &progress)
 {
   if (!need_update()) {
     return;
   }
 
-  LOG_INFO << "Total " << scene.geometry.size() << " meshes.";
+  LOG_INFO << "Total " << scene->geometry.size() << " meshes.";
 
   bool true_displacement_used = false;
   bool curve_need_update_shadow_transparency = false;
   size_t num_tessellation = 0;
 
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (normals)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (normals)", time});
       }
     });
 
-    for (Geometry *geom : scene.geometry) {
+    for (Geometry *geom : scene->geometry) {
       if (geom->is_modified()) {
         if (geom->is_mesh() || geom->is_volume()) {
-          Mesh &mesh = *static_cast<Mesh *>(geom);
+          Mesh *mesh = static_cast<Mesh *>(geom);
 
           /* Test if we need tessellation and setup normals if required. */
-          if (mesh.need_tessellation()) {
+          if (mesh->need_tessellation()) {
             num_tessellation++;
             /* OPENSUBDIV Catmull-Clark does not make use of input normals and will overwrite them.
              */
 #ifdef WITH_OPENSUBDIV
-            if (mesh.get_subdivision_type() != Mesh::SUBDIVISION_CATMULL_CLARK)
+            if (mesh->get_subdivision_type() != Mesh::SUBDIVISION_CATMULL_CLARK)
 #endif
             {
-              mesh.add_vertex_normals();
+              mesh->add_vertex_normals();
             }
           }
           else {
-            mesh.add_vertex_normals();
+            mesh->add_vertex_normals();
           }
 
           /* Test if we need displacement. */
-          if (mesh.has_true_displacement()) {
+          if (mesh->has_true_displacement()) {
             true_displacement_used = true;
           }
         }
         else if (geom->is_pointcloud()) {
           /* Precompute gsplat bounding sphere for faster access to its bounds. */
-          PointCloud &pointcloud = *static_cast<PointCloud *>(geom);
-          pointcloud.update_gsplat_radii();
+          PointCloud *pointcloud = static_cast<PointCloud *>(geom);
+          pointcloud->update_gsplat_radii();
         }
       }
 
@@ -893,11 +891,11 @@ void GeometryManager::device_update(Device &device,
       }
     }
 
-    for (Geometry *geom : scene.geometry) {
+    for (Geometry *geom : scene->geometry) {
       if (geom->is_hair()) {
-        const Hair &hair = *static_cast<Hair *>(geom);
-        if (hair.need_shadow_transparency() &&
-            (geom->is_modified() || hair.need_update_shadow_transparency()))
+        Hair *hair = static_cast<Hair *>(geom);
+        if (hair->need_shadow_transparency() &&
+            (geom->is_modified() || hair->need_update_shadow_transparency()))
         {
           curve_need_update_shadow_transparency = true;
           break;
@@ -915,16 +913,16 @@ void GeometryManager::device_update(Device &device,
   }
 
   /* Tessellate meshes that are using subdivision */
-  const scoped_callback_timer timer([&scene, num_tessellation](double time) {
-    if (scene.update_stats) {
-      scene.update_stats->geometry.times.add_entry(
+  const scoped_callback_timer timer([scene, num_tessellation](double time) {
+    if (scene->update_stats) {
+      scene->update_stats->geometry.times.add_entry(
           {(num_tessellation) ? "device_update (tessellation and tangents)" :
                                 "device_update (tangents)",
            time});
     }
   });
 
-  Camera *dicing_camera = scene.dicing_camera;
+  Camera *dicing_camera = scene->dicing_camera;
   if (num_tessellation) {
     dicing_camera->set_screen_size(dicing_camera->get_full_width(),
                                    dicing_camera->get_full_height());
@@ -933,7 +931,7 @@ void GeometryManager::device_update(Device &device,
 
   size_t i = 0;
   thread_mutex status_mutex;
-  parallel_for_each(scene.geometry.begin(), scene.geometry.end(), [&](Geometry *geom) {
+  parallel_for_each(scene->geometry.begin(), scene->geometry.end(), [&](Geometry *geom) {
     if (progress.get_cancel()) {
       return;
     }
@@ -986,26 +984,26 @@ void GeometryManager::device_update(Device &device,
 
   /* Update images needed for true displacement. */
   if (true_displacement_used || curve_need_update_shadow_transparency) {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry(
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry(
             {"device_update (displacement: load images)", time});
       }
     });
     device_update_displacement_images(device, scene, progress);
-    scene.object_manager->device_update_flags(device, dscene, scene, progress, false);
+    scene->object_manager->device_update_flags(device, dscene, scene, progress, false);
   }
 
   /* Device update. */
   device_free(device, dscene, false);
 
   const BVHLayout bvh_layout = BVHParams::best_bvh_layout(
-      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
+      scene->params.bvh_layout, device->get_bvh_layout_mask(dscene->data.kernel_features));
   geom_calc_offset(scene, bvh_layout);
   if (true_displacement_used || curve_need_update_shadow_transparency) {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry(
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry(
             {"device_update (displacement: copy meshes to device)", time});
       }
     });
@@ -1017,16 +1015,16 @@ void GeometryManager::device_update(Device &device,
   }
 
   /* Apply transforms, to prepare for static BVH building. */
-  if (scene.params.bvh_type == BVH_TYPE_STATIC) {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->object.times.add_entry(
+  if (scene->params.bvh_type == BVH_TYPE_STATIC) {
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->object.times.add_entry(
             {"device_update (apply static transforms)", time});
       }
     });
 
     progress.set_status("Updating Objects", "Applying Static Transformations");
-    scene.object_manager->apply_static_transforms(dscene, scene, progress);
+    scene->object_manager->apply_static_transforms(dscene, scene, progress);
   }
 
   if (progress.get_cancel()) {
@@ -1040,9 +1038,9 @@ void GeometryManager::device_update(Device &device,
                                           curve_need_update_shadow_transparency;
 
   if (need_attributes_before_bvh) {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
     device_update_attributes(device, dscene, scene, progress);
@@ -1055,18 +1053,18 @@ void GeometryManager::device_update(Device &device,
   bool displacement_done = false;
   {
     /* Copy constant data needed by shader evaluation. */
-    device.const_copy_to("data", &dscene.data, sizeof(dscene.data));
+    device->const_copy_to("data", &dscene->data, sizeof(dscene->data));
 
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (displacement)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (displacement)", time});
       }
     });
 
-    for (Geometry *geom : scene.geometry) {
+    for (Geometry *geom : scene->geometry) {
       if (geom->is_modified()) {
         if (geom->is_mesh()) {
-          Mesh &mesh = *static_cast<Mesh *>(geom);
+          Mesh *mesh = static_cast<Mesh *>(geom);
           if (displace(device, scene, mesh, progress)) {
             displacement_done = true;
             need_flags_update = true;
@@ -1087,17 +1085,17 @@ void GeometryManager::device_update(Device &device,
   /* Update hair shadow transparency. */
   bool curve_shadow_transparency_done = false;
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry(
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry(
             {"device_update (curve shadow transparency)", time});
       }
     });
 
-    for (Geometry *geom : scene.geometry) {
+    for (Geometry *geom : scene->geometry) {
       if (geom->is_hair()) {
-        Hair &hair = *static_cast<Hair *>(geom);
-        if (hair.update_shadow_transparency(device, scene, progress)) {
+        Hair *hair = static_cast<Hair *>(geom);
+        if (hair->update_shadow_transparency(device, scene, progress)) {
           curve_shadow_transparency_done = true;
         }
       }
@@ -1125,18 +1123,18 @@ void GeometryManager::device_update(Device &device,
    * Also update the BVH if the transformations change, we cannot rely on tagging the Geometry
    * as modified in this case, as we may accumulate displacement if the vertices do not also
    * change. */
-  bool need_update_scene_bvh = (scene.bvh == nullptr ||
+  bool need_update_scene_bvh = (scene->bvh == nullptr ||
                                 (update_flags & (TRANSFORM_MODIFIED | VISIBILITY_MODIFIED)) != 0);
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (build object BVHs)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (build object BVHs)", time});
       }
     });
 
     size_t i = 0;
     size_t num_bvh = 0;
-    for (Geometry *geom : scene.geometry) {
+    for (Geometry *geom : scene->geometry) {
       if (geom->is_modified() || geom->need_update_bvh_for_offset) {
         need_update_scene_bvh = true;
 
@@ -1146,8 +1144,8 @@ void GeometryManager::device_update(Device &device,
         }
 
         /* Note the use of #bvh_task_pool_, see its definition for details. */
-        bvh_task_pool_.push([geom, &device, &dscene, &scene, &progress, i, &num_bvh] {
-          geom->compute_bvh(device, dscene, scene.params, &progress, i, num_bvh);
+        bvh_task_pool_.push([geom, device, dscene, scene, &progress, i, &num_bvh] {
+          geom->compute_bvh(device, dscene, &scene->params, &progress, i, num_bvh);
         });
       }
     }
@@ -1157,7 +1155,7 @@ void GeometryManager::device_update(Device &device,
     LOG_DEBUG << "Objects BVH build pool statistics:\n" << summary.full_report();
   }
 
-  for (Shader *shader : scene.shaders) {
+  for (Shader *shader : scene->shaders) {
     shader->need_update_uvs = false;
     shader->need_update_attribute = false;
     shader->need_update_displacement = false;
@@ -1165,17 +1163,17 @@ void GeometryManager::device_update(Device &device,
     shader->shadow_transparency_needs_realloc = false;
   }
 
-  const Scene::MotionType need_motion = scene.need_motion();
+  const Scene::MotionType need_motion = scene->need_motion();
   const bool motion_blur = need_motion == Scene::MOTION_BLUR;
 
   /* Update objects. */
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (compute bounds)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (compute bounds)", time});
       }
     });
-    for (Object *object : scene.objects) {
+    for (Object *object : scene->objects) {
       object->compute_bounds(motion_blur);
     }
   }
@@ -1185,9 +1183,9 @@ void GeometryManager::device_update(Device &device,
   }
 
   if (need_update_scene_bvh) {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (build scene BVH)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (build scene BVH)", time});
       }
     });
     device_update_bvh(device, dscene, scene, progress);
@@ -1198,17 +1196,17 @@ void GeometryManager::device_update(Device &device,
 
   /* Always set BVH layout again after displacement where it was set to none,
    * to avoid ray-tracing at that stage. */
-  dscene.data.bvh.bvh_layout = BVHParams::best_bvh_layout(
-      scene.params.bvh_layout, device.get_bvh_layout_mask(dscene.data.kernel_features));
+  dscene->data.bvh.bvh_layout = BVHParams::best_bvh_layout(
+      scene->params.bvh_layout, device->get_bvh_layout_mask(dscene->data.kernel_features));
 
   /* Upload attributes to the device.
    *
    * This is deferred until after BVH building so the attribute buffers do not overlap with
    * the temporary buffers allocated during BVH building. */
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry({"device_update (attributes)", time});
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry({"device_update (attributes)", time});
       }
     });
     device_update_attributes(device, dscene, scene, progress);
@@ -1218,9 +1216,9 @@ void GeometryManager::device_update(Device &device,
   }
 
   {
-    const scoped_callback_timer timer([&scene](double time) {
-      if (scene.update_stats) {
-        scene.update_stats->geometry.times.add_entry(
+    const scoped_callback_timer timer([scene](double time) {
+      if (scene->update_stats) {
+        scene->update_stats->geometry.times.add_entry(
             {"device_update (copy meshes to device)", time});
       }
     });
@@ -1232,78 +1230,78 @@ void GeometryManager::device_update(Device &device,
 
   /* unset flags */
 
-  for (Geometry *geom : scene.geometry) {
+  for (Geometry *geom : scene->geometry) {
     geom->clear_modified();
     geom->attributes.clear_modified();
 
     if (geom->is_mesh()) {
-      Mesh &mesh = *static_cast<Mesh *>(geom);
-      mesh.subd_attributes.clear_modified();
+      Mesh *mesh = static_cast<Mesh *>(geom);
+      mesh->subd_attributes.clear_modified();
     }
   }
 
   update_flags = UPDATE_NONE;
 
-  dscene.bvh_nodes.clear_modified();
-  dscene.bvh_leaf_nodes.clear_modified();
-  dscene.object_node.clear_modified();
-  dscene.prim_type.clear_modified();
-  dscene.prim_visibility.clear_modified();
-  dscene.prim_index.clear_modified();
-  dscene.prim_object.clear_modified();
-  dscene.prim_time.clear_modified();
-  dscene.tri_shader.clear_modified();
-  dscene.tri_vindex.clear_modified();
-  dscene.tri_verts.clear_modified();
-  dscene.curves.clear_modified();
-  dscene.curve_keys.clear_modified();
-  dscene.curve_segments.clear_modified();
-  dscene.points.clear_modified();
-  dscene.points_shader.clear_modified();
-  dscene.attributes_map.clear_modified();
-  dscene.attributes_float.clear_modified();
-  dscene.attributes_float2.clear_modified();
-  dscene.attributes_float3.clear_modified();
-  dscene.attributes_float4.clear_modified();
-  dscene.attributes_uchar4.clear_modified();
-  dscene.attributes_normal.clear_modified();
-  dscene.attributes_quaternion.clear_modified();
-  dscene.attributes_spherical_harmonics_rest.clear_modified();
+  dscene->bvh_nodes.clear_modified();
+  dscene->bvh_leaf_nodes.clear_modified();
+  dscene->object_node.clear_modified();
+  dscene->prim_type.clear_modified();
+  dscene->prim_visibility.clear_modified();
+  dscene->prim_index.clear_modified();
+  dscene->prim_object.clear_modified();
+  dscene->prim_time.clear_modified();
+  dscene->tri_shader.clear_modified();
+  dscene->tri_vindex.clear_modified();
+  dscene->tri_verts.clear_modified();
+  dscene->curves.clear_modified();
+  dscene->curve_keys.clear_modified();
+  dscene->curve_segments.clear_modified();
+  dscene->points.clear_modified();
+  dscene->points_shader.clear_modified();
+  dscene->attributes_map.clear_modified();
+  dscene->attributes_float.clear_modified();
+  dscene->attributes_float2.clear_modified();
+  dscene->attributes_float3.clear_modified();
+  dscene->attributes_float4.clear_modified();
+  dscene->attributes_uchar4.clear_modified();
+  dscene->attributes_normal.clear_modified();
+  dscene->attributes_quaternion.clear_modified();
+  dscene->attributes_spherical_harmonics_rest.clear_modified();
 }
 
-void GeometryManager::device_free(Device &device, DeviceScene &dscene, bool force_free)
+void GeometryManager::device_free(Device *device, DeviceScene *dscene, bool force_free)
 {
-  dscene.bvh_nodes.free_if_need_realloc(force_free);
-  dscene.bvh_leaf_nodes.free_if_need_realloc(force_free);
-  dscene.object_node.free_if_need_realloc(force_free);
-  dscene.prim_type.free_if_need_realloc(force_free);
-  dscene.prim_visibility.free_if_need_realloc(force_free);
-  dscene.prim_index.free_if_need_realloc(force_free);
-  dscene.prim_object.free_if_need_realloc(force_free);
-  dscene.prim_time.free_if_need_realloc(force_free);
-  dscene.tri_shader.free_if_need_realloc(force_free);
-  dscene.tri_vindex.free_if_need_realloc(force_free);
-  dscene.tri_verts.free_if_need_realloc(force_free);
-  dscene.curves.free_if_need_realloc(force_free);
-  dscene.curve_keys.free_if_need_realloc(force_free);
-  dscene.curve_segments.free_if_need_realloc(force_free);
-  dscene.points.free_if_need_realloc(force_free);
-  dscene.points_shader.free_if_need_realloc(force_free);
-  dscene.attributes_map.free_if_need_realloc(force_free);
-  dscene.attributes_float.free_if_need_realloc(force_free);
-  dscene.attributes_float2.free_if_need_realloc(force_free);
-  dscene.attributes_float3.free_if_need_realloc(force_free);
-  dscene.attributes_float4.free_if_need_realloc(force_free);
-  dscene.attributes_uchar4.free_if_need_realloc(force_free);
-  dscene.attributes_normal.free_if_need_realloc(force_free);
-  dscene.attributes_quaternion.free_if_need_realloc(force_free);
-  dscene.attributes_spherical_harmonics_rest.free_if_need_realloc(force_free);
+  dscene->bvh_nodes.free_if_need_realloc(force_free);
+  dscene->bvh_leaf_nodes.free_if_need_realloc(force_free);
+  dscene->object_node.free_if_need_realloc(force_free);
+  dscene->prim_type.free_if_need_realloc(force_free);
+  dscene->prim_visibility.free_if_need_realloc(force_free);
+  dscene->prim_index.free_if_need_realloc(force_free);
+  dscene->prim_object.free_if_need_realloc(force_free);
+  dscene->prim_time.free_if_need_realloc(force_free);
+  dscene->tri_shader.free_if_need_realloc(force_free);
+  dscene->tri_vindex.free_if_need_realloc(force_free);
+  dscene->tri_verts.free_if_need_realloc(force_free);
+  dscene->curves.free_if_need_realloc(force_free);
+  dscene->curve_keys.free_if_need_realloc(force_free);
+  dscene->curve_segments.free_if_need_realloc(force_free);
+  dscene->points.free_if_need_realloc(force_free);
+  dscene->points_shader.free_if_need_realloc(force_free);
+  dscene->attributes_map.free_if_need_realloc(force_free);
+  dscene->attributes_float.free_if_need_realloc(force_free);
+  dscene->attributes_float2.free_if_need_realloc(force_free);
+  dscene->attributes_float3.free_if_need_realloc(force_free);
+  dscene->attributes_float4.free_if_need_realloc(force_free);
+  dscene->attributes_uchar4.free_if_need_realloc(force_free);
+  dscene->attributes_normal.free_if_need_realloc(force_free);
+  dscene->attributes_quaternion.free_if_need_realloc(force_free);
+  dscene->attributes_spherical_harmonics_rest.free_if_need_realloc(force_free);
 
   /* Signal for shaders like displacement not to do ray tracing. */
-  dscene.data.bvh.bvh_layout = BVH_LAYOUT_NONE;
+  dscene->data.bvh.bvh_layout = BVH_LAYOUT_NONE;
 
 #ifdef WITH_OSL
-  OSLGlobals *og = device.get_cpu_osl_memory();
+  OSLGlobals *og = device->get_cpu_osl_memory();
 
   if (og) {
     og->object_name_map.clear();
@@ -1314,13 +1312,13 @@ void GeometryManager::device_free(Device &device, DeviceScene &dscene, bool forc
 #endif
 }
 
-void GeometryManager::tag_update(Scene &scene, const uint32_t flag)
+void GeometryManager::tag_update(Scene *scene, const uint32_t flag)
 {
   update_flags |= flag;
 
   /* do not tag the object manager for an update if it is the one who tagged us */
   if ((flag & OBJECT_MANAGER) == 0) {
-    scene.object_manager->tag_update(scene, ObjectManager::GEOMETRY_MANAGER);
+    scene->object_manager->tag_update(scene, ObjectManager::GEOMETRY_MANAGER);
   }
 }
 
@@ -1329,10 +1327,10 @@ bool GeometryManager::need_update() const
   return update_flags != UPDATE_NONE;
 }
 
-void GeometryManager::collect_statistics(const Scene &scene, RenderStats &stats) const
+void GeometryManager::collect_statistics(const Scene *scene, RenderStats *stats)
 {
-  for (const Geometry *geometry : scene.geometry) {
-    stats.mesh.geometry.add_entry(
+  for (const Geometry *geometry : scene->geometry) {
+    stats->mesh.geometry.add_entry(
         NamedSizeEntry(string(geometry->name.c_str()), geometry->get_total_size_in_bytes()));
   }
 }

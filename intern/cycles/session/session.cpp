@@ -60,13 +60,13 @@ Session::Session(const SessionParams &params_, const SceneParams &scene_params)
   }
 
   /* Configure path tracer. */
-  path_trace_ = make_unique<PathTrace>(*device.get(),
-                                       &denoise_device(),
-                                       *scene->film,
-                                       scene->dscene,
+  path_trace_ = make_unique<PathTrace>(device.get(),
+                                       denoise_device(),
+                                       scene->film,
+                                       &scene->dscene,
                                        render_scheduler_,
                                        tile_manager_);
-  path_trace_->set_progress(progress);
+  path_trace_->set_progress(&progress);
   path_trace_->progress_update_cb = [&]() { update_status_time(); };
 
   tile_manager_.full_buffer_written_cb = [&](string_view filename) {
@@ -155,7 +155,7 @@ void Session::cancel(bool quick)
   }
 }
 
-bool Session::ready_to_reset() const
+bool Session::ready_to_reset()
 {
   return path_trace_->ready_to_reset();
 }
@@ -348,7 +348,7 @@ RenderWork Session::run_update_for_next_iteration()
 
   /* Update path guiding. */
   {
-    const GuidingParams guiding_params = scene->integrator->get_guiding_params(*device.get());
+    const GuidingParams guiding_params = scene->integrator->get_guiding_params(device.get());
     const bool guiding_reset = (guiding_params.use) ? reset_scene : false;
     path_trace_->set_guiding_params(guiding_params, guiding_reset);
   }
@@ -376,7 +376,7 @@ RenderWork Session::run_update_for_next_iteration()
 
   /* Evict unused image tiles periodically. */
   if (eviction_manager_.need_eviction(!render_work, switched_to_new_tile)) {
-    scene->image_manager->evict_unused(*device.get(), *scene.get());
+    scene->image_manager->evict_unused(device.get(), scene.get());
   }
 
   if (render_work) {
@@ -795,11 +795,11 @@ void Session::device_free()
   path_trace_->device_free();
 }
 
-void Session::collect_statistics(RenderStats &render_stats)
+void Session::collect_statistics(RenderStats *render_stats)
 {
   scene->collect_statistics(render_stats);
   if (params.use_profiling && (params.device.type == DEVICE_CPU)) {
-    render_stats.collect_profiling(*scene.get(), profiler);
+    render_stats->collect_profiling(scene.get(), profiler);
   }
 }
 

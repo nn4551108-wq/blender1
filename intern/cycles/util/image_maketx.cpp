@@ -673,7 +673,7 @@ static bool write_buf_tx(std::unique_ptr<ImageOutput> &out,
     convert_srgb_tx(srgb_buf, false, unassociate_alpha);
   }
   clamp_half_tx(buf, out_format);
-  const OIIO::ImageBuf &write_buf = (compress_as_srgb) ? srgb_buf : buf;
+  OIIO::ImageBuf &write_buf = (compress_as_srgb) ? srgb_buf : buf;
   if (!out->open(out_filepath, out_spec, mode)) {
     LOG_WARNING << "Could not open \"" << out_filepath << "\" : " << out->geterror();
     return false;
@@ -796,7 +796,7 @@ ustring make_tx_get_file_colorspace(const ImageMetaData &metadata)
 
 static bool make_tx(const string &filepath,
                     const string &out_filepath,
-                    const ImageMetaData &metadata,
+                    ImageMetaData &metadata,
                     const ImageAlphaType alpha_type,
                     const ImageFormatType format_type,
                     const ImageSpec &in_spec,

@@ -16,7 +16,7 @@ CCL_NAMESPACE_BEGIN
  * Uses composition pattern to avoid multiple inheritance. */
 class OIDNDenoiserBase {
  public:
-  explicit OIDNDenoiserBase(Denoiser &denoiser);
+  explicit OIDNDenoiserBase(Denoiser *denoiser);
   ~OIDNDenoiserBase()
   {
     release_all_resources();

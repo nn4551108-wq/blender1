@@ -93,7 +93,7 @@ ccl_device_noinline
 }
 
 ccl_device float4 kernel_image_interp(KernelGlobals kg,
-                                      ccl_private ShaderData &sd,
+                                      ccl_private ShaderData *sd,
                                       const int image_texture_id,
                                       dual2 uv,
                                       const float4 missing_rgba)
@@ -166,7 +166,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 }
 
 ccl_device_forceinline float4 kernel_image_interp_with_udim(KernelGlobals kg,
-                                                            ccl_private ShaderData &sd,
+                                                            ccl_private ShaderData *sd,
                                                             const int udim_id,
                                                             dual2 uv,
                                                             const float4 missing_rgba)

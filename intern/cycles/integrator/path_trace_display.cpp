@@ -191,7 +191,7 @@ void PathTraceDisplay::unmap_texture_buffer()
  * Graphics interoperability.
  */
 
-GraphicsInteropDevice PathTraceDisplay::graphics_interop_get_device() const
+GraphicsInteropDevice PathTraceDisplay::graphics_interop_get_device()
 {
   return driver_->graphics_interop_get_device();
 }

@@ -13,8 +13,8 @@
 CCL_NAMESPACE_BEGIN
 
 template<class Float3Type, class FloatType>
-ccl_device void svm_vector_math(ccl_private FloatType &value,
-                                ccl_private Float3Type &vector,
+ccl_device void svm_vector_math(ccl_private FloatType *value,
+                                ccl_private Float3Type *vector,
                                 NodeVectorMathType type,
                                 const Float3Type a,
                                 const Float3Type b,
@@ -23,101 +23,101 @@ ccl_device void svm_vector_math(ccl_private FloatType &value,
 {
   switch (type) {
     case NODE_VECTOR_MATH_ADD:
-      vector = a + b;
+      *vector = a + b;
       break;
     case NODE_VECTOR_MATH_SUBTRACT:
-      vector = a - b;
+      *vector = a - b;
       break;
     case NODE_VECTOR_MATH_MULTIPLY:
-      vector = a * b;
+      *vector = a * b;
       break;
     case NODE_VECTOR_MATH_DIVIDE:
-      vector = safe_divide(a, b);
+      *vector = safe_divide(a, b);
       break;
     case NODE_VECTOR_MATH_CROSS_PRODUCT:
-      vector = cross(a, b);
+      *vector = cross(a, b);
       break;
     case NODE_VECTOR_MATH_PROJECT:
-      vector = project(a, b);
+      *vector = project(a, b);
       break;
     case NODE_VECTOR_MATH_REFLECT:
-      vector = reflect(a, safe_normalize(b));
+      *vector = reflect(a, safe_normalize(b));
       break;
     case NODE_VECTOR_MATH_REFRACT:
-      vector = refract(a, safe_normalize(b), param1);
+      *vector = refract(a, safe_normalize(b), param1);
       break;
     case NODE_VECTOR_MATH_FACEFORWARD:
-      vector = faceforward(a, b, c);
+      *vector = faceforward(a, b, c);
       break;
     case NODE_VECTOR_MATH_MULTIPLY_ADD:
-      vector = a * b + c;
+      *vector = a * b + c;
       break;
     case NODE_VECTOR_MATH_DOT_PRODUCT:
-      value = dot(a, b);
+      *value = dot(a, b);
       break;
     case NODE_VECTOR_MATH_DISTANCE:
-      value = distance(a, b);
+      *value = distance(a, b);
       break;
     case NODE_VECTOR_MATH_LENGTH:
-      value = len(a);
+      *value = len(a);
       break;
     case NODE_VECTOR_MATH_SCALE:
-      vector = a * param1;
+      *vector = a * param1;
       break;
     case NODE_VECTOR_MATH_NORMALIZE:
-      vector = safe_normalize(a);
+      *vector = safe_normalize(a);
       break;
     case NODE_VECTOR_MATH_SNAP:
-      vector = floor(safe_divide(a, b)) * b;
+      *vector = floor(safe_divide(a, b)) * b;
       break;
     case NODE_VECTOR_MATH_ROUND:
-      vector = floor(a + 0.5f);
+      *vector = floor(a + 0.5f);
       break;
     case NODE_VECTOR_MATH_FLOOR:
-      vector = floor(a);
+      *vector = floor(a);
       break;
     case NODE_VECTOR_MATH_CEIL:
-      vector = ceil(a);
+      *vector = ceil(a);
       break;
     case NODE_VECTOR_MATH_MODULO:
-      vector = safe_fmod(a, b);
+      *vector = safe_fmod(a, b);
       break;
     case NODE_VECTOR_MATH_WRAP:
-      vector = wrap(a, b, c);
+      *vector = wrap(a, b, c);
       break;
     case NODE_VECTOR_MATH_FRACTION:
-      vector = a - floor(a);
+      *vector = a - floor(a);
       break;
     case NODE_VECTOR_MATH_ABSOLUTE:
-      vector = fabs(a);
+      *vector = fabs(a);
       break;
     case NODE_VECTOR_MATH_POWER:
-      vector = safe_pow(a, b);
+      *vector = safe_pow(a, b);
       break;
     case NODE_VECTOR_MATH_SIGN:
-      vector = compatible_sign(a);
+      *vector = compatible_sign(a);
       break;
     case NODE_VECTOR_MATH_MINIMUM:
-      vector = min(a, b);
+      *vector = min(a, b);
       break;
     case NODE_VECTOR_MATH_MAXIMUM:
-      vector = max(a, b);
+      *vector = max(a, b);
       break;
     case NODE_VECTOR_MATH_SINE:
-      vector = sin(a);
+      *vector = sin(a);
       break;
     case NODE_VECTOR_MATH_COSINE:
-      vector = cos(a);
+      *vector = cos(a);
       break;
     case NODE_VECTOR_MATH_TANGENT:
-      vector = tan(a);
+      *vector = tan(a);
       break;
     case NODE_VECTOR_MATH_LOGARITHM:
-      vector = log(a);
+      *vector = log(a);
       break;
     default:
-      vector = Float3Type(zero_float3());
-      value = FloatType(0.0f);
+      *vector = Float3Type(zero_float3());
+      *value = FloatType(0.0f);
   }
 }
 

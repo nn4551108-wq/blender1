@@ -75,15 +75,15 @@ ccl_device_inline float4 motion_gsplat_point(KernelGlobals kg,
 ccl_device_forceinline void motion_gsplat_compute_info(KernelGlobals kg,
                                                        const int object,
                                                        const float time,
-                                                       ccl_private int &num_steps,
-                                                       ccl_private int &step,
-                                                       ccl_private float &t)
+                                                       ccl_private int *num_steps,
+                                                       ccl_private int *step,
+                                                       ccl_private float *t)
 {
-  num_steps = kernel_data_fetch(objects, object).num_geom_steps;
+  *num_steps = kernel_data_fetch(objects, object).num_geom_steps;
 
-  const int max_step = num_steps - 1;
-  step = min((int)(time * max_step), max_step - 1);
-  t = time * max_step - step;
+  const int max_step = *num_steps - 1;
+  *step = min((int)(time * max_step), max_step - 1);
+  *t = time * max_step - *step;
 }
 
 ccl_device_inline Quaternion motion_gsplat_rotation_for_step(KernelGlobals kg,
@@ -125,7 +125,7 @@ ccl_device_inline Quaternion motion_gsplat_rotation(KernelGlobals kg,
   const int num_verts = kernel_data_fetch(objects, object).numverts;
   int step, num_steps;
   float t;
-  motion_gsplat_compute_info(kg, object, time, num_steps, step, t);
+  motion_gsplat_compute_info(kg, object, time, &num_steps, &step, &t);
 
   /* Fetch key rotations. */
   const Quaternion rotation = motion_gsplat_rotation_for_step(
@@ -162,7 +162,7 @@ ccl_device_inline float4 motion_gsplat_radiance_base(KernelGlobals kg,
   const int num_verts = kernel_data_fetch(objects, object).numverts;
   int step, num_steps;
   float t;
-  motion_gsplat_compute_info(kg, object, time, num_steps, step, t);
+  motion_gsplat_compute_info(kg, object, time, &num_steps, &step, &t);
 
   /* Fetch key radiance bases. */
   const float4 radiance_base = motion_gsplat_radiance_base_for_step(
@@ -199,7 +199,7 @@ ccl_device_inline float3 motion_gsplat_scale(KernelGlobals kg,
   const int num_verts = kernel_data_fetch(objects, object).numverts;
   int step, num_steps;
   float t;
-  motion_gsplat_compute_info(kg, object, time, num_steps, step, t);
+  motion_gsplat_compute_info(kg, object, time, &num_steps, &step, &t);
 
   /* Fetch key scales. */
   const float3 scale = motion_gsplat_scale_for_step(kg, offset, num_verts, num_steps, step, prim);
@@ -237,7 +237,7 @@ ccl_device_forceinline GSplatMotionInfo motion_gsplat_compute_motion_info(Kernel
 
   const int num_verts = kernel_data_fetch(objects, object).numverts;
   int step, num_steps;
-  motion_gsplat_compute_info(kg, object, time, num_steps, step, prim_motion_info.t);
+  motion_gsplat_compute_info(kg, object, time, &num_steps, &step, &prim_motion_info.t);
 
   prim_motion_info.offset_for_step = motion_point_offset_for_step(num_verts, num_steps, step);
   prim_motion_info.offset_for_next_step = motion_point_offset_for_step(

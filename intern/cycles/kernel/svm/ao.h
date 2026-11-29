@@ -26,7 +26,7 @@ ccl_device float svm_ao(
 #  endif
     KernelGlobals kg,
     ConstIntegratorState state,
-    ccl_private const ShaderData &sd,
+    ccl_private ShaderData *sd,
     float3 N,
     float max_dist,
     const int num_samples,
@@ -37,7 +37,7 @@ ccl_device float svm_ao(
   }
 
   /* Early out if no sampling needed. */
-  if (max_dist <= 0.0f || num_samples < 1 || sd.object == OBJECT_NONE) {
+  if (max_dist <= 0.0f || num_samples < 1 || sd->object == OBJECT_NONE) {
     return 1.0f;
   }
 
@@ -52,36 +52,36 @@ ccl_device float svm_ao(
 
   float3 T;
   float3 B;
-  make_orthonormals(N, T, B);
+  make_orthonormals(N, &T, &B);
 
   /* TODO: support ray-tracing in shadow shader evaluation? */
   RNGState rng_state;
-  path_state_rng_load(state, rng_state);
+  path_state_rng_load(state, &rng_state);
 
   int unoccluded = 0;
   for (int sample = 0; sample < num_samples; sample++) {
     const float2 rand_disk = path_branched_rng_2D(
-        kg, rng_state, sample, num_samples, PRNG_SURFACE_AO);
+        kg, &rng_state, sample, num_samples, PRNG_SURFACE_AO);
 
     const float2 d = sample_uniform_disk(rand_disk);
     const float3 D = make_float3(d.x, d.y, safe_sqrtf(1.0f - dot(d, d)));
 
     /* Create ray. */
     Ray ray;
-    ray.P = sd.P;
+    ray.P = sd->P;
     ray.D = to_global(D, T, B, N);
     ray.tmin = 0.0f;
     ray.tmax = max_dist;
-    ray.time = sd.time;
-    ray.self.object = sd.object;
-    ray.self.prim = sd.prim;
+    ray.time = sd->time;
+    ray.self.object = sd->object;
+    ray.self.prim = sd->prim;
     ray.self.light_object = OBJECT_NONE;
     ray.self.light_prim = PRIM_NONE;
     ray.dP = differential_zero_compact();
     ray.dD = differential_zero_compact();
 
     if (flags & NODE_AO_ONLY_LOCAL) {
-      if (!scene_intersect_local(kg, ray, nullptr, sd.object, nullptr, 0)) {
+      if (!scene_intersect_local(kg, ray, nullptr, sd->object, nullptr, 0)) {
         unoccluded++;
       }
     }
@@ -103,7 +103,7 @@ ccl_device_noinline
 #  endif
     void svm_node_ao(KernelGlobals kg,
                      ConstIntegratorGenericState state,
-                     ccl_private ShaderData &sd,
+                     ccl_private ShaderData *sd,
                      ccl_private float *ccl_restrict stack,
                      const ccl_global SVMNodeAmbientOcclusion &ccl_restrict node)
 {
@@ -111,11 +111,11 @@ ccl_device_noinline
 
   IF_KERNEL_NODES_FEATURE (RAYTRACE) {
     float dist = stack_load(stack, node.dist);
-    float3 normal = stack_load_float3_default(stack, node.normal_offset, sd.N);
+    float3 normal = stack_load_float3_default(stack, node.normal_offset, sd->N);
     normal = safe_normalize(normal);
 
 #  ifdef __KERNEL_OPTIX__
-    ao = optixDirectCall<float>(0, kg, state, &sd, normal, dist, node.samples, node.flags);
+    ao = optixDirectCall<float>(0, kg, state, sd, normal, dist, node.samples, node.flags);
 #  else
     ao = svm_ao(kg, state, sd, normal, dist, node.samples, node.flags);
 #  endif

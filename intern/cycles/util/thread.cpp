@@ -40,8 +40,8 @@ thread::~thread()
 
 void *thread::run(void *arg)
 {
-  const thread &self = *(thread *)(arg);
-  self.run_cb_();
+  thread *self = (thread *)(arg);
+  self->run_cb_();
   return nullptr;
 }
 

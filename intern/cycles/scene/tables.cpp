@@ -24,30 +24,30 @@ LookupTables::~LookupTables()
   assert(lookup_tables.empty());
 }
 
-void LookupTables::device_update(const Device & /*unused*/, DeviceScene &dscene, Scene &scene)
+void LookupTables::device_update(Device * /*unused*/, DeviceScene *dscene, Scene *scene)
 {
   if (!need_update()) {
     return;
   }
 
-  const scoped_callback_timer timer([&scene](double time) {
-    if (scene.update_stats) {
-      scene.update_stats->tables.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([scene](double time) {
+    if (scene->update_stats) {
+      scene->update_stats->tables.times.add_entry({"device_update", time});
     }
   });
 
   LOG_INFO << "Total " << lookup_tables.size() << " lookup tables.";
 
   if (!lookup_tables.empty()) {
-    dscene.lookup_table.copy_to_device();
+    dscene->lookup_table.copy_to_device();
   }
 
   need_update_ = false;
 }
 
-void LookupTables::device_free(const Device & /*unused*/, DeviceScene &dscene) const
+void LookupTables::device_free(Device * /*unused*/, DeviceScene *dscene)
 {
-  dscene.lookup_table.free();
+  dscene->lookup_table.free();
 }
 
 bool LookupTables::need_update() const
@@ -60,7 +60,7 @@ static size_t round_up_to_multiple(const size_t size, const size_t chunk)
   return ((size + chunk - 1) / chunk) * chunk;
 }
 
-size_t LookupTables::add_table(DeviceScene &dscene, const vector<float> &data)
+size_t LookupTables::add_table(DeviceScene *dscene, vector<float> &data)
 {
   assert(!data.empty());
 
@@ -84,19 +84,19 @@ size_t LookupTables::add_table(DeviceScene &dscene, const vector<float> &data)
   if (table == lookup_tables.end()) {
     /* add at the end */
     lookup_tables.push_back(new_table);
-    dscene.lookup_table.resize(new_table.offset + new_table.size);
+    dscene->lookup_table.resize(new_table.offset + new_table.size);
   }
 
   /* copy table data and return offset */
-  float *dtable = dscene.lookup_table.data();
+  float *dtable = dscene->lookup_table.data();
   memcpy(dtable + new_table.offset, data.data(), sizeof(float) * data.size());
 
   return new_table.offset;
 }
 
-void LookupTables::remove_table(size_t &offset)
+void LookupTables::remove_table(size_t *offset)
 {
-  if (offset == TABLE_OFFSET_INVALID) {
+  if (*offset == TABLE_OFFSET_INVALID) {
     /* The table isn't even allocated, so just return here. */
     return;
   }
@@ -106,9 +106,9 @@ void LookupTables::remove_table(size_t &offset)
   list<Table>::iterator table;
 
   for (table = lookup_tables.begin(); table != lookup_tables.end(); table++) {
-    if (table->offset == offset) {
+    if (table->offset == *offset) {
       lookup_tables.erase(table);
-      offset = TABLE_OFFSET_INVALID;
+      *offset = TABLE_OFFSET_INVALID;
       return;
     }
   }

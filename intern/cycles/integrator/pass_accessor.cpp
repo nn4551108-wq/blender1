@@ -59,14 +59,14 @@ PassAccessor::PassAccessor(const PassAccessInfo &pass_access_info,
 {
 }
 
-bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
+bool PassAccessor::get_render_tile_pixels(const RenderBuffers *render_buffers,
                                           const Destination &destination) const
 {
-  if (render_buffers.buffer.data() == nullptr) {
+  if (render_buffers->buffer.data() == nullptr) {
     return false;
   }
 
-  return get_render_tile_pixels(render_buffers, render_buffers.params, destination);
+  return get_render_tile_pixels(render_buffers, render_buffers->params, destination);
 }
 
 static void pad_pixels(const BufferParams &buffer_params,
@@ -115,11 +115,11 @@ static void pad_pixels(const BufferParams &buffer_params,
   }
 }
 
-bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
+bool PassAccessor::get_render_tile_pixels(const RenderBuffers *render_buffers,
                                           const BufferParams &buffer_params,
                                           const Destination &destination) const
 {
-  if (render_buffers.buffer.data() == nullptr) {
+  if (render_buffers->buffer.data() == nullptr) {
     return false;
   }
 
@@ -131,39 +131,39 @@ bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
 
   if (pass_info.num_components == 1) {
     if (is_volume_guiding_pass(type)) {
-      get_pass_rgbe(&render_buffers, buffer_params, destination);
+      get_pass_rgbe(render_buffers, buffer_params, destination);
       num_written_components = 3;
     }
     /* Single channel passes. */
     else if (mode == PassMode::DENOISED) {
       /* Denoised passes store their final pixels, no need in special calculation. */
-      get_pass_float(&render_buffers, buffer_params, destination);
+      get_pass_float(render_buffers, buffer_params, destination);
     }
     else if (type == PASS_DEPTH) {
-      get_pass_depth(&render_buffers, buffer_params, destination);
+      get_pass_depth(render_buffers, buffer_params, destination);
     }
     else if (type == PASS_MIST) {
-      get_pass_mist(&render_buffers, buffer_params, destination);
+      get_pass_mist(render_buffers, buffer_params, destination);
     }
     else if (type == PASS_VOLUME_MAJORANT) {
-      get_pass_volume_majorant(&render_buffers, buffer_params, destination);
+      get_pass_volume_majorant(render_buffers, buffer_params, destination);
     }
     else if (type == PASS_SAMPLE_COUNT) {
-      get_pass_sample_count(&render_buffers, buffer_params, destination);
+      get_pass_sample_count(render_buffers, buffer_params, destination);
     }
     else {
-      get_pass_float(&render_buffers, buffer_params, destination);
+      get_pass_float(render_buffers, buffer_params, destination);
     }
   }
   else if (type == PASS_MOTION) {
     /* Motion pass. */
     DCHECK_EQ(destination.num_components, 4) << "Motion pass must have 4 components";
-    get_pass_motion(&render_buffers, buffer_params, destination);
+    get_pass_motion(render_buffers, buffer_params, destination);
   }
   else if (type == PASS_CRYPTOMATTE) {
     /* Cryptomatte pass. */
     DCHECK_EQ(destination.num_components, 4) << "Cryptomatte pass must have 4 components";
-    get_pass_cryptomatte(&render_buffers, buffer_params, destination);
+    get_pass_cryptomatte(render_buffers, buffer_params, destination);
   }
   else {
     /* RGB, RGBA and vector passes. */
@@ -173,11 +173,11 @@ bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
     if (type == PASS_SHADOW_CATCHER_MATTE && pass_access_info_.use_approximate_shadow_catcher) {
       /* Denoised matte with shadow needs to do calculation (will use denoised shadow catcher pass
        * to approximate shadow with). */
-      get_pass_shadow_catcher_matte_with_shadow(&render_buffers, buffer_params, destination);
+      get_pass_shadow_catcher_matte_with_shadow(render_buffers, buffer_params, destination);
     }
     else if (type == PASS_SHADOW_CATCHER && mode != PassMode::DENOISED) {
       /* Shadow catcher pass. */
-      get_pass_shadow_catcher(&render_buffers, buffer_params, destination);
+      get_pass_shadow_catcher(render_buffers, buffer_params, destination);
     }
     else if ((pass_info.divide_type != PASS_NONE || pass_info.direct_type != PASS_NONE ||
               pass_info.indirect_type != PASS_NONE) &&
@@ -185,14 +185,14 @@ bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
     {
       /* RGB lighting passes that need to divide out color and/or sum direct and indirect.
        * These can also optionally write alpha like the combined pass. */
-      get_pass_light_path(&render_buffers, buffer_params, destination);
+      get_pass_light_path(render_buffers, buffer_params, destination);
       num_written_components = 4;
     }
     else {
       /* Passes that need no special computation, or denoised passes that already
        * had the computation done. */
       if (pass_info.num_components == 3) {
-        get_pass_float3(&render_buffers, buffer_params, destination);
+        get_pass_float3(render_buffers, buffer_params, destination);
 
         /* Use alpha for colors passes. */
         if (type == PASS_DIFFUSE_COLOR || type == PASS_GLOSSY_COLOR ||
@@ -204,17 +204,17 @@ bool PassAccessor::get_render_tile_pixels(const RenderBuffers &render_buffers,
       else if (pass_info.num_components == 4) {
         if (destination.num_components == 3) {
           /* Special case for denoiser access of RGBA passes ignoring alpha channel. */
-          get_pass_float3(&render_buffers, buffer_params, destination);
+          get_pass_float3(render_buffers, buffer_params, destination);
         }
         else if (type == PASS_COMBINED || type == PASS_SHADOW_CATCHER ||
                  type == PASS_SHADOW_CATCHER_MATTE)
         {
           /* Passes with transparency as 4th component. */
-          get_pass_combined(&render_buffers, buffer_params, destination);
+          get_pass_combined(render_buffers, buffer_params, destination);
         }
         else {
           /* Passes with alpha as 4th component. */
-          get_pass_float4(&render_buffers, buffer_params, destination);
+          get_pass_float4(render_buffers, buffer_params, destination);
         }
       }
     }
@@ -297,10 +297,9 @@ void PassAccessor::init_kernel_film_convert(KernelFilmConvert *kfilm_convert,
   kfilm_convert->is_denoised = (mode == PassMode::DENOISED);
 }
 
-bool PassAccessor::set_render_tile_pixels(RenderBuffers &render_buffers,
-                                          const Source &source) const
+bool PassAccessor::set_render_tile_pixels(RenderBuffers *render_buffers, const Source &source)
 {
-  if (render_buffers.buffer.data() == nullptr) {
+  if (render_buffers->buffer.data() == nullptr) {
     return false;
   }
 
@@ -309,9 +308,9 @@ bool PassAccessor::set_render_tile_pixels(RenderBuffers &render_buffers,
                                             pass_access_info_.include_albedo,
                                             pass_access_info_.is_lightgroup);
 
-  const BufferParams &buffer_params = render_buffers.params;
+  const BufferParams &buffer_params = render_buffers->params;
 
-  float *buffer_data = render_buffers.buffer.data();
+  float *buffer_data = render_buffers->buffer.data();
   const int size = buffer_params.width * buffer_params.height;
 
   const int out_stride = buffer_params.pass_stride;

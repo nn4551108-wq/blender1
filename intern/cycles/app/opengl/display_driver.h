@@ -39,7 +39,7 @@ class OpenGLDisplayDriver : public DisplayDriver {
   half4 *map_texture_buffer() override;
   void unmap_texture_buffer() override;
 
-  GraphicsInteropDevice graphics_interop_get_device() const override;
+  GraphicsInteropDevice graphics_interop_get_device() override;
   void graphics_interop_update_buffer() override;
 
   void draw(const Params &params) override;
@@ -63,7 +63,7 @@ class OpenGLDisplayDriver : public DisplayDriver {
    * This buffer is used to render texture in the viewport.
    *
    * NOTE: The buffer needs to be bound. */
-  void vertex_buffer_update(const Params &params) const;
+  void vertex_buffer_update(const Params &params);
 
   /* Texture which contains pixels of the render result. */
   struct {

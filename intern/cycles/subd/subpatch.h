@@ -164,8 +164,8 @@ class SubPatch {
   /* Edges of this subpatch. */
   Edge edges[4] = {};
 
-  explicit SubPatch(const Patch &patch, const int face_index, const int corner = 0)
-      : patch(&patch), face_index(face_index), corner(corner)
+  explicit SubPatch(const Patch *patch, const int face_index, const int corner = 0)
+      : patch(patch), face_index(face_index), corner(corner)
   {
   }
 

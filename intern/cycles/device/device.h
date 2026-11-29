@@ -169,7 +169,7 @@ class Device {
     assert(false);
     return (device_ptr)0;
   }
-  virtual void mem_free_sub_ptr(device_ptr /*ptr*/) const {};
+  virtual void mem_free_sub_ptr(device_ptr /*ptr*/){};
 
  public:
   /* noexcept needed to silence TBB warning. */
@@ -202,7 +202,7 @@ class Device {
     return true;
   }
 
-  virtual bool load_osl_kernels() const
+  virtual bool load_osl_kernels()
   {
     return true;
   }
@@ -241,7 +241,7 @@ class Device {
   {
     image_load_requested_gpu_ = image_load_requested_gpu;
   }
-  void image_load_requested_gpu(DeviceQueue &queue) const
+  void image_load_requested_gpu(DeviceQueue &queue)
   {
     if (image_load_requested_gpu_) {
       image_load_requested_gpu_(queue);
@@ -260,7 +260,7 @@ class Device {
   }
 
   /* multi device */
-  virtual int device_number(const Device * /*sub_device*/) const
+  virtual int device_number(Device * /*sub_device*/)
   {
     return 0;
   }
@@ -276,7 +276,7 @@ class Device {
   }
 
   /* Return the real device pointer for mem on the given sub_device. */
-  virtual device_ptr mem_device_ptr(const device_memory &mem, const Device *sub_device);
+  virtual device_ptr mem_device_ptr(const device_memory &mem, Device *sub_device);
 
   virtual bool check_peer_access(Device * /*peer_device*/)
   {
@@ -292,7 +292,7 @@ class Device {
 
   virtual bool is_shared(const void * /*shared_pointer*/,
                          const device_ptr /*device_pointer*/,
-                         const Device * /*sub_device*/)
+                         Device * /*sub_device*/)
   {
     return false;
   }
@@ -454,7 +454,7 @@ class GPUDevice : public Device {
   virtual void shared_free(void *shared_pointer, const size_t size) = 0;
   bool is_shared(const void *shared_pointer,
                  const device_ptr device_pointer,
-                 const Device *sub_device) override;
+                 Device *sub_device) override;
   /* This function should return device pointer corresponding to shared pointer, which
    * is host buffer, allocated in `shared_alloc`. */
   virtual void *shared_to_device_pointer(const void *shared_pointer) = 0;

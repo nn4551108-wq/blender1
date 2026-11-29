@@ -41,17 +41,17 @@ class BVH2 : public BVH {
        const vector<Geometry *> &geometry,
        const vector<Object *> &objects);
 
-  void build(Progress &progress, const Stats &stats);
+  void build(Progress &progress, Stats *stats);
   void refit(Progress &progress);
 
   PackedBVH pack;
 
  protected:
   /* Building process. */
-  virtual unique_ptr<BVHNode> widen_children_nodes(unique_ptr<BVHNode> &&root) const;
+  virtual unique_ptr<BVHNode> widen_children_nodes(unique_ptr<BVHNode> &&root);
 
   /* pack */
-  void pack_nodes(const BVHNode &root);
+  void pack_nodes(const BVHNode *root);
 
   void pack_leaf(const BVHStackEntry &e, const LeafNode *leaf);
   void pack_inner(const BVHStackEntry &e, const BVHStackEntry &e0, const BVHStackEntry &e1);
@@ -85,7 +85,7 @@ class BVH2 : public BVH {
   void refit_node(const int idx, bool leaf, BoundBox &bbox, uint &visibility);
 
   /* Refit range of primitives. */
-  void refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility) const;
+  void refit_primitives(const int start, const int end, BoundBox &bbox, uint &visibility);
 
   /* triangles and strands */
   void pack_primitives();

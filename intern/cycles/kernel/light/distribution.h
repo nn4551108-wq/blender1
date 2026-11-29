@@ -44,11 +44,11 @@ ccl_device int light_distribution_sample(KernelGlobals kg, const float rand)
 
 ccl_device bool light_distribution_sample(KernelGlobals kg,
                                           const float rand,
-                                          ccl_private LightSample &ls)
+                                          ccl_private LightSample *ls)
 {
   /* Sample light index from distribution. */
-  ls.emitter_id = light_distribution_sample(kg, rand);
-  ls.pdf_selection = kernel_data.integrator.distribution_pdf_lights;
+  ls->emitter_id = light_distribution_sample(kg, rand);
+  ls->pdf_selection = kernel_data.integrator.distribution_pdf_lights;
   return true;
 }
 

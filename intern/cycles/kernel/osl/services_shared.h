@@ -233,10 +233,10 @@ ccl_device_forceinline void copy_matrix(ccl_private float *res, const Projection
 /* Matrix */
 
 ccl_device_inline bool osl_shared_get_object_matrix(KernelGlobals kg,
-                                                    ccl_private const ShaderData &sd,
+                                                    ccl_private const ShaderData *sd,
                                                     ccl_private float *res)
 {
-  const int object = sd.object;
+  const int object = sd->object;
   if (object != OBJECT_NONE) {
     const Transform tfm = object_get_transform(kg, sd);
     copy_matrix(res, tfm);
@@ -246,15 +246,15 @@ ccl_device_inline bool osl_shared_get_object_matrix(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_matrix_motion(KernelGlobals kg,
-                                                           ccl_private const ShaderData &sd,
+                                                           ccl_private const ShaderData *sd,
                                                            ccl_private float *res,
                                                            float time)
 {
-  const int object = sd.object;
+  const int object = sd->object;
   if (object != OBJECT_NONE) {
 #ifdef __OBJECT_MOTION__
     Transform tfm;
-    if (time == sd.time) {
+    if (time == sd->time) {
       tfm = object_get_transform(kg, sd);
     }
     else {
@@ -270,10 +270,10 @@ ccl_device_inline bool osl_shared_get_object_matrix_motion(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_inverse_matrix(KernelGlobals kg,
-                                                            ccl_private const ShaderData &sd,
+                                                            ccl_private const ShaderData *sd,
                                                             ccl_private float *res)
 {
-  const int object = sd.object;
+  const int object = sd->object;
   if (object != OBJECT_NONE) {
     const Transform tfm = object_get_inverse_transform(kg, sd);
     copy_matrix(res, tfm);
@@ -283,13 +283,13 @@ ccl_device_inline bool osl_shared_get_object_inverse_matrix(KernelGlobals kg,
 }
 
 ccl_device_inline bool osl_shared_get_object_inverse_matrix_motion(
-    KernelGlobals kg, ccl_private const ShaderData &sd, ccl_private float *res, float time)
+    KernelGlobals kg, ccl_private const ShaderData *sd, ccl_private float *res, float time)
 {
-  const int object = sd.object;
+  const int object = sd->object;
   if (object != OBJECT_NONE) {
 #ifdef __OBJECT_MOTION__
     Transform itfm;
-    if (time == sd.time) {
+    if (time == sd->time) {
       itfm = object_get_inverse_transform(kg, sd);
     }
     else {
@@ -556,35 +556,35 @@ ccl_device_inline bool set_attribute_float3_3(const float3 P[3],
 }
 
 ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
-                                          ccl_private const ShaderData &sd,
+                                          ccl_private const ShaderData *sd,
                                           ccl_private dual3 &f)
 {
-  if (!(sd.type & PRIMITIVE_TRIANGLE) || !(sd.shader & SHADER_SMOOTH_NORMAL)) {
+  if (!(sd->type & PRIMITIVE_TRIANGLE) || !(sd->shader & SHADER_SMOOTH_NORMAL)) {
     /* TODO: implement for curve. */
     return false;
   }
 
-  const bool backfacing = (sd.runtime_flag & SR_BACKFACING);
+  const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
   /* Fallback when the smooth normal is zero. */
-  float3 Ng = backfacing ? -sd.Ng : sd.Ng;
-  object_inverse_normal_transform(kg, sd, Ng);
+  float3 Ng = backfacing ? -sd->Ng : sd->Ng;
+  object_inverse_normal_transform(kg, sd, &Ng);
 
-  if (sd.type == PRIMITIVE_TRIANGLE) {
+  if (sd->type == PRIMITIVE_TRIANGLE) {
     f.val = triangle_smooth_normal(
-        kg, Ng, sd.object, sd.object_flag, sd.prim, sd.u, sd.v, sd.du, sd.dv, f.dx, f.dy);
+        kg, Ng, sd->object, sd->object_flag, sd->prim, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
   }
   else {
-    kernel_assert(sd.type & PRIMITIVE_MOTION_TRIANGLE);
+    kernel_assert(sd->type & PRIMITIVE_MOTION_TRIANGLE);
     f.val = motion_triangle_smooth_normal(
-        kg, Ng, sd.object, sd.prim, sd.time, sd.u, sd.v, sd.du, sd.dv, f.dx, f.dy);
+        kg, Ng, sd->object, sd->prim, sd->time, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
   }
 
-  if (sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
+  if (sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED) {
     /* Transform to local space. */
-    object_inverse_normal_transform(kg, sd, f.val);
-    object_inverse_normal_transform(kg, sd, f.dx);
-    object_inverse_normal_transform(kg, sd, f.dy);
+    object_inverse_normal_transform(kg, sd, &f.val);
+    object_inverse_normal_transform(kg, sd, &f.dx);
+    object_inverse_normal_transform(kg, sd, &f.dy);
   }
 
   if (backfacing) {
@@ -657,7 +657,7 @@ ccl_device_forceinline void missingcolor_to_nchannels(const float *missingcolor,
 }
 
 ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
-                                            ccl_private const void *texture_handle,
+                                            ccl_private void *texture_handle,
                                             const float2 uv,
                                             const bool use_uv,
                                             DeviceString dataname,
@@ -769,9 +769,9 @@ ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
 }
 
 ccl_device bool osl_shared_texture(KernelGlobals kg,
-                                   ccl_private ShaderGlobals &sg,
-                                   ccl_private const void *texture_handle,
-                                   ccl_private const OSLTextureOptions *opt,
+                                   ccl_private ShaderGlobals *sg,
+                                   ccl_private void *texture_handle,
+                                   ccl_private OSLTextureOptions *opt,
                                    float s,
                                    float t,
                                    float dsdx,
@@ -784,7 +784,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   const OSLTextureHandleType type = OSL_TEXTURE_HANDLE_TYPE(texture_handle);
   const int image_texture_or_udim_id = OSL_TEXTURE_HANDLE_ID(texture_handle);
 
-  ccl_private ShaderData &sd = *sg.sd;
+  ccl_private ShaderData *sd = sg->sd;
   bool status = false;
 
   switch (type) {
@@ -808,7 +808,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
     case OSLTextureHandleType::BEVEL: {
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* Bevel shader hack. */
-      ConstIntegratorState state = sg.path_state;
+      ConstIntegratorState state = sg->path_state;
       if (nchannels >= 3 && state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
@@ -820,9 +820,9 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
       }
 #else
       if (nchannels >= 3) {
-        result[0] = sd.N.x;
-        result[1] = sd.N.y;
-        result[2] = sd.N.z;
+        result[0] = sd->N.x;
+        result[1] = sd->N.y;
+        result[2] = sd->N.z;
         status = true;
       }
 #endif
@@ -831,7 +831,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
     case OSLTextureHandleType::AO: {
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* AO shader hack. */
-      ConstIntegratorState state = sg.path_state;
+      ConstIntegratorState state = sg->path_state;
       if (state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
@@ -871,7 +871,7 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
 
 ccl_device bool osl_shared_texture3d(KernelGlobals kg,
                                      ccl_private ShaderGlobals *sg,
-                                     ccl_private const void *texture_handle,
+                                     ccl_private void *texture_handle,
                                      float3 P,
                                      float3 /*dPdx*/,
                                      float3 /*dPdy*/,
@@ -906,8 +906,8 @@ ccl_device bool osl_shared_texture3d(KernelGlobals kg,
 
 ccl_device bool osl_shared_environment(KernelGlobals kg,
                                        ccl_private ShaderGlobals *sg,
-                                       ccl_private const void *texture_handle,
-                                       ccl_private const OSLTextureOptions *opt,
+                                       ccl_private void *texture_handle,
+                                       ccl_private OSLTextureOptions *opt,
                                        float3 R,
                                        float3 dRdx,
                                        float3 dRdy,
@@ -918,7 +918,7 @@ ccl_device bool osl_shared_environment(KernelGlobals kg,
   const int image_texture_or_udim_id = OSL_TEXTURE_HANDLE_ID(texture_handle);
 
   if (type == OSLTextureHandleType::IMAGE) {
-    ccl_private ShaderData &sd = *sg->sd;
+    ccl_private ShaderData *sd = sg->sd;
     const dual3 R_dual(R, dRdx, dRdy);
     /* Environment call is always equirectangular. */
     const dual2 uv(direction_to_equirectangular(R_dual.val));
@@ -967,17 +967,17 @@ ccl_device_inline bool osl_shared_get_object_attribute_impl(KernelGlobals kg,
 {
   dual<T> data;
 #ifdef __VOLUME__
-  if (primitive_is_volume_attribute(*sd)) {
+  if (primitive_is_volume_attribute(sd)) {
     data.val = primitive_volume_attribute<T>(kg, sd, desc, true);
   }
   else
 #endif
   {
     if (derivatives) {
-      data = primitive_surface_attribute<dual<T>>(kg, *sd, desc);
+      data = primitive_surface_attribute<dual<T>>(kg, sd, desc);
     }
     else {
-      data = dual<T>(primitive_surface_attribute<T>(kg, *sd, desc));
+      data = dual<T>(primitive_surface_attribute<T>(kg, sd, desc));
     }
   }
   return set_attribute(data, type, derivatives, val);
@@ -1015,23 +1015,23 @@ ccl_device_inline bool osl_shared_get_object_attribute(KernelGlobals kg,
 /* Background Attributes */
 
 ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
-                                                           ccl_private ShaderGlobals &sg,
-                                                           ccl_private const ShaderData *sd,
+                                                           ccl_private ShaderGlobals *sg,
+                                                           ccl_private ShaderData *sd,
                                                            DeviceString name,
                                                            const TypeDesc type,
                                                            bool derivatives,
                                                            ccl_private void *val)
 {
 #ifdef __KERNEL_GPU__
-  ConstIntegratorState state = (sg.shade_index > 0) ? (sg.shade_index - 1) : -1;
-  ConstIntegratorShadowState shadow_state = (sg.shade_index < 0) ? (-sg.shade_index - 1) : -1;
+  ConstIntegratorState state = (sg->shade_index > 0) ? (sg->shade_index - 1) : -1;
+  ConstIntegratorShadowState shadow_state = (sg->shade_index < 0) ? (-sg->shade_index - 1) : -1;
 #  define READ_PATH_STATE(elem) \
     ((state != -1)        ? INTEGRATOR_STATE(state, path, elem) : \
      (shadow_state != -1) ? INTEGRATOR_STATE(shadow_state, shadow_path, elem) : \
                             0)
 #else
-  const IntegratorStateCPU *state = sg.path_state;
-  const IntegratorShadowStateCPU *shadow_state = sg.shadow_path_state;
+  const IntegratorStateCPU *state = sg->path_state;
+  const IntegratorShadowStateCPU *shadow_state = sg->shadow_path_state;
 #  define READ_PATH_STATE(elem) \
     ((state != nullptr)        ? state->path.elem : \
      (shadow_state != nullptr) ? shadow_state->shadow_path.elem : \
@@ -1050,8 +1050,8 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     /* Read bounce from different locations depending on if this is a shadow path. For background,
      * light emission and shadow evaluation from a surface or volume we are effectively one bounce
      * further. */
-    if ((OSL_RAYTYPE_TO_VISIBILITY(sg.raytype) & PATH_RAY_VISIBILITY_SHADOW) ||
-        (OSL_RAYTYPE_TO_PARTIAL_PATH_FLAG(sg.raytype) & PATH_RAY_EMISSION))
+    if ((OSL_RAYTYPE_TO_VISIBILITY(sg->raytype) & PATH_RAY_VISIBILITY_SHADOW) ||
+        (OSL_RAYTYPE_TO_PARTIAL_PATH_FLAG(sg->raytype) & PATH_RAY_EMISSION))
     {
       f += 1;
     }
@@ -1090,18 +1090,18 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     /* NDC coordinates with special exception for orthographic projection. */
     dual3 ndc;
 
-    if ((OSL_RAYTYPE_TO_VISIBILITY(sg.raytype) & PATH_RAY_VISIBILITY_CAMERA) &&
+    if ((OSL_RAYTYPE_TO_VISIBILITY(sg->raytype) & PATH_RAY_VISIBILITY_CAMERA) &&
         sd->object == OBJECT_NONE && kernel_data.cam.type == CAMERA_ORTHOGRAPHIC)
     {
-      ndc = dual3(camera_world_to_ndc(kg, *sd, sd->ray_P));
+      ndc = dual3(camera_world_to_ndc(kg, sd, sd->ray_P));
     }
     else {
-      ndc = dual3(camera_world_to_ndc(kg, *sd, sd->P));
+      ndc = dual3(camera_world_to_ndc(kg, sd, sd->P));
 
       if (derivatives) {
         const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
-        ndc.dx = camera_world_to_ndc(kg, *sd, sd->P + dP.dx) - ndc.val;
-        ndc.dy = camera_world_to_ndc(kg, *sd, sd->P + dP.dy) - ndc.val;
+        ndc.dx = camera_world_to_ndc(kg, sd, sd->P + dP.dx) - ndc.val;
+        ndc.dy = camera_world_to_ndc(kg, sd, sd->P + dP.dy) - ndc.val;
       }
     }
 
@@ -1123,7 +1123,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
 {
   /* Object Attributes */
   if (name == DeviceStrings::u_object_location) {
-    const float3 f = object_location(kg, *sd);
+    const float3 f = object_location(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_object_color) {
@@ -1151,7 +1151,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_material_index) {
-    const float f = shader_pass_id(kg, *sd);
+    const float f = shader_pass_id(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_object_random) {
@@ -1226,9 +1226,9 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     }
 
     if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-      object_position_transform(kg, *sd, P[0]);
-      object_position_transform(kg, *sd, P[1]);
-      object_position_transform(kg, *sd, P[2]);
+      object_position_transform(kg, sd, &P[0]);
+      object_position_transform(kg, sd, &P[1]);
+      object_position_transform(kg, sd, &P[2]);
     }
 
     return set_attribute_float3_3(P, type, derivatives, val);
@@ -1250,15 +1250,15 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_thickness) {
-    const float f = curve_thickness(kg, *sd);
+    const float f = curve_thickness(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_tangent_normal) {
-    const float3 f = curve_tangent_normal(*sd);
+    const float3 f = curve_tangent_normal(sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_random) {
-    const float f = curve_random(kg, *sd);
+    const float f = curve_random(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
 #endif
@@ -1269,15 +1269,15 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_radius) {
-    const float f = point_radius(kg, *sd);
+    const float f = point_radius(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_position) {
-    const float3 f = point_position(kg, *sd);
+    const float3 f = point_position(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_random) {
-    const float f = point_random(kg, *sd);
+    const float f = point_random(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
 #endif
@@ -1288,14 +1288,14 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
       if (is_attribute_found(desc)) {
         return osl_shared_get_object_attribute(kg, sd, desc, type, derivatives, val);
       }
-      const float3 f = triangle_smooth_normal_unnormalized_object_space(kg, *sd);
+      const float3 f = triangle_smooth_normal_unnormalized_object_space(kg, sd);
       return set_attribute(f, type, derivatives, val);
     }
     return false;
   }
   if (name == DeviceStrings::u_bump_map_normal) {
     dual3 f;
-    if (!attribute_bump_map_normal(kg, *sd, f)) {
+    if (!attribute_bump_map_normal(kg, sd, f)) {
       return false;
     }
     return set_attribute(f, type, derivatives, val);
@@ -1307,13 +1307,13 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(radiance, type, derivatives, val);
   }
 #endif
-  return osl_shared_get_background_attribute(kg, *sg, sd, name, type, derivatives, val);
+  return osl_shared_get_background_attribute(kg, sg, sd, name, type, derivatives, val);
 }
 
 /* Camera Attributes */
 
 ccl_device_inline bool osl_shared_get_camera_attribute(KernelGlobals kg,
-                                                       ccl_private const ShaderGlobals *sg,
+                                                       ccl_private ShaderGlobals *sg,
                                                        DeviceString name,
                                                        const TypeDesc type,
                                                        bool derivatives,
@@ -1336,7 +1336,7 @@ ccl_device_inline bool osl_shared_get_camera_attribute(KernelGlobals kg,
   if (name == DeviceStrings::u_aperture_position) {
     /* The random numbers for aperture sampling are packed into N. */
     const float2 rand_lens = make_float2(sg->N.x, sg->N.y);
-    const float2 pos = camera_sample_aperture(kernel_data.cam, rand_lens);
+    const float2 pos = camera_sample_aperture(&kernel_data.cam, rand_lens);
     return set_attribute(pos * kernel_data.cam.aperturesize, type, derivatives, val);
   }
   if (name == DeviceStrings::u_focal_distance) {

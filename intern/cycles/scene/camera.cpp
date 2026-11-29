@@ -29,7 +29,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-static float shutter_curve_eval(float x, const array<float> &shutter_curve)
+static float shutter_curve_eval(float x, array<float> &shutter_curve)
 {
   if (shutter_curve.size() == 0) {
     return 1.0f;
@@ -224,9 +224,9 @@ void Camera::compute_auto_viewplane()
   }
 }
 
-void Camera::update(Scene &scene)
+void Camera::update(Scene *scene)
 {
-  const Scene::MotionType need_motion = scene.need_motion();
+  const Scene::MotionType need_motion = scene->need_motion();
 
   if (previous_need_motion != need_motion) {
     /* scene's motion model could have been changed since previous device
@@ -239,9 +239,9 @@ void Camera::update(Scene &scene)
     return;
   }
 
-  const scoped_callback_timer timer([&scene](double time) {
-    if (scene.update_stats) {
-      scene.update_stats->camera.times.add_entry({"update", time});
+  const scoped_callback_timer timer([scene](double time) {
+    if (scene->update_stats) {
+      scene->update_stats->camera.times.add_entry({"update", time});
     }
   });
 
@@ -301,28 +301,28 @@ void Camera::update(Scene &scene)
 
   /* differentials */
   if (camera_type == CAMERA_ORTHOGRAPHIC) {
-    dx = transform_perspective_direction(rastertocamera, make_float3(1, 0, 0));
-    dy = transform_perspective_direction(rastertocamera, make_float3(0, 1, 0));
-    full_dx = transform_perspective_direction(full_rastertocamera, make_float3(1, 0, 0));
-    full_dy = transform_perspective_direction(full_rastertocamera, make_float3(0, 1, 0));
+    dx = transform_perspective_direction(&rastertocamera, make_float3(1, 0, 0));
+    dy = transform_perspective_direction(&rastertocamera, make_float3(0, 1, 0));
+    full_dx = transform_perspective_direction(&full_rastertocamera, make_float3(1, 0, 0));
+    full_dy = transform_perspective_direction(&full_rastertocamera, make_float3(0, 1, 0));
   }
   else if (camera_type == CAMERA_PERSPECTIVE) {
-    dx = transform_perspective(rastertocamera, make_float3(1, 0, 0)) -
-         transform_perspective(rastertocamera, make_float3(0, 0, 0));
-    dy = transform_perspective(rastertocamera, make_float3(0, 1, 0)) -
-         transform_perspective(rastertocamera, make_float3(0, 0, 0));
-    full_dx = transform_perspective(full_rastertocamera, make_float3(1, 0, 0)) -
-              transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
-    full_dy = transform_perspective(full_rastertocamera, make_float3(0, 1, 0)) -
-              transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
+    dx = transform_perspective(&rastertocamera, make_float3(1, 0, 0)) -
+         transform_perspective(&rastertocamera, make_float3(0, 0, 0));
+    dy = transform_perspective(&rastertocamera, make_float3(0, 1, 0)) -
+         transform_perspective(&rastertocamera, make_float3(0, 0, 0));
+    full_dx = transform_perspective(&full_rastertocamera, make_float3(1, 0, 0)) -
+              transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
+    full_dy = transform_perspective(&full_rastertocamera, make_float3(0, 1, 0)) -
+              transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
   }
   else {
 #ifdef FIX_CUSTOM_CAMERA_CRASH
     if (camera_type == CAMERA_CUSTOM) {
-      full_dx = transform_perspective(full_rastertocamera, make_float3(1, 0, 0)) -
-                transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
-      full_dy = transform_perspective(full_rastertocamera, make_float3(0, 1, 0)) -
-                transform_perspective(full_rastertocamera, make_float3(0, 0, 0));
+      full_dx = transform_perspective(&full_rastertocamera, make_float3(1, 0, 0)) -
+                transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
+      full_dy = transform_perspective(&full_rastertocamera, make_float3(0, 1, 0)) -
+                transform_perspective(&full_rastertocamera, make_float3(0, 0, 0));
     }
 #endif
     dx = zero_float3();
@@ -339,33 +339,33 @@ void Camera::update(Scene &scene)
 #else
   if (camera_type == CAMERA_PERSPECTIVE) {
 #endif
-    float3 v = transform_perspective(full_rastertocamera,
+    float3 v = transform_perspective(&full_rastertocamera,
                                      make_float3(full_width, full_height, 0.0f));
     frustum_right_normal = normalize(make_float3(v.z, 0.0f, -v.x));
     frustum_top_normal = normalize(make_float3(0.0f, v.z, -v.y));
 
-    v = transform_perspective(full_rastertocamera, make_float3(0.0f, 0.0f, 0.0f));
+    v = transform_perspective(&full_rastertocamera, make_float3(0.0f, 0.0f, 0.0f));
     frustum_left_normal = normalize(make_float3(-v.z, 0.0f, v.x));
     frustum_bottom_normal = normalize(make_float3(0.0f, -v.z, v.y));
   }
 
   /* Compute kernel camera data. */
-  KernelCamera &kcam = kernel_camera;
+  KernelCamera *kcam = &kernel_camera;
 
   /* store matrices */
-  kcam.screentoworld = screentoworld;
-  kcam.rastertoworld = rastertoworld;
-  kcam.rastertocamera = rastertocamera;
-  kcam.cameratoworld = cameratoworld;
-  kcam.worldtocamera = worldtocamera;
-  kcam.worldtoscreen = worldtoscreen;
-  kcam.worldtoraster = worldtoraster;
-  kcam.worldtondc = worldtondc;
-  kcam.ndctoworld = ndctoworld;
+  kcam->screentoworld = screentoworld;
+  kcam->rastertoworld = rastertoworld;
+  kcam->rastertocamera = rastertocamera;
+  kcam->cameratoworld = cameratoworld;
+  kcam->worldtocamera = worldtocamera;
+  kcam->worldtoscreen = worldtoscreen;
+  kcam->worldtoraster = worldtoraster;
+  kcam->worldtondc = worldtondc;
+  kcam->ndctoworld = ndctoworld;
 
   /* camera motion */
-  kcam.num_motion_steps = 0;
-  kcam.have_perspective_motion = 0;
+  kcam->num_motion_steps = 0;
+  kcam->have_perspective_motion = 0;
   kernel_camera_motion.clear();
 
   /* Test if any of the transforms are actually different. */
@@ -376,12 +376,12 @@ void Camera::update(Scene &scene)
 
   if (need_motion == Scene::MOTION_PASS || need_motion == Scene::MOTION_PASS_INTERACTIVE) {
     if (have_motion) {
-      kcam.motion_pass_pre = transform_inverse(motion[0]);
-      kcam.motion_pass_post = transform_inverse(motion[motion.size() - 1]);
+      kcam->motion_pass_pre = transform_inverse(motion[0]);
+      kcam->motion_pass_post = transform_inverse(motion[motion.size() - 1]);
     }
     else {
-      kcam.motion_pass_pre = kcam.worldtocamera;
-      kcam.motion_pass_post = kcam.worldtocamera;
+      kcam->motion_pass_pre = kcam->worldtocamera;
+      kcam->motion_pass_post = kcam->worldtocamera;
     }
     if (camera_type != CAMERA_PANORAMA && camera_type != CAMERA_CUSTOM) {
       BoundBox2D motion_viewplane_pre = viewplane_pre.is_empty() ? viewplane : viewplane_pre;
@@ -415,18 +415,18 @@ void Camera::update(Scene &scene)
         const ProjectionTransform cameratoraster_pre = screentoraster_pre * cameratoscreen_pre;
         const ProjectionTransform cameratoraster_post = screentoraster_post * cameratoscreen_post;
         if (have_motion) {
-          kcam.perspective_pre = cameratoraster_pre * transform_inverse(motion[0]);
-          kcam.perspective_post = cameratoraster_post *
-                                  transform_inverse(motion[motion.size() - 1]);
+          kcam->perspective_pre = cameratoraster_pre * transform_inverse(motion[0]);
+          kcam->perspective_post = cameratoraster_post *
+                                   transform_inverse(motion[motion.size() - 1]);
         }
         else {
-          kcam.perspective_pre = cameratoraster_pre * worldtocamera;
-          kcam.perspective_post = cameratoraster_post * worldtocamera;
+          kcam->perspective_pre = cameratoraster_pre * worldtocamera;
+          kcam->perspective_post = cameratoraster_post * worldtocamera;
         }
       }
       else {
-        kcam.perspective_pre = worldtoraster;
-        kcam.perspective_post = worldtoraster;
+        kcam->perspective_pre = worldtoraster;
+        kcam->perspective_post = worldtoraster;
       }
     }
   }
@@ -434,7 +434,7 @@ void Camera::update(Scene &scene)
     if (have_motion) {
       kernel_camera_motion.resize(motion.size());
       transform_motion_decompose(kernel_camera_motion.data(), motion.data(), motion.size());
-      kcam.num_motion_steps = motion.size();
+      kcam->num_motion_steps = motion.size();
     }
 
     /* TODO(sergey): Support other types of camera. */
@@ -444,90 +444,90 @@ void Camera::update(Scene &scene)
       const ProjectionTransform screentocamera_post = projection_inverse(
           projection_perspective(fov_post, nearclip, farclip));
 
-      kcam.perspective_pre = screentocamera_pre * rastertoscreen;
-      kcam.perspective_post = screentocamera_post * rastertoscreen;
-      kcam.have_perspective_motion = 1;
+      kcam->perspective_pre = screentocamera_pre * rastertoscreen;
+      kcam->perspective_post = screentocamera_post * rastertoscreen;
+      kcam->have_perspective_motion = 1;
     }
   }
 
   /* depth of field */
-  kcam.aperturesize = aperturesize;
-  kcam.focaldistance = max(focaldistance, 1e-5f);
-  kcam.blades = (blades < 3) ? 0.0f : blades;
-  kcam.bladesrotation = bladesrotation;
+  kcam->aperturesize = aperturesize;
+  kcam->focaldistance = max(focaldistance, 1e-5f);
+  kcam->blades = (blades < 3) ? 0.0f : blades;
+  kcam->bladesrotation = bladesrotation;
 
   /* motion blur */
-  kcam.shuttertime = (need_motion == Scene::MOTION_BLUR) ? shuttertime : -1.0f;
-  kcam.motion_position = motion_position;
+  kcam->shuttertime = (need_motion == Scene::MOTION_BLUR) ? shuttertime : -1.0f;
+  kcam->motion_position = motion_position;
 
   /* type */
-  kcam.type = camera_type;
+  kcam->type = camera_type;
 
   /* anamorphic lens bokeh */
-  kcam.inv_aperture_ratio = 1.0f / aperture_ratio;
+  kcam->inv_aperture_ratio = 1.0f / aperture_ratio;
 
   /* panorama */
-  kcam.panorama_type = panorama_type;
-  kcam.fisheye_fov = fisheye_fov;
-  kcam.fisheye_lens = fisheye_lens;
-  kcam.equirectangular_range = make_float4(longitude_min - longitude_max,
-                                           -longitude_min,
-                                           latitude_min - latitude_max,
-                                           -latitude_min + M_PI_2_F);
-  kcam.fisheye_lens_polynomial_bias = fisheye_polynomial_k0;
-  kcam.fisheye_lens_polynomial_coefficients = make_float4(
+  kcam->panorama_type = panorama_type;
+  kcam->fisheye_fov = fisheye_fov;
+  kcam->fisheye_lens = fisheye_lens;
+  kcam->equirectangular_range = make_float4(longitude_min - longitude_max,
+                                            -longitude_min,
+                                            latitude_min - latitude_max,
+                                            -latitude_min + M_PI_2_F);
+  kcam->fisheye_lens_polynomial_bias = fisheye_polynomial_k0;
+  kcam->fisheye_lens_polynomial_coefficients = make_float4(
       fisheye_polynomial_k1, fisheye_polynomial_k2, fisheye_polynomial_k3, fisheye_polynomial_k4);
-  kcam.central_cylindrical_range = make_float4(-central_cylindrical_range_u_min,
-                                               -central_cylindrical_range_u_max,
-                                               central_cylindrical_range_v_min,
-                                               central_cylindrical_range_v_max);
+  kcam->central_cylindrical_range = make_float4(-central_cylindrical_range_u_min,
+                                                -central_cylindrical_range_u_max,
+                                                central_cylindrical_range_v_min,
+                                                central_cylindrical_range_v_max);
 
   switch (stereo_eye) {
     case STEREO_LEFT:
-      kcam.interocular_offset = -interocular_distance * 0.5f;
+      kcam->interocular_offset = -interocular_distance * 0.5f;
       break;
     case STEREO_RIGHT:
-      kcam.interocular_offset = interocular_distance * 0.5f;
+      kcam->interocular_offset = interocular_distance * 0.5f;
       break;
     case STEREO_NONE:
     default:
-      kcam.interocular_offset = 0.0f;
+      kcam->interocular_offset = 0.0f;
       break;
   }
 
-  kcam.convergence_distance = convergence_distance;
+  kcam->convergence_distance = convergence_distance;
   if (use_pole_merge) {
-    kcam.pole_merge_angle_from = pole_merge_angle_from;
-    kcam.pole_merge_angle_to = pole_merge_angle_to;
+    kcam->pole_merge_angle_from = pole_merge_angle_from;
+    kcam->pole_merge_angle_to = pole_merge_angle_to;
   }
   else {
-    kcam.pole_merge_angle_from = -1.0f;
-    kcam.pole_merge_angle_to = -1.0f;
+    kcam->pole_merge_angle_from = -1.0f;
+    kcam->pole_merge_angle_to = -1.0f;
   }
 
   /* sensor size */
-  kcam.sensorwidth = sensorwidth;
-  kcam.sensorheight = sensorheight;
+  kcam->sensorwidth = sensorwidth;
+  kcam->sensorheight = sensorheight;
 
   /* render size */
-  kcam.width = width;
-  kcam.height = height;
+  kcam->width = width;
+  kcam->height = height;
 
   /* store differentials */
-  kcam.dx = make_float4(dx);
-  kcam.dy = make_float4(dy);
+  kcam->dx = make_float4(dx);
+  kcam->dy = make_float4(dy);
 
   /* Compensation for progressive rendering, so we use the same texture cache tiles
    * as for the full render resolution rather. */
-  kcam.differential_scale = 0.5f * (width / float(full_width) + height / float(full_height));
+  kcam->differential_scale = 0.5f * (width / float(full_width) + height / float(full_height));
 
   /* clipping */
-  kcam.nearclip = nearclip;
-  kcam.cliplength = (farclip == FLT_MAX) ? FLT_MAX : farclip - nearclip;
+  kcam->nearclip = nearclip;
+  kcam->cliplength = (farclip == FLT_MAX) ? FLT_MAX : farclip - nearclip;
 
   /* Rolling shutter effect */
-  kcam.rolling_shutter_type = rolling_shutter_type;
-  kcam.rolling_shutter_duration = rolling_shutter_duration;
+  kcam->rolling_shutter_type = rolling_shutter_type;
+  kcam->rolling_shutter_duration = rolling_shutter_duration;
 
   /* Set further update flags */
   clear_modified();
@@ -556,7 +556,7 @@ void Camera::update_interactive_motion()
   set_viewplane_pre_top(viewplane.top);
 }
 
-void Camera::device_update(const Device & /*device*/, DeviceScene &dscene, Scene &scene)
+void Camera::device_update(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
   update(scene);
 
@@ -564,13 +564,13 @@ void Camera::device_update(const Device & /*device*/, DeviceScene &dscene, Scene
     return;
   }
 
-  const scoped_callback_timer timer([&scene](double time) {
-    if (scene.update_stats) {
-      scene.update_stats->camera.times.add_entry({"device_update", time});
+  const scoped_callback_timer timer([scene](double time) {
+    if (scene->update_stats) {
+      scene->update_stats->camera.times.add_entry({"device_update", time});
     }
   });
 
-  scene.lookup_tables->remove_table(shutter_table_offset);
+  scene->lookup_tables->remove_table(&shutter_table_offset);
   if (kernel_camera.shuttertime != -1.0f) {
     vector<float> shutter_table;
     util_cdf_inverted(
@@ -580,26 +580,24 @@ void Camera::device_update(const Device & /*device*/, DeviceScene &dscene, Scene
         [this](const float x) { return shutter_curve_eval(x, shutter_curve); },
         false,
         shutter_table);
-    shutter_table_offset = scene.lookup_tables->add_table(dscene, shutter_table);
+    shutter_table_offset = scene->lookup_tables->add_table(dscene, shutter_table);
     kernel_camera.shutter_table_offset = (int)shutter_table_offset;
   }
 
-  dscene.data.cam = kernel_camera;
+  dscene->data.cam = kernel_camera;
 
   const size_t num_motion_steps = kernel_camera_motion.size();
   if (num_motion_steps) {
-    DecomposedTransform *camera_motion = dscene.camera_motion.alloc(num_motion_steps);
+    DecomposedTransform *camera_motion = dscene->camera_motion.alloc(num_motion_steps);
     std::copy_n(kernel_camera_motion.data(), num_motion_steps, camera_motion);
-    dscene.camera_motion.copy_to_device();
+    dscene->camera_motion.copy_to_device();
   }
   else {
-    dscene.camera_motion.free();
+    dscene->camera_motion.free();
   }
 }
 
-void Camera::device_update_volume(const Device & /*device*/,
-                                  DeviceScene &dscene,
-                                  const Scene &scene)
+void Camera::device_update_volume(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
   if (!need_device_update && !need_flags_update) {
     return;
@@ -607,8 +605,8 @@ void Camera::device_update_volume(const Device & /*device*/,
 
   kernel_camera.is_inside_volume = 0;
 
-  const KernelIntegrator &kintegrator = dscene.data.integrator;
-  if (kintegrator.use_volumes) {
+  KernelIntegrator *kintegrator = &dscene->data.integrator;
+  if (kintegrator->use_volumes) {
     if (camera_type == CAMERA_CUSTOM) {
       kernel_camera.is_inside_volume = 1;
       LOG_INFO << "Considering custom camera to be inside volume.";
@@ -619,10 +617,10 @@ void Camera::device_update_volume(const Device & /*device*/,
       /* Parallel object update, with grain size to avoid too much threading overhead
        * for individual objects. */
       static const int OBJECTS_PER_TASK = 32;
-      parallel_for(blocked_range<size_t>(0, scene.objects.size(), OBJECTS_PER_TASK),
+      parallel_for(blocked_range<size_t>(0, scene->objects.size(), OBJECTS_PER_TASK),
                    [&](const blocked_range<size_t> &r) {
                      for (size_t i = r.begin(); i != r.end(); i++) {
-                       const Object *object = scene.objects[i];
+                       Object *object = scene->objects[i];
                        if (object->get_geometry()->has_volume &&
                            viewplane_boundbox.intersects(object->bounds))
                        {
@@ -641,24 +639,24 @@ void Camera::device_update_volume(const Device & /*device*/,
     }
   }
 
-  dscene.data.cam.is_inside_volume = kernel_camera.is_inside_volume;
+  dscene->data.cam.is_inside_volume = kernel_camera.is_inside_volume;
 
   need_device_update = false;
   need_flags_update = false;
 }
 
-void Camera::device_free(const Device & /*device*/, DeviceScene &dscene, Scene &scene)
+void Camera::device_free(Device * /*device*/, DeviceScene *dscene, Scene *scene)
 {
-  scene.lookup_tables->remove_table(shutter_table_offset);
-  dscene.camera_motion.free();
+  scene->lookup_tables->remove_table(&shutter_table_offset);
+  dscene->camera_motion.free();
 }
 
-float3 Camera::transform_full_raster_to_world(const float raster_x, const float raster_y) const
+float3 Camera::transform_full_raster_to_world(const float raster_x, const float raster_y)
 {
   float3 D;
   float3 P;
   if (camera_type == CAMERA_PERSPECTIVE) {
-    D = transform_perspective(full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
+    D = transform_perspective(&full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
     const float3 Pclip = normalize(D);
     P = zero_float3();
     /* TODO(sergey): Aperture support? */
@@ -673,7 +671,7 @@ float3 Camera::transform_full_raster_to_world(const float raster_x, const float 
   else if (camera_type == CAMERA_ORTHOGRAPHIC) {
     D = make_float3(0.0f, 0.0f, 1.0f);
     /* TODO(sergey): Aperture support? */
-    P = transform_perspective(full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
+    P = transform_perspective(&full_rastertocamera, make_float3(raster_x, raster_y, 0.0f));
     P = transform_point(&cameratoworld, P);
     D = normalize(transform_direction(&cameratoworld, D));
   }
@@ -683,7 +681,7 @@ float3 Camera::transform_full_raster_to_world(const float raster_x, const float 
   return P;
 }
 
-BoundBox Camera::viewplane_bounds_get() const
+BoundBox Camera::viewplane_bounds_get()
 {
   /* TODO(sergey): This is all rather stupid, but is there a way to perform
    * checks we need in a more clear and smart fashion? */
@@ -767,9 +765,9 @@ float Camera::world_to_raster_size(const float3 P)
 
     if (offscreen_dicing_scale > 1.0f) {
       const float3 p = transform_point(&worldtocamera, P);
-      const float3 v1 = transform_perspective(full_rastertocamera,
+      const float3 v1 = transform_perspective(&full_rastertocamera,
                                               make_float3(full_width, full_height, 0.0f));
-      const float3 v2 = transform_perspective(full_rastertocamera, zero_float3());
+      const float3 v2 = transform_perspective(&full_rastertocamera, zero_float3());
 
       /* Create point clamped to frustum */
       float3 c;
@@ -795,7 +793,7 @@ float Camera::world_to_raster_size(const float3 P)
 #endif
     /* Calculate as if point is directly ahead of the camera. */
     const float3 raster = make_float3(0.5f * full_width, 0.5f * full_height, 0.0f);
-    const float3 Pcamera = transform_perspective(full_rastertocamera, raster);
+    const float3 Pcamera = transform_perspective(&full_rastertocamera, raster);
 
     /* dDdx */
     const float3 Ddiff = transform_direction(&cameratoworld, Pcamera);
@@ -842,8 +840,8 @@ float Camera::world_to_raster_size(const float3 P)
 
         bool test_o = false;
 
-        const float *d = dist;
-        const float3 *a = along;
+        float *d = dist;
+        float3 *a = along;
         for (int i = 0; i < 4; i++, d++, a++) {
           /* Test if we should check this side at all */
           if (*d > 0.0f) {
@@ -881,19 +879,19 @@ float Camera::world_to_raster_size(const float3 P)
     if (camera_type == CAMERA_CUSTOM) {
       int cache_miss = 0;
       camera_sample_custom(nullptr,
-                           kernel_camera,
+                           &kernel_camera,
                            kernel_camera_motion.data(),
                            0.5f * make_float2(full_width, full_height),
                            zero_float2(),
-                           ray,
+                           &ray,
                            cache_miss);
     }
     else {
-      camera_sample_panorama(kernel_camera,
+      camera_sample_panorama(&kernel_camera,
                              kernel_camera_motion.data(),
                              0.5f * make_float2(full_width, full_height),
                              zero_float2(),
-                             ray);
+                             &ray);
     }
 
     /* TODO: would it help to use more accurate differentials here? */
@@ -938,7 +936,7 @@ int Camera::motion_step(const float time) const
   return -1;
 }
 
-void Camera::set_osl_camera(Scene &scene,
+void Camera::set_osl_camera(Scene *scene,
                             OSLCameraParamQuery &params,
                             const std::string &filepath,
                             const std::string &bytecode_hash,
@@ -946,18 +944,18 @@ void Camera::set_osl_camera(Scene &scene,
 {
 #ifdef WITH_OSL
   /* Ensure shading system exists before we try to load a shader. */
-  scene.osl_manager->shading_system_init(scene.shader_manager->get_scene_linear_interop_id());
+  scene->osl_manager->shading_system_init(scene->shader_manager->get_scene_linear_interop_id());
 
   /* Load the shader. */
   const char *hash;
 
   if (!filepath.empty()) {
-    hash = scene.osl_manager->shader_load_filepath(filepath);
+    hash = scene->osl_manager->shader_load_filepath(filepath);
   }
   else {
-    hash = scene.osl_manager->shader_test_loaded(bytecode_hash);
+    hash = scene->osl_manager->shader_test_loaded(bytecode_hash);
     if (!hash) {
-      hash = scene.osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
+      hash = scene->osl_manager->shader_load_bytecode(bytecode_hash, bytecode);
     }
   }
 
@@ -972,41 +970,41 @@ void Camera::set_osl_camera(Scene &scene,
     changed = (script_name != hash);
     script_name = hash;
 
-    const OSLShaderInfo &info = *scene.osl_manager->shader_loaded_info(hash);
+    OSLShaderInfo *info = scene->osl_manager->shader_loaded_info(hash);
 
     /* Fetch parameter values. */
     std::set<ustring> used_params;
-    for (int i = 0; i < info.query.nparams(); i++) {
-      const OSL::OSLQuery::Parameter &param = *info.query.getparam(i);
+    for (int i = 0; i < info->query.nparams(); i++) {
+      const OSL::OSLQuery::Parameter *param = info->query.getparam(i);
 
       /* Skip unsupported types. */
-      if (param.varlenarray || param.isstruct || param.type.arraylen > 1 || param.isoutput ||
-          param.isclosure)
+      if (param->varlenarray || param->isstruct || param->type.arraylen > 1 || param->isoutput ||
+          param->isclosure)
       {
         continue;
       }
 
       vector<uint8_t> raw_data;
-      int vec_size = (int)param.type.aggregate;
-      if (param.type.basetype == TypeDesc::INT) {
+      int vec_size = (int)param->type.aggregate;
+      if (param->type.basetype == TypeDesc::INT) {
         vector<int> data;
-        if (!params.get_int(param.name, data) || data.size() != vec_size) {
+        if (!params.get_int(param->name, data) || data.size() != vec_size) {
           continue;
         }
         raw_data.resize(sizeof(int) * vec_size);
         memcpy(raw_data.data(), data.data(), sizeof(int) * vec_size);
       }
-      else if (param.type.basetype == TypeDesc::FLOAT) {
+      else if (param->type.basetype == TypeDesc::FLOAT) {
         vector<float> data;
-        if (!params.get_float(param.name, data) || data.size() != vec_size) {
+        if (!params.get_float(param->name, data) || data.size() != vec_size) {
           continue;
         }
         raw_data.resize(sizeof(float) * vec_size);
         memcpy(raw_data.data(), data.data(), sizeof(float) * vec_size);
       }
-      else if (param.type.basetype == TypeDesc::STRING) {
+      else if (param->type.basetype == TypeDesc::STRING) {
         string data;
-        if (!params.get_string(param.name, data)) {
+        if (!params.get_string(param->name, data)) {
           continue;
         }
         raw_data.resize(data.length() + 1);
@@ -1016,10 +1014,10 @@ void Camera::set_osl_camera(Scene &scene,
         continue;
       }
 
-      auto entry = std::make_pair(raw_data, param.type);
-      auto it = script_params.find(param.name);
+      auto entry = std::make_pair(raw_data, param->type);
+      auto it = script_params.find(param->name);
       if (it == script_params.end()) {
-        script_params[param.name] = entry;
+        script_params[param->name] = entry;
         changed = true;
       }
       else if (it->second != entry) {
@@ -1027,7 +1025,7 @@ void Camera::set_osl_camera(Scene &scene,
         changed = true;
       }
 
-      used_params.insert(param.name);
+      used_params.insert(param->name);
     }
 
     /* Remove unused parameters. */
@@ -1044,7 +1042,7 @@ void Camera::set_osl_camera(Scene &scene,
 
   if (changed) {
     tag_modified();
-    scene.osl_manager->tag_update();
+    scene->osl_manager->tag_update();
   }
 #else
   (void)scene;
@@ -1055,7 +1053,7 @@ void Camera::set_osl_camera(Scene &scene,
 #endif
 }
 
-void Camera::clear_osl_camera(Scene &scene)
+void Camera::clear_osl_camera(Scene *scene)
 {
 #ifdef WITH_OSL
   if (script_name == "") {
@@ -1065,7 +1063,7 @@ void Camera::clear_osl_camera(Scene &scene)
   script_name = "";
   script_params.clear();
 
-  scene.osl_manager->tag_update();
+  scene->osl_manager->tag_update();
 #else
   (void)scene;
 #endif

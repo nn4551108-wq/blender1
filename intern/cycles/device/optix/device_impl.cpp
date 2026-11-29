@@ -1745,7 +1745,7 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
         const span<const packed_float3> points = attr_P->data_span_at_time_step<packed_float3>(
             step, num_motion_steps);
         const span<const float> radius = attr_R->data_span_at_time_step<float>(step,
-                                                                               num_motion_steps);
+                                                                              num_motion_steps);
 
         for (size_t i = 0; i < num_points; ++i) {
           const PointCloud::Point point = pointcloud->get_point(i);

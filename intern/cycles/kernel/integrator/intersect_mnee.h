@@ -17,11 +17,11 @@ CCL_NAMESPACE_BEGIN
 ccl_device_forceinline ShaderEvalResult
 integrate_surface_mnee(KernelGlobals kg,
                        IntegratorState state,
-                       ccl_private ShaderData &sd,
-                       const ccl_private RNGState &rng_state)
+                       ccl_private ShaderData *sd,
+                       const ccl_private RNGState *rng_state)
 {
   /* Kernel must only be scheduled for caustic receivers. */
-  kernel_assert(sd.object_flag & SD_OBJECT_CAUSTICS_RECEIVER);
+  kernel_assert(sd->object_flag & SD_OBJECT_CAUSTICS_RECEIVER);
 
   if (!kernel_data.integrator.use_direct_light) {
     return SHADER_EVAL_OK;
@@ -36,14 +36,14 @@ integrate_surface_mnee(KernelGlobals kg,
 
     if (!light_sample_from_position(kg,
                                     rand_light,
-                                    sd.time,
-                                    sd.P,
-                                    sd.N,
+                                    sd->time,
+                                    sd->P,
+                                    sd->N,
                                     light_link_receiver_nee(kg, sd),
-                                    sd.runtime_flag,
+                                    sd->runtime_flag,
                                     bounce,
                                     path_flag,
-                                    ls))
+                                    &ls))
     {
       return SHADER_EVAL_OK;
     }
@@ -53,7 +53,7 @@ integrate_surface_mnee(KernelGlobals kg,
 
   /* The manifold walk connects a caustic light to the receiver across reflection; transmission
    * caustics and triangle lights are not handled. */
-  if (ls.type == LIGHT_TRIANGLE || dot(ls.D, sd.N) < 0.0f) {
+  if (ls.type == LIGHT_TRIANGLE || dot(ls.D, sd->N) < 0.0f) {
     return SHADER_EVAL_OK;
   }
 
@@ -62,13 +62,13 @@ integrate_surface_mnee(KernelGlobals kg,
   }
 
   ShaderDataCausticsStorage emission_sd_storage;
-  ccl_private ShaderData &emission_sd = *AS_SHADER_DATA(&emission_sd_storage);
+  ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
   Spectrum mnee_throughput = zero_spectrum();
   float3 mnee_wo = zero_float3();
   int mnee_vertex_count = 0;
   const ShaderEvalResult result = kernel_path_mnee_sample(
-      kg, state, sd, emission_sd, rng_state, ls, mnee_throughput, mnee_wo, mnee_vertex_count);
+      kg, state, sd, emission_sd, rng_state, &ls, &mnee_throughput, &mnee_wo, mnee_vertex_count);
   if (result == SHADER_EVAL_CACHE_MISS) {
     return SHADER_EVAL_CACHE_MISS;
   }
@@ -77,12 +77,12 @@ integrate_surface_mnee(KernelGlobals kg,
    * This is then turned into an actual shadow ray state in shade_surface, or discarded. */
   if (mnee_vertex_count > 0) {
     Ray ray ccl_optional_struct_init;
-    light_sample_to_surface_shadow_ray(kg, emission_sd, ls, ray);
+    light_sample_to_surface_shadow_ray(kg, emission_sd, &ls, &ray);
 
     IntegratorShadowState shadow_state = integrator_shadow_path_init(
         kg, state, DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING, false);
     integrator_state_write_mnee(
-        state, shadow_state, ls, ray, mnee_vertex_count, mnee_throughput, mnee_wo);
+        state, shadow_state, &ls, &ray, mnee_vertex_count, mnee_throughput, mnee_wo);
   }
 
   return SHADER_EVAL_OK;
@@ -95,14 +95,14 @@ ccl_device void integrator_intersect_mnee(KernelGlobals kg, IntegratorState stat
   PROFILING_INIT(kg, PROFILING_SHADE_SURFACE_DIRECT_LIGHT);
 
   ShaderData sd;
-  integrate_surface_shader_setup(kg, state, sd);
+  integrate_surface_shader_setup(kg, state, &sd);
   const int shader = sd.shader & SHADER_MASK;
 
 #ifdef __MNEE__
   RNGState rng_state;
-  path_state_rng_load(state, rng_state);
+  path_state_rng_load(state, &rng_state);
 
-  const ShaderEvalResult result = integrate_surface_mnee(kg, state, sd, rng_state);
+  const ShaderEvalResult result = integrate_surface_mnee(kg, state, &sd, &rng_state);
   if (result == SHADER_EVAL_CACHE_MISS) {
     integrator_path_cache_miss(state, DEVICE_KERNEL_INTEGRATOR_INTERSECT_MNEE);
     return;
