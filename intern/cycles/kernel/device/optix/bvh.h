@@ -124,8 +124,8 @@ extern "C" __global__ void __anyhit__kernel_optix_local_hit()
   }
 
   const int prim = optixGetPrimitiveIndex();
-  ccl_private Ray *const ray = get_payload_ptr_6<Ray>();
-  if (intersection_skip_self_local(ray->self, prim)) {
+  const ccl_private Ray &ray = *get_payload_ptr_6<Ray>();
+  if (intersection_skip_self_local(ray.self, prim)) {
     return optixIgnoreIntersection();
   }
 
@@ -175,13 +175,13 @@ extern "C" __global__ void __anyhit__kernel_optix_shadow_all_hit()
 #ifdef __TRANSPARENT_SHADOWS__
   KernelGlobals kg = nullptr;
 
-  ccl_private BVHShadowAllPayload *payload = get_payload_ptr_0<BVHShadowAllPayload>();
+  ccl_private BVHShadowAllPayload &payload = *get_payload_ptr_0<BVHShadowAllPayload>();
   const uint ray_visibility = optixGetPayload_4();
-  ccl_private Ray *const ray = get_payload_ptr_6<Ray>();
+  const ccl_private Ray &ray = *get_payload_ptr_6<Ray>();
 
   Intersection isect = get_intersection();
   if (!bvh_shadow_all_anyhit_filter<ISECT_TEST_ALL>(
-          kg, payload->state, *payload, ray->self, ray_visibility, isect))
+          kg, payload.state, payload, ray.self, ray_visibility, isect))
   {
     optixTerminateRay();
     return;
@@ -201,7 +201,7 @@ extern "C" __global__ void __anyhit__kernel_optix_shadow_all_hit()
    * hit then it is faster to start accepting hits as soon as possible. However, if there are many
    * transparent surfaces, followed up with an opaque surface, it is faster to not accept any hit
    * and allow the opaque optimization to lead to an early output from the intersect-shade loop. */
-  if (isect.t > payload->max_record_isect_t) {
+  if (isect.t > payload.max_record_isect_t) {
     return;
   }
 
@@ -222,10 +222,10 @@ extern "C" __global__ void __anyhit__kernel_optix_volume_test()
 
   const int object = get_object_id();
   const int prim = optixGetPrimitiveIndex();
-  ccl_private Ray *const ray = get_payload_ptr_6<Ray>();
+  const ccl_private Ray &ray = *get_payload_ptr_6<Ray>();
   const uint ray_visibility = optixGetPayload_4();
 
-  if (bvh_volume_anyhit_triangle_filter(kg, object, prim, ray->self, ray_visibility)) {
+  if (bvh_volume_anyhit_triangle_filter(kg, object, prim, ray.self, ray_visibility)) {
     return optixIgnoreIntersection();
   }
 }
@@ -251,16 +251,16 @@ extern "C" __global__ void __anyhit__kernel_optix_visibility_test()
   }
 #endif
 
-  ccl_private Ray *const ray = get_payload_ptr_6<Ray>();
+  const ccl_private Ray &ray = *get_payload_ptr_6<Ray>();
 
   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE) {
 #ifdef __SHADOW_LINKING__
-    if (intersection_skip_shadow_link(nullptr, ray->self, object)) {
+    if (intersection_skip_shadow_link(nullptr, ray.self, object)) {
       return optixIgnoreIntersection();
     }
 #endif
 
-    if (intersection_skip_self_shadow(ray->self, object, prim)) {
+    if (intersection_skip_self_shadow(ray.self, object, prim)) {
       return optixIgnoreIntersection();
     }
     else {
@@ -269,7 +269,7 @@ extern "C" __global__ void __anyhit__kernel_optix_visibility_test()
     }
   }
   else {
-    if (intersection_skip_self(ray->self, object, prim)) {
+    if (intersection_skip_self(ray.self, object, prim)) {
       return optixIgnoreIntersection();
     }
   }
