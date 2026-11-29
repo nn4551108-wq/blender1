@@ -200,8 +200,8 @@ ccl_device int bsdf_hair_chiang_setup(ccl_private const ShaderData &sd,
 ccl_device_inline void hair_attenuation(KernelGlobals kg,
                                         const float f,
                                         Spectrum T,
-                                        ccl_private Spectrum *Ap,
-                                        ccl_private float *Ap_energy)
+                                        ccl_private Spectrum (&Ap)[4],
+                                        ccl_private float (&Ap_energy)[4])
 {
   /* Primary specular (R). */
   Ap[0] = make_spectrum(f);
@@ -236,7 +236,7 @@ ccl_device_inline void hair_attenuation(KernelGlobals kg,
 ccl_device_inline void hair_alpha_angles(const float sin_theta_o,
                                          const float cos_theta_o,
                                          const float alpha,
-                                         ccl_private float *angles)
+                                         ccl_private float (&angles)[6])
 {
   const float sin_1alpha = sinf(alpha);
   const float cos_1alpha = cos_from_sin(sin_1alpha);

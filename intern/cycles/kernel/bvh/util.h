@@ -103,9 +103,10 @@ ccl_device int intersections_compare(const void *a, const void *b)
 
 /* For subsurface scattering, only sorting a small amount of intersections
  * so bubble sort is fine for CPU and GPU. */
-ccl_device_inline void sort_intersections_and_normals(ccl_private Intersection *hits,
-                                                      ccl_private float3 *Ng,
-                                                      uint num_hits)
+ccl_device_inline void sort_intersections_and_normals(
+    ccl_private Intersection (&hits)[LOCAL_MAX_HITS],
+    ccl_private float3 (&Ng)[LOCAL_MAX_HITS],
+    uint num_hits)
 {
   bool swapped;
   do {

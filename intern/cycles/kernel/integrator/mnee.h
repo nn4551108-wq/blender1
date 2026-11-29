@@ -246,12 +246,12 @@ __attribute__((noinline))
 #else
 ccl_device_inline
 #endif
-bool mnee_compute_constraint_derivatives(const int vertex_count,
-                                         ccl_private ManifoldVertex
-                                             vertices[MNEE_MAX_CAUSTIC_CASTERS],
-                                         const ccl_private float3 &surface_sample_pos,
-                                         const bool light_fixed_direction,
-                                         const float3 light_sample)
+bool mnee_compute_constraint_derivatives(
+    const int vertex_count,
+    ccl_private ManifoldVertex (&vertices)[MNEE_MAX_CAUSTIC_CASTERS],
+    const ccl_private float3 &surface_sample_pos,
+    const bool light_fixed_direction,
+    const float3 light_sample)
 {
   for (int vi = 0; vi < vertex_count; vi++) {
     ccl_private ManifoldVertex &v = vertices[vi];
@@ -366,10 +366,10 @@ bool mnee_compute_constraint_derivatives(const int vertex_count,
  *  to use for specular manifold walk
  * (See for example http://faculty.washington.edu/finlayso/ebook/algebraic/advanced/LUtri.htm
  *  for block tridiagonal matrix based linear system solve) */
-ccl_device_inline bool mnee_solve_matrix_h_to_x(const int vertex_count,
-                                                ccl_private const ManifoldVertex
-                                                    vertices[MNEE_MAX_CAUSTIC_CASTERS],
-                                                ccl_private float2 dx[MNEE_MAX_CAUSTIC_CASTERS])
+ccl_device_inline bool mnee_solve_matrix_h_to_x(
+    const int vertex_count,
+    ccl_private const ManifoldVertex (&vertices)[MNEE_MAX_CAUSTIC_CASTERS],
+    ccl_private float2 (&dx)[MNEE_MAX_CAUSTIC_CASTERS])
 {
   float4 Li[MNEE_MAX_CAUSTIC_CASTERS];
   float2 C[MNEE_MAX_CAUSTIC_CASTERS];
@@ -402,14 +402,14 @@ ccl_device_inline bool mnee_solve_matrix_h_to_x(const int vertex_count,
 }
 
 /* Newton solver to walk on specular manifold. */
-ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
-                                          const ccl_private ShaderData &sd,
-                                          ccl_private ShaderData &sd_vtx,
-                                          const ccl_private LightSample &ls,
-                                          const bool light_fixed_direction,
-                                          const int vertex_count,
-                                          ccl_private ManifoldVertex
-                                              vertices[MNEE_MAX_CAUSTIC_CASTERS])
+ccl_device_inline bool mnee_newton_solver(
+    KernelGlobals kg,
+    const ccl_private ShaderData &sd,
+    ccl_private ShaderData &sd_vtx,
+    const ccl_private LightSample &ls,
+    const bool light_fixed_direction,
+    const int vertex_count,
+    ccl_private ManifoldVertex (&vertices)[MNEE_MAX_CAUSTIC_CASTERS])
 {
   float2 dx[MNEE_MAX_CAUSTIC_CASTERS];
   ManifoldVertex tentative[MNEE_MAX_CAUSTIC_CASTERS];
@@ -661,14 +661,14 @@ ccl_device_inline Spectrum mnee_eval_bsdf_contribution(KernelGlobals kg,
 }
 
 /* Compute transfer matrix determinant |T1| = |dx1/dxn| (and |dh/dx| in the process) */
-ccl_device_inline bool mnee_compute_transfer_matrix(const ccl_private ShaderData &sd,
-                                                    const ccl_private LightSample &ls,
-                                                    const bool light_fixed_direction,
-                                                    const int vertex_count,
-                                                    ccl_private const ManifoldVertex
-                                                        vertices[MNEE_MAX_CAUSTIC_CASTERS],
-                                                    ccl_private float &dx1_dxlight,
-                                                    ccl_private float &dh_dx)
+ccl_device_inline bool mnee_compute_transfer_matrix(
+    const ccl_private ShaderData &sd,
+    const ccl_private LightSample &ls,
+    const bool light_fixed_direction,
+    const int vertex_count,
+    ccl_private const ManifoldVertex (&vertices)[MNEE_MAX_CAUSTIC_CASTERS],
+    ccl_private float &dx1_dxlight,
+    ccl_private float &dh_dx)
 {
   /* Simplified block tridiagonal LU factorization. */
   float4 Li;
@@ -798,7 +798,7 @@ mnee_path_contribution(KernelGlobals kg,
                        ccl_private LightSample &ls,
                        const bool light_fixed_direction,
                        const int vertex_count,
-                       ccl_private const ManifoldVertex vertices[MNEE_MAX_CAUSTIC_CASTERS],
+                       ccl_private const ManifoldVertex (&vertices)[MNEE_MAX_CAUSTIC_CASTERS],
                        ccl_private Spectrum &throughput,
                        ccl_private float3 &r_receiver_wo)
 {

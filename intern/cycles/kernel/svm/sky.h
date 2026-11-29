@@ -33,7 +33,7 @@ ccl_device float sky_angle_between(const float thetav,
  * "A Practical Analytic Model for Daylight"
  * A. J. Preetham, Peter Shirley, Brian Smits
  */
-ccl_device float sky_perez_function(const ccl_private float *lam,
+ccl_device float sky_perez_function(const ccl_private float lam[],
                                     const float theta,
                                     const float gamma)
 {
@@ -51,9 +51,9 @@ ccl_device float3 sky_radiance_preetham(KernelGlobals kg,
                                         const float radiance_x,
                                         const float radiance_y,
                                         const float radiance_z,
-                                        ccl_private const float *config_x,
-                                        ccl_private const float *config_y,
-                                        ccl_private const float *config_z)
+                                        ccl_private const float (&config_x)[9],
+                                        ccl_private const float (&config_y)[9],
+                                        ccl_private const float (&config_z)[9])
 {
   /* convert vector to spherical coordinates */
   const float2 spherical = direction_to_spherical(dir);
@@ -80,7 +80,7 @@ ccl_device float3 sky_radiance_preetham(KernelGlobals kg,
  * "An Analytic Model for Full Spectral Sky-Dome Radiance"
  * Lukas Hosek, Alexander Wilkie
  */
-ccl_device float sky_radiance_internal(const ccl_private float *configuration,
+ccl_device float sky_radiance_internal(const ccl_private float configuration[],
                                        const float theta,
                                        const float gamma)
 {
@@ -106,9 +106,9 @@ ccl_device float3 sky_radiance_hosek(KernelGlobals kg,
                                      const float radiance_x,
                                      const float radiance_y,
                                      const float radiance_z,
-                                     ccl_private const float *config_x,
-                                     ccl_private const float *config_y,
-                                     ccl_private const float *config_z)
+                                     ccl_private const float (&config_x)[9],
+                                     ccl_private const float (&config_y)[9],
+                                     ccl_private const float (&config_z)[9])
 {
   /* convert vector to spherical coordinates */
   const float2 spherical = direction_to_spherical(dir);
@@ -142,7 +142,7 @@ ccl_device float3 sky_radiance_nishita(KernelGlobals kg,
                                        const uint32_t path_flag,
                                        const float3 pixel_bottom,
                                        const float3 pixel_top,
-                                       const ccl_private float *sky_data,
+                                       const ccl_private float (&sky_data)[5],
                                        const uint texture_id)
 {
   /* Definitions */

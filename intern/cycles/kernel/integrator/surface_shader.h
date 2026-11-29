@@ -325,7 +325,7 @@ ccl_device_inline float surface_shader_bsdf_eval_pdfs(const KernelGlobals kg,
                                                       ccl_private ShaderData &sd,
                                                       const float3 wo,
                                                       ccl_private BsdfEval &result_eval,
-                                                      ccl_private float *pdfs,
+                                                      ccl_private float (&pdfs)[MAX_CLOSURE],
                                                       const uint light_shader_flags,
                                                       ccl_private float &r_avg_roughness_squared)
 {

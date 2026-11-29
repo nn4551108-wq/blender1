@@ -155,7 +155,7 @@ ccl_device_inline void stack_store_float3(ccl_private float *stack, const uint a
   copy_v3_v3(stack + a, f);
 }
 
-ccl_device_inline void stack_store_int(ccl_private float *stack, const uint a, const int i)
+ccl_device_inline void stack_store_int(ccl_private float stack[], const uint a, const int i)
 {
   kernel_assert(a < SVM_STACK_SIZE);
 
