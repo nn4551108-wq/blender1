@@ -570,12 +570,12 @@ ccl_device_inline float3 camera_direction_from_point(KernelGlobals kg, const flo
 }
 
 ccl_device_inline float3 camera_world_to_ndc(KernelGlobals kg,
-                                             ccl_private const ShaderData *sd,
+                                             ccl_private const ShaderData &sd,
                                              float3 P)
 {
   if (kernel_data.cam.type == CAMERA_PERSPECTIVE || kernel_data.cam.type == CAMERA_ORTHOGRAPHIC) {
     /* perspective / ortho */
-    if (sd->object == PRIM_NONE && kernel_data.cam.type == CAMERA_PERSPECTIVE) {
+    if (sd.object == PRIM_NONE && kernel_data.cam.type == CAMERA_PERSPECTIVE) {
       P += camera_position(kg);
     }
 
@@ -585,7 +585,7 @@ ccl_device_inline float3 camera_world_to_ndc(KernelGlobals kg,
   /* panorama or custom */
   const Transform tfm = kernel_data.cam.worldtocamera;
 
-  if (sd->object != OBJECT_NONE) {
+  if (sd.object != OBJECT_NONE) {
     P = normalize(transform_point(&tfm, P));
   }
   else {

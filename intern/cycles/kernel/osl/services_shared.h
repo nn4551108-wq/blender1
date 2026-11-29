@@ -1093,15 +1093,15 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     if ((OSL_RAYTYPE_TO_VISIBILITY(sg.raytype) & PATH_RAY_VISIBILITY_CAMERA) &&
         sd->object == OBJECT_NONE && kernel_data.cam.type == CAMERA_ORTHOGRAPHIC)
     {
-      ndc = dual3(camera_world_to_ndc(kg, sd, sd->ray_P));
+      ndc = dual3(camera_world_to_ndc(kg, *sd, sd->ray_P));
     }
     else {
-      ndc = dual3(camera_world_to_ndc(kg, sd, sd->P));
+      ndc = dual3(camera_world_to_ndc(kg, *sd, sd->P));
 
       if (derivatives) {
         const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
-        ndc.dx = camera_world_to_ndc(kg, sd, sd->P + dP.dx) - ndc.val;
-        ndc.dy = camera_world_to_ndc(kg, sd, sd->P + dP.dy) - ndc.val;
+        ndc.dx = camera_world_to_ndc(kg, *sd, sd->P + dP.dx) - ndc.val;
+        ndc.dy = camera_world_to_ndc(kg, *sd, sd->P + dP.dy) - ndc.val;
       }
     }
 

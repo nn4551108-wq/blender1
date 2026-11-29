@@ -120,10 +120,10 @@ ccl_device_noinline Float3Type svm_node_tex_coord_eval(KernelGlobals kg,
       if ((path_visibility & PATH_RAY_VISIBILITY_CAMERA) && sd.object == OBJECT_NONE &&
           kernel_data.cam.type == CAMERA_ORTHOGRAPHIC)
       {
-        data = Float3Type(camera_world_to_ndc(kg, &sd, sd.ray_P));
+        data = Float3Type(camera_world_to_ndc(kg, sd, sd.ray_P));
       }
       else {
-        data = Float3Type(camera_world_to_ndc(kg, &sd, sd.P));
+        data = Float3Type(camera_world_to_ndc(kg, sd, sd.P));
         if constexpr (is_dual_v<Float3Type>) {
           data.dx.x = 1.0f / kernel_data.cam.width;
           data.dy.y = 1.0f / kernel_data.cam.height;
