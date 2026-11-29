@@ -34,7 +34,7 @@ CCL_NAMESPACE_BEGIN
 /* XML reading state */
 
 struct XMLReadState : public XMLReader {
-  Scene *scene = nullptr;   /* Scene pointer. */
+  Scene &scene;             /* Scene. */
   Transform tfm;            /* Current transform state. */
   bool smooth = false;      /* Smooth normal state. */
   Shader *shader = nullptr; /* Current shader. */
@@ -42,7 +42,7 @@ struct XMLReadState : public XMLReader {
   float dicing_rate = 1.0f; /* Current dicing rate. */
   Object *object = nullptr; /* Current object. */
 
-  XMLReadState()
+  explicit XMLReadState(Scene &scene) : scene(scene)
   {
     tfm = transform_identity();
   }
@@ -178,7 +178,7 @@ static bool xml_equal_string(const xml_node node, const char *name, const char *
 
 static void xml_read_camera(XMLReadState &state, const xml_node node)
 {
-  Camera &cam = *state.scene->camera;
+  Camera &cam = *state.scene.camera;
 
   int width = -1;
   int height = -1;
@@ -193,7 +193,7 @@ static void xml_read_camera(XMLReadState &state, const xml_node node)
   cam.set_matrix(state.tfm);
 
   cam.need_flags_update = true;
-  cam.update(*state.scene);
+  cam.update(state.scene);
 }
 
 /* Shader */
@@ -281,7 +281,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
 
 #ifdef WITH_OSL
     if (node_name == "osl_shader") {
-      const ShaderManager &manager = *state.scene->shader_manager.get();
+      const ShaderManager &manager = *state.scene.shader_manager.get();
 
       if (manager.use_osl()) {
         std::string filepath;
@@ -291,7 +291,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
             filepath = path_join(state.base, filepath);
           }
 
-          snode = OSLShaderManager::osl_node(*graph.get(), *state.scene, filepath, "");
+          snode = OSLShaderManager::osl_node(*graph.get(), state.scene, filepath, "");
 
           if (!snode) {
             LOG_ERROR << "Failed to create OSL node from \"" << filepath << "\"";
@@ -350,12 +350,12 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
   }
 
   shader.set_graph(std::move(graph));
-  shader.tag_update(*state.scene);
+  shader.tag_update(state.scene);
 }
 
 static void xml_read_shader(XMLReadState &state, const xml_node node)
 {
-  Shader &shader = *state.scene->create_node<Shader>();
+  Shader &shader = *state.scene.create_node<Shader>();
   xml_read_shader_graph(state, shader, node);
 }
 
@@ -364,10 +364,10 @@ static void xml_read_shader(XMLReadState &state, const xml_node node)
 static void xml_read_background(XMLReadState &state, const xml_node node)
 {
   /* Background Settings */
-  xml_read_node(state, *state.scene->background, node);
+  xml_read_node(state, *state.scene.background, node);
 
   /* Background Shader */
-  Shader &shader = *state.scene->default_background;
+  Shader &shader = *state.scene.default_background;
   xml_read_shader_graph(state, shader, node);
 }
 
@@ -396,7 +396,7 @@ static Mesh *xml_add_mesh(Scene &scene, const Transform &tfm, Object *object)
 static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 {
   /* add mesh */
-  Mesh &mesh = *xml_add_mesh(*state.scene, state.tfm, state.object);
+  Mesh &mesh = *xml_add_mesh(state.scene, state.tfm, state.object);
   array<Node *> used_shaders = mesh.get_used_shaders();
   used_shaders.push_back_slow(state.shader);
   mesh.set_used_shaders(used_shaders);
@@ -630,7 +630,7 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
   /* we don't yet support arbitrary attributes, for now add vertex
    * coordinates as generated coordinates if requested */
-  if (mesh.need_attribute(*state.scene, ATTR_STD_GENERATED)) {
+  if (mesh.need_attribute(state.scene, ATTR_STD_GENERATED)) {
     Attribute &attr = *mesh.attributes.add(ATTR_STD_GENERATED);
     std::copy_n(
         mesh.get_position().data(), mesh.num_verts(), attr.data_for_write<packed_float3>());
@@ -641,7 +641,7 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
 static void xml_read_light(XMLReadState &state, const xml_node node)
 {
-  Scene &scene = *state.scene;
+  Scene &scene = state.scene;
 
   /* Create light. */
   string light_type;
@@ -721,7 +721,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   if (xml_read_string(shadername, node, "shader")) {
     bool found = false;
 
-    for (Shader &shader : state.scene->shaders) {
+    for (Shader &shader : state.scene.shaders) {
       if (shader.name == shadername) {
         state.shader = &shader;
         found = true;
@@ -740,7 +740,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
   if (xml_read_string(objectname, node, "object")) {
     bool found = false;
 
-    for (Object &object : state.scene->objects) {
+    for (Object &object : state.scene.objects) {
       if (object.name == objectname) {
         state.object = &object;
         found = true;
@@ -768,7 +768,7 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
 
 static void xml_read_object(XMLReadState &state, const xml_node node)
 {
-  Scene &scene = *state.scene;
+  Scene &scene = state.scene;
 
   /* create mesh */
   Mesh *mesh = scene.create_node<Mesh>();
@@ -789,10 +789,10 @@ static void xml_read_scene(XMLReadState &state, const xml_node scene_node)
 {
   for (xml_node node = scene_node.first_child(); node; node = node.next_sibling()) {
     if (string_iequals(node.name(), "film")) {
-      xml_read_node(state, *state.scene->film, node);
+      xml_read_node(state, *state.scene.film, node);
     }
     else if (string_iequals(node.name(), "integrator")) {
-      xml_read_node(state, *state.scene->integrator, node);
+      xml_read_node(state, *state.scene.integrator, node);
     }
     else if (string_iequals(node.name(), "camera")) {
       xml_read_camera(state, node);
@@ -868,9 +868,8 @@ static void xml_read_include(const XMLReadState &state, const string &src)
 
 void xml_read_file(Scene &scene, const char *filepath)
 {
-  XMLReadState state;
+  XMLReadState state(scene);
 
-  state.scene = &scene;
   state.tfm = transform_identity();
   state.shader = scene.default_surface;
   state.smooth = false;

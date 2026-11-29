@@ -25,7 +25,7 @@ CCL_NAMESPACE_BEGIN
 
 template<typename K, typename T, typename Flags = uint> class id_map {
  public:
-  id_map(Scene &scene_) : scene(&scene_) {}
+  id_map(Scene &scene_) : scene(scene_) {}
 
   ~id_map()
   {
@@ -36,7 +36,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
       nodes.insert(jt->second);
     }
 
-    scene->delete_nodes(nodes);
+    scene.delete_nodes(nodes);
   }
 
   T *find(const K &key)
@@ -108,7 +108,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
 
     if (!data) {
       /* Add data if it didn't exist yet. */
-      data = scene->create_node<T>();
+      data = scene.create_node<T>();
       add(key, data);
       recalc = true;
     }
@@ -160,7 +160,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
     }
 
     if (!nodes_to_delete.empty()) {
-      scene->delete_nodes(nodes_to_delete);
+      scene.delete_nodes(nodes_to_delete);
     }
 
     used_set.clear();
@@ -201,7 +201,7 @@ template<typename K, typename T, typename Flags = uint> class id_map {
   set<T *> used_set;
   map<T *, uint> flags;
   set<const void *> b_recalc;
-  Scene *scene;
+  Scene &scene;
 };
 
 /* Object Key
