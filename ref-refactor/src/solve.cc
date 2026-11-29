@@ -207,13 +207,21 @@ struct Solver::Impl {
     bool ref;
     Reason reason;
     std::string region;
+    /** Offset of the variable declaration, which must be active too. */
+    std::string decl;
   };
   std::vector<RegionBlock> region_blocks;
   /** Identifiers and macro definitions of inactive regions, with the region. */
   std::vector<std::pair<std::string, std::string>> region_names;
   std::vector<std::pair<std::string, std::string>> region_defines;
   mutable std::unordered_map<std::string, bool> covered_regions;
-  bool region_covered(const std::string &region) const;
+  /**
+   * Slots bound to the same call argument text in different translation units,
+   * and whether one is not a slot. They must agree on references.
+   */
+  std::unordered_map<std::string, std::pair<std::set<int>, bool>> call_sites;
+  std::vector<std::vector<int>> ref_together;
+  bool region_covered(const std::string &region, const std::string &decl = "") const;
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
@@ -490,8 +498,17 @@ void Solver::Impl::add_line(const std::string &line)
         unsigned(std::stoul(field.substr(begin_sep + 1, end_sep - begin_sep - 1))),
         unsigned(std::stoul(field.substr(end_sep + 1))));
   }
+  else if (type == "CS") {
+    auto &site = call_sites[str(1)];
+    if (str(2).empty()) {
+      site.second = true;
+    }
+    else {
+      site.first.insert(slot(str(2)));
+    }
+  }
   else if (type == "CBR" || type == "RBR") {
-    region_blocks.push_back({str(1), type == "RBR", {str(2), str(3)}, str(4)});
+    region_blocks.push_back({str(1), type == "RBR", {str(2), str(3)}, str(4), str(5)});
   }
 }
 
@@ -522,12 +539,13 @@ bool Solver::Impl::in_inactive_code(const Slot &s) const
   return false;
 }
 
-bool Solver::Impl::region_covered(const std::string &region) const
+bool Solver::Impl::region_covered(const std::string &region, const std::string &decl) const
 {
   if (region.empty()) {
     return false;
   }
-  auto memo = covered_regions.find(region);
+  const std::string memo_key = region + "|" + decl;
+  auto memo = covered_regions.find(memo_key);
   if (memo != covered_regions.end()) {
     return memo->second;
   }
@@ -539,6 +557,7 @@ bool Solver::Impl::region_covered(const std::string &region) const
   const std::string inclusion = region.substr(inclusion_sep + 1, begin_sep - inclusion_sep - 1);
   const unsigned begin = unsigned(std::stoul(region.substr(begin_sep + 1, end_sep - begin_sep - 1)));
   const unsigned end = unsigned(std::stoul(region.substr(end_sep + 1)));
+  const unsigned decl_offset = decl.empty() ? 0 : unsigned(std::stoul(decl));
 
   bool covered = false;
   auto it = inclusions.find(file);
@@ -552,6 +571,7 @@ bool Solver::Impl::region_covered(const std::string &region) const
       if (ranges != skipped_content.end()) {
         for (const auto &[other_begin, other_end] : ranges->second) {
           overlap |= other_begin < end && begin < other_end;
+          overlap |= !decl.empty() && other_begin <= decl_offset && decl_offset < other_end;
         }
       }
       if (!overlap) {
@@ -560,15 +580,30 @@ bool Solver::Impl::region_covered(const std::string &region) const
       }
     }
   }
-  covered_regions[region] = covered;
+  covered_regions[memo_key] = covered;
   return covered;
 }
 
 void Solver::Impl::prepare()
 {
+  /* Call text binding to different slots, or to a pointer that is not a slot. */
+  for (const auto &[loc, site] : call_sites) {
+    const auto &[site_slots, has_none] = site;
+    if (has_none) {
+      for (const int i : site_slots) {
+        slots[i].ref_blocks.push_back(
+            {"call binds to a pointer that is not converted in another translation unit",
+             relative_path(loc.substr(2))});
+      }
+    }
+    else if (site_slots.size() > 1) {
+      ref_together.emplace_back(site_slots.begin(), site_slots.end());
+    }
+  }
+
   /* Inactive regions that are not active in any other inclusion. */
   for (const RegionBlock &block : region_blocks) {
-    if (!region_covered(block.region)) {
+    if (!region_covered(block.region, block.decl)) {
       Slot &s = slots[slot(block.key)];
       (block.ref ? s.ref_blocks : s.const_blocks).push_back(block.reason);
     }
@@ -1029,6 +1064,25 @@ void Solver::Impl::run()
         if (!e.editable && edit_active(e)) {
           falsify(e, "edit not possible: " + e.why);
           changed = true;
+        }
+      }
+
+      /* The same call text in other translation units. */
+      for (const std::vector<int> &together : ref_together) {
+        bool all = true;
+        for (const int i : together) {
+          all &= bool(is_ref[find(i)]);
+        }
+        if (all) {
+          continue;
+        }
+        for (const int i : together) {
+          if (is_ref[find(i)] && !force_ref[find(i)]) {
+            is_ref[find(i)] = 0;
+            ref_edit_reasons[find(i)].push_back(
+                {"same call text binds to a slot that is not converted", location(i)});
+            changed = true;
+          }
         }
       }
     }

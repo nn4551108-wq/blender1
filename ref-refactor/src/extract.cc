@@ -559,7 +559,8 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool is_ref_candidate_local(const VarDecl *vd);
   void declare_location(const std::string &key, SourceLocation loc);
   void analyze_body(const FunctionDecl *fd);
-  void check_skipped_use(const std::string &key,
+  void check_skipped_use(const VarDecl *vd,
+                         const std::string &key,
                          const std::string &name,
                          const Stmt *body,
                          bool ref_too);
@@ -576,6 +577,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
             const Expr *callee_expr = nullptr,
             const Expr *const *args = nullptr,
             unsigned num_args = 0);
+  void call_site(const CallExpr *ce, const FunctionDecl *callee);
   void call_args(const FunctionDecl *callee,
                  unsigned arg_offset,
                  unsigned num_args,
@@ -1468,7 +1470,8 @@ void Extractor::declare_location(const std::string &key, SourceLocation loc)
 }
 
 /** Block a variable whose name appears in inactive preprocessor code in the function body. */
-void Extractor::check_skipped_use(const std::string &key,
+void Extractor::check_skipped_use(const VarDecl *vd,
+                                  const std::string &key,
                                   const std::string &name,
                                   const Stmt *body,
                                   bool ref_too)
@@ -1481,16 +1484,21 @@ void Extractor::check_skipped_use(const std::string &key,
   const auto [fid, begin_offset] = sm_.getDecomposedLoc(begin);
   const auto [end_fid, end_offset] = sm_.getDecomposedLoc(end);
   for (const SkippedRange &range : skipped_) {
-    if (range.fid != fid || range.end < begin_offset || range.begin > end_offset ||
-        range.covered)
-    {
+    /* Coverage by other inclusions is checked by the solver, which also needs
+     * the variable declaration to be active there. */
+    if (range.fid != fid || range.end < begin_offset || range.begin > end_offset) {
       continue;
     }
     if (range.identifiers.count(name)) {
-      /* Unless active in another translation unit. */
-      fact({"CBR", key, "used in inactive preprocessor block", range.loc, range.region});
+      /* Unless active in another inclusion that also declares this variable,
+       * the name may refer to another variable there. */
+      const auto [decl_fid, decl_offset] = sm_.getDecomposedLoc(
+          sm_.getExpansionLoc(vd->getLocation()));
+      const std::string region = decl_fid == fid ? range.region : "";
+      const std::string decl = std::to_string(decl_offset);
+      fact({"CBR", key, "used in inactive preprocessor block", range.loc, region, decl});
       if (ref_too) {
-        fact({"RBR", key, "used in inactive preprocessor block", range.loc, range.region});
+        fact({"RBR", key, "used in inactive preprocessor block", range.loc, region, decl});
       }
     }
   }
@@ -1534,7 +1542,7 @@ void Extractor::analyze_body(const FunctionDecl *fd)
       continue;
     }
     fact({"B", vi.key});
-    check_skipped_use(vi.key, vi.name, fd->getBody(), vi.ref_candidate);
+    check_skipped_use(pvd, vi.key, vi.name, fd->getBody(), vi.ref_candidate);
     if (vi.ref_candidate) {
       deref_candidates.emplace_back(pvd, vi.key);
       /* An unused parameter works as well as a reference. */
@@ -1702,7 +1710,7 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
         vd->getTypeSourceInfo()->getTypeLoc(), vd->getType(), vd->getLocation(), {"R:" + vi.key});
   }
   if (fd) {
-    check_skipped_use(vi.key, vi.name, fd->getBody(), vi.ref_candidate);
+    check_skipped_use(vd, vi.key, vi.name, fd->getBody(), vi.ref_candidate);
   }
 
   /* Values flowing into the local, to prove it non-null. A reference
@@ -1954,6 +1962,9 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
   if (callee == nullptr && is_dependent_call(ce)) {
     dependent_calls_[ce->getBeginLoc().getRawEncoding()] = ce;
     return true;
+  }
+  if (callee) {
+    call_site(ce, callee);
   }
   if (callee && !is_slot_function(callee) && !isa<CXXOperatorCallExpr>(ce)) {
     /* Arguments forwarded to a target function, like std::make_unique. */
@@ -2310,6 +2321,40 @@ void Extractor::finish_dependent_calls()
   /* Variables keep pointers for the callee, unless delegated. */
   for (const auto &[ce, index, dre, key] : dependent_call_vars_) {
     insert_before(dre, "&", {"R:" + key, "!D:" + dependent_call_key(ce, index)});
+  }
+}
+
+/**
+ * Slots that pointer arguments and the return value of a call bind to. The same
+ * call text can call different functions in other translation units, like a
+ * CPU and GPU implementation, which must then agree on references.
+ */
+void Extractor::call_site(const CallExpr *ce, const FunctionDecl *callee)
+{
+  std::string file;
+  unsigned offset = 0;
+  unsigned arg_offset = 0;
+  const auto *md = dyn_cast<CXXMethodDecl>(callee);
+  if (isa<CXXOperatorCallExpr>(ce) && md && !md->isStatic()) {
+    arg_offset = 1;
+  }
+  const bool slots = is_slot_function(callee);
+  for (unsigned i = arg_offset; i < ce->getNumArgs(); i++) {
+    const unsigned index = i - arg_offset;
+    if (index >= callee->getNumParams() ||
+        !callee->getParamDecl(index)->getType()->isPointerType() ||
+        !resolve_edit_loc(ce->getArg(i)->getBeginLoc(), false, file, offset))
+    {
+      continue;
+    }
+    fact({"CS",
+          "A@" + file + ":" + std::to_string(offset),
+          slots ? param_slot(callee, index, true) : ""});
+  }
+  if (callee->getReturnType()->isPointerType() &&
+      resolve_edit_loc(ce->getBeginLoc(), false, file, offset))
+  {
+    fact({"CS", "R@" + file + ":" + std::to_string(offset), slots ? return_slot(callee) : ""});
   }
 }
 
