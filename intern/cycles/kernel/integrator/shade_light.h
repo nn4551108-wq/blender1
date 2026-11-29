@@ -250,7 +250,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
  * shadow ray intersection. Only when the light has non-constant emission. */
 ccl_device void integrator_shade_light_nee(KernelGlobals kg,
                                            IntegratorShadowState state,
-                                           ccl_global float *ccl_restrict /*render_buffer*/)
+                                           ccl_global const float *ccl_restrict /*render_buffer*/)
 {
   PROFILING_INIT(kg, PROFILING_SHADE_LIGHT_SETUP);
 
