@@ -124,6 +124,7 @@ class Outline : Overlay {
       pass.push_constant("do_thick_outlines", do_expand);
       pass.push_constant("do_anti_aliasing", do_smooth_lines);
       pass.push_constant("is_xray_wires", state.xray_enabled_and_not_wire || is_thin_outline);
+      pass.push_constant("is_thin_outline", is_thin_outline); 
       pass.bind_texture("outline_id_tx", &object_id_tx_);
       pass.bind_texture("scene_depth_tx", &res.depth_tx);
       pass.bind_texture("outline_depth_tx", &tmp_depth_tx_);

@@ -60,6 +60,7 @@ struct Detect {
   [[push_constant]] bool is_xray_wires;
   [[push_constant]] bool do_anti_aliasing;
   [[push_constant]] bool do_thick_outlines;
+  [[push_constant]] bool is_thin_outline;
 
   [[sampler(0)]] usampler2D outline_id_tx;
   [[sampler(1)]] sampler2DDepth outline_depth_tx;
@@ -165,6 +166,7 @@ void diag_dir(bool4 edges1, bool4 edges2, float2 &line_start, float2 &line_end)
 
 [[vertex]] void detect_vert([[vertex_id]] const int &vert_id, [[position]] float4 &position)
 {
+/*Overlay: Add 1px thickness for viewport selection outline #167458*/
   fullscreen_vertex(vert_id, position);
 }
 
@@ -176,6 +178,12 @@ void detect_frag([[resource_table]] const Detect &srt,
 {
   const float2 screen_uv = frag_co.xy / float2(textureSize(srt.outline_id_tx, 0).xy);
   const uint ref = textureLod(srt.outline_id_tx, screen_uv, 0.0f).r;
+
+  if (srt.is_thin_outline && ref == 0u) {
+    gpu_discard_fragment();
+    return;
+  }
+
   uint ref_col = ref;
 
   float2 uvs = frag_co.xy * uni.uniform_buf.size_viewport_inv;
@@ -220,14 +228,17 @@ void detect_frag([[resource_table]] const Detect &srt,
     }
   }
 
-  if (srt.is_xray_wires) {
+/*Overlay: Add 1px thickness for viewport selection outline #167458*/
+  if (srt.is_xray_wires && !srt.is_thin_outline) {
     /* Don't inflate the wire outlines too much. */
     has_edge_neg_x = has_edge_neg_y = false;
   }
 
   const UniformData &theme = uni.uniform_buf;
+
   /* WATCH: Keep in sync with outline_id_tx of the pre-pass. */
   uint color_id = ref_col >> 14u;
+  
   if (ref_col == 0u) {
     frag_out.color = float4(0.0f);
   }
