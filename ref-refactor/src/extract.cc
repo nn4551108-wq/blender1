@@ -1842,7 +1842,10 @@ void Extractor::check_skipped_use(const VarDecl *vd,
       const std::string decl = std::to_string(decl_offset);
       const std::string positions = join_offsets(range.identifiers.at(name));
       fact({"CBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
-      if (ref_too && !(isa<ParmVarDecl>(vd) && inactive_member_edits(fid, range, name, key))) {
+      /* Lexical edits when the variable is declared outside of the region. */
+      const bool declared_outside = !(decl_fid == fid && decl_offset >= range.begin &&
+                                      decl_offset < range.end);
+      if (ref_too && !(declared_outside && inactive_member_edits(fid, range, name, key))) {
         fact(
             {"RBR", key, "used in inactive preprocessor block", range.loc, file, decl, positions});
       }
@@ -1939,11 +1942,15 @@ bool Extractor::inactive_member_edits(const FileID fid,
       arrows.push_back(unsigned(i));
       continue;
     }
-    /* Unary "*p", not a multiplication like "a * p" or "f() * p". */
     size_t j = offset;
     while (j > 0 && is_space(buffer[j - 1])) {
       j--;
     }
+    /* "(void)p" to mark it used works the same for references. */
+    if (j >= 6 && buffer.substr(j - 6, 6) == "(void)") {
+      continue;
+    }
+    /* Unary "*p", not a multiplication like "a * p" or "f() * p". */
     if (j == 0 || buffer[j - 1] != '*') {
       return false;
     }
