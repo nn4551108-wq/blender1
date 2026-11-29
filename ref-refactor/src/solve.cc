@@ -797,6 +797,10 @@ void Solver::Impl::resolve_lexical_calls()
       if (kind == "complex" && begin_text.empty()) {
         continue;
       }
+      if (param != -1 && !slots[param].ref_candidate) {
+        /* Already a reference. */
+        continue;
+      }
       const unsigned begin = unsigned(std::stoul(begin_text));
       if (param == -1) {
         /* The callee keeps taking a pointer. */

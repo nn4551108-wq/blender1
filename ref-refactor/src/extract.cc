@@ -264,11 +264,15 @@ std::vector<LexicalCall> lex_calls(std::string_view text, const unsigned base)
     if (tokens[t].kind != LexToken::Ident) {
       continue;
     }
-    /* Not a declaration, member or qualified name. */
+    /* Not a declaration, member or qualified name. Metal kernel functions are
+     * members of the kernel context, "context.f()" calls them. */
     if (t > 0) {
       const LexToken &prev = tokens[t - 1];
-      if ((prev.kind == LexToken::Ident && !keywords.count(prev.text)) || prev.text == "." ||
-          prev.text == "->" || prev.text == "::" || prev.text == "~")
+      const bool kernel_context = (prev.text == "." || prev.text == "->") && t > 1 &&
+                                  tokens[t - 2].text == "context";
+      if (!kernel_context &&
+          ((prev.kind == LexToken::Ident && !keywords.count(prev.text)) || prev.text == "." ||
+           prev.text == "->" || prev.text == "::" || prev.text == "~"))
       {
         continue;
       }
