@@ -15,7 +15,7 @@
 CCL_NAMESPACE_BEGIN
 
 OptiXDenoiser::OptiXDenoiser(Device *denoiser_device, const DenoiseParams &params)
-    : DenoiserGPU(denoiser_device, params), state_(denoiser_device, "__denoiser_state", true)
+    : DenoiserGPU(*denoiser_device, params), state_(denoiser_device, "__denoiser_state", true)
 {
 }
 

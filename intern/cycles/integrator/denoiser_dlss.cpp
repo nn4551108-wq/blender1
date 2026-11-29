@@ -73,7 +73,7 @@ void DLSSDenoiser::CUDATexture::destroy()
 }
 
 DLSSDenoiser::DLSSDenoiser(Device *denoiser_device, const DenoiseParams &params)
-    : DenoiserGPU(denoiser_device, params)
+    : DenoiserGPU(*denoiser_device, params)
 {
   CUDADevice *const cuda_device = static_cast<CUDADevice *>(denoiser_device_);
   const CUDAContextScope scope(cuda_device);

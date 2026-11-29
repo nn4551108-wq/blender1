@@ -17,10 +17,10 @@
 
 CCL_NAMESPACE_BEGIN
 
-DenoiserGPU::DenoiserGPU(Device *denoiser_device, const DenoiseParams &params)
-    : Denoiser(denoiser_device, params)
+DenoiserGPU::DenoiserGPU(Device &denoiser_device, const DenoiseParams &params)
+    : Denoiser(&denoiser_device, params)
 {
-  denoiser_queue_ = denoiser_device->gpu_queue_create();
+  denoiser_queue_ = denoiser_device.gpu_queue_create();
   DCHECK(denoiser_queue_);
 }
 

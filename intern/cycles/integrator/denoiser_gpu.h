@@ -15,7 +15,7 @@ CCL_NAMESPACE_BEGIN
  * and invokes denoising kernels via the device queue API. */
 class DenoiserGPU : public Denoiser {
  public:
-  DenoiserGPU(Device *denoiser_device, const DenoiseParams &params);
+  DenoiserGPU(Device &denoiser_device, const DenoiseParams &params);
   ~DenoiserGPU() override;
 
   bool denoise_buffer(const BufferParams &buffer_params,
