@@ -1091,15 +1091,15 @@ static void node_geo_exec(GeoNodeExecParams params)
       break;
   }
 
-  const float4x4 view = math::invert(viewinv);
+  // const float4x4 view = math::invert(viewinv);
 
-  auto projection_func = [&](const float3 position) {
-    return float2(math::transform_point(viewinv, position));
-  };
+  // auto projection_func = [&](const float3 position) {
+  //   return float2(math::transform_point(viewinv, position));
+  // };
 
-  auto reprojection_func = [&](const float2 position) {
-    return math::transform_point(view, float3(position, 0.0f));
-  };
+  // auto reprojection_func = [&](const float2 position) {
+  //   return math::transform_point(view, float3(position, 0.0f));
+  // };
 
   geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
     if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
