@@ -24,8 +24,12 @@ Regenerate Cycles, for example after improving the tool:
 ref-refactor/cuda/commands.py -o <dir>/cuda_commands.json
 ref-refactor/commit_hints.py --original ref-refactor-base --target intern/cycles \
     -p ../build_linux --cache <cache> --hints-dir ref-refactor/hints/cycles \
-    --extra-commands <dir>/cuda_commands.json
+    --extra-commands <dir>/cuda_commands.json --arrays intern/cycles/kernel
 ```
+
+`--arrays` gives kernel pointer parameters used as arrays array syntax: `T
+(&a)[N]` when all callers pass arrays of size `N`, `T a[]` for other non-null
+ones. Host code is left for spans.
 
 The extra commands parse the CUDA kernel with clang, so `__KERNEL_GPU__` code
 is analyzed and edited like CPU code. It needs the CUDA toolkit
