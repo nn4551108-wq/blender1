@@ -713,7 +713,7 @@ bool Solver::Impl::const_static_ok(const Slot &s) const
 bool Solver::Impl::ref_static_ok(const Slot &s) const
 {
   return options.enable_ref && s.known && s.ref_candidate && type_selected(s) &&
-         (s.kind == 'P' || s.kind == 'R') && (s.has_body || s.pure_virtual) &&
+         (s.kind == 'P' || s.kind == 'R' || s.kind == 'L') && (s.has_body || s.pure_virtual) &&
          s.ref_blocks.empty() && !s.skip_ref;
 }
 
@@ -721,7 +721,7 @@ bool Solver::Impl::ref_used(int root) const
 {
   for (const int m : members[root]) {
     const Slot &s = slots[m];
-    if (s.kind != 'P' || s.direct_use || !s.has_body) {
+    if ((s.kind != 'P' && s.kind != 'L') || s.direct_use || !s.has_body) {
       return true;
     }
     for (const int to : s.pass_to) {

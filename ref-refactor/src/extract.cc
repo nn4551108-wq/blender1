@@ -290,6 +290,30 @@ static bool is_ref_candidate_type(const QualType type)
          !pointee->isAnyCharacterType() && !pointee->isMemberPointerType();
 }
 
+/**
+ * Cast between pointers that can be spelled as a cast between references, like
+ * "(const Bsdf *)sc" to "(const Bsdf &)sc".
+ */
+static const ExplicitCastExpr *reference_cast(const Expr *e)
+{
+  const auto *ece = dyn_cast<ExplicitCastExpr>(e->IgnoreParens());
+  if (ece == nullptr || !(isa<CStyleCastExpr>(ece) || isa<CXXStaticCastExpr>(ece) ||
+                          isa<CXXReinterpretCastExpr>(ece)))
+  {
+    return nullptr;
+  }
+  if (!is_ref_candidate_type(ece->getTypeAsWritten()) ||
+      !ece->getSubExprAsWritten()->getType()->isPointerType())
+  {
+    return nullptr;
+  }
+  const TypeSourceInfo *tsi = ece->getTypeInfoAsWritten();
+  if (tsi == nullptr || skip_type_sugar(tsi->getTypeLoc()).getAs<PointerTypeLoc>().isNull()) {
+    return nullptr;
+  }
+  return ece;
+}
+
 static bool is_lambda_function(const FunctionDecl *fd)
 {
   if (const auto *md = dyn_cast<CXXMethodDecl>(fd)) {
@@ -458,6 +482,11 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void declare_function(const FunctionDecl *fd);
   void declare_redecl(const FunctionDecl *fd);
   void declare_pointee_const_edit(TypeLoc tl, const std::string &key, SourceLocation fallback);
+  void pointer_to_reference_edit(TypeLoc tl,
+                                 QualType type,
+                                 SourceLocation fallback,
+                                 std::vector<std::string> lits);
+  bool is_ref_candidate_local(const VarDecl *vd);
   void declare_location(const std::string &key, SourceLocation loc);
   void analyze_body(const FunctionDecl *fd);
   void check_skipped_use(const std::string &key,
@@ -1012,6 +1041,7 @@ const VarInfo &Extractor::var_info(const VarDecl *vd)
       return vi;
     }
     vi.key = local_key(vd);
+    vi.ref_candidate = is_ref_candidate_local(vd);
   }
 
   vi.tracked = true;
@@ -1041,6 +1071,64 @@ void Extractor::declare_pointee_const_edit(TypeLoc tl,
     return;
   }
   edit(pointee.getBeginLoc(), 0, "const ", lits);
+}
+
+/**
+ * Local pointer that may become a reference: declared alone in a block with an
+ * initializer, like "T *p = &x;". Not loop variables, conditions or "auto".
+ */
+bool Extractor::is_ref_candidate_local(const VarDecl *vd)
+{
+  if (!ctx_.getLangOpts().CPlusPlus || !is_ref_candidate_type(vd->getType()) || !vd->hasInit() ||
+      vd->getInitStyle() != VarDecl::CInit || vd->isCXXForRangeDecl() ||
+      vd->isExceptionVariable() || isa<ParmVarDecl>(vd))
+  {
+    return false;
+  }
+  const TypeSourceInfo *tsi = vd->getTypeSourceInfo();
+  if (tsi == nullptr || skip_type_sugar(tsi->getTypeLoc()).getAs<PointerTypeLoc>().isNull()) {
+    return false;
+  }
+  const auto *ds = parent(DynTypedNode::create(*static_cast<const Decl *>(vd))).get<DeclStmt>();
+  if (ds == nullptr || !ds->isSingleDecl()) {
+    return false;
+  }
+  const Stmt *block = parent_stmt(ds);
+  return block && (isa<CompoundStmt>(block) || isa<SwitchCase>(block) || isa<LabelStmt>(block));
+}
+
+/** Edit to turn a pointer TypeLoc into a reference. */
+void Extractor::pointer_to_reference_edit(TypeLoc tl,
+                                          const QualType type,
+                                          SourceLocation fallback,
+                                          std::vector<std::string> lits)
+{
+  auto ptl = skip_type_sugar(tl).getAs<PointerTypeLoc>();
+  if (ptl.isNull()) {
+    fact({"E", "", "0", "0", "&", loc_str(fallback), lits[0]});
+    return;
+  }
+  /* Replace "*", and qualifiers of the pointer itself ("* const"). */
+  const SourceLocation sigil = ptl.getSigilLoc();
+  unsigned length = 1;
+  if (type.hasLocalQualifiers() && !sigil.isMacroID()) {
+    SourceLocation next = sigil;
+    while (true) {
+      std::optional<Token> tok = Lexer::findNextToken(next, sm_, ctx_.getLangOpts());
+      if (!tok || !tok->is(tok::raw_identifier)) {
+        break;
+      }
+      const StringRef word = tok->getRawIdentifier();
+      if (word != "const" && word != "volatile" && word != "__restrict" &&
+          word != "__restrict__" && word != "restrict")
+      {
+        break;
+      }
+      length = sm_.getFileOffset(tok->getEndLoc()) - sm_.getFileOffset(sigil);
+      next = tok->getLocation();
+    }
+  }
+  edit(sigil, length, "&", std::move(lits));
 }
 
 void Extractor::declare_function(const FunctionDecl *fd)
@@ -1244,33 +1332,7 @@ void Extractor::declare_redecl(const FunctionDecl *fd)
       declare_pointee_const_edit(tl, key, pvd->getLocation());
     }
     if (ref_cand) {
-      auto ptl = skip_type_sugar(tl).getAs<PointerTypeLoc>();
-      if (ptl.isNull()) {
-        fact({"E", "", "0", "0", "&", loc_str(pvd->getLocation()), "R:" + key});
-      }
-      else {
-        /* Replace "*", and qualifiers of the pointer itself ("* const"). */
-        const SourceLocation sigil = ptl.getSigilLoc();
-        unsigned length = 1;
-        if (type.hasLocalQualifiers() && !sigil.isMacroID()) {
-          SourceLocation next = sigil;
-          while (true) {
-            std::optional<Token> tok = Lexer::findNextToken(next, sm_, ctx_.getLangOpts());
-            if (!tok || !tok->is(tok::raw_identifier)) {
-              break;
-            }
-            const StringRef word = tok->getRawIdentifier();
-            if (word != "const" && word != "volatile" && word != "__restrict" &&
-                word != "__restrict__" && word != "restrict")
-            {
-              break;
-            }
-            length = sm_.getFileOffset(tok->getEndLoc()) - sm_.getFileOffset(sigil);
-            next = tok->getLocation();
-          }
-        }
-        edit(sigil, length, "&", {"R:" + key});
-      }
+      pointer_to_reference_edit(tl, type, pvd->getLocation(), {"R:" + key});
     }
     if (ref_cand) {
       /* GCC rejects nonnull attributes on references. */
@@ -1543,7 +1605,7 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
         vi.name,
         file_path(sm_.getFileID(loc)),
         std::to_string(sm_.getExpansionLineNumber(loc)),
-        vi.const_candidate ? "c" : "",
+        std::string(vi.const_candidate ? "c" : "") + (vi.ref_candidate ? "r" : ""),
         pointee_name(vd->getType())});
   fact({"B", vi.key});
 
@@ -1560,12 +1622,39 @@ bool Extractor::VisitVarDecl(VarDecl *vd)
     }
     declare_pointee_const_edit(vd->getTypeSourceInfo()->getTypeLoc(), vi.key, vd->getLocation());
   }
+  if (vi.ref_candidate) {
+    pointer_to_reference_edit(
+        vd->getTypeSourceInfo()->getTypeLoc(), vd->getType(), vd->getLocation(), {"R:" + vi.key});
+  }
   if (fd) {
-    check_skipped_use(vi.key, vi.name, fd->getBody(), false);
+    check_skipped_use(vi.key, vi.name, fd->getBody(), vi.ref_candidate);
   }
 
-  /* Values flowing into the local, to prove it non-null. */
-  if (vi.is_pointer && vd->hasInit() && !isa<ParmVarDecl>(vd)) {
+  /* Values flowing into the local, to prove it non-null. A reference
+   * candidate binds to the initializer like a parameter to an argument. */
+  if (vi.ref_candidate) {
+    const Expr *init = vd->getInit();
+    if (const auto *fe = dyn_cast<FullExpr>(init)) {
+      init = fe->getSubExpr();
+    }
+    /* Memory reinterpreted as an object, like "(T *)buffer", stays a pointer. */
+    if (const auto *ece = dyn_cast<ExplicitCastExpr>(init->IgnoreParenImpCasts())) {
+      const Expr *operand = ece->getSubExprAsWritten()->IgnoreParenImpCasts();
+      const auto *uo = dyn_cast<UnaryOperator>(operand);
+      const auto *dre = dyn_cast<DeclRefExpr>(operand);
+      const auto *vd = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
+      const auto *ce = dyn_cast<CallExpr>(operand);
+      const bool handled = reference_cast(ece) &&
+                           ((uo && uo->getOpcode() == UO_AddrOf) ||
+                            (vd && var_info(vd).ref_candidate) ||
+                            (ce && !return_slot(callee_of(ce)).empty()));
+      if (!handled) {
+        block_ref(vi.key, "initialized by cast of other pointer", ece->getBeginLoc());
+      }
+    }
+    sink(init, vi.key);
+  }
+  else if (vi.is_pointer && vd->hasInit() && !isa<ParmVarDecl>(vd)) {
     flow(vi.key, vd->getInit(), vd->getLocation());
   }
   if (isa<ParmVarDecl>(vd)) {
@@ -3764,6 +3853,42 @@ void Extractor::sink(const Expr *arg,
   const Expr *inner = expr->IgnoreParenImpCasts();
   const std::string s = "R:" + slot;
 
+  /* "(T *)&x" becomes "(T &)x", and "(T *)p" becomes "(T &)p" when p becomes a
+   * reference too. */
+  if (const ExplicitCastExpr *ece = reference_cast(inner)) {
+    const TypeLoc tl = ece->getTypeInfoAsWritten()->getTypeLoc();
+    const Expr *operand = ece->getSubExprAsWritten()->IgnoreParenImpCasts();
+    if (const auto *uo = dyn_cast<UnaryOperator>(operand)) {
+      if (uo->getOpcode() == UO_AddrOf) {
+        pointer_to_reference_edit(tl, ece->getTypeAsWritten(), ece->getBeginLoc(), {s});
+        edit(uo->getOperatorLoc(), 1, "", {s});
+        return;
+      }
+    }
+    std::string v;
+    if (const auto *dre = dyn_cast<DeclRefExpr>(operand)) {
+      if (const auto *vd = dyn_cast<VarDecl>(dre->getDecl())) {
+        const VarInfo &vi = var_info(vd);
+        if (vi.tracked && vi.ref_candidate) {
+          v = "R:" + vi.key;
+          fact({"RP", vi.key, slot});
+        }
+      }
+    }
+    else if (const auto *ce = dyn_cast<CallExpr>(operand)) {
+      const std::string ret = return_slot(callee_of(ce));
+      if (!ret.empty()) {
+        v = "R:" + ret;
+      }
+    }
+    if (!v.empty()) {
+      pointer_to_reference_edit(tl, ece->getTypeAsWritten(), ece->getBeginLoc(), {s, v});
+      insert_before(expr, "*", {s, "!" + v});
+      insert_before(operand, "&", {v, "!" + s});
+      return;
+    }
+  }
+
   if (const auto *dre = dyn_cast<DeclRefExpr>(inner)) {
     if (const auto *vd = dyn_cast<VarDecl>(dre->getDecl())) {
       const VarInfo &vi = var_info(vd);
@@ -3934,12 +4059,29 @@ bool dereferenced_in_call(const Expr *arg,
 bool Extractor::is_delegated_to_sink(const Expr *e)
 {
   const Stmt *cur = e;
+  bool in_cast = false;
   while (true) {
     const Stmt *p = parent_stmt(cur);
-    if (p == nullptr) {
+    if (p == nullptr || isa<FullExpr>(p)) {
+      /* Initializer of a local that may become a reference. */
+      const DynTypedNode pnode = parent(DynTypedNode::create(*(p ? p : cur)));
+      if (const auto *vd = pnode.get<VarDecl>()) {
+        return !isa<ParmVarDecl>(vd) && var_info(vd).ref_candidate;
+      }
       return false;
     }
     if (isa<ParenExpr>(p)) {
+      cur = p;
+      continue;
+    }
+    if (const auto *ece = dyn_cast<ExplicitCastExpr>(p)) {
+      /* Operand of a cast handled by sink(). */
+      if (in_cast || reference_cast(ece) != ece ||
+          ece->getSubExprAsWritten()->IgnoreParenImpCasts() != e)
+      {
+        return false;
+      }
+      in_cast = true;
       cur = p;
       continue;
     }

@@ -26,9 +26,9 @@ Image &ImageManager::add_image(std::unique_ptr<Loader> &&loader)
 static int use(ImageManager &manager)
 {
   /* Temporaries in the arguments wrap the call in ExprWithCleanups. */
-  const Image *image = &manager.add_image(std::make_unique<Loader>("a"));
+  const Image &image = manager.add_image(std::make_unique<Loader>("a"));
   manager.add_image(std::make_unique<Loader>("b"));
-  return int(image->loader->name.size());
+  return int(image.loader->name.size());
 }
 
 int main()
