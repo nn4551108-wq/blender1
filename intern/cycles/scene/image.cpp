@@ -26,8 +26,8 @@ CCL_NAMESPACE_BEGIN
 
 ImageHandle::ImageHandle() = default;
 
-ImageHandle::ImageHandle(ImageTexture *image_texture, ImageManager *manager)
-    : image_texture(image_texture), manager(manager)
+ImageHandle::ImageHandle(ImageTexture *image_texture, ImageManager &manager)
+    : image_texture(image_texture), manager(&manager)
 {
   if (image_texture) {
     image_texture->users++;
@@ -295,7 +295,7 @@ void ImageManager::load_image_metadata(ImageSingle &img, Progress &progress)
 ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
 {
   ImageSingle *image = &add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
-  return ImageHandle(image, this);
+  return ImageHandle(image, *this);
 }
 
 ImageHandle ImageManager::add_image(const string &filename,
@@ -320,11 +320,11 @@ ImageHandle ImageManager::add_image(const string &filename,
 
     ImageSingle *image = &add_image_texture(
         make_unique<OIIOImageLoader>(tile_filename), params, false);
-    udim_tiles.emplace_back(tile, ImageHandle(image, this));
+    udim_tiles.emplace_back(tile, ImageHandle(image, *this));
   }
 
   ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
-  return ImageHandle(udim, this);
+  return ImageHandle(udim, *this);
 }
 
 ImageHandle ImageManager::add_image(unique_ptr<ImageLoader> &&loader,
@@ -332,7 +332,7 @@ ImageHandle ImageManager::add_image(unique_ptr<ImageLoader> &&loader,
                                     const bool builtin)
 {
   ImageSingle *image = &add_image_texture(std::move(loader), params, builtin);
-  return ImageHandle(image, this);
+  return ImageHandle(image, *this);
 }
 
 ImageHandle ImageManager::add_image(vector<unique_ptr<ImageLoader>> &&loaders,
@@ -344,11 +344,11 @@ ImageHandle ImageManager::add_image(vector<unique_ptr<ImageLoader>> &&loaders,
     unique_ptr<ImageLoader> local_loader;
     std::swap(loader, local_loader);
     ImageSingle &image = add_image_texture(std::move(local_loader), params, true);
-    udim_tiles.emplace_back(image.loader->get_tile_number(), ImageHandle(&image, this));
+    udim_tiles.emplace_back(image.loader->get_tile_number(), ImageHandle(&image, *this));
   }
 
   ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
-  return ImageHandle(udim, this);
+  return ImageHandle(udim, *this);
 }
 
 /* ImageManager */

@@ -98,7 +98,7 @@ class DenoiserGPU : public Denoiser {
                             const DenoiseParams &params,
                             const BufferParams &buffer_params,
                             const BufferParams &denoised_buffer_params,
-                            RenderBuffers *render_buffers,
+                            RenderBuffers &render_buffers,
                             int num_samples,
                             bool allow_inplace_modification,
                             float2 pixel_jitter);

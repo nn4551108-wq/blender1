@@ -64,7 +64,7 @@ void OSLManager::free_memory()
 #  endif
 }
 
-void OSLManager::reset(Scene * /*scene*/)
+void OSLManager::reset(const Scene & /*scene*/)
 {
   shading_system_free();
   tag_update();
@@ -112,10 +112,10 @@ bool OSLManager::need_update() const
   return need_update_;
 }
 
-void OSLManager::device_update_pre(Device * /*device*/, Scene *scene)
+void OSLManager::device_update_pre(const Device & /*device*/, const Scene &scene)
 {
-  if (scene->shader_manager->use_osl() || !scene->camera->script_name.empty()) {
-    shading_system_init(scene->shader_manager->get_scene_linear_interop_id());
+  if (scene.shader_manager->use_osl() || !scene.camera->script_name.empty()) {
+    shading_system_init(scene.shader_manager->get_scene_linear_interop_id());
   }
 
   if (!need_update()) {
@@ -123,9 +123,9 @@ void OSLManager::device_update_pre(Device * /*device*/, Scene *scene)
   }
 
   /* set texture system (only on CPU devices, since GPU devices cannot use OIIO) */
-  if (scene->shader_manager->use_osl()) {
+  if (scene.shader_manager->use_osl()) {
     /* add special builtin texture types */
-    const ImageManager *image_manager = scene->image_manager.get();
+    const ImageManager *image_manager = scene.image_manager.get();
     foreach_render_services([image_manager](OSLRenderServices *services) {
       services->textures.insert({OSLUStringHash("@ao"), image_manager},
                                 OSLTextureHandle(OSLTextureHandleType::AO));
@@ -219,21 +219,21 @@ static void optimize_group(TaskPool &pool,
 #  endif
 }
 
-void OSLManager::device_update_post(Device *device,
-                                    Scene *scene,
+void OSLManager::device_update_post(Device &device,
+                                    Scene &scene,
                                     Progress &progress,
                                     const bool reload_kernels)
 {
   /* Create the camera shader. */
-  if (need_update() && !scene->camera->script_name.empty()) {
+  if (need_update() && !scene.camera->script_name.empty()) {
     if (progress.get_cancel()) {
       return;
     }
-    foreach_osl_device(*device, [this, scene](const Device *sub_device, OSLGlobals *og) {
+    foreach_osl_device(device, [this, &scene](const Device *sub_device, OSLGlobals *og) {
       OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
 
       OSL::ShaderGroupRef group = ss.ShaderGroupBegin("camera_group");
-      for (const auto &param : scene->camera->script_params) {
+      for (const auto &param : scene.camera->script_params) {
         const ustring &name = param.first;
         const vector<uint8_t> &data = param.second.first;
         const TypeDesc &type = param.second.second;
@@ -245,7 +245,7 @@ void OSLManager::device_update_post(Device *device,
           ss.Parameter(*group, name, type, (const void *)data.data());
         }
       }
-      ss.Shader(*group, "shader", scene->camera->script_name, "camera");
+      ss.Shader(*group, "shader", scene.camera->script_name, "camera");
       ss.ShaderGroupEnd(*group);
 
       og->ss = &ss;
@@ -259,7 +259,7 @@ void OSLManager::device_update_post(Device *device,
        * However, some scripts might have more efficient ways to compute them explicitly, so if a
        * script has any of the derivative outputs we use those instead. */
 
-      const OSLShaderInfo *info = shader_loaded_info(scene->camera->script_name);
+      const OSLShaderInfo *info = shader_loaded_info(scene.camera->script_name);
       const string deriv_args[] = {"dPdx", "dPdy", "dDdx", "dDdy"};
       bool explicit_derivs = false;
       for (const auto &arg : deriv_args) {
@@ -289,16 +289,16 @@ void OSLManager::device_update_post(Device *device,
     });
   }
   else if (need_update()) {
-    foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
+    foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
       og->camera_state.reset();
       og->use_camera = false;
     });
   }
 
   if (need_update()) {
-    scoped_callback_timer timer([scene](double time) {
-      if (scene->update_stats) {
-        scene->update_stats->osl.times.add_entry({"jit", time});
+    scoped_callback_timer timer([&scene](double time) {
+      if (scene.update_stats) {
+        scene.update_stats->osl.times.add_entry({"jit", time});
       }
     });
 
@@ -319,12 +319,12 @@ void OSLManager::device_update_post(Device *device,
      * The shading system is shared with other sessions, which optimize their own groups.
      *
      * Isolate to avoid running tasks that wait for the lock held by this thread. */
-    ImageManager *image_manager = scene->image_manager.get();
+    ImageManager *image_manager = scene.image_manager.get();
     isolate_task([&]() {
       OSLThreadInfoPool thread_infos;
       TaskPool pool;
 
-      foreach_osl_device(*device, [&](const Device *sub_device, OSLGlobals *og) {
+      foreach_osl_device(device, [&](const Device *sub_device, OSLGlobals *og) {
         const auto ss_it = ss_map.find(sub_device->info.type);
         if (ss_it == ss_map.end()) {
           return;
@@ -346,7 +346,7 @@ void OSLManager::device_update_post(Device *device,
 
   /* Load OSL kernels on changes to shaders, or when main kernels got reloaded. */
   if (need_update() || reload_kernels) {
-    foreach_osl_device(*device, [this, &progress](Device *sub_device, OSLGlobals *og) {
+    foreach_osl_device(device, [this, &progress](Device *sub_device, OSLGlobals *og) {
       if (og->use_shading || og->use_camera) {
         OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
 
@@ -364,10 +364,12 @@ void OSLManager::device_update_post(Device *device,
   need_update_ = false;
 }
 
-void OSLManager::device_free(Device *device, DeviceScene * /*dscene*/, Scene *scene)
+void OSLManager::device_free(Device &device,
+                             const DeviceScene & /*dscene*/,
+                             const Scene &scene) const
 {
   /* clear shader engine */
-  foreach_osl_device(*device, [](const Device *, OSLGlobals *og) {
+  foreach_osl_device(device, [](const Device *, OSLGlobals *og) {
     og->use_shading = false;
     og->use_camera = false;
     og->ss = nullptr;
@@ -376,9 +378,9 @@ void OSLManager::device_free(Device *device, DeviceScene * /*dscene*/, Scene *sc
 
   /* Remove any textures specific to an image manager from shared render services textures, since
    * the image manager may get destroyed next. */
-  foreach_render_services([scene](OSLRenderServices *services) {
+  foreach_render_services([&scene](OSLRenderServices *services) {
     for (auto it = services->textures.begin(); it != services->textures.end();) {
-      if (it->first.image_manager == scene->image_manager.get()) {
+      if (it->first.image_manager == scene.image_manager.get()) {
         /* Don't lock again, since the iterator already did so. */
         services->textures.erase(it->first, false);
         it.clear();
@@ -724,9 +726,9 @@ void OSLShaderManager::device_update_specific(Device &device,
 
     auto compile = [&scene, &progress, &shader, background_shader](Device *sub_device,
                                                                    const OSLGlobals *) {
-      OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
+      OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(*sub_device);
 
-      OSLCompiler compiler(ss, &scene, progress, sub_device);
+      OSLCompiler compiler(ss, scene, progress, sub_device);
       compiler.background = (&shader == background_shader);
       compiler.compile(shader);
     };
@@ -999,11 +1001,11 @@ void OSLShaderManager::osl_image_handles(Device &device,
 
 /* Graph Compiler */
 
-OSLCompiler::OSLCompiler(OSL::ShadingSystem *ss, Scene *scene, Progress &progress, Device *device)
-    : scene(*scene),
+OSLCompiler::OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device *device)
+    : scene(scene),
       progress(&progress),
-      services(static_cast<OSLRenderServices *>(ss->renderer())),
-      ss(ss),
+      services(static_cast<OSLRenderServices *>(ss.renderer())),
+      ss(&ss),
       device(*device)
 {
   current_type = SHADER_TYPE_SURFACE;
@@ -1244,14 +1246,14 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
   }
 }
 
-void OSLCompiler::add_output_converter(const ShaderNode *node,
+void OSLCompiler::add_output_converter(const ShaderNode &node,
                                        string_view converter_name,
                                        string_view node_output_parameter,
                                        string_view converter_input_parameter,
                                        string_view converter_output_parameter,
                                        string_view shader_output_parameter)
 {
-  const string node_id = id(*node);
+  const string node_id = id(node);
   const string converter_id = node_id + "_" + string(shader_output_parameter);
 
   ss->Shader(*current_group, get_shader_usage(), converter_name, converter_id);
@@ -1683,16 +1685,20 @@ OSLManager::OSLManager(Device * /*device*/) {}
 OSLManager::~OSLManager() {}
 
 void OSLManager::free_memory() {}
-void OSLManager::reset(Scene * /*scene*/) {}
+void OSLManager::reset(const Scene & /*scene*/) {}
 
-void OSLManager::device_update_pre(Device * /*device*/, Scene * /*scene*/) {}
-void OSLManager::device_update_post(Device * /*device*/,
-                                    Scene * /*scene*/,
+void OSLManager::device_update_pre(const Device & /*device*/, const Scene & /*scene*/) {}
+void OSLManager::device_update_post(Device & /*device*/,
+                                    Scene & /*scene*/,
                                     Progress & /*progress*/,
                                     const bool /*reload_kernels*/)
 {
 }
-void OSLManager::device_free(Device * /*device*/, DeviceScene * /*dscene*/, Scene * /*scene*/) {}
+void OSLManager::device_free(Device & /*device*/,
+                             const DeviceScene & /*dscene*/,
+                             const Scene & /*scene*/) const
+{
+}
 
 void OSLManager::tag_update() {}
 bool OSLManager::need_update() const
@@ -1702,7 +1708,7 @@ bool OSLManager::need_update() const
 
 void OSLCompiler::add(ShaderNode * /*node*/, const char * /*name*/, bool /*isfilepath*/) {}
 
-void OSLCompiler::add_output_converter(const ShaderNode * /*node*/,
+void OSLCompiler::add_output_converter(const ShaderNode & /*node*/,
                                        string_view /*converter_name*/,
                                        string_view /*node_output_parameter*/,
                                        string_view /*converter_input_parameter*/,

@@ -63,7 +63,7 @@ class ImageParams {
 class ImageHandle {
  public:
   ImageHandle();
-  ImageHandle(ImageTexture *image_texture, ImageManager *manager);
+  ImageHandle(ImageTexture *image_texture, ImageManager &manager);
   ImageHandle(const ImageHandle &other);
   ImageHandle(ImageHandle &&other) noexcept;
   ImageHandle &operator=(const ImageHandle &other);

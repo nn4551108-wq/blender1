@@ -25,7 +25,7 @@ void time_sleep(const double t);
  * to different clock states between cores and/or misleading due to OS scheduling). Therefore,
  * we provide last_cpu to time_fast_tick, and it may set it if supported. */
 
-uint64_t time_fast_tick(uint32_t *last_cpu);
+uint64_t time_fast_tick(const uint32_t *last_cpu);
 uint64_t time_fast_frequency();
 
 /* Scoped timer. */

@@ -196,7 +196,7 @@ class Scene : public NodeOwner {
   /* scene update statistics */
   unique_ptr<SceneUpdateStats> update_stats;
 
-  Scene(const SceneParams &params, Device *device);
+  Scene(const SceneParams &params, Device &device);
   ~Scene() override;
 
   void device_update(Device &device, Progress &progress);
@@ -208,7 +208,7 @@ class Scene : public NodeOwner {
   MotionType need_motion() const;
   float motion_shutter_time() const;
 
-  bool need_update();
+  bool need_update() const;
   bool need_reset(const bool check_camera = true) const;
 
   void reset();

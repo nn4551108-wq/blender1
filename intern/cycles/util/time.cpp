@@ -64,7 +64,7 @@ void time_sleep(double t)
 #if defined(__aarch64__) || defined(_M_ARM64)
 /* Use cntvct_el0/cntfrq_el0 registers on ARM64. */
 
-uint64_t time_fast_tick(uint32_t * /*last_cpu*/)
+uint64_t time_fast_tick(const uint32_t * /*last_cpu*/)
 {
   /* MSVC does not define __aarch64__, or support inline ASM */
 #  if !defined(__aarch64__)
@@ -89,7 +89,7 @@ uint64_t time_fast_frequency()
 #elif defined(__x86_64__) || defined(_M_X64)
 /* Use RDTSCP on x86-64. */
 
-uint64_t time_fast_tick(uint32_t *last_cpu)
+uint64_t time_fast_tick(const uint32_t *last_cpu)
 {
   return __rdtscp(last_cpu);
 }
@@ -112,7 +112,7 @@ uint64_t time_fast_frequency()
 #else
 /* Fall back to std::chrono::steady_clock. */
 
-uint64_t time_fast_tick(uint32_t * /*last_cpu*/)
+uint64_t time_fast_tick(const uint32_t * /*last_cpu*/)
 {
   auto now = std::chrono::steady_clock::now();
   auto nanoseconds = std::chrono::time_point_cast<std::chrono::nanoseconds>(now);

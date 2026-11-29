@@ -38,15 +38,15 @@
 
 CCL_NAMESPACE_BEGIN
 
-Scene ::Scene(const SceneParams &params_, Device *device)
+Scene ::Scene(const SceneParams &params_, Device &device)
     : name("Scene"),
       default_surface(nullptr),
       default_volume(nullptr),
       default_light(nullptr),
       default_background(nullptr),
       default_empty(nullptr),
-      device(device),
-      dscene(device),
+      device(&device),
+      dscene(&device),
       params(params_),
       update_stats(nullptr),
       kernels_loaded(false),
@@ -56,14 +56,14 @@ Scene ::Scene(const SceneParams &params_, Device *device)
 {
   memset((void *)&dscene.data, 0, sizeof(dscene.data));
 
-  osl_manager = make_unique<OSLManager>(device);
-  shader_manager = ShaderManager::create(device->info.has_osl ? params.shadingsystem :
-                                                                SHADINGSYSTEM_SVM);
+  osl_manager = make_unique<OSLManager>(&device);
+  shader_manager = ShaderManager::create(device.info.has_osl ? params.shadingsystem :
+                                                               SHADINGSYSTEM_SVM);
 
   light_manager = make_unique<LightManager>();
   geometry_manager = make_unique<GeometryManager>();
   object_manager = make_unique<ObjectManager>();
-  image_manager = make_unique<ImageManager>(device->info, params);
+  image_manager = make_unique<ImageManager>(device.info, params);
   particle_system_manager = make_unique<ParticleSystemManager>();
   bake_manager = make_unique<BakeManager>();
   procedural_manager = make_unique<ProceduralManager>();
@@ -141,7 +141,7 @@ void Scene::free_memory(bool final)
     object_manager->device_free(*device, dscene, true);
     geometry_manager->device_free(*device, dscene, true);
     shader_manager->device_free(*device, dscene, *this);
-    osl_manager->device_free(device, &dscene, this);
+    osl_manager->device_free(*device, dscene, *this);
     light_manager->device_free(*device, dscene);
     particle_system_manager->device_free(*device, dscene);
     bake_manager->device_free(*device, dscene);
@@ -211,7 +211,7 @@ void Scene::device_update(Device &device_, Progress &progress)
 
     /* Compile shaders and get information about features they used. */
     progress.set_status("Updating Shaders");
-    osl_manager->device_update_pre(device, this);
+    osl_manager->device_update_pre(*device, *this);
     shader_manager->device_update_pre(*device, dscene, *this, progress);
 
     if (progress.get_cancel() || device->have_error()) {
@@ -252,7 +252,7 @@ void Scene::device_update(Device &device_, Progress &progress)
 
   /* Upload shaders to GPU and compile OSL kernels, after kernels have been loaded. */
   shader_manager->device_update_post(*device, dscene, *this, progress);
-  osl_manager->device_update_post(device, this, progress, kernels_reloaded);
+  osl_manager->device_update_post(*device, *this, progress, kernels_reloaded);
 
   if (progress.get_cancel() || device->have_error()) {
     return;
@@ -479,7 +479,7 @@ void Scene::need_global_attributes(AttributeRequestSet &attributes) const
   }
 }
 
-bool Scene::need_update()
+bool Scene::need_update() const
 {
   return (need_reset() || film->is_modified());
 }
@@ -501,7 +501,7 @@ bool Scene::need_reset(const bool check_camera) const
 
 void Scene::reset()
 {
-  osl_manager->reset(this);
+  osl_manager->reset(*this);
   ShaderManager::add_default(*this);
 
   /* ensure all objects are updated */

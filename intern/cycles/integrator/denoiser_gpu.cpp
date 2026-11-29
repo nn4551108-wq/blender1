@@ -77,7 +77,7 @@ bool DenoiserGPU::denoise_buffer(const BufferParams &buffer_params,
                            params_,
                            buffer_params,
                            denoised_buffer_params,
-                           local_buffer_used ? &local_render_buffers : render_buffers,
+                           *(local_buffer_used ? &local_render_buffers : render_buffers),
                            num_samples,
                            local_buffer_used || allow_inplace_modification,
                            pixel_jitter);
@@ -175,12 +175,12 @@ DenoiserGPU::DenoiseContext::DenoiseContext(Device *device,
                                             const DenoiseParams &params,
                                             const BufferParams &buffer_params,
                                             const BufferParams &denoised_buffer_params,
-                                            RenderBuffers *render_buffers,
+                                            RenderBuffers &render_buffers,
                                             const int num_samples,
                                             const bool allow_inplace_modification,
                                             const float2 pixel_jitter)
     : denoise_params(params),
-      render_buffers(render_buffers),
+      render_buffers(&render_buffers),
       buffer_params(buffer_params),
       denoised_buffer_params(denoised_buffer_params),
       guiding_buffer(device, "denoiser guiding passes buffer", true),
@@ -199,7 +199,7 @@ DenoiserGPU::DenoiseContext::DenoiseContext(Device *device,
   }
 
   if (params.temporally_stable) {
-    prev_output.device_pointer = render_buffers->buffer.device_pointer;
+    prev_output.device_pointer = render_buffers.buffer.device_pointer;
 
     prev_output.offset = buffer_params.get_pass_offset(PASS_DENOISING_PREVIOUS);
 
@@ -209,7 +209,7 @@ DenoiserGPU::DenoiseContext::DenoiseContext(Device *device,
 
   if (use_guiding_passes) {
     if (allow_inplace_modification) {
-      guiding_params.device_pointer = render_buffers->buffer.device_pointer;
+      guiding_params.device_pointer = render_buffers.buffer.device_pointer;
 
       guiding_params.pass_albedo = pass_denoising_albedo;
       guiding_params.pass_normal = pass_denoising_normal;

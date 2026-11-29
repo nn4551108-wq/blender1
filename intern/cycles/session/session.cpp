@@ -46,7 +46,7 @@ Session::Session(const SessionParams &params_, const SceneParams &scene_params)
     progress.set_error(device->error_message());
   }
 
-  scene = make_unique<Scene>(scene_params, device.get());
+  scene = make_unique<Scene>(scene_params, *device.get());
 
   if (params.device == params.denoise_device) {
     /* Reuse render device. */

@@ -9044,7 +9044,7 @@ void RaycastNode::compile(OSLCompiler &compiler)
     switch (attribute_output.attribute_output_type) {
       case ATTR_OUTPUT_FLOAT:
         compiler.parameter("attribute_index", float_attr_index);
-        compiler.add_output_converter(this,
+        compiler.add_output_converter(*this,
                                       "node_raycast_attr_float",
                                       "float_attributes",
                                       "float_attributes",
@@ -9054,7 +9054,7 @@ void RaycastNode::compile(OSLCompiler &compiler)
         break;
       case ATTR_OUTPUT_FLOAT_ALPHA:
         compiler.parameter("attribute_index", alpha_attr_index);
-        compiler.add_output_converter(this,
+        compiler.add_output_converter(*this,
                                       "node_raycast_attr_float",
                                       "alpha_attributes",
                                       "float_attributes",
@@ -9064,7 +9064,7 @@ void RaycastNode::compile(OSLCompiler &compiler)
         break;
       case ATTR_OUTPUT_FLOAT3:
         compiler.parameter("attribute_index", vector_attr_index);
-        compiler.add_output_converter(this,
+        compiler.add_output_converter(*this,
                                       "node_raycast_attr_vector",
                                       "vector_attributes",
                                       "vector_attributes",

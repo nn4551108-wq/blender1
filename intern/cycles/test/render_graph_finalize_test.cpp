@@ -222,7 +222,7 @@ class RenderGraph : public testing::Test {
     ColorSpaceManager::init_fallback_config();
 
     device_cpu = Device::create(device_info, stats, profiler, true);
-    scene = make_unique<Scene>(scene_params, device_cpu.get());
+    scene = make_unique<Scene>(scene_params, *device_cpu.get());
 
     /* Initialize logging after the creation of the essential resources. This way the logging
      * mock sink does not warn about uninteresting messages which happens prior to the setup of

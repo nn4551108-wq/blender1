@@ -27,7 +27,7 @@ class Progress {
     status = "Initializing";
   }
 
-  Progress(Progress &progress)
+  Progress(const Progress &progress)
   {
     *this = progress;
   }

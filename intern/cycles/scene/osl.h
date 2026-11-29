@@ -62,14 +62,14 @@ class OSLManager {
 
   static void free_memory();
 
-  void reset(Scene *scene);
+  void reset(const Scene &scene);
 
-  void device_update_pre(Device *device, Scene *scene);
-  void device_update_post(Device *device,
-                          Scene *scene,
+  void device_update_pre(const Device &device, const Scene &scene);
+  void device_update_post(Device &device,
+                          Scene &scene,
                           Progress &progress,
                           const bool reload_kernels);
-  void device_free(Device *device, DeviceScene *dscene, Scene *scene);
+  void device_free(Device &device, const DeviceScene &dscene, const Scene &scene) const;
 
 #ifdef WITH_OSL
   /* osl compile and query */
@@ -152,7 +152,7 @@ class OSLShaderManager : public ShaderManager {
 class OSLCompiler {
  public:
 #ifdef WITH_OSL
-  OSLCompiler(OSL::ShadingSystem *ss, Scene *scene, Progress &progress, Device *device);
+  OSLCompiler(OSL::ShadingSystem &ss, Scene &scene, Progress &progress, Device *device);
 #endif
   void compile(Shader &shader);
 
@@ -163,7 +163,7 @@ class OSLCompiler {
    * The converter uses the `converter_name` shader, and its `converter_input_parameter` is
    * connected to the "main" node's `node_output_parameter`. The shader's output parameter
    * `shader_output_parameter` is connected to the converter's `converter_output_parameter`. */
-  void add_output_converter(const ShaderNode *node,
+  void add_output_converter(const ShaderNode &node,
                             string_view converter_name,
                             string_view node_output_parameter,
                             string_view converter_input_parameter,
