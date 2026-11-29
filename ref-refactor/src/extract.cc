@@ -487,7 +487,8 @@ const VarDecl *origin_var(const Expr *e);
 bool dereferenced_in_call(const Expr *arg,
                           const Expr *callee_expr,
                           const Expr *const *args,
-                          unsigned num_args);
+                          unsigned num_args,
+                          bool stable);
 
 enum class Level { Ptr, Obj };
 
@@ -722,6 +723,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   };
   const NullGuards *null_guards(const FunctionDecl *fd);
   bool guarded_nonnull(const DeclRefExpr *dre);
+  bool unmodified_variable(const Expr *e);
   std::map<const FunctionDecl *, std::unique_ptr<NullGuards>> null_guards_;
   /** Forwarding function specializations called from non-instantiated code, by location. */
   std::map<unsigned, const FunctionDecl *> pattern_forward_calls_;
@@ -3946,6 +3948,25 @@ const Extractor::NullGuards *Extractor::null_guards(const FunctionDecl *fd)
   return guards.get();
 }
 
+/**
+ * Local variable or parameter read by the expression, which the function never
+ * modifies or takes the address of: calls can't change it.
+ */
+bool Extractor::unmodified_variable(const Expr *e)
+{
+  const auto *dre = dyn_cast<DeclRefExpr>(e->IgnoreParenImpCasts());
+  const auto *vd = dre ? dyn_cast<VarDecl>(dre->getDecl()) : nullptr;
+  if (vd == nullptr || !vd->hasLocalStorage()) {
+    return false;
+  }
+  const FunctionDecl *fd = enclosing_function(dre);
+  if (fd == nullptr || !fd->hasBody()) {
+    return false;
+  }
+  const NullGuards *guards = null_guards(fd);
+  return guards && !guards->modified.count(vd);
+}
+
 /** Variable read where a null check guarantees it is not null. */
 bool Extractor::guarded_nonnull(const DeclRefExpr *dre)
 {
@@ -4160,7 +4181,7 @@ void Extractor::sink(const Expr *arg,
     return;
   }
   array_source(arg, slot);
-  if (args && dereferenced_in_call(arg, callee_expr, args, num_args)) {
+  if (args && dereferenced_in_call(arg, callee_expr, args, num_args, unmodified_variable(arg))) {
     fact({"F", slot, "nonnull", loc_str(arg->getExprLoc())});
   }
   else {
@@ -4278,7 +4299,8 @@ const ValueDecl *read_entity(const Expr *e)
 bool dereferenced_in_call(const Expr *arg,
                           const Expr *callee_expr,
                           const Expr *const *args,
-                          unsigned num_args)
+                          unsigned num_args,
+                          const bool stable)
 {
   const ValueDecl *entity = read_entity(arg);
   if (entity == nullptr) {
@@ -4375,7 +4397,7 @@ bool dereferenced_in_call(const Expr *arg,
       scan.TraverseStmt(const_cast<Expr *>(args[i]));
     }
   }
-  return scan.deref && !scan.side_effects;
+  return scan.deref && (stable || !scan.side_effects);
 }
 
 /** Whether a pointer expression is passed to a parameter or returned, handled by sink(). */
