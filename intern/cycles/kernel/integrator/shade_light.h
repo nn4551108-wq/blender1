@@ -127,7 +127,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
   if (is_shadow_linking) {
     /* Shadow linking stores the intersection in the shadow state,
      * so it can be used directly. This can be any type of primitive. */
-    integrator_state_read_shadow_light_isect(state, &isect);
+    integrator_state_read_shadow_light_isect(state, isect);
   }
   else
 #endif
@@ -186,7 +186,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
       const float3 P = (ray.tmax == FLT_MAX) ? -ray.D : ray.P + ray.tmax * ray.D;
       float3 Ng = zero_float3();
       float2 uv = zero_float2();
-      light_normal_uv_from_position(kg, klight, P, ray.D, Ng, uv);
+      light_normal_uv_from_position(kg, *klight, P, ray.D, Ng, uv);
 
       shader_setup_from_sample(kg,
                                *emission_sd,
@@ -205,7 +205,7 @@ ccl_device ShaderEvalResult integrate_light_nee(KernelGlobals kg, IntegratorShad
     }
   }
   else {
-    shader_setup_from_ray(kg, emission_sd, &ray, &isect);
+    shader_setup_from_ray(kg, *emission_sd, ray, isect);
   }
 
   /* Evaluate shader. */

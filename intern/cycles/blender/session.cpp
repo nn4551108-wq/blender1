@@ -646,10 +646,10 @@ static bool bake_setup_pass(Scene &scene, const string &bake_type, const int bak
   }
 
   /* Create pass. */
-  Pass *pass = scene.create_node<Pass>();
-  pass->set_name(ustring("Combined"));
-  pass->set_type(type);
-  pass->set_include_albedo(include_albedo);
+  Pass &pass = *scene.create_node<Pass>();
+  pass.set_name(ustring("Combined"));
+  pass.set_type(type);
+  pass.set_include_albedo(include_albedo);
 
   /* Disable direct indirect light for performance when not needed. */
   integrator->set_use_direct_light(use_direct_light);

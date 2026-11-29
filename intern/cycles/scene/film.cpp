@@ -104,8 +104,8 @@ NODE_DEFINE(Film)
   SOCKET_FLOAT(mist_depth, "Mist Depth", 100.0f);
   SOCKET_FLOAT(mist_falloff, "Mist Falloff", 1.0f);
 
-  const NodeEnum *pass_type_enum = &Pass::get_type_enum();
-  SOCKET_ENUM(display_pass, "Display Pass", *pass_type_enum, PASS_COMBINED);
+  const NodeEnum &pass_type_enum = Pass::get_type_enum();
+  SOCKET_ENUM(display_pass, "Display Pass", pass_type_enum, PASS_COMBINED);
 
   SOCKET_BOOLEAN(show_active_pixels, "Show Active Pixels", false);
 
@@ -137,8 +137,8 @@ Film::~Film() = default;
 
 void Film::add_default(Scene &scene)
 {
-  Pass *pass = scene.create_node<Pass>();
-  pass->set_type(PASS_COMBINED);
+  Pass &pass = *scene.create_node<Pass>();
+  pass.set_type(PASS_COMBINED);
 }
 
 void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene)
@@ -155,69 +155,69 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
 
   device_free(device, dscene, scene);
 
-  KernelFilm *kfilm = &dscene.data.film;
+  KernelFilm &kfilm = dscene.data.film;
 
   /* update data */
-  kfilm->exposure = exposure;
-  kfilm->pass_alpha_threshold = pass_alpha_threshold;
-  kfilm->pass_flag = 0;
-  kfilm->denoising_pass_flag = 0;
+  kfilm.exposure = exposure;
+  kfilm.pass_alpha_threshold = pass_alpha_threshold;
+  kfilm.pass_flag = 0;
+  kfilm.denoising_pass_flag = 0;
 
-  kfilm->use_approximate_shadow_catcher = get_use_approximate_shadow_catcher();
+  kfilm.use_approximate_shadow_catcher = get_use_approximate_shadow_catcher();
 
-  kfilm->light_pass_flag = 0;
-  kfilm->pass_stride = 0;
+  kfilm.light_pass_flag = 0;
+  kfilm.pass_stride = 0;
 
   /* Mark with PASS_UNUSED to avoid mask test in the kernel. */
-  kfilm->pass_combined = PASS_UNUSED;
-  kfilm->pass_depth = PASS_UNUSED;
-  kfilm->pass_position = PASS_UNUSED;
-  kfilm->pass_normal = PASS_UNUSED;
-  kfilm->pass_roughness = PASS_UNUSED;
-  kfilm->pass_motion = PASS_UNUSED;
-  kfilm->pass_motion_weight = PASS_UNUSED;
-  kfilm->pass_uv = PASS_UNUSED;
-  kfilm->pass_object_id = PASS_UNUSED;
-  kfilm->pass_material_id = PASS_UNUSED;
-  kfilm->pass_diffuse_color = PASS_UNUSED;
-  kfilm->pass_glossy_color = PASS_UNUSED;
-  kfilm->pass_transmission_color = PASS_UNUSED;
-  kfilm->pass_background = PASS_UNUSED;
-  kfilm->pass_emission = PASS_UNUSED;
-  kfilm->pass_ao = PASS_UNUSED;
-  kfilm->pass_diffuse_direct = PASS_UNUSED;
-  kfilm->pass_diffuse_indirect = PASS_UNUSED;
-  kfilm->pass_glossy_direct = PASS_UNUSED;
-  kfilm->pass_glossy_indirect = PASS_UNUSED;
-  kfilm->pass_transmission_direct = PASS_UNUSED;
-  kfilm->pass_transmission_indirect = PASS_UNUSED;
-  kfilm->pass_volume_direct = PASS_UNUSED;
-  kfilm->pass_volume_indirect = PASS_UNUSED;
-  kfilm->pass_volume_scatter = PASS_UNUSED;
-  kfilm->pass_volume_transmit = PASS_UNUSED;
-  kfilm->pass_volume_scatter_denoised = PASS_UNUSED;
-  kfilm->pass_volume_transmit_denoised = PASS_UNUSED;
-  kfilm->pass_volume_majorant = PASS_UNUSED;
-  kfilm->pass_lightgroup = PASS_UNUSED;
+  kfilm.pass_combined = PASS_UNUSED;
+  kfilm.pass_depth = PASS_UNUSED;
+  kfilm.pass_position = PASS_UNUSED;
+  kfilm.pass_normal = PASS_UNUSED;
+  kfilm.pass_roughness = PASS_UNUSED;
+  kfilm.pass_motion = PASS_UNUSED;
+  kfilm.pass_motion_weight = PASS_UNUSED;
+  kfilm.pass_uv = PASS_UNUSED;
+  kfilm.pass_object_id = PASS_UNUSED;
+  kfilm.pass_material_id = PASS_UNUSED;
+  kfilm.pass_diffuse_color = PASS_UNUSED;
+  kfilm.pass_glossy_color = PASS_UNUSED;
+  kfilm.pass_transmission_color = PASS_UNUSED;
+  kfilm.pass_background = PASS_UNUSED;
+  kfilm.pass_emission = PASS_UNUSED;
+  kfilm.pass_ao = PASS_UNUSED;
+  kfilm.pass_diffuse_direct = PASS_UNUSED;
+  kfilm.pass_diffuse_indirect = PASS_UNUSED;
+  kfilm.pass_glossy_direct = PASS_UNUSED;
+  kfilm.pass_glossy_indirect = PASS_UNUSED;
+  kfilm.pass_transmission_direct = PASS_UNUSED;
+  kfilm.pass_transmission_indirect = PASS_UNUSED;
+  kfilm.pass_volume_direct = PASS_UNUSED;
+  kfilm.pass_volume_indirect = PASS_UNUSED;
+  kfilm.pass_volume_scatter = PASS_UNUSED;
+  kfilm.pass_volume_transmit = PASS_UNUSED;
+  kfilm.pass_volume_scatter_denoised = PASS_UNUSED;
+  kfilm.pass_volume_transmit_denoised = PASS_UNUSED;
+  kfilm.pass_volume_majorant = PASS_UNUSED;
+  kfilm.pass_lightgroup = PASS_UNUSED;
 
   /* Mark passes as unused so that the kernel knows the pass is inaccessible. */
-  kfilm->pass_denoising_albedo = PASS_UNUSED;
-  kfilm->pass_denoising_specular_albedo = PASS_UNUSED;
-  kfilm->pass_denoising_normal = PASS_UNUSED;
-  kfilm->pass_denoising_roughness = PASS_UNUSED;
-  kfilm->pass_denoising_depth = PASS_UNUSED;
-  kfilm->pass_denoising_backward_motion = PASS_UNUSED;
-  kfilm->pass_denoising_specular_motion = PASS_UNUSED;
-  kfilm->pass_sample_count = PASS_UNUSED;
-  kfilm->pass_render_time = PASS_UNUSED;
-  kfilm->pass_adaptive_aux_buffer = PASS_UNUSED;
-  kfilm->pass_shadow_catcher = PASS_UNUSED;
-  kfilm->pass_shadow_catcher_sample_count = PASS_UNUSED;
-  kfilm->pass_shadow_catcher_matte = PASS_UNUSED;
+  kfilm.pass_denoising_albedo = PASS_UNUSED;
+  kfilm.pass_denoising_specular_albedo = PASS_UNUSED;
+  kfilm.pass_denoising_normal = PASS_UNUSED;
+  kfilm.pass_denoising_roughness = PASS_UNUSED;
+  kfilm.pass_denoising_depth = PASS_UNUSED;
+  kfilm.pass_denoising_backward_motion = PASS_UNUSED;
+  kfilm.pass_denoising_specular_motion = PASS_UNUSED;
+  kfilm.pass_sample_count = PASS_UNUSED;
+  kfilm.pass_render_time = PASS_UNUSED;
+  kfilm.pass_adaptive_aux_buffer = PASS_UNUSED;
+  kfilm.pass_shadow_catcher = PASS_UNUSED;
+  kfilm.pass_shadow_catcher_sample_count = PASS_UNUSED;
+  kfilm.pass_shadow_catcher_matte = PASS_UNUSED;
 
-  kfilm->pass_guiding_color = PASS_UNUSED;
-  kfilm->pass_guiding_probability = PASS_UNUSED;
-  kfilm->pass_guiding_avg_roughness = PASS_UNUSED;
+  kfilm.pass_guiding_color = PASS_UNUSED;
+  kfilm.pass_guiding_probability = PASS_UNUSED;
+  kfilm.pass_guiding_avg_roughness = PASS_UNUSED;
 
   bool have_cryptomatte = false;
   bool have_aov_color = false;
@@ -235,12 +235,12 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
       /* Generally we only storing offsets of the noisy passes. The display pass is an exception
        * since it is a read operation and not a write. */
       if (pass->get_type() == PASS_VOLUME_TRANSMIT) {
-        kfilm->pass_volume_transmit_denoised = kfilm->pass_stride;
+        kfilm.pass_volume_transmit_denoised = kfilm.pass_stride;
       }
       else if (pass->get_type() == PASS_VOLUME_SCATTER) {
-        kfilm->pass_volume_scatter_denoised = kfilm->pass_stride;
+        kfilm.pass_volume_scatter_denoised = kfilm.pass_stride;
       }
-      kfilm->pass_stride += pass->get_info().num_components;
+      kfilm.pass_stride += pass->get_info().num_components;
       continue;
     }
 
@@ -251,20 +251,20 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
     {
       const Scene::MotionType need_motion = scene.need_motion();
       if (need_motion != Scene::MOTION_PASS && need_motion != Scene::MOTION_PASS_INTERACTIVE) {
-        kfilm->pass_stride += pass->get_info().num_components;
+        kfilm.pass_stride += pass->get_info().num_components;
         continue;
       }
     }
 
     const int pass_flag = (1 << (pass->get_type() % 32));
     if (pass->get_type() <= PASS_CATEGORY_LIGHT_END) {
-      kfilm->light_pass_flag |= pass_flag;
+      kfilm.light_pass_flag |= pass_flag;
     }
     else if (pass->get_type() <= PASS_CATEGORY_DATA_END) {
-      kfilm->pass_flag |= pass_flag;
+      kfilm.pass_flag |= pass_flag;
     }
     else if (pass->get_type() <= PASS_CATEGORY_DENOISING_END) {
-      kfilm->denoising_pass_flag |= pass_flag;
+      kfilm.denoising_pass_flag |= pass_flag;
     }
     else {
       assert(pass->get_type() <= PASS_CATEGORY_BAKE_END);
@@ -272,190 +272,190 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
 
     if (!pass->get_lightgroup().empty()) {
       if (!have_lightgroup) {
-        kfilm->pass_lightgroup = kfilm->pass_stride;
+        kfilm.pass_lightgroup = kfilm.pass_stride;
         have_lightgroup = true;
       }
-      kfilm->pass_stride += pass->get_info().num_components;
+      kfilm.pass_stride += pass->get_info().num_components;
       continue;
     }
 
     switch (pass->get_type()) {
       case PASS_COMBINED:
-        kfilm->pass_combined = kfilm->pass_stride;
+        kfilm.pass_combined = kfilm.pass_stride;
         break;
       case PASS_DEPTH:
-        kfilm->pass_depth = kfilm->pass_stride;
+        kfilm.pass_depth = kfilm.pass_stride;
         break;
       case PASS_NORMAL:
-        kfilm->pass_normal = kfilm->pass_stride;
+        kfilm.pass_normal = kfilm.pass_stride;
         break;
       case PASS_POSITION:
-        kfilm->pass_position = kfilm->pass_stride;
+        kfilm.pass_position = kfilm.pass_stride;
         break;
       case PASS_ROUGHNESS:
-        kfilm->pass_roughness = kfilm->pass_stride;
+        kfilm.pass_roughness = kfilm.pass_stride;
         break;
       case PASS_UV:
-        kfilm->pass_uv = kfilm->pass_stride;
+        kfilm.pass_uv = kfilm.pass_stride;
         break;
       case PASS_MOTION:
-        kfilm->pass_motion = kfilm->pass_stride;
+        kfilm.pass_motion = kfilm.pass_stride;
         break;
       case PASS_MOTION_WEIGHT:
-        kfilm->pass_motion_weight = kfilm->pass_stride;
+        kfilm.pass_motion_weight = kfilm.pass_stride;
         break;
       case PASS_OBJECT_ID:
-        kfilm->pass_object_id = kfilm->pass_stride;
+        kfilm.pass_object_id = kfilm.pass_stride;
         break;
       case PASS_MATERIAL_ID:
-        kfilm->pass_material_id = kfilm->pass_stride;
+        kfilm.pass_material_id = kfilm.pass_stride;
         break;
 
       case PASS_MIST:
-        kfilm->pass_mist = kfilm->pass_stride;
+        kfilm.pass_mist = kfilm.pass_stride;
         break;
       case PASS_EMISSION:
-        kfilm->pass_emission = kfilm->pass_stride;
+        kfilm.pass_emission = kfilm.pass_stride;
         break;
       case PASS_BACKGROUND:
-        kfilm->pass_background = kfilm->pass_stride;
+        kfilm.pass_background = kfilm.pass_stride;
         break;
       case PASS_AO:
-        kfilm->pass_ao = kfilm->pass_stride;
+        kfilm.pass_ao = kfilm.pass_stride;
         break;
 
       case PASS_DIFFUSE_COLOR:
-        kfilm->pass_diffuse_color = kfilm->pass_stride;
+        kfilm.pass_diffuse_color = kfilm.pass_stride;
         break;
       case PASS_GLOSSY_COLOR:
-        kfilm->pass_glossy_color = kfilm->pass_stride;
+        kfilm.pass_glossy_color = kfilm.pass_stride;
         break;
       case PASS_TRANSMISSION_COLOR:
-        kfilm->pass_transmission_color = kfilm->pass_stride;
+        kfilm.pass_transmission_color = kfilm.pass_stride;
         break;
       case PASS_DIFFUSE_INDIRECT:
-        kfilm->pass_diffuse_indirect = kfilm->pass_stride;
+        kfilm.pass_diffuse_indirect = kfilm.pass_stride;
         break;
       case PASS_GLOSSY_INDIRECT:
-        kfilm->pass_glossy_indirect = kfilm->pass_stride;
+        kfilm.pass_glossy_indirect = kfilm.pass_stride;
         break;
       case PASS_TRANSMISSION_INDIRECT:
-        kfilm->pass_transmission_indirect = kfilm->pass_stride;
+        kfilm.pass_transmission_indirect = kfilm.pass_stride;
         break;
       case PASS_VOLUME_INDIRECT:
-        kfilm->pass_volume_indirect = kfilm->pass_stride;
+        kfilm.pass_volume_indirect = kfilm.pass_stride;
         break;
       case PASS_DIFFUSE_DIRECT:
-        kfilm->pass_diffuse_direct = kfilm->pass_stride;
+        kfilm.pass_diffuse_direct = kfilm.pass_stride;
         break;
       case PASS_GLOSSY_DIRECT:
-        kfilm->pass_glossy_direct = kfilm->pass_stride;
+        kfilm.pass_glossy_direct = kfilm.pass_stride;
         break;
       case PASS_TRANSMISSION_DIRECT:
-        kfilm->pass_transmission_direct = kfilm->pass_stride;
+        kfilm.pass_transmission_direct = kfilm.pass_stride;
         break;
       case PASS_VOLUME_DIRECT:
-        kfilm->pass_volume_direct = kfilm->pass_stride;
+        kfilm.pass_volume_direct = kfilm.pass_stride;
         break;
       case PASS_VOLUME_SCATTER:
-        kfilm->pass_volume_scatter = kfilm->pass_stride;
+        kfilm.pass_volume_scatter = kfilm.pass_stride;
         break;
       case PASS_VOLUME_TRANSMIT:
-        kfilm->pass_volume_transmit = kfilm->pass_stride;
+        kfilm.pass_volume_transmit = kfilm.pass_stride;
         break;
       case PASS_VOLUME_MAJORANT:
-        kfilm->pass_volume_majorant = kfilm->pass_stride;
+        kfilm.pass_volume_majorant = kfilm.pass_stride;
         break;
       case PASS_VOLUME_MAJORANT_SAMPLE_COUNT:
-        kfilm->pass_volume_majorant_sample_count = kfilm->pass_stride;
+        kfilm.pass_volume_majorant_sample_count = kfilm.pass_stride;
         break;
 
       case PASS_BAKE_PRIMITIVE:
-        kfilm->pass_bake_primitive = kfilm->pass_stride;
+        kfilm.pass_bake_primitive = kfilm.pass_stride;
         break;
       case PASS_BAKE_SEED:
-        kfilm->pass_bake_seed = kfilm->pass_stride;
+        kfilm.pass_bake_seed = kfilm.pass_stride;
         break;
       case PASS_BAKE_DIFFERENTIAL:
-        kfilm->pass_bake_differential = kfilm->pass_stride;
+        kfilm.pass_bake_differential = kfilm.pass_stride;
         break;
 
       case PASS_CRYPTOMATTE:
-        kfilm->pass_cryptomatte = have_cryptomatte ?
-                                      min(kfilm->pass_cryptomatte, kfilm->pass_stride) :
-                                      kfilm->pass_stride;
+        kfilm.pass_cryptomatte = have_cryptomatte ?
+                                     min(kfilm.pass_cryptomatte, kfilm.pass_stride) :
+                                     kfilm.pass_stride;
         have_cryptomatte = true;
         break;
 
       case PASS_DENOISING_ALBEDO:
-        kfilm->pass_denoising_albedo = kfilm->pass_stride;
+        kfilm.pass_denoising_albedo = kfilm.pass_stride;
         break;
       case PASS_DENOISING_SPECULAR_ALBEDO:
-        kfilm->pass_denoising_specular_albedo = kfilm->pass_stride;
+        kfilm.pass_denoising_specular_albedo = kfilm.pass_stride;
         break;
       case PASS_DENOISING_NORMAL:
-        kfilm->pass_denoising_normal = kfilm->pass_stride;
+        kfilm.pass_denoising_normal = kfilm.pass_stride;
         break;
       case PASS_DENOISING_ROUGHNESS:
-        kfilm->pass_denoising_roughness = kfilm->pass_stride;
+        kfilm.pass_denoising_roughness = kfilm.pass_stride;
         break;
       case PASS_DENOISING_DEPTH:
-        kfilm->pass_denoising_depth = kfilm->pass_stride;
+        kfilm.pass_denoising_depth = kfilm.pass_stride;
         break;
       case PASS_DENOISING_BACKWARD_MOTION:
-        kfilm->pass_denoising_backward_motion = kfilm->pass_stride;
+        kfilm.pass_denoising_backward_motion = kfilm.pass_stride;
         break;
       case PASS_DENOISING_SPECULAR_MOTION:
-        kfilm->pass_denoising_specular_motion = kfilm->pass_stride;
+        kfilm.pass_denoising_specular_motion = kfilm.pass_stride;
         break;
 
       case PASS_SHADOW_CATCHER:
-        kfilm->pass_shadow_catcher = kfilm->pass_stride;
+        kfilm.pass_shadow_catcher = kfilm.pass_stride;
         break;
       case PASS_SHADOW_CATCHER_SAMPLE_COUNT:
-        kfilm->pass_shadow_catcher_sample_count = kfilm->pass_stride;
+        kfilm.pass_shadow_catcher_sample_count = kfilm.pass_stride;
         break;
       case PASS_SHADOW_CATCHER_MATTE:
-        kfilm->pass_shadow_catcher_matte = kfilm->pass_stride;
+        kfilm.pass_shadow_catcher_matte = kfilm.pass_stride;
         break;
 
       case PASS_ADAPTIVE_AUX_BUFFER:
-        kfilm->pass_adaptive_aux_buffer = kfilm->pass_stride;
+        kfilm.pass_adaptive_aux_buffer = kfilm.pass_stride;
         break;
       case PASS_SAMPLE_COUNT:
-        kfilm->pass_sample_count = kfilm->pass_stride;
+        kfilm.pass_sample_count = kfilm.pass_stride;
         break;
       case PASS_RENDER_TIME:
-        kfilm->pass_render_time = kfilm->pass_stride;
+        kfilm.pass_render_time = kfilm.pass_stride;
         break;
 
       case PASS_AOV_COLOR:
         if (!have_aov_color) {
-          kfilm->pass_aov_color = kfilm->pass_stride;
+          kfilm.pass_aov_color = kfilm.pass_stride;
           have_aov_color = true;
         }
         break;
       case PASS_AOV_VALUE:
         if (!have_aov_value) {
-          kfilm->pass_aov_value = kfilm->pass_stride;
+          kfilm.pass_aov_value = kfilm.pass_stride;
           have_aov_value = true;
         }
         break;
       case PASS_GUIDING_COLOR:
-        kfilm->pass_guiding_color = kfilm->pass_stride;
+        kfilm.pass_guiding_color = kfilm.pass_stride;
         break;
       case PASS_GUIDING_PROBABILITY:
-        kfilm->pass_guiding_probability = kfilm->pass_stride;
+        kfilm.pass_guiding_probability = kfilm.pass_stride;
         break;
       case PASS_GUIDING_AVG_ROUGHNESS:
-        kfilm->pass_guiding_avg_roughness = kfilm->pass_stride;
+        kfilm.pass_guiding_avg_roughness = kfilm.pass_stride;
         break;
       default:
         assert(false);
         break;
     }
 
-    kfilm->pass_stride += pass->get_info().num_components;
+    kfilm.pass_stride += pass->get_info().num_components;
   }
 
   /* update filter table */
@@ -465,20 +465,20 @@ void Film::device_update(const Device &device, DeviceScene &dscene, Scene &scene
   dscene.data.tables.filter_table_offset = (int)filter_table_offset_;
 
   /* mist pass parameters */
-  kfilm->mist_start = mist_start;
-  kfilm->mist_inv_depth = (mist_depth > 0.0f) ? 1.0f / mist_depth : 0.0f;
-  kfilm->mist_falloff = mist_falloff;
+  kfilm.mist_start = mist_start;
+  kfilm.mist_inv_depth = (mist_depth > 0.0f) ? 1.0f / mist_depth : 0.0f;
+  kfilm.mist_falloff = mist_falloff;
 
-  kfilm->cryptomatte_passes = cryptomatte_passes;
-  kfilm->cryptomatte_depth = cryptomatte_depth;
+  kfilm.cryptomatte_passes = cryptomatte_passes;
+  kfilm.cryptomatte_depth = cryptomatte_depth;
 
   /* denoiser pass parameters */
-  kfilm->denoising_pass_options_flag = 0;
+  kfilm.denoising_pass_options_flag = 0;
   if (denoising_pass_follow_reflections) {
-    kfilm->denoising_pass_options_flag |= DENOISING_PASS_FOLLOW_REFLECTIONS;
+    kfilm.denoising_pass_options_flag |= DENOISING_PASS_FOLLOW_REFLECTIONS;
   }
   if (denoising_pass_use_albedo_roughness_weighting) {
-    kfilm->denoising_pass_options_flag |= DENOISING_PASS_USE_ALBEDO_ROUGHNESS_WEIGHTING;
+    kfilm.denoising_pass_options_flag |= DENOISING_PASS_USE_ALBEDO_ROUGHNESS_WEIGHTING;
   }
 
   clear_modified();

@@ -371,43 +371,43 @@ ccl_device_inline bool area_light_sample(const ccl_global KernelLight *klight,
   return true;
 }
 
-ccl_device_forceinline void area_light_mnee_sample_update(const ccl_global KernelLight *klight,
+ccl_device_forceinline void area_light_mnee_sample_update(const ccl_global KernelLight &klight,
                                                           ccl_private LightSample &ls,
                                                           const float3 P)
 {
-  if (klight->area.tan_half_spread == 0) {
+  if (klight.area.tan_half_spread == 0) {
     /* Update position on the light to keep the direction fixed. */
-    area_light_eval<false>(klight, P, ls.P, ls, zero_float2(), true);
+    area_light_eval<false>(&klight, P, ls.P, ls, zero_float2(), true);
   }
   else {
     ls.D = safe_normalize_len(ls.P - P, ls.t);
-    area_light_eval<false>(klight, P, ls.P, ls, zero_float2(), false);
+    area_light_eval<false>(&klight, P, ls.P, ls, zero_float2(), false);
     /* Convert pdf to be in area measure. */
     ls.pdf /= light_pdf_area_to_solid_angle(ls.Ng, -ls.D, ls.t);
   }
 }
 
-ccl_device_inline bool area_light_intersect(const ccl_global KernelLight *klight,
+ccl_device_inline bool area_light_intersect(const ccl_global KernelLight &klight,
                                             const ccl_private Ray &ccl_restrict ray,
                                             ccl_private float *t)
 {
   /* Area light. */
-  const float invarea = fabsf(klight->area.invarea);
-  const bool is_ellipse = area_light_is_ellipse(klight->area);
+  const float invarea = fabsf(klight.area.invarea);
+  const bool is_ellipse = area_light_is_ellipse(klight.area);
   if (invarea == 0.0f) {
     return false;
   }
 
-  const float3 inv_extent_u = klight->area.axis_u / klight->area.len_u;
-  const float3 inv_extent_v = klight->area.axis_v / klight->area.len_v;
-  const float3 Ng = klight->area.dir;
+  const float3 inv_extent_u = klight.area.axis_u / klight.area.len_u;
+  const float3 inv_extent_v = klight.area.axis_v / klight.area.len_v;
+  const float3 Ng = klight.area.dir;
 
   /* One sided. */
   if (dot(ray.D, Ng) >= 0.0f) {
     return false;
   }
 
-  const float3 light_P = klight->co;
+  const float3 light_P = klight.co;
 
   float3 P;
   float u, v;
@@ -426,13 +426,13 @@ ccl_device_inline bool area_light_intersect(const ccl_global KernelLight *klight
                             is_ellipse);
 }
 
-ccl_device_inline float2 area_light_uv(const ccl_global KernelLight *klight, const float3 P)
+ccl_device_inline float2 area_light_uv(const ccl_global KernelLight &klight, const float3 P)
 {
   /* Compute uv when we already know there is an intersection, to avoid the need
    * of storing this in the integrate state. */
-  const float3 inv_extent_u = klight->area.axis_u / klight->area.len_u;
-  const float3 inv_extent_v = klight->area.axis_v / klight->area.len_v;
-  const float3 light_P = klight->co;
+  const float3 inv_extent_u = klight.area.axis_u / klight.area.len_u;
+  const float3 inv_extent_v = klight.area.axis_v / klight.area.len_v;
+  const float3 light_P = klight.co;
 
   const float3 inplane = P - light_P;
   const float u = clamp(dot(inplane, inv_extent_u), -0.5f, 0.5f);
@@ -442,7 +442,7 @@ ccl_device_inline float2 area_light_uv(const ccl_global KernelLight *klight, con
   return make_float2(v + 0.5f, -u - v);
 }
 
-ccl_device_inline LightEval area_light_eval_from_intersection(const ccl_global KernelLight *klight,
+ccl_device_inline LightEval area_light_eval_from_intersection(const ccl_global KernelLight &klight,
                                                               const float3 ray_P,
                                                               const float3 ray_D,
                                                               const float t)
@@ -451,10 +451,10 @@ ccl_device_inline LightEval area_light_eval_from_intersection(const ccl_global K
   ls.t = t;
   ls.P = ray_P + ray_D * t;
   ls.D = ray_D;
-  ls.Ng = klight->area.dir;
+  ls.Ng = klight.area.dir;
 
-  float3 light_P = klight->co;
-  if (!area_light_eval<false>(klight, ray_P, light_P, ls, zero_float2(), false)) {
+  float3 light_P = klight.co;
+  if (!area_light_eval<false>(&klight, ray_P, light_P, ls, zero_float2(), false)) {
     return LightEval{};
   }
 
@@ -495,7 +495,7 @@ ccl_device_inline bool area_light_valid_ray_segment(const ccl_global KernelAreaL
     else {
       const float3 bbox_min = make_float3(-half_len_u, -half_len_v, 0.0f);
       const float3 bbox_max = make_float3(half_len_u, half_len_v, FLT_MAX);
-      valid = ray_aabb_intersect(bbox_min, bbox_max, P, D, t_range);
+      valid = ray_aabb_intersect(bbox_min, bbox_max, P, D, &t_range);
     }
   }
   else {

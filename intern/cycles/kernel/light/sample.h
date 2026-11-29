@@ -67,7 +67,7 @@ light_sample_shader_eval_forward(KernelGlobals kg,
     const float3 P = (t == FLT_MAX) ? -ray_D : ray_P + ray_D * t;
     float3 Ng = zero_float3();
     float2 uv = zero_float2();
-    light_normal_uv_from_position(kg, klight, P, ray_D, Ng, uv);
+    light_normal_uv_from_position(kg, *klight, P, ray_D, Ng, uv);
 
     shader_setup_from_sample(kg,
                              *emission_sd,
@@ -433,13 +433,13 @@ ccl_device_forceinline void light_sample_update(KernelGlobals kg,
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
 
   if (ls.type == LIGHT_POINT) {
-    point_light_mnee_sample_update(klight, ls, P, N, path_flag);
+    point_light_mnee_sample_update(*klight, ls, P, N, path_flag);
   }
   else if (ls.type == LIGHT_SPOT) {
-    spot_light_mnee_sample_update(kg, klight, ls, P, N, path_flag);
+    spot_light_mnee_sample_update(kg, *klight, ls, P, N, path_flag);
   }
   else if (ls.type == LIGHT_AREA) {
-    area_light_mnee_sample_update(klight, ls, P);
+    area_light_mnee_sample_update(*klight, ls, P);
   }
   else {
     /* Keep previous values. */

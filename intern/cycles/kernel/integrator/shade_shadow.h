@@ -99,12 +99,12 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
 
   /* Setup shader data at surface. */
   Intersection isect ccl_optional_struct_init;
-  integrator_state_read_shadow_isect(state, &isect, hit);
+  integrator_state_read_shadow_isect(state, isect, hit);
 
   Ray ray ccl_optional_struct_init;
   integrator_state_read_shadow_ray(state, ray);
 
-  shader_setup_from_ray(kg, shadow_sd, &ray, &isect);
+  shader_setup_from_ray(kg, *shadow_sd, ray, isect);
 
   /* Evaluate shader. */
   if (!(shadow_sd->shader_flag & SD_HAS_ONLY_VOLUME)) {
@@ -126,7 +126,7 @@ ccl_device_inline TransparentShadowEvalResult integrate_transparent_surface_shad
 
 #  ifdef __VOLUME__
   /* Exit/enter volume. */
-  volume_stack_enter_exit<true>(kg, state, shadow_sd);
+  volume_stack_enter_exit<true>(kg, state, *shadow_sd);
 #  endif
 
   /* Disable transparent shadows for ray portals */

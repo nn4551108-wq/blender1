@@ -81,17 +81,17 @@ ccl_device Spectrum bsdf_sheen_setup(KernelGlobals kg,
   return weight * albedo;
 }
 
-ccl_device Spectrum bsdf_sheen_eval(const ccl_private ShaderClosure *sc,
+ccl_device Spectrum bsdf_sheen_eval(const ccl_private ShaderClosure &sc,
                                     const float3 /*wi*/,
                                     const float3 wo,
                                     ccl_private float &pdf)
 {
-  const ccl_private SheenBsdf *bsdf = (const ccl_private SheenBsdf *)sc;
-  const float3 N = bsdf->N;
-  const float3 T = bsdf->T;
-  const float3 B = bsdf->B;
-  const float a = bsdf->transformA;
-  const float b = bsdf->transformB;
+  const ccl_private SheenBsdf &bsdf = (const ccl_private SheenBsdf &)sc;
+  const float3 N = bsdf.N;
+  const float3 T = bsdf.T;
+  const float3 B = bsdf.B;
+  const float a = bsdf.transformA;
+  const float b = bsdf.transformB;
 
   const float3 localO = to_local(wo, T, B, N);
 
@@ -102,7 +102,7 @@ ccl_device Spectrum bsdf_sheen_eval(const ccl_private ShaderClosure *sc,
   return make_spectrum(val);
 }
 
-ccl_device int bsdf_sheen_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_sheen_sample(const ccl_private ShaderClosure &sc,
                                  const float3 Ng,
                                  const float3 /*wi*/,
                                  const float2 rand,
@@ -110,12 +110,12 @@ ccl_device int bsdf_sheen_sample(const ccl_private ShaderClosure *sc,
                                  ccl_private float3 &wo,
                                  ccl_private float &pdf)
 {
-  const ccl_private SheenBsdf *bsdf = (const ccl_private SheenBsdf *)sc;
-  const float3 N = bsdf->N;
-  const float3 T = bsdf->T;
-  const float3 B = bsdf->B;
-  const float a = bsdf->transformA;
-  const float b = bsdf->transformB;
+  const ccl_private SheenBsdf &bsdf = (const ccl_private SheenBsdf &)sc;
+  const float3 N = bsdf.N;
+  const float3 T = bsdf.T;
+  const float3 B = bsdf.B;
+  const float a = bsdf.transformA;
+  const float b = bsdf.transformB;
 
   const float2 disk = sample_uniform_disk(rand);
   const float diskZ = safe_sqrtf(1.0f - dot(disk, disk));

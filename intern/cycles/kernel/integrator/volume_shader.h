@@ -33,20 +33,20 @@ ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData &sd)
 {
   /* Merge identical closures to save closure space with stacked volumes. */
   for (int i = 0; i < sd.num_closure; i++) {
-    ccl_private ShaderClosure *sci = &sd.closure[i];
+    ccl_private ShaderClosure &sci = sd.closure[i];
 
-    if (!CLOSURE_IS_VOLUME_SCATTER(sci->type)) {
+    if (!CLOSURE_IS_VOLUME_SCATTER(sci.type)) {
       continue;
     }
 
     for (int j = i + 1; j < sd.num_closure; j++) {
       ccl_private ShaderClosure *scj = &sd.closure[j];
-      if (!volume_phase_equal(*sci, *scj)) {
+      if (!volume_phase_equal(sci, *scj)) {
         continue;
       }
 
-      sci->weight += scj->weight;
-      sci->sample_weight += scj->sample_weight;
+      sci.weight += scj->weight;
+      sci.sample_weight += scj->sample_weight;
 
       const int size = sd.num_closure - (j + 1);
       if (size > 0) {
@@ -69,11 +69,11 @@ ccl_device_inline void volume_shader_copy_phases(ccl_private ShaderVolumePhases 
   phases.num_closure = 0;
 
   for (int i = 0; i < sd.num_closure; i++) {
-    const ccl_private ShaderClosure *from_sc = &sd.closure[i];
-    if (CLOSURE_IS_VOLUME_SCATTER(from_sc->type)) {
+    const ccl_private ShaderClosure &from_sc = sd.closure[i];
+    if (CLOSURE_IS_VOLUME_SCATTER(from_sc.type)) {
       /* ShaderVolumeClosure is a subset of ShaderClosure, so this is fine for all volume scatter
        * closures. */
-      phases.closure[phases.num_closure++] = *((const ccl_private ShaderVolumeClosure *)from_sc);
+      phases.closure[phases.num_closure++] = *((const ccl_private ShaderVolumeClosure *)&from_sc);
       if (phases.num_closure >= MAX_VOLUME_CLOSURE) {
         break;
       }
@@ -110,21 +110,21 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
     float sum = 0.0f;
 
     for (phase_id = 0; phase_id < num_phases; phase_id++) {
-      const ccl_private ShaderVolumeClosure *svc = &phases.closure[phase_id];
-      sum += svc->sample_weight;
+      const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
+      sum += svc.sample_weight;
     }
 
     const float r = rand_phase_guiding * sum;
     float partial_sum = 0.0f;
 
     for (phase_id = 0; phase_id < num_phases; phase_id++) {
-      const ccl_private ShaderVolumeClosure *svc = &phases.closure[phase_id];
-      const float next_sum = partial_sum + svc->sample_weight;
+      const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
+      const float next_sum = partial_sum + svc.sample_weight;
 
       if (r <= next_sum) {
         /* Rescale to reuse. */
-        rand_phase_guiding = (r - partial_sum) / svc->sample_weight;
-        phase_weight = svc->sample_weight / sum;
+        rand_phase_guiding = (r - partial_sum) / svc.sample_weight;
+        phase_weight = svc.sample_weight / sum;
         break;
       }
 
@@ -136,8 +136,8 @@ ccl_device_inline void volume_shader_prepare_guiding(KernelGlobals kg,
   }
 
   /* Init guiding for selected phase function. */
-  const ccl_private ShaderVolumeClosure *svc = &phases.closure[phase_id];
-  const float phase_g = volume_phase_get_g(*svc);
+  const ccl_private ShaderVolumeClosure &svc = phases.closure[phase_id];
+  const float phase_g = volume_phase_get_g(svc);
   if (!guiding_phase_init(kg, P, D, phase_g, rand_phase_guiding)) {
     INTEGRATOR_STATE_WRITE(state, guiding, use_volume_guiding) = false;
     return;
@@ -197,21 +197,21 @@ ccl_device_inline float _volume_shader_phase_eval_mis(
     float sum_sample_weight)
 {
   for (int i = 0; i < phases.num_closure; i++) {
-    const ccl_private ShaderVolumeClosure *svc = &phases.closure[i];
+    const ccl_private ShaderVolumeClosure &svc = phases.closure[i];
 
-    if (svc == skip_svc) {
+    if (&svc == skip_svc) {
       continue;
     }
 
     float phase_pdf = 0.0f;
-    const Spectrum eval = volume_phase_eval(sd, *svc, wo, phase_pdf);
+    const Spectrum eval = volume_phase_eval(sd, svc, wo, phase_pdf);
 
     if (phase_pdf != 0.0f) {
-      bsdf_eval_accum(result_eval, eval * svc->sample_weight);
-      sum_pdf += phase_pdf * svc->sample_weight;
+      bsdf_eval_accum(result_eval, eval * svc.sample_weight);
+      sum_pdf += phase_pdf * svc.sample_weight;
     }
 
-    sum_sample_weight += svc->sample_weight;
+    sum_sample_weight += svc.sample_weight;
   }
 
   bsdf_eval_mul(result_eval, 1.0f / sum_sample_weight);

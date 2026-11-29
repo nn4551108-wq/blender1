@@ -40,11 +40,11 @@ NODE_DEFINE(BufferPass)
 {
   NodeType *type = NodeType::add("buffer_pass", create);
 
-  const NodeEnum *pass_type_enum = &Pass::get_type_enum();
-  const NodeEnum *pass_mode_enum = &Pass::get_mode_enum();
+  const NodeEnum &pass_type_enum = Pass::get_type_enum();
+  const NodeEnum &pass_mode_enum = Pass::get_mode_enum();
 
-  SOCKET_ENUM(type, "Type", *pass_type_enum, PASS_COMBINED);
-  SOCKET_ENUM(mode, "Mode", *pass_mode_enum, static_cast<int>(PassMode::DENOISED));
+  SOCKET_ENUM(type, "Type", pass_type_enum, PASS_COMBINED);
+  SOCKET_ENUM(mode, "Mode", pass_mode_enum, static_cast<int>(PassMode::DENOISED));
   SOCKET_STRING(name, "Name", ustring());
   SOCKET_BOOLEAN(include_albedo, "Include Albedo", false);
   SOCKET_STRING(lightgroup, "Light Group", ustring());

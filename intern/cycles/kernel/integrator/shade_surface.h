@@ -36,7 +36,7 @@ ccl_device_forceinline void integrate_surface_shader_setup(KernelGlobals kg,
   Ray ray ccl_optional_struct_init;
   integrator_state_read_ray(state, &ray);
 
-  shader_setup_from_ray(kg, &sd, &ray, &isect);
+  shader_setup_from_ray(kg, sd, ray, isect);
 
 #ifdef __SPECTRAL__
   shader_setup_wavelength(kg, sd, state);
@@ -162,40 +162,40 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
 ccl_device int integrate_surface_ray_portal(KernelGlobals kg,
                                             IntegratorState state,
                                             ccl_private const ShaderData &sd,
-                                            const ccl_private ShaderClosure *sc)
+                                            const ccl_private ShaderClosure &sc)
 {
-  const ccl_private RayPortalClosure *pc = (const ccl_private RayPortalClosure *)sc;
+  const ccl_private RayPortalClosure &pc = (const ccl_private RayPortalClosure &)sc;
 
   float sum_sample_weight = 0.0f;
   for (int i = 0; i < sd.num_closure; i++) {
-    const ccl_private ShaderClosure *sc = &sd.closure[i];
+    const ccl_private ShaderClosure &sc = sd.closure[i];
 
-    if (CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
-      sum_sample_weight += sc->sample_weight;
+    if (CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
+      sum_sample_weight += sc.sample_weight;
     }
   }
   if (sum_sample_weight <= 0.0f) {
     return LABEL_NONE;
   }
 
-  if (len_squared(sd.P - pc->P) > 1e-9f) {
+  if (len_squared(sd.P - pc.P) > 1e-9f) {
     /* if the ray origin is changed, unset the current object,
      * so we can potentially hit the same polygon again */
     INTEGRATOR_STATE_WRITE(state, isect, object) = OBJECT_NONE;
-    INTEGRATOR_STATE_WRITE(state, ray, P) = pc->P;
+    INTEGRATOR_STATE_WRITE(state, ray, P) = pc.P;
   }
   else {
-    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, sd, pc->P, pc->D);
+    INTEGRATOR_STATE_WRITE(state, ray, P) = integrate_surface_ray_offset(kg, sd, pc.P, pc.D);
   }
-  INTEGRATOR_STATE_WRITE(state, ray, D) = pc->D;
+  INTEGRATOR_STATE_WRITE(state, ray, D) = pc.D;
   INTEGRATOR_STATE_WRITE(state, ray, tmin) = 0.0f;
   INTEGRATOR_STATE_WRITE(state, ray, tmax) = FLT_MAX;
 #ifdef __RAY_DIFFERENTIALS__
   INTEGRATOR_STATE_WRITE(state, ray, dP) = differential_make_compact(sd.dP);
 #endif
 
-  const float pick_pdf = pc->sample_weight / sum_sample_weight;
-  INTEGRATOR_STATE_WRITE(state, path, throughput) *= pc->weight / pick_pdf;
+  const float pick_pdf = pc.sample_weight / sum_sample_weight;
+  INTEGRATOR_STATE_WRITE(state, path, throughput) *= pc.weight / pick_pdf;
 
   const int label = LABEL_TRANSMIT | LABEL_RAY_PORTAL;
   path_state_next(kg, state, label, sd.runtime_flag);
@@ -460,7 +460,7 @@ ccl_device
 
   if (is_transmission) {
 #ifdef __VOLUME__
-    volume_stack_enter_exit<true>(kg, shadow_state, &sd);
+    volume_stack_enter_exit<true>(kg, shadow_state, sd);
 #endif
   }
 
@@ -506,15 +506,15 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
   }
 
   float3 rand_bsdf = path_state_rng_3D(kg, rng_state, PRNG_SURFACE_BSDF);
-  const ccl_private ShaderClosure *sc = &surface_shader_bsdf_bssrdf_pick(sd, rand_bsdf);
+  const ccl_private ShaderClosure &sc = surface_shader_bsdf_bssrdf_pick(sd, rand_bsdf);
 
 #ifdef __SUBSURFACE__
   /* BSSRDF closure, we schedule subsurface intersection kernel. */
-  if (CLOSURE_IS_BSSRDF(sc->type)) {
-    return subsurface_bounce(kg, state, sd, *sc);
+  if (CLOSURE_IS_BSSRDF(sc.type)) {
+    return subsurface_bounce(kg, state, sd, sc);
   }
 #endif
-  if (CLOSURE_IS_RAY_PORTAL(sc->type)) {
+  if (CLOSURE_IS_RAY_PORTAL(sc.type)) {
     return integrate_surface_ray_portal(kg, state, sd, sc);
   }
 
@@ -538,7 +538,7 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
     label = surface_shader_bsdf_guided_sample_closure(kg,
                                                       state,
                                                       sd,
-                                                      *sc,
+                                                      sc,
                                                       rand_bsdf,
                                                       bsdf_eval,
                                                       bsdf_wo,
@@ -561,13 +561,13 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
   {
     label = surface_shader_bsdf_sample_closure(kg,
                                                sd,
-                                               *sc,
+                                               sc,
                                                rand_bsdf,
                                                bsdf_eval,
                                                bsdf_wo,
                                                bsdf_pdf,
-                                               bsdf_sampled_roughness,
-                                               bsdf_eta,
+                                               &bsdf_sampled_roughness,
+                                               &bsdf_eta,
                                                bsdf_avg_roughness_squared);
 
     if (bsdf_pdf == 0.0f || bsdf_eval_is_zero(bsdf_eval)) {
@@ -701,7 +701,7 @@ ccl_device_forceinline void integrate_surface_ao(KernelGlobals kg,
 
   float3 ao_D;
   float ao_pdf;
-  sample_cos_hemisphere(ao_N, rand_bsdf, ao_D, ao_pdf);
+  sample_cos_hemisphere(ao_N, rand_bsdf, &ao_D, &ao_pdf);
 
   bool skip_self = true;
 
@@ -897,7 +897,7 @@ ccl_device int integrate_surface(KernelGlobals kg,
 
   if (continue_path_label & LABEL_TRANSMIT) {
     /* Enter/Exit volume. */
-    volume_stack_enter_exit<false>(kg, state, &sd);
+    volume_stack_enter_exit<false>(kg, state, sd);
   }
 #endif
 

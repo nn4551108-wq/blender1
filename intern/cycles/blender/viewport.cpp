@@ -67,9 +67,9 @@ BlenderViewportParameters::BlenderViewportParameters(blender::bScreen *b_screen,
   const string display_pass_identifier = get_enum_identifier(cycles_shading_ptr, "render_pass");
   if (!display_pass_identifier.empty()) {
     const ustring pass_type_identifier(string_to_lower(display_pass_identifier));
-    const NodeEnum *pass_type_enum = &Pass::get_type_enum();
-    if (pass_type_enum->exists(pass_type_identifier)) {
-      display_pass = static_cast<PassType>((*pass_type_enum)[pass_type_identifier]);
+    const NodeEnum &pass_type_enum = Pass::get_type_enum();
+    if (pass_type_enum.exists(pass_type_identifier)) {
+      display_pass = static_cast<PassType>((pass_type_enum)[pass_type_identifier]);
     }
   }
 

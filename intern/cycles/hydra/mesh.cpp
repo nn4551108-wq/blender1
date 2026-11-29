@@ -59,7 +59,7 @@ VtValue ComputeTriangulatedUniformPrimvar(VtValue value,
 
 VtValue ComputeTriangulatedFaceVaryingPrimvar(VtValue value,
                                               const HdType valueType,
-                                              HdMeshUtil &meshUtil)
+                                              const HdMeshUtil &meshUtil)
 {
   if (meshUtil.ComputeTriangulatedFaceVaryingPrimvar(
           HdGetValueData(value), value.GetArraySize(), valueType, &value)
@@ -250,7 +250,7 @@ void HdCyclesMesh::PopulateNormals(HdSceneDelegate *sceneDelegate)
 
 void HdCyclesMesh::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
 {
-  const Scene *const scene = (Scene *)_geom->get_owner();
+  const Scene &scene = *(Scene *)_geom->get_owner();
 
   const bool subdivision = _geom->get_subdivision_type() != Mesh::SUBDIVISION_NONE;
   AttributeSet &attributes = subdivision ? _geom->subd_attributes : _geom->attributes;
@@ -303,8 +303,8 @@ void HdCyclesMesh::PopulatePrimvars(HdSceneDelegate *sceneDelegate)
       }
 
       // Skip attributes that are not needed
-      if ((std != ATTR_STD_NONE && _geom->need_attribute(*scene, std)) ||
-          _geom->need_attribute(*scene, name))
+      if ((std != ATTR_STD_NONE && _geom->need_attribute(scene, std)) ||
+          _geom->need_attribute(scene, name))
       {
         const HdType valueType = HdGetValueTupleType(value).type;
 

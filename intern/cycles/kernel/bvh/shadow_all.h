@@ -27,7 +27,7 @@ ccl_device
 ccl_device_inline
 #endif
     void BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                     const ccl_private Ray *ccl_restrict ray,
+                                     const ccl_private Ray &ccl_restrict ray,
                                      ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
   /* todo:
@@ -44,15 +44,15 @@ ccl_device_inline
   int node_addr = kernel_data.bvh.root;
 
   /* ray parameters in registers */
-  float3 P = ray->P;
-  float3 dir = bvh_clamp_direction(ray->D);
+  float3 P = ray.P;
+  float3 dir = bvh_clamp_direction(ray.D);
   float3 idir = bvh_inverse_direction(dir);
-  float tmin = ray->tmin;
+  float tmin = ray.tmin;
   int object = OBJECT_NONE;
 
   /* Max distance in world space. May be dynamically reduced when max number of recorded hits is
    * exceeded and we no longer need to find hits beyond the max distance found. */
-  const float tmax = ray->tmax;
+  const float tmax = ray.tmax;
 
   const uint visibility = payload.base.ray_visibility;
 
@@ -134,12 +134,12 @@ ccl_device_inline
                                         kernel_data_fetch(prim_object, prim_addr) :
                                         object;
             const int prim = kernel_data_fetch(prim_index, prim_addr);
-            if (intersection_skip_self_shadow(ray->self, prim_object, prim)) {
+            if (intersection_skip_self_shadow(ray.self, prim_object, prim)) {
               continue;
             }
 
 #ifdef __SHADOW_LINKING__
-            if (intersection_skip_shadow_link(kg, ray->self, prim_object)) {
+            if (intersection_skip_shadow_link(kg, ray.self, prim_object)) {
               continue;
             }
 #endif
@@ -147,7 +147,7 @@ ccl_device_inline
             switch (type & PRIMITIVE_ALL) {
               case PRIMITIVE_TRIANGLE: {
                 hit = triangle_intersect(
-                    kg, &isect, P, dir, tmin, tmax, visibility, prim_object, prim, prim_addr);
+                    kg, isect, P, dir, tmin, tmax, visibility, prim_object, prim, prim_addr);
                 break;
               }
 #if BVH_FEATURE(BVH_MOTION)
@@ -158,7 +158,7 @@ ccl_device_inline
                                                 dir,
                                                 tmin,
                                                 tmax,
-                                                ray->time,
+                                                ray.time,
                                                 visibility,
                                                 prim_object,
                                                 prim,
@@ -175,7 +175,7 @@ ccl_device_inline
               case PRIMITIVE_MOTION_CURVE_THICK_LINEAR: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     hit = false;
                     break;
                   }
@@ -183,7 +183,7 @@ ccl_device_inline
 
                 const int curve_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = curve_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, curve_type);
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray.time, curve_type);
 
                 break;
               }
@@ -194,7 +194,7 @@ ccl_device_inline
               case PRIMITIVE_MOTION_POINT: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     hit = false;
                     break;
                   }
@@ -202,7 +202,7 @@ ccl_device_inline
 
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = point_intersect(
-                    kg, isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                    kg, isect, P, dir, tmin, tmax, prim_object, prim, ray.time, point_type);
                 break;
               }
 #  endif
@@ -211,7 +211,7 @@ ccl_device_inline
               case PRIMITIVE_MOTION_GSPLAT: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     hit = false;
                     break;
                   }
@@ -220,7 +220,7 @@ ccl_device_inline
                 /* TODO(sergey): Accumulate throughput instead of recording intersection. */
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 hit = gsplat_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray.time, point_type);
                 break;
               }
 #  endif
@@ -249,9 +249,9 @@ ccl_device_inline
           object = kernel_data_fetch(prim_object, -prim_addr - 1);
 
 #if BVH_FEATURE(BVH_MOTION)
-          bvh_instance_motion_push(kg, object, ray, &P, &dir, &idir);
+          bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
 #else
-          bvh_instance_push(kg, object, ray, &P, &dir, &idir);
+          bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
 #endif
 
           ++stack_ptr;
@@ -267,7 +267,7 @@ ccl_device_inline
       kernel_assert(object != OBJECT_NONE);
 
       /* Instance pop. */
-      bvh_instance_pop(ray, &P, &dir, &idir);
+      bvh_instance_pop(ray, P, dir, idir);
 
       object = OBJECT_NONE;
       node_addr = traversal_stack[stack_ptr];
@@ -277,7 +277,7 @@ ccl_device_inline
 }
 
 ccl_device_inline void BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ccl_restrict ray,
+                                         const ccl_private Ray &ccl_restrict ray,
                                          ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
   BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, payload);

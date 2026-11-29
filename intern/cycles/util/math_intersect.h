@@ -364,7 +364,7 @@ ccl_device bool ray_aabb_intersect(const float3 bbox_min,
                                    const float3 bbox_max,
                                    const float3 ray_P,
                                    const float3 ray_D,
-                                   ccl_private Interval<float> &t_range)
+                                   ccl_private Interval<float> *t_range)
 {
   const float3 inv_ray_D = reciprocal(ray_D);
 
@@ -373,16 +373,16 @@ ccl_device bool ray_aabb_intersect(const float3 bbox_min,
   const float3 t_upper = (bbox_max - ray_P) * inv_ray_D;
 
   /* The four t-intervals (for x-/y-/z-slabs, and ray p(t)). */
-  const float4 tmins = make_float4(min(t_lower, t_upper), t_range.min);
-  const float4 tmaxes = make_float4(max(t_lower, t_upper), t_range.max);
+  const float4 tmins = make_float4(min(t_lower, t_upper), t_range->min);
+  const float4 tmaxes = make_float4(max(t_lower, t_upper), t_range->max);
 
   /* Max of mins and min of maxes. */
   const float tmin = reduce_max(tmins);
   const float tmax = reduce_min(tmaxes);
 
-  t_range = {tmin, tmax};
+  *t_range = {tmin, tmax};
 
-  return !t_range.is_empty();
+  return !t_range->is_empty();
 }
 
 /* Find the segment of a ray defined by P + D * t that lies inside a cylinder defined by

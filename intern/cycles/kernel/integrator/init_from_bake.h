@@ -219,8 +219,8 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
 
     if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
       const Transform itfm = object_fetch_transform(kg, object, OBJECT_INVERSE_TRANSFORM);
-      N = normalize(transform_direction_transposed(itfm, N));
-      Ng = normalize(transform_direction_transposed(itfm, Ng));
+      N = normalize(transform_direction_transposed(&itfm, N));
+      Ng = normalize(transform_direction_transposed(&itfm, Ng));
     }
 
     const int shader_index = shader & SHADER_MASK;

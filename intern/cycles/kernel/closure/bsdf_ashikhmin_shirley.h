@@ -32,12 +32,12 @@ ccl_device int bsdf_ashikhmin_shirley_setup(ccl_private MicrofacetBsdf &bsdf)
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
-ccl_device void bsdf_ashikhmin_shirley_blur(ccl_private ShaderClosure *sc, const float roughness)
+ccl_device void bsdf_ashikhmin_shirley_blur(ccl_private ShaderClosure &sc, const float roughness)
 {
-  ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)sc;
+  ccl_private MicrofacetBsdf &bsdf = (ccl_private MicrofacetBsdf &)sc;
 
-  bsdf->alpha_x = fmaxf(roughness, bsdf->alpha_x);
-  bsdf->alpha_y = fmaxf(roughness, bsdf->alpha_y);
+  bsdf.alpha_x = fmaxf(roughness, bsdf.alpha_x);
+  bsdf.alpha_y = fmaxf(roughness, bsdf.alpha_y);
 }
 
 ccl_device_inline float bsdf_ashikhmin_shirley_roughness_to_exponent(const float roughness)
@@ -45,20 +45,20 @@ ccl_device_inline float bsdf_ashikhmin_shirley_roughness_to_exponent(const float
   return 2.0f / (roughness * roughness) - 2.0f;
 }
 
-ccl_device_forceinline Spectrum bsdf_ashikhmin_shirley_eval(const ccl_private ShaderClosure *sc,
+ccl_device_forceinline Spectrum bsdf_ashikhmin_shirley_eval(const ccl_private ShaderClosure &sc,
                                                             const float3 wi,
                                                             const float3 wo,
                                                             ccl_private float &pdf)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
-  const float3 N = bsdf->N;
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
+  const float3 N = bsdf.N;
 
   float NdotI = dot(N, wi);
   float NdotO = dot(N, wo);
 
   float out = 0.0f;
 
-  if (fmaxf(bsdf->alpha_x, bsdf->alpha_y) <= 1e-4f || (NdotI < 0.0f) || (NdotO < 0.0f)) {
+  if (fmaxf(bsdf.alpha_x, bsdf.alpha_y) <= 1e-4f || (NdotI < 0.0f) || (NdotO < 0.0f)) {
     pdf = 0.0f;
     return zero_spectrum();
   }
@@ -75,8 +75,8 @@ ccl_device_forceinline Spectrum bsdf_ashikhmin_shirley_eval(const ccl_private Sh
   /* `pump` from D-BRDF paper. */
   // float pump = 1.0f / fmaxf(1e-4f, ((NdotI + NdotO) * (NdotI * NdotO)));
 
-  const float n_x = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf->alpha_x);
-  const float n_y = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf->alpha_y);
+  const float n_x = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf.alpha_x);
+  const float n_y = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf.alpha_y);
 
   if (n_x == n_y) {
     /* isotropic */
@@ -92,7 +92,7 @@ ccl_device_forceinline Spectrum bsdf_ashikhmin_shirley_eval(const ccl_private Sh
     /* anisotropic */
     float3 X;
     float3 Y;
-    make_orthonormals_tangent(N, bsdf->T, X, Y);
+    make_orthonormals_tangent(N, bsdf.T, X, Y);
 
     const float HdotX = dot(H, X);
     const float HdotY = dot(H, Y);
@@ -125,7 +125,7 @@ ccl_device_inline void bsdf_ashikhmin_shirley_sample_first_quadrant(float n_x,
   cos_theta = powf(rand.y, 1.0f / (n_x * cos_phi * cos_phi + n_y * sin_phi * sin_phi + 1.0f));
 }
 
-ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure &sc,
                                              const float3 Ng,
                                              const float3 wi,
                                              float2 rand,
@@ -134,9 +134,9 @@ ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc
                                              ccl_private float &pdf,
                                              ccl_private float2 &sampled_roughness)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
-  sampled_roughness = make_float2(bsdf->alpha_x, bsdf->alpha_y);
-  const float3 N = bsdf->N;
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
+  sampled_roughness = make_float2(bsdf.alpha_x, bsdf.alpha_y);
+  const float3 N = bsdf.N;
   int label = LABEL_REFLECT | LABEL_GLOSSY;
 
   const float NdotI = dot(N, wi);
@@ -146,8 +146,8 @@ ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc
     return LABEL_NONE;
   }
 
-  const float n_x = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf->alpha_x);
-  const float n_y = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf->alpha_y);
+  const float n_x = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf.alpha_x);
+  const float n_y = bsdf_ashikhmin_shirley_roughness_to_exponent(bsdf.alpha_y);
 
   /* get x,y basis on the surface for anisotropy */
   float3 X;
@@ -157,7 +157,7 @@ ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc
     make_orthonormals(N, X, Y);
   }
   else {
-    make_orthonormals_tangent(N, bsdf->T, X, Y);
+    make_orthonormals_tangent(N, bsdf.T, X, Y);
   }
 
   /* sample spherical coords for h in tangent space */
@@ -211,7 +211,7 @@ ccl_device int bsdf_ashikhmin_shirley_sample(const ccl_private ShaderClosure *sc
     return LABEL_NONE;
   }
 
-  if (fmaxf(bsdf->alpha_x, bsdf->alpha_y) <= 1e-4f) {
+  if (fmaxf(bsdf.alpha_x, bsdf.alpha_y) <= 1e-4f) {
     /* Some high number for MIS. */
     pdf = 1e6f;
     eval = make_spectrum(1e6f);

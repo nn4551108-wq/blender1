@@ -781,14 +781,14 @@ void Mesh::add_undisplaced(const Scene &scene)
       attr_N = attributes.find(ATTR_STD_VERTEX_NORMAL);
     }
     if (attr_N) {
-      Attribute *attr = attributes.add(
+      Attribute &attr = *attributes.add(
           ustring(Attribute::standard_name(ATTR_STD_NORMAL_UNDISPLACED)),
           TypeNormal,
           attr_N->element);
-      attr->std = ATTR_STD_NORMAL_UNDISPLACED;
+      attr.std = ATTR_STD_NORMAL_UNDISPLACED;
 
-      size_t size = attr->buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
-      std::copy_n(attr_N->data<packed_normal>(), size, attr->data_for_write<packed_normal>());
+      size_t size = attr.buffer_size(*this, ATTR_PRIM_GEOMETRY) / sizeof(packed_normal);
+      std::copy_n(attr_N->data<packed_normal>(), size, attr.data_for_write<packed_normal>());
     }
   }
 }

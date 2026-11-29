@@ -25,7 +25,7 @@ ccl_device
 ccl_device_inline
 #endif
     uint BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                     const ccl_private Ray *ray,
+                                     const ccl_private Ray &ray,
                                      Intersection *isect_array,
                                      const uint max_hits,
                                      const uint visibility)
@@ -46,15 +46,15 @@ ccl_device_inline
   int node_addr = kernel_data.bvh.root;
 
   /* ray parameters in registers */
-  float3 P = ray->P;
-  float3 dir = bvh_clamp_direction(ray->D);
+  float3 P = ray.P;
+  float3 dir = bvh_clamp_direction(ray.D);
   float3 idir = bvh_inverse_direction(dir);
-  const float tmin = ray->tmin;
+  const float tmin = ray.tmin;
   int object = OBJECT_NONE;
-  float isect_t = ray->tmax;
+  float isect_t = ray.tmax;
 
   uint num_hits = 0;
-  isect_array->t = ray->tmax;
+  isect_array->t = ray.tmax;
 
   /* traversal loop */
   do {
@@ -133,12 +133,12 @@ ccl_device_inline
                                             object;
                 const int prim = kernel_data_fetch(prim_index, prim_addr);
                 if (bvh_volume_anyhit_triangle_filter<false>(
-                        kg, prim_object, prim, ray->self, visibility))
+                        kg, prim_object, prim, ray.self, visibility))
                 {
                   continue;
                 }
                 hit = triangle_intersect(kg,
-                                         isect_array,
+                                         *isect_array,
                                          P,
                                          dir,
                                          tmin,
@@ -171,7 +171,7 @@ ccl_device_inline
                                             object;
                 const int prim = kernel_data_fetch(prim_index, prim_addr);
                 if (bvh_volume_anyhit_triangle_filter<false>(
-                        kg, prim_object, prim, ray->self, visibility))
+                        kg, prim_object, prim, ray.self, visibility))
                 {
                   continue;
                 }
@@ -181,7 +181,7 @@ ccl_device_inline
                                                 dir,
                                                 tmin,
                                                 isect_t,
-                                                ray->time,
+                                                ray.time,
                                                 visibility,
                                                 prim_object,
                                                 prim,
@@ -210,9 +210,9 @@ ccl_device_inline
           const uint object_flag = kernel_data_fetch(object_flag, object);
           if (object_flag & SD_OBJECT_HAS_VOLUME) {
 #if BVH_FEATURE(BVH_MOTION)
-            bvh_instance_motion_push(kg, object, ray, &P, &dir, &idir);
+            bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
 #else
-            bvh_instance_push(kg, object, ray, &P, &dir, &idir);
+            bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
 #endif
 
             isect_array->t = isect_t;
@@ -237,7 +237,7 @@ ccl_device_inline
       kernel_assert(object != OBJECT_NONE);
 
       /* Instance pop. */
-      bvh_instance_pop(ray, &P, &dir, &idir);
+      bvh_instance_pop(ray, P, dir, idir);
 
       object = OBJECT_NONE;
       node_addr = traversal_stack[stack_ptr];
@@ -249,7 +249,7 @@ ccl_device_inline
 }
 
 ccl_device_inline uint BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ray,
+                                         const ccl_private Ray &ray,
                                          Intersection *isect_array,
                                          const uint max_hits,
                                          const uint visibility)

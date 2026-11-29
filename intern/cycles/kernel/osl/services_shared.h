@@ -1250,7 +1250,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_thickness) {
-    const float f = curve_thickness(kg, *sd);
+    const float f = curve_thickness(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_curve_tangent_normal) {
@@ -1269,11 +1269,11 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_radius) {
-    const float f = point_radius(kg, *sd);
+    const float f = point_radius(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_position) {
-    const float3 f = point_position(kg, *sd);
+    const float3 f = point_position(kg, sd);
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_random) {

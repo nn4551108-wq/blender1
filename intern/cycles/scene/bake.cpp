@@ -59,10 +59,10 @@ void BakeManager::device_update(const Device & /*device*/,
     return;
   }
 
-  KernelBake *kbake = &dscene.data.bake;
-  memset(kbake, 0, sizeof(*kbake));
+  KernelBake &kbake = dscene.data.bake;
+  memset(&kbake, 0, sizeof(kbake));
 
-  kbake->use_camera = use_camera_;
+  kbake.use_camera = use_camera_;
 
   if (use_baking_) {
     const scoped_callback_timer timer([&scene](double time) {
@@ -71,14 +71,14 @@ void BakeManager::device_update(const Device & /*device*/,
       }
     });
 
-    kbake->use = true;
+    kbake.use = true;
 
     int object_index = 0;
     for (const Object *object : scene.objects) {
       const Geometry *geom = object->get_geometry();
       if (object->get_is_bake_target() && geom->is_mesh()) {
-        kbake->object_index = object_index;
-        kbake->tri_offset = geom->prim_offset;
+        kbake.object_index = object_index;
+        kbake.tri_offset = geom->prim_offset;
         break;
       }
 

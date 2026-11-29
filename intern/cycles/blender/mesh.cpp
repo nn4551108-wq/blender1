@@ -228,12 +228,12 @@ static void attr_create_generic(const Scene &scene,
     if (b_attr.domain == blender::bke::AttrDomain::Corner &&
         iter.data_type == blender::bke::AttrType::ColorByte)
     {
-      Attribute *attr = attributes.add(name, TypeRGBA, ATTR_ELEMENT_CORNER_BYTE);
+      Attribute &attr = *attributes.add(name, TypeRGBA, ATTR_ELEMENT_CORNER_BYTE);
       if (is_render_color) {
-        attr->std = ATTR_STD_VERTEX_COLOR;
+        attr.std = ATTR_STD_VERTEX_COLOR;
       }
 
-      uchar4 *data = attr->data_for_write<uchar4>();
+      uchar4 *data = attr.data_for_write<uchar4>();
       const blender::VArraySpan src = b_attr.varray.typed<blender::ColorGeometry4b>();
       if (subdivision) {
         for (const int i : src.index_range()) {

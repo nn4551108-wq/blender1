@@ -46,92 +46,92 @@ ccl_device_noinline
 ccl_device_inline
 #endif
     void shader_setup_from_ray(KernelGlobals kg,
-                               ccl_private ShaderData *ccl_restrict sd,
-                               const ccl_private Ray *ccl_restrict ray,
-                               const ccl_private Intersection *ccl_restrict isect)
+                               ccl_private ShaderData &ccl_restrict sd,
+                               const ccl_private Ray &ccl_restrict ray,
+                               const ccl_private Intersection &ccl_restrict isect)
 {
   /* Read intersection data into shader globals.
    *
    * TODO: this is redundant, could potentially remove some of this from
    * ShaderData but would need to ensure that it also works for shadow
    * shader evaluation. */
-  sd->u = isect->u;
-  sd->v = isect->v;
-  sd->ray_length = isect->t;
-  sd->type = isect->type;
-  sd->object = isect->object;
-  sd->object_flag = kernel_data_fetch(object_flag, sd->object);
-  sd->prim = isect->prim;
-  sd->runtime_flag = 0;
-  sd->shader_flag = 0;
+  sd.u = isect.u;
+  sd.v = isect.v;
+  sd.ray_length = isect.t;
+  sd.type = isect.type;
+  sd.object = isect.object;
+  sd.object_flag = kernel_data_fetch(object_flag, sd.object);
+  sd.prim = isect.prim;
+  sd.runtime_flag = 0;
+  sd.shader_flag = 0;
 
   /* Read matrices and time. */
-  sd->time = ray->time;
+  sd.time = ray.time;
 
 #ifdef __OBJECT_MOTION__
-  shader_setup_object_transforms(kg, *sd, ray->time);
+  shader_setup_object_transforms(kg, sd, ray.time);
 #endif
 
   /* Read ray data into shader globals. */
-  sd->wi = -ray->D;
+  sd.wi = -ray.D;
 
 #ifdef __HAIR__
-  if (sd->type & PRIMITIVE_CURVE) {
+  if (sd.type & PRIMITIVE_CURVE) {
     /* curve */
-    curve_shader_setup(kg, sd, ray->P, ray->D, isect->t, isect->prim);
+    curve_shader_setup(kg, &sd, ray.P, ray.D, isect.t, isect.prim);
   }
   else
 #endif
 #ifdef __POINTCLOUD__
-      if (sd->type & PRIMITIVE_ANY_POINT)
+      if (sd.type & PRIMITIVE_ANY_POINT)
   {
     /* point */
-    point_shader_setup(kg, sd, isect, *ray);
+    point_shader_setup(kg, &sd, &isect, ray);
   }
   else
 #endif
   {
-    if (sd->type == PRIMITIVE_TRIANGLE) {
+    if (sd.type == PRIMITIVE_TRIANGLE) {
       /* static triangle */
-      triangle_shader_setup(kg, *sd);
+      triangle_shader_setup(kg, sd);
     }
     else {
-      kernel_assert(sd->type == PRIMITIVE_MOTION_TRIANGLE);
+      kernel_assert(sd.type == PRIMITIVE_MOTION_TRIANGLE);
       /* motion triangle */
-      motion_triangle_shader_setup(kg, *sd);
+      motion_triangle_shader_setup(kg, sd);
     }
 
-    if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+    if (!(sd.object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
       /* instance transform */
-      object_normal_transform(kg, *sd, sd->N);
-      object_normal_transform(kg, *sd, sd->Ng);
+      object_normal_transform(kg, sd, sd.N);
+      object_normal_transform(kg, sd, sd.Ng);
 #ifdef __DPDU__
-      object_dir_transform(kg, *sd, sd->dPdu);
-      object_dir_transform(kg, *sd, sd->dPdv);
+      object_dir_transform(kg, sd, sd.dPdu);
+      object_dir_transform(kg, sd, sd.dPdv);
 #endif
     }
   }
 
-  sd->shader_flag = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).flags;
+  sd.shader_flag = kernel_data_fetch(shaders, (sd.shader & SHADER_MASK)).flags;
 
   /* backfacing test */
-  const bool backfacing = (dot(sd->Ng, sd->wi) < 0.0f);
+  const bool backfacing = (dot(sd.Ng, sd.wi) < 0.0f);
 
   if (backfacing) {
-    sd->runtime_flag |= SR_BACKFACING;
-    sd->Ng = -sd->Ng;
-    sd->N = -sd->N;
+    sd.runtime_flag |= SR_BACKFACING;
+    sd.Ng = -sd.Ng;
+    sd.N = -sd.N;
 #ifdef __DPDU__
-    sd->dPdu = -sd->dPdu;
-    sd->dPdv = -sd->dPdv;
+    sd.dPdu = -sd.dPdu;
+    sd.dPdv = -sd.dPdv;
 #endif
   }
 
 #ifdef __RAY_DIFFERENTIALS__
   /* differentials */
-  sd->dP = differential_transfer_compact(ray->dP, ray->D, ray->dD, sd->ray_length);
-  sd->dI = differential_incoming_compact(ray->dD);
-  differential_dudv_compact(sd->du, sd->dv, sd->dPdu, sd->dPdv, sd->dP, sd->Ng);
+  sd.dP = differential_transfer_compact(ray.dP, ray.D, ray.dD, sd.ray_length);
+  sd.dI = differential_incoming_compact(ray.dD);
+  differential_dudv_compact(sd.du, sd.dv, sd.dPdu, sd.dPdv, sd.dP, sd.Ng);
 #endif
 }
 

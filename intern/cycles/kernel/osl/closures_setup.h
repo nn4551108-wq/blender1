@@ -999,7 +999,7 @@ ccl_device void osl_closure_holdout_setup(KernelGlobals /*kg*/,
                                           const ccl_private HoldoutClosure * /*closure*/,
                                           const float3 * /*layer_albedo*/)
 {
-  closure_alloc(*sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, rgb_to_spectrum(weight));
+  closure_alloc(sd, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, rgb_to_spectrum(weight));
   sd->runtime_flag |= SR_HOLDOUT;
 }
 
@@ -1087,7 +1087,7 @@ ccl_device void osl_closure_bssrdf_setup(KernelGlobals /*kg*/,
     return;
   }
 
-  ccl_private Bssrdf *bssrdf = bssrdf_alloc(*sd, rgb_to_spectrum(weight));
+  ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, rgb_to_spectrum(weight));
   if (!bssrdf) {
     return;
   }
@@ -1114,7 +1114,7 @@ ccl_device void osl_closure_subsurface_bssrdf_setup(
     const ccl_private SubsurfaceBSSRDFClosure *closure,
     const float3 * /*layer_albedo*/)
 {
-  ccl_private Bssrdf *bssrdf = bssrdf_alloc(*sd, rgb_to_spectrum(closure->albedo * weight));
+  ccl_private Bssrdf *bssrdf = bssrdf_alloc(sd, rgb_to_spectrum(closure->albedo * weight));
   if (!bssrdf) {
     return;
   }

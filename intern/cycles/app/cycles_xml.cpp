@@ -206,7 +206,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
 
   /* local state, shader nodes can't link to nodes outside the shader graph */
   XMLReader graph_reader;
-  graph_reader.node_map[ustring("output")] = &graph->output();
+  graph_reader.node_map[ustring("output")] = graph->output();
 
   for (xml_node node = graph_node.first_child(); node; node = node.next_sibling()) {
     ustring node_name(node.name());
@@ -332,7 +332,7 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
         continue;
       }
 
-      snode = &graph->create_node(*node_type);
+      snode = graph->create_node(*node_type);
     }
 
     xml_read_node(graph_reader, *snode, node);
@@ -355,8 +355,8 @@ static void xml_read_shader_graph(XMLReadState &state, Shader &shader, const xml
 
 static void xml_read_shader(XMLReadState &state, const xml_node node)
 {
-  Shader *shader = state.scene->create_node<Shader>();
-  xml_read_shader_graph(state, *shader, node);
+  Shader &shader = *state.scene->create_node<Shader>();
+  xml_read_shader_graph(state, shader, node);
 }
 
 /* Background */
@@ -641,7 +641,7 @@ static void xml_read_mesh(const XMLReadState &state, const xml_node node)
 
 static void xml_read_light(XMLReadState &state, const xml_node node)
 {
-  Scene *scene = state.scene;
+  Scene &scene = *state.scene;
 
   /* Create light. */
   string light_type;
@@ -651,20 +651,20 @@ static void xml_read_light(XMLReadState &state, const xml_node node)
 
   Light *light;
   if (light_type == "point") {
-    light = scene->create_node<PointLight>();
+    light = scene.create_node<PointLight>();
   }
   else if (light_type == "sun") {
-    light = scene->create_node<SunLight>();
+    light = scene.create_node<SunLight>();
   }
   else if (light_type == "background") {
-    light = scene->create_node<BackgroundLight>();
+    light = scene.create_node<BackgroundLight>();
   }
   else if (light_type == "area") {
-    light = scene->create_node<AreaLight>();
+    light = scene.create_node<AreaLight>();
   }
   else {
     assert(light_type == "spot");
-    light = scene->create_node<SpotLight>();
+    light = scene.create_node<SpotLight>();
   }
 
   array<Node *> used_shaders;
@@ -672,10 +672,10 @@ static void xml_read_light(XMLReadState &state, const xml_node node)
   light->set_used_shaders(used_shaders);
 
   /* Create object. */
-  Object *object = scene->create_node<Object>();
-  object->set_tfm(state.tfm);
-  object->set_visibility(PATH_RAY_VISIBILITY_ALL & ~PATH_RAY_VISIBILITY_CAMERA);
-  object->set_geometry(light);
+  Object &object = *scene.create_node<Object>();
+  object.set_tfm(state.tfm);
+  object.set_visibility(PATH_RAY_VISIBILITY_ALL & ~PATH_RAY_VISIBILITY_CAMERA);
+  object.set_geometry(light);
 
   xml_read_node(state, *light, node);
 }
@@ -768,17 +768,17 @@ static void xml_read_state(XMLReadState &state, const xml_node node)
 
 static void xml_read_object(XMLReadState &state, const xml_node node)
 {
-  Scene *scene = state.scene;
+  Scene &scene = *state.scene;
 
   /* create mesh */
-  Mesh *mesh = scene->create_node<Mesh>();
+  Mesh *mesh = scene.create_node<Mesh>();
 
   /* create object */
-  Object *object = scene->create_node<Object>();
-  object->set_geometry(mesh);
-  object->set_tfm(state.tfm);
+  Object &object = *scene.create_node<Object>();
+  object.set_geometry(mesh);
+  object.set_tfm(state.tfm);
 
-  xml_read_node(state, *object, node);
+  xml_read_node(state, object, node);
 }
 
 /* Scene */

@@ -180,7 +180,7 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
       continue;
     }
 
-    LightEval light_eval = sun_light_eval_from_intersection(klight, ray_D);
+    LightEval light_eval = sun_light_eval_from_intersection(*klight, ray_D);
     if (light_eval.eval_fac == 0.0f) {
       continue;
     }

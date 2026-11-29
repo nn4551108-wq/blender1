@@ -261,21 +261,21 @@ SVMStackOffset SVMCompiler::stack_assign(ShaderInput &input)
       input.stack_offset = input.link->stack_offset;
     }
     else {
-      ShaderNode *node = input.parent;
+      ShaderNode &node = *input.parent;
 
       /* not linked to output -> add nodes to load default value */
       input.stack_offset = stack_find_offset(input);
 
       if (input.type() == SocketType::FLOAT) {
-        add_value_node(node, node->get_float(input.socket_type), input.stack_offset);
+        add_value_node(&node, node.get_float(input.socket_type), input.stack_offset);
       }
       else if (input.type() == SocketType::INT) {
-        add_value_node(node, __int_as_float(node->get_int(input.socket_type)), input.stack_offset);
+        add_value_node(&node, __int_as_float(node.get_int(input.socket_type)), input.stack_offset);
       }
       else if (input.type() == SocketType::VECTOR || input.type() == SocketType::NORMAL ||
                input.type() == SocketType::POINT || input.type() == SocketType::COLOR)
       {
-        add_value_node(node, node->get_float3(input.socket_type), input.stack_offset);
+        add_value_node(&node, node.get_float3(input.socket_type), input.stack_offset);
       }
       else { /* should not get called for closure */
         assert(0);
@@ -298,21 +298,21 @@ SVMStackOffset SVMCompiler::stack_assign(ShaderOutput &output)
 
 SVMInputInt SVMCompiler::input_int(const char *name)
 {
-  ShaderInput *input = &current_node->input(name);
-  SVMInputInt result = {input->parent->get_int(input->socket_type), SVM_STACK_INVALID};
-  if (input->link) {
-    result.offset = stack_assign(*input);
+  ShaderInput &input = *current_node->input(name);
+  SVMInputInt result = {input.parent->get_int(input.socket_type), SVM_STACK_INVALID};
+  if (input.link) {
+    result.offset = stack_assign(input);
   }
   return result;
 }
 
 SVMInputFloat SVMCompiler::input_float(const char *name)
 {
-  ShaderInput *input = &current_node->input(name);
-  if (input->link) {
-    return SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(*input))};
+  ShaderInput &input = *current_node->input(name);
+  if (input.link) {
+    return SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(input))};
   }
-  float default_value = input->parent->get_float(input->socket_type);
+  float default_value = input.parent->get_float(input.socket_type);
   /* Filter out NaN that would collide with SVM_INPUT_STACK_OFFSET_MASK. */
   if (!isfinite_safe(default_value)) {
     default_value = 0.0f;
@@ -322,12 +322,12 @@ SVMInputFloat SVMCompiler::input_float(const char *name)
 
 SVMInputFloat3 SVMCompiler::input_float3(const char *name)
 {
-  ShaderInput *input = &current_node->input(name);
-  if (input->link) {
+  ShaderInput &input = *current_node->input(name);
+  if (input.link) {
     return SVMInputFloat3{
-        SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(*input))}, {0}, {0}};
+        SVMInputFloat{SVM_INPUT_STACK_OFFSET_MASK | uint(stack_assign(input))}, {0}, {0}};
   }
-  float3 default_value = input->parent->get_float3(input->socket_type);
+  float3 default_value = input.parent->get_float3(input.socket_type);
   /* Filter out NaN that would collide with SVM_INPUT_STACK_OFFSET_MASK. */
   if (!isfinite_safe(default_value)) {
     default_value = zero_float3();
@@ -349,17 +349,17 @@ SVMStackOffset SVMCompiler::input_link(const char *name)
   /* This is for sockets like normal which always expect a link. For the constant_folded_in we have
    * to write the value to the stack with another load and return a linked svm offset, as these
    * never store the default value in the SVMNode. */
-  ShaderInput *input = &current_node->input(name);
+  ShaderInput &input = *current_node->input(name);
   /* Ensure input link is pushed to SVM before the node itself. */
-  assert(!(current_node->added_to_svm && input->constant_folded_in && input->link == nullptr &&
-           input->stack_offset == SVM_STACK_INVALID));
-  return (input->link || input->constant_folded_in) ? stack_assign(*input) : SVM_STACK_INVALID;
+  assert(!(current_node->added_to_svm && input.constant_folded_in && input.link == nullptr &&
+           input.stack_offset == SVM_STACK_INVALID));
+  return (input.link || input.constant_folded_in) ? stack_assign(input) : SVM_STACK_INVALID;
 }
 
 SVMStackOffset SVMCompiler::output(const char *name)
 {
-  ShaderOutput *shader_output = &current_node->output(name);
-  return output(*shader_output);
+  ShaderOutput &shader_output = current_node->output(name);
+  return output(shader_output);
 }
 
 SVMStackOffset SVMCompiler::output(ShaderOutput &shader_output)
@@ -859,12 +859,12 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
 
   if (node->special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
     /* weighting is already taken care of in ShaderGraph::transform_multi_closure */
-    ShaderInput *cl1in = &node->input("Closure1");
-    ShaderInput *cl2in = &node->input("Closure2");
+    ShaderInput &cl1in = *node->input("Closure1");
+    ShaderInput &cl2in = *node->input("Closure2");
     ShaderInput *facin = node->find_input("Fac");
 
     /* skip empty mix/add closure nodes */
-    if (!cl1in->link && !cl2in->link) {
+    if (!cl1in.link && !cl2in.link) {
       return;
     }
 
@@ -881,8 +881,8 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
       ShaderNodeSet cl2deps;
       ShaderNodeSet shareddeps;
 
-      find_dependencies(cl1deps, state.nodes_done, *cl1in);
-      find_dependencies(cl2deps, state.nodes_done, *cl2in);
+      find_dependencies(cl1deps, state.nodes_done, cl1in);
+      find_dependencies(cl2deps, state.nodes_done, cl2in);
 
       const ShaderNodeIDComparator node_id_comp;
       set_intersection(cl1deps.begin(),
@@ -935,25 +935,25 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
       }
 
       if (!shareddeps.empty()) {
-        if (cl1in->link) {
-          generated_shared_closure_nodes(root_node, cl1in->link->parent, state, shareddeps);
+        if (cl1in.link) {
+          generated_shared_closure_nodes(root_node, cl1in.link->parent, state, shareddeps);
         }
-        if (cl2in->link) {
-          generated_shared_closure_nodes(root_node, cl2in->link->parent, state, shareddeps);
+        if (cl2in.link) {
+          generated_shared_closure_nodes(root_node, cl2in.link->parent, state, shareddeps);
         }
 
         generate_svm_nodes(shareddeps, state);
       }
 
       /* generate instructions for input closure 1 */
-      if (cl1in->link) {
+      if (cl1in.link) {
         /* Add instruction to skip closure and its dependencies if mix
          * weight is zero.
          */
         const int node_start = current_svm_nodes.size();
         add_node(nullptr, NODE_JUMP_IF_ONE, SVMNodeJumpIfOne{0, stack_assign(*facin)});
 
-        generate_multi_closure(root_node, cl1in->link->parent, state);
+        generate_multi_closure(root_node, cl1in.link->parent, state);
 
         /* Fill in jump instruction location to be after closure. */
         const int jump_node_size = 1 + sizeof(SVMNodeJumpIfOne) / sizeof(int);
@@ -962,14 +962,14 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
       }
 
       /* generate instructions for input closure 2 */
-      if (cl2in->link) {
+      if (cl2in.link) {
         /* Add instruction to skip closure and its dependencies if mix
          * weight is zero.
          */
         const int node_start = current_svm_nodes.size();
         add_node(nullptr, NODE_JUMP_IF_ZERO, SVMNodeJumpIfZero{0, stack_assign(*facin)});
 
-        generate_multi_closure(root_node, cl2in->link->parent, state);
+        generate_multi_closure(root_node, cl2in.link->parent, state);
 
         /* Fill in jump instruction location to be after closure. */
         const int jump_node_size = 1 + sizeof(SVMNodeJumpIfZero) / sizeof(int);
@@ -984,11 +984,11 @@ void SVMCompiler::generate_multi_closure(ShaderNode &root_node,
       /* execute closures and their dependencies, no runtime checks
        * to skip closures here because was already optimized due to
        * fixed weight or add closure that always needs both */
-      if (cl1in->link) {
-        generate_multi_closure(root_node, cl1in->link->parent, state);
+      if (cl1in.link) {
+        generate_multi_closure(root_node, cl1in.link->parent, state);
       }
-      if (cl2in->link) {
-        generate_multi_closure(root_node, cl2in->link->parent, state);
+      if (cl2in.link) {
+        generate_multi_closure(root_node, cl2in.link->parent, state);
       }
     }
   }
@@ -1059,21 +1059,21 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
   current_graph = &graph;
 
   /* get input in output node */
-  ShaderNode *output = &graph.output();
+  ShaderNode &output = *graph.output();
   ShaderInput *clin = nullptr;
 
   switch (type) {
     case SHADER_TYPE_SURFACE:
-      clin = &output->input("Surface");
+      clin = output.input("Surface");
       break;
     case SHADER_TYPE_VOLUME:
-      clin = &output->input("Volume");
+      clin = output.input("Volume");
       break;
     case SHADER_TYPE_DISPLACEMENT:
-      clin = &output->input("Displacement");
+      clin = output.input("Displacement");
       break;
     case SHADER_TYPE_BUMP:
-      clin = &output->input("Normal");
+      clin = output.input("Normal");
       break;
     default:
       assert(0);
@@ -1141,8 +1141,8 @@ void SVMCompiler::compile_type(const Shader &shader, ShaderGraph &graph, ShaderT
     }
 
     /* compile output node */
-    current_node = output;
-    output->compile(*this);
+    current_node = &output;
+    output.compile(*this);
     current_node = nullptr;
 
     if (!state.aov_nodes.empty()) {

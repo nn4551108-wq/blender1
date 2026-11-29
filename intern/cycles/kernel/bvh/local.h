@@ -25,7 +25,7 @@ ccl_device
 ccl_device_inline
 #endif
     bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                     const ccl_private Ray *ray,
+                                     const ccl_private Ray &ray,
                                      ccl_private LocalIntersection *local_isect,
                                      const int local_object,
                                      ccl_private uint *lcg_state,
@@ -47,12 +47,12 @@ ccl_device_inline
   int node_addr = kernel_data_fetch(object_node, local_object);
 
   /* ray parameters in registers */
-  float3 P = ray->P;
-  float3 dir = bvh_clamp_direction(ray->D);
+  float3 P = ray.P;
+  float3 dir = bvh_clamp_direction(ray.D);
   float3 idir = bvh_inverse_direction(dir);
-  float tmin = ray->tmin;
+  float tmin = ray.tmin;
   int object = OBJECT_NONE;
-  float isect_t = ray->tmax;
+  float isect_t = ray.tmax;
 
   if (local_isect != nullptr) {
     local_isect->num_hits = 0;
@@ -62,9 +62,9 @@ ccl_device_inline
   const uint object_flag = kernel_data_fetch(object_flag, local_object);
   if (!(object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
 #if BVH_FEATURE(BVH_MOTION)
-    bvh_instance_motion_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_motion_push(kg, local_object, &ray, &P, &dir, &idir);
 #else
-    bvh_instance_push(kg, local_object, ray, &P, &dir, &idir);
+    bvh_instance_push(kg, local_object, &ray, &P, &dir, &idir);
 #endif
     object = local_object;
   }
@@ -149,7 +149,7 @@ ccl_device_inline
 
               /* Skip self intersection. */
               const int prim = kernel_data_fetch(prim_index, prim_addr);
-              if (intersection_skip_self_local(ray->self, prim)) {
+              if (intersection_skip_self_local(ray.self, prim)) {
                 continue;
               }
 
@@ -186,7 +186,7 @@ ccl_device_inline
 
               /* Skip self intersection. */
               const int prim = kernel_data_fetch(prim_index, prim_addr);
-              if (intersection_skip_self_local(ray->self, prim)) {
+              if (intersection_skip_self_local(ray.self, prim)) {
                 continue;
               }
 
@@ -194,7 +194,7 @@ ccl_device_inline
                                                   local_isect,
                                                   P,
                                                   dir,
-                                                  ray->time,
+                                                  ray.time,
                                                   local_object,
                                                   prim,
                                                   tmin,
@@ -220,7 +220,7 @@ ccl_device_inline
 }
 
 ccl_device_inline bool BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ray,
+                                         const ccl_private Ray &ray,
                                          ccl_private LocalIntersection *local_isect,
                                          const int local_object,
                                          ccl_private uint *lcg_state,

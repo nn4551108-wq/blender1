@@ -374,28 +374,28 @@ size_t Attribute::element_size(Geometry &geom,
     case ATTR_ELEMENT_VERTEX:
     case ATTR_ELEMENT_VERTEX_NORMAL:
       if (geom.is_mesh() || geom.is_volume()) {
-        const Mesh *mesh = static_cast<Mesh *>(&geom);
+        const Mesh &mesh = static_cast<Mesh &>(geom);
         if (prim == ATTR_PRIM_SUBD) {
-          size = mesh->get_num_subd_base_verts();
+          size = mesh.get_num_subd_base_verts();
         }
         else {
-          size = mesh->num_verts();
+          size = mesh.num_verts();
         }
       }
       else if (geom.is_pointcloud()) {
-        const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
-        size = pointcloud->num_points();
+        const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+        size = pointcloud.num_points();
       }
       break;
 
     case ATTR_ELEMENT_FACE:
       if (geom.is_mesh() || geom.is_volume()) {
-        const Mesh *mesh = static_cast<Mesh *>(&geom);
+        const Mesh &mesh = static_cast<Mesh &>(geom);
         if (prim == ATTR_PRIM_SUBD) {
-          size = mesh->get_num_subd_faces();
+          size = mesh.get_num_subd_faces();
         }
         else {
-          size = mesh->num_triangles();
+          size = mesh.num_triangles();
         }
       }
       break;
@@ -403,26 +403,26 @@ size_t Attribute::element_size(Geometry &geom,
     case ATTR_ELEMENT_CORNER_BYTE:
     case ATTR_ELEMENT_CORNER_NORMAL:
       if (geom.is_mesh()) {
-        const Mesh *mesh = static_cast<Mesh *>(&geom);
+        const Mesh &mesh = static_cast<Mesh &>(geom);
         if (prim == ATTR_PRIM_SUBD) {
-          size = mesh->get_subd_face_corners().size();
+          size = mesh.get_subd_face_corners().size();
         }
         else {
-          size = mesh->num_triangles() * 3;
+          size = mesh.num_triangles() * 3;
         }
       }
       break;
     case ATTR_ELEMENT_CURVE:
       if (geom.is_hair()) {
-        const Hair *hair = static_cast<Hair *>(&geom);
-        size = hair->num_curves();
+        const Hair &hair = static_cast<Hair &>(geom);
+        size = hair.num_curves();
       }
       break;
     case ATTR_ELEMENT_CURVE_KEY:
     case ATTR_ELEMENT_CURVE_KEY_NORMAL:
       if (geom.is_hair()) {
-        const Hair *hair = static_cast<Hair *>(&geom);
-        size = hair->num_keys();
+        const Hair &hair = static_cast<Hair &>(geom);
+        size = hair.num_keys();
       }
       break;
     default:
@@ -1155,11 +1155,11 @@ void AttributeSet::update(AttributeSet &&new_attributes)
 
   /* Add or update old_attributes based on the new_attributes. */
   for (Attribute &attr : new_attributes.attributes) {
-    const Attribute *new_attr = &add_from(std::move(attr));
+    const Attribute &new_attr = add_from(std::move(attr));
 
     /* Tag geometry as modified so BVH updates when attributes affecting it change. */
-    if (new_attr->modified &&
-        (new_attr->std == ATTR_STD_POSITION || new_attr->std == ATTR_STD_RADIUS))
+    if (new_attr.modified &&
+        (new_attr.std == ATTR_STD_POSITION || new_attr.std == ATTR_STD_RADIUS))
     {
       geometry->tag_modified();
     }

@@ -77,7 +77,7 @@ ccl_gpu_kernel_postfix
 
 ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(integrator_init_from_camera,
-                             ccl_global KernelWorkTile *tiles,
+                             ccl_global const KernelWorkTile *tiles,
                              const int num_tiles,
                              ccl_global float *render_buffer,
                              const int max_tile_work_size,
@@ -123,7 +123,7 @@ ccl_gpu_kernel_postfix
 
 ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(integrator_init_from_bake,
-                             ccl_global KernelWorkTile *tiles,
+                             ccl_global const KernelWorkTile *tiles,
                              const int num_tiles,
                              ccl_global float *render_buffer,
                              const int max_tile_work_size)
@@ -494,7 +494,7 @@ ccl_gpu_kernel_threads(GPU_PARALLEL_SORTED_INDEX_DEFAULT_BLOCK_SIZE)
                              const int num_states,
                              const int num_states_limit,
                              ccl_global int *indices,
-                             ccl_global int *num_indices,
+                             ccl_global const int *num_indices,
                              ccl_global int *key_counter,
                              ccl_global int *key_prefix_sum,
                              const int kernel_index)
@@ -533,7 +533,7 @@ ccl_gpu_kernel_threads(GPU_PARALLEL_SORT_BLOCK_SIZE)
                              const int num_states,
                              const int partition_size,
                              const int num_states_limit,
-                             ccl_global int *indices,
+                             ccl_global const int *indices,
                              const int kernel_index)
 #endif
 {
@@ -1044,7 +1044,7 @@ ccl_gpu_kernel_postfix
 ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(filter_color_preprocess_to_surface,
                              const uint64_t color_surface,
-                             ccl_global float *render_buffer,
+                             ccl_global const float *render_buffer,
                              const int full_x,
                              const int full_y,
                              const int width,
@@ -1065,9 +1065,9 @@ ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
   }
 
   const uint64_t render_pixel_index = offset + (x + full_x) + (y + full_y) * stride;
-  ccl_global float *buffer = render_buffer + render_pixel_index * pass_stride;
+  ccl_global const float *buffer = render_buffer + render_pixel_index * pass_stride;
 
-  ccl_global float *denoised_pixel = buffer + pass_denoised;
+  ccl_global const float *denoised_pixel = buffer + pass_denoised;
 
   float4 color_value;
   color_value.x = max(denoised_pixel[0], 0.0f);

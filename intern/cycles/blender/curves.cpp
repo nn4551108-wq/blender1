@@ -84,8 +84,8 @@ static bool ObtainCacheParticleData(const Hair *hair,
         (background ? ((b_mod.mode & blender::eModifierMode_Render) != 0) :
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
-      const auto *psmd = reinterpret_cast<const blender::ParticleSystemModifierData *>(&b_mod);
-      const blender::ParticleSystem *b_psys = psmd->psys;
+      const auto &psmd = reinterpret_cast<const blender::ParticleSystemModifierData &>(b_mod);
+      const blender::ParticleSystem *b_psys = psmd.psys;
       const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
@@ -186,8 +186,8 @@ static bool ObtainCacheParticleUV(const Hair *hair,
         (background ? ((b_mod.mode & blender::eModifierMode_Render) != 0) :
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
-      auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
-      blender::ParticleSystem *b_psys = psmd->psys;
+      auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
+      blender::ParticleSystem *b_psys = psmd.psys;
       const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
@@ -219,7 +219,7 @@ static bool ObtainCacheParticleUV(const Hair *hair,
         for (; pa_no < totparts + totchild; pa_no++) {
           /* Add UVs */
           float2 uv = zero_float2();
-          BKE_particle_uv_on_emitter(b_psys, nullptr, psmd, b_pa, pa_no, uv_num, &uv.x);
+          BKE_particle_uv_on_emitter(b_psys, nullptr, &psmd, b_pa, pa_no, uv_num, &uv.x);
           CData->curve_uv.push_back_slow(uv);
 
           if (pa_no < totparts && b_pa != b_psys_particles.end()) {
@@ -251,8 +251,8 @@ static bool ObtainCacheParticleVcol(const Hair *hair,
         (background ? ((b_mod.mode & blender::eModifierMode_Render) != 0) :
                       ((b_mod.mode & blender::eModifierMode_Realtime) != 0)))
     {
-      auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
-      blender::ParticleSystem *b_psys = psmd->psys;
+      auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
+      blender::ParticleSystem *b_psys = psmd.psys;
       const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
@@ -284,7 +284,7 @@ static bool ObtainCacheParticleVcol(const Hair *hair,
         for (; pa_no < totparts + totchild; pa_no++) {
           /* Add vertex colors */
           float4 vcol = make_float4(0.0f, 0.0f, 0.0f, 1.0f);
-          BKE_particle_mcol_on_emitter(b_psys, nullptr, psmd, b_pa, pa_no, vcol_num, &vcol.x);
+          BKE_particle_mcol_on_emitter(b_psys, nullptr, &psmd, b_pa, pa_no, vcol_num, &vcol.x);
           CData->curve_vcol.push_back_slow(vcol);
 
           if (pa_no < totparts && b_pa != b_psys_particles.end()) {
@@ -588,8 +588,8 @@ bool BlenderSync::object_has_particle_hair(blender::Object &b_ob) const
         (preview ? ((b_mod.mode & blender::eModifierMode_Realtime) != 0) :
                    ((b_mod.mode & blender::eModifierMode_Render) != 0)))
     {
-      const auto *psmd = reinterpret_cast<blender::ParticleSystemModifierData *>(&b_mod);
-      const blender::ParticleSystem *b_psys = psmd->psys;
+      const auto &psmd = reinterpret_cast<blender::ParticleSystemModifierData &>(b_mod);
+      const blender::ParticleSystem *b_psys = psmd.psys;
       const blender::ParticleSettings *b_part = b_psys->part;
 
       if ((b_part->ren_as == blender::PART_DRAW_PATH) && (b_part->type == blender::PART_HAIR)) {
@@ -671,9 +671,9 @@ void BlenderSync::sync_particle_hair(Hair &hair,
 
       ObtainCacheParticleVcol(&hair, &b_mesh, &b_ob, &CData, !preview, vcol_num);
 
-      Attribute *attr_vcol = hair.attributes.add(name, TypeRGBA, ATTR_ELEMENT_CURVE);
+      Attribute &attr_vcol = *hair.attributes.add(name, TypeRGBA, ATTR_ELEMENT_CURVE);
 
-      float4 *fdata = attr_vcol->data_for_write<float4>();
+      float4 *fdata = attr_vcol.data_for_write<float4>();
 
       if (fdata) {
         size_t i = 0;

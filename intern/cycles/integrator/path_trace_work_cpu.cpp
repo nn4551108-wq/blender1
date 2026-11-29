@@ -104,9 +104,9 @@ void PathTraceWorkCPU::render_samples(RenderStatistics &statistics,
       work_tile.offset = effective_buffer_params_.offset;
       work_tile.stride = effective_buffer_params_.stride;
 
-      ThreadKernelGlobalsCPU *kernel_globals = &kernel_thread_globals_get(*kernel_thread_globals_);
+      ThreadKernelGlobalsCPU &kernel_globals = kernel_thread_globals_get(*kernel_thread_globals_);
 
-      render_samples_full_pipeline(*kernel_globals, work_tile, samples_num);
+      render_samples_full_pipeline(kernel_globals, work_tile, samples_num);
     });
   });
   if (device_->profiler.active()) {
@@ -126,7 +126,7 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
 
   IntegratorStateCPU integrator_states[2];
 
-  IntegratorStateCPU *state = &integrator_states[0];
+  IntegratorStateCPU &state = integrator_states[0];
   IntegratorStateCPU *shadow_catcher_state = nullptr;
 
   if (device_scene_->data.integrator.has_shadow_catcher) {
@@ -146,14 +146,14 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
 
     if (has_bake) {
       if (!kernels_.integrator_init_from_bake(
-              &kernel_globals, state, &sample_work_tile, render_buffer))
+              &kernel_globals, &state, &sample_work_tile, render_buffer))
       {
         break;
       }
     }
     else {
       if (!kernels_.integrator_init_from_camera(
-              &kernel_globals, state, &sample_work_tile, render_buffer))
+              &kernel_globals, &state, &sample_work_tile, render_buffer))
       {
         break;
       }
@@ -164,10 +164,10 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
       assert(kernel_globals.opgl_path_segment_storage);
       assert(kernel_globals.opgl_path_segment_storage->GetNumSegments() == 0);
 
-      kernels_.integrator_megakernel(&kernel_globals, state, render_buffer);
+      kernels_.integrator_megakernel(&kernel_globals, &state, render_buffer);
 
       /* Push the generated sample data to the global sample data storage. */
-      guiding_push_sample_data_to_global_storage(&kernel_globals, state, render_buffer);
+      guiding_push_sample_data_to_global_storage(&kernel_globals, &state, render_buffer);
 
       /* No training for shadow catcher paths. */
       if (shadow_catcher_state) {
@@ -179,7 +179,7 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
     else
 #endif
     {
-      kernels_.integrator_megakernel(&kernel_globals, state, render_buffer);
+      kernels_.integrator_megakernel(&kernel_globals, &state, render_buffer);
       if (shadow_catcher_state) {
         kernels_.integrator_megakernel(&kernel_globals, shadow_catcher_state, render_buffer);
       }
@@ -188,7 +188,7 @@ void PathTraceWorkCPU::render_samples_full_pipeline(ThreadKernelGlobalsCPU &kern
     if (kernel_globals.data.film.pass_render_time != PASS_UNUSED) {
       uint64_t time;
       if (render_timer.lap(time)) {
-        ccl_global float *buffer = render_buffer + (uint64_t)state->path.render_pixel_index *
+        ccl_global float *buffer = render_buffer + (uint64_t)state.path.render_pixel_index *
                                                        kernel_globals.data.film.pass_stride;
         *(buffer + kernel_globals.data.film.pass_render_time) += float(time);
       }

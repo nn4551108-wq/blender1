@@ -343,8 +343,8 @@ ImageHandle ImageManager::add_image(vector<unique_ptr<ImageLoader>> &&loaders,
   for (unique_ptr<ImageLoader> &loader : loaders) {
     unique_ptr<ImageLoader> local_loader;
     std::swap(loader, local_loader);
-    ImageSingle *image = &add_image_texture(std::move(local_loader), params, true);
-    udim_tiles.emplace_back(image->loader->get_tile_number(), ImageHandle(image, this));
+    ImageSingle &image = add_image_texture(std::move(local_loader), params, true);
+    udim_tiles.emplace_back(image.loader->get_tile_number(), ImageHandle(&image, this));
   }
 
   ImageUDIM *udim = &add_image_texture(std::move(udim_tiles));
@@ -655,10 +655,10 @@ void ImageManager::device_update(Device &device, Scene &scene, Progress &progres
   });
 
   /* Set mip bias for tiled images based on texture resolution. */
-  KernelImage *kimage = &scene.dscene.data.image;
-  kimage->mip_bias = (scene.params.texture_resolution < 1.0f) ?
-                         -log2f(scene.params.texture_resolution) :
-                         0.0f;
+  KernelImage &kimage = scene.dscene.data.image;
+  kimage.mip_bias = (scene.params.texture_resolution < 1.0f) ?
+                        -log2f(scene.params.texture_resolution) :
+                        0.0f;
 
   /* Update UDIM ids. */
   device_update_udims(device, scene);
@@ -698,10 +698,10 @@ void ImageManager::device_load_images(Device &device,
                                       const set<const ImageSingle *> &images)
 {
   /* Set mip bias for tiled images based on texture resolution. */
-  KernelImage *kimage = &scene.dscene.data.image;
-  kimage->mip_bias = (scene.params.texture_resolution < 1.0f) ?
-                         -log2f(scene.params.texture_resolution) :
-                         0.0f;
+  KernelImage &kimage = scene.dscene.data.image;
+  kimage.mip_bias = (scene.params.texture_resolution < 1.0f) ?
+                        -log2f(scene.params.texture_resolution) :
+                        0.0f;
 
   /* Update UDIM ids. */
   device_update_udims(device, scene);

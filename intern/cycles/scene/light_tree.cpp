@@ -284,10 +284,10 @@ LightTree::LightTree(const Scene &scene,
                      const uint max_lights_in_leaf)
     : progress_(progress), max_lights_in_leaf_(max_lights_in_leaf)
 {
-  const KernelIntegrator *kintegrator = &dscene.data.integrator;
+  const KernelIntegrator &kintegrator = dscene.data.integrator;
 
-  local_lights_.reserve(kintegrator->num_lights - kintegrator->num_distant_lights);
-  distant_lights_.reserve(kintegrator->num_distant_lights);
+  local_lights_.reserve(kintegrator.num_lights - kintegrator.num_distant_lights);
+  distant_lights_.reserve(kintegrator.num_distant_lights);
 
   /* When we keep track of the light index, only contributing lights will be added to the device.
    * Therefore, we want to keep track of the light's index on the device.

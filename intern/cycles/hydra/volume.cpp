@@ -32,7 +32,7 @@ HdDirtyBits HdCyclesVolume::GetInitialDirtyBitsMask() const
 
 void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyBits, bool &rebuild)
 {
-  const Scene *const scene = (Scene *)_geom->get_owner();
+  const Scene &scene = *(Scene *)_geom->get_owner();
 
   /* USD/Hydra convention is that volume density is in object space. */
   _geom->set_object_space(true);
@@ -57,8 +57,8 @@ void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyB
         const AttributeStandard std = Attribute::name_volume_standard(name);
 
         // Skip attributes that are not needed
-        if ((std != ATTR_STD_NONE && _geom->need_attribute(*scene, std)) ||
-            _geom->need_attribute(*scene, name))
+        if ((std != ATTR_STD_NONE && _geom->need_attribute(scene, std)) ||
+            _geom->need_attribute(scene, name))
         {
           Attribute *const attr = (std != ATTR_STD_NONE) ?
                                       _geom->attributes.add(std) :
@@ -68,7 +68,7 @@ void HdCyclesVolume::Populate(HdSceneDelegate *sceneDelegate, HdDirtyBits dirtyB
       }
     }
 
-    _geom->merge_grids(scene);
+    _geom->merge_grids(&scene);
 
     rebuild = true;
   }

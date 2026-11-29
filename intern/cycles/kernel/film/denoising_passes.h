@@ -85,32 +85,32 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
   float sum_nonspecular_weight = 0.0f;
 
   for (int i = 0; i < sd.num_closure; i++) {
-    const ccl_private ShaderClosure *sc = &sd.closure[i];
+    const ccl_private ShaderClosure &sc = sd.closure[i];
 
-    if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
+    if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
       continue;
     }
 
     /* Transparency always passes through. */
-    if (CLOSURE_IS_BSDF_TRANSPARENT(sc->type)) {
-      transparent_albedo += sc->weight;
+    if (CLOSURE_IS_BSDF_TRANSPARENT(sc.type)) {
+      transparent_albedo += sc.weight;
       continue;
     }
 
-    const Spectrum albedo = closure_albedo(kg, sd, *sc, true, true);
+    const Spectrum albedo = closure_albedo(kg, sd, sc, true, true);
     const float closure_weight = average(albedo);
 
     /* All closures contribute to the normal feature, but only diffuse-like ones to the albedo. */
     /* If far-field hair, use fiber tangent as feature instead of normal. */
-    normal += (sc->type == CLOSURE_BSDF_HAIR_HUANG_ID ? safe_normalize(sd.dPdu) : sc->N) *
+    normal += (sc.type == CLOSURE_BSDF_HAIR_HUANG_ID ? safe_normalize(sd.dPdu) : sc.N) *
               closure_weight;
 
     /* bsdf_get_specular_roughness_squared returns GGX alpha squared (alpha_x*alpha_y). Use sqrtf
      * to get GGX alpha. */
-    const float roughness = sqrtf(bsdf_get_specular_roughness_squared(*sc));
+    const float roughness = sqrtf(bsdf_get_specular_roughness_squared(&sc));
 
     /* Transition smoothly from specular to diffuse between 0.0 and 0.15 roughness. */
-    const float diffuse_weight = (sc->type == CLOSURE_BSDF_HAIR_HUANG_ID) ?
+    const float diffuse_weight = (sc.type == CLOSURE_BSDF_HAIR_HUANG_ID) ?
                                      1.0f :
                                      smoothstep(0.0f, 0.15f, roughness);
 
@@ -118,10 +118,10 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
       diffuse_albedo += albedo * diffuse_weight;
       specular_albedo += albedo * (1.0f - diffuse_weight);
     }
-    else if (CLOSURE_IS_BSDF_DIFFUSE(sc->type) || CLOSURE_IS_BSSRDF(sc->type)) {
+    else if (CLOSURE_IS_BSDF_DIFFUSE(sc.type) || CLOSURE_IS_BSSRDF(sc.type)) {
       diffuse_albedo += albedo;
     }
-    else if (CLOSURE_IS_BSDF_GLOSSY(sc->type) || CLOSURE_IS_GLASS(sc->type)) {
+    else if (CLOSURE_IS_BSDF_GLOSSY(sc.type) || CLOSURE_IS_GLASS(sc.type)) {
       specular_albedo += albedo;
     }
     /* Apply sqrtf again to convert GGX alpha to perceptual roughness. */

@@ -117,7 +117,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
   }
 
   if (type == LIGHT_SUN) {
-    if (!sun_light_sample(klight, rand, ls)) {
+    if (!sun_light_sample(*klight, rand, ls)) {
       return false;
     }
   }
@@ -137,7 +137,7 @@ ccl_device_inline bool light_sample(KernelGlobals kg,
     }
   }
   else if (type == LIGHT_POINT) {
-    if (!point_light_sample(klight, rand, P, N, runtime_flags, ls)) {
+    if (!point_light_sample(*klight, rand, P, N, runtime_flags, ls)) {
       return false;
     }
   }
@@ -313,12 +313,12 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
       }
     }
     else if (type == LIGHT_POINT) {
-      if (!point_light_intersect(klight, ray, t)) {
+      if (!point_light_intersect(*klight, ray, t)) {
         continue;
       }
     }
     else if (type == LIGHT_AREA) {
-      if (!area_light_intersect(klight, ray, &t)) {
+      if (!area_light_intersect(*klight, ray, &t)) {
         continue;
       }
     }
@@ -326,7 +326,7 @@ ccl_device_forceinline int lights_intersect_impl(KernelGlobals kg,
       if (is_main_path || ray.tmax != FLT_MAX) {
         continue;
       }
-      if (!sun_light_intersect(klight, ray, t)) {
+      if (!sun_light_intersect(*klight, ray, t)) {
         continue;
       }
     }
@@ -445,13 +445,13 @@ light_eval_from_intersection(KernelGlobals kg,
   const LightType type = (LightType)klight->type;
 
   if (type == LIGHT_SPOT) {
-    return spot_light_eval_from_intersection(kg, klight, ray_P, ray_D, isect.t, N, path_flag);
+    return spot_light_eval_from_intersection(kg, *klight, ray_P, ray_D, isect.t, N, path_flag);
   }
   if (type == LIGHT_POINT) {
-    return point_light_eval_from_intersection(klight, ray_P, ray_D, isect.t, N, path_flag);
+    return point_light_eval_from_intersection(*klight, ray_P, ray_D, isect.t, N, path_flag);
   }
   if (type == LIGHT_AREA) {
-    return area_light_eval_from_intersection(klight, ray_P, ray_D, isect.t);
+    return area_light_eval_from_intersection(*klight, ray_P, ray_D, isect.t);
   }
 
   kernel_assert(!"Invalid lamp type in light_eval_from_intersection");
@@ -460,25 +460,25 @@ light_eval_from_intersection(KernelGlobals kg,
 
 /* Get light coordinates from position on light. */
 ccl_device void light_normal_uv_from_position(KernelGlobals kg,
-                                              const ccl_global KernelLight *klight,
+                                              const ccl_global KernelLight &klight,
                                               const float3 P,
                                               const float3 D,
                                               ccl_private float3 &Ng,
                                               ccl_private float2 &uv)
 {
-  const LightType type = (LightType)klight->type;
+  const LightType type = (LightType)klight.type;
 
   if (type == LIGHT_SPOT) {
-    Ng = (klight->spot.is_sphere) ? normalize(P - klight->co) : -D;
-    const float3 local_ray = spot_light_to_local(kg, *klight, -D);
-    uv = spot_light_uv(local_ray, klight->spot.half_cot_half_spot_angle);
+    Ng = (klight.spot.is_sphere) ? normalize(P - klight.co) : -D;
+    const float3 local_ray = spot_light_to_local(kg, klight, -D);
+    uv = spot_light_uv(local_ray, klight.spot.half_cot_half_spot_angle);
   }
   else if (type == LIGHT_POINT) {
-    Ng = (klight->spot.is_sphere) ? normalize(P - klight->co) : -D;
-    uv = point_light_uv(kg, *klight, Ng);
+    Ng = (klight.spot.is_sphere) ? normalize(P - klight.co) : -D;
+    uv = point_light_uv(kg, klight, Ng);
   }
   else if (type == LIGHT_AREA) {
-    Ng = klight->area.dir;
+    Ng = klight.area.dir;
     uv = area_light_uv(klight, P);
   }
   else if (type == LIGHT_SUN) {

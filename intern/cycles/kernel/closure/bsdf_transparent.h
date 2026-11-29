@@ -28,11 +28,11 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData &sd,
   if (sd.runtime_flag & SR_TRANSPARENT) {
     /* Add weight to existing transparent BSDF. */
     for (int i = 0; i < sd.num_closure; i++) {
-      ccl_private ShaderClosure *sc = &sd.closure[i];
+      ccl_private ShaderClosure &sc = sd.closure[i];
 
-      if (sc->type == CLOSURE_BSDF_TRANSPARENT_ID) {
-        sc->weight += weight;
-        sc->sample_weight += sample_weight;
+      if (sc.type == CLOSURE_BSDF_TRANSPARENT_ID) {
+        sc.weight += weight;
+        sc.sample_weight += sample_weight;
         break;
       }
     }
@@ -49,7 +49,7 @@ ccl_device void bsdf_transparent_setup(ccl_private ShaderData &sd,
 
     /* Create new transparent BSDF. */
     ccl_private ShaderClosure *bsdf = closure_alloc(
-        sd, sizeof(ShaderClosure), CLOSURE_BSDF_TRANSPARENT_ID, weight);
+        &sd, sizeof(ShaderClosure), CLOSURE_BSDF_TRANSPARENT_ID, weight);
 
     if (bsdf) {
       bsdf->sample_weight = sample_weight;

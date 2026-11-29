@@ -68,21 +68,21 @@ NODE_DEFINE(DenoiseParams)
 {
   NodeType *type = NodeType::add("denoise_params", create);
 
-  const NodeEnum *type_enum = &get_type_enum();
-  const NodeEnum *prefilter_enum = &get_prefilter_enum();
-  const NodeEnum *quality_enum = &get_quality_enum();
+  const NodeEnum &type_enum = get_type_enum();
+  const NodeEnum &prefilter_enum = get_prefilter_enum();
+  const NodeEnum &quality_enum = get_quality_enum();
 
   SOCKET_BOOLEAN(use, "Use", false);
 
-  SOCKET_ENUM(type, "Type", *type_enum, DENOISER_OPENIMAGEDENOISE);
+  SOCKET_ENUM(type, "Type", type_enum, DENOISER_OPENIMAGEDENOISE);
 
   SOCKET_INT(start_sample, "Start Sample", 0);
 
   SOCKET_INT(passes, "Passes", DENOISER_PASS_ALBEDO | DENOISER_PASS_NORMAL);
   SOCKET_BOOLEAN(temporally_stable, "Temporally Stable", false);
 
-  SOCKET_ENUM(prefilter, "Prefilter", *prefilter_enum, DENOISER_PREFILTER_FAST);
-  SOCKET_ENUM(quality, "Quality", *quality_enum, DENOISER_QUALITY_HIGH);
+  SOCKET_ENUM(prefilter, "Prefilter", prefilter_enum, DENOISER_PREFILTER_FAST);
+  SOCKET_ENUM(quality, "Quality", quality_enum, DENOISER_QUALITY_HIGH);
   SOCKET_FLOAT(upscale_factor, "Upscale Factor", 1.0f);
 
   return *type;

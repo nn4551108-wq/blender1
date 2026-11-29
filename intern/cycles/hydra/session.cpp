@@ -50,10 +50,10 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    BackgroundNode *bgNode = graph->create_node<BackgroundNode>();
-    bgNode->set_color(one_float3());
+    BackgroundNode &bgNode = *graph->create_node<BackgroundNode>();
+    bgNode.set_color(one_float3());
 
-    graph->connect(&bgNode->output("Background"), &graph->output().input("Surface"));
+    graph->connect(&bgNode.output("Background"), graph->output()->input("Surface"));
 
     scene->default_background->set_graph(std::move(graph));
     scene->default_background->tag_update(*scene);
@@ -63,23 +63,23 @@ HdCyclesSession::HdCyclesSession(const SessionParams &params)
   {
     unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
 
-    ObjectInfoNode *objectNode = graph->create_node<ObjectInfoNode>();
+    ObjectInfoNode &objectNode = *graph->create_node<ObjectInfoNode>();
 
-    DiffuseBsdfNode *diffuseNode = graph->create_node<DiffuseBsdfNode>();
+    DiffuseBsdfNode &diffuseNode = *graph->create_node<DiffuseBsdfNode>();
 
-    graph->connect(&objectNode->output("Color"), &diffuseNode->input("Color"));
-    graph->connect(&diffuseNode->output("BSDF"), &graph->output().input("Surface"));
+    graph->connect(&objectNode.output("Color"), diffuseNode.input("Color"));
+    graph->connect(&diffuseNode.output("BSDF"), graph->output()->input("Surface"));
 
     // Create the instanceId AOV output
     const ustring instanceId(HdAovTokens->instanceId.GetString());
 
-    OutputAOVNode *aovNode = graph->create_node<OutputAOVNode>();
-    aovNode->set_name(instanceId);
+    OutputAOVNode &aovNode = *graph->create_node<OutputAOVNode>();
+    aovNode.set_name(instanceId);
 
-    AttributeNode *instanceIdNode = graph->create_node<AttributeNode>();
-    instanceIdNode->set_attribute(instanceId);
+    AttributeNode &instanceIdNode = *graph->create_node<AttributeNode>();
+    instanceIdNode.set_attribute(instanceId);
 
-    graph->connect(&instanceIdNode->output("Fac"), &aovNode->input("Value"));
+    graph->connect(&instanceIdNode.output("Fac"), aovNode.input("Value"));
 
     scene->default_surface->set_graph(std::move(graph));
     scene->default_surface->tag_update(*scene);
@@ -158,10 +158,10 @@ void HdCyclesSession::SyncAovBindings(const HdRenderPassAovBindingVector &aovBin
     const PassType type = cyclesAov->second;
     const PassMode mode = PassMode::DENOISED;
 
-    Pass *pass = scene->create_node<Pass>();
-    pass->set_type(type);
-    pass->set_mode(mode);
-    pass->set_name(ustring(aovBinding.aovName.GetString()));
+    Pass &pass = *scene->create_node<Pass>();
+    pass.set_type(type);
+    pass.set_mode(mode);
+    pass.set_name(ustring(aovBinding.aovName.GetString()));
   }
 }
 

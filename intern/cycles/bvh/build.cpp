@@ -329,16 +329,16 @@ void BVHBuild::add_reference_geometry(BoundBox &root,
                                       const int object_index)
 {
   if (geom.is_mesh() || geom.is_volume()) {
-    const Mesh *mesh = static_cast<Mesh *>(&geom);
-    add_reference_triangles(root, center, *mesh, object_index);
+    const Mesh &mesh = static_cast<Mesh &>(geom);
+    add_reference_triangles(root, center, mesh, object_index);
   }
   else if (geom.is_hair()) {
-    const Hair *hair = static_cast<Hair *>(&geom);
-    add_reference_curves(root, center, *hair, object_index);
+    const Hair &hair = static_cast<Hair &>(geom);
+    add_reference_curves(root, center, hair, object_index);
   }
   else if (geom.is_pointcloud()) {
-    const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
-    add_reference_points(root, center, *pointcloud, object_index);
+    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+    add_reference_points(root, center, pointcloud, object_index);
   }
 }
 
@@ -367,16 +367,16 @@ static size_t count_curve_segments(const Hair &hair)
 static size_t count_primitives(Geometry &geom)
 {
   if (geom.is_mesh() || geom.is_volume()) {
-    const Mesh *mesh = static_cast<Mesh *>(&geom);
-    return mesh->num_triangles();
+    const Mesh &mesh = static_cast<Mesh &>(geom);
+    return mesh.num_triangles();
   }
   if (geom.is_hair()) {
-    const Hair *hair = static_cast<Hair *>(&geom);
-    return count_curve_segments(*hair);
+    const Hair &hair = static_cast<Hair &>(geom);
+    return count_curve_segments(hair);
   }
   if (geom.is_pointcloud()) {
-    const PointCloud *pointcloud = static_cast<PointCloud *>(&geom);
-    return pointcloud->num_points();
+    const PointCloud &pointcloud = static_cast<PointCloud &>(geom);
+    return pointcloud.num_points();
   }
 
   return 0;
@@ -522,8 +522,8 @@ unique_ptr<BVHNode> BVHBuild::run()
 
   if (params.use_spatial_split) {
     /* Perform multithreaded spatial split build. */
-    BVHSpatialStorage *local_storage = &spatial_storage.local();
-    rootnode = build_node(root, references, 0, *local_storage);
+    BVHSpatialStorage &local_storage = spatial_storage.local();
+    rootnode = build_node(root, references, 0, local_storage);
     task_pool.wait_work();
   }
   else {
@@ -628,10 +628,10 @@ void BVHBuild::thread_build_spatial_split_node(InnerNode &inner,
   }
 
   /* Get per-thread memory for spatial split. */
-  BVHSpatialStorage *local_storage = &spatial_storage.local();
+  BVHSpatialStorage &local_storage = spatial_storage.local();
 
   /* build nodes */
-  unique_ptr<BVHNode> node = build_node(range, references, level, *local_storage);
+  unique_ptr<BVHNode> node = build_node(range, references, level, local_storage);
 
   /* set child in inner node */
   inner.children[child] = std::move(node);
@@ -1225,16 +1225,16 @@ void BVHBuild::rotate(BVHNode &node, const int max_depth) const
     return;
   }
 
-  InnerNode *parent = (InnerNode *)&node;
+  InnerNode &parent = (InnerNode &)node;
 
   /* rotate all children first */
   for (size_t c = 0; c < 2; c++) {
-    rotate(*parent->children[c].get(), max_depth - 1);
+    rotate(*parent.children[c].get(), max_depth - 1);
   }
 
   /* compute current area of all children */
-  const BoundBox bounds0 = parent->children[0]->bounds;
-  const BoundBox bounds1 = parent->children[1]->bounds;
+  const BoundBox bounds0 = parent.children[0]->bounds;
+  const BoundBox bounds1 = parent.children[1]->bounds;
 
   const float area0 = bounds0.half_area();
   const float area1 = bounds1.half_area();
@@ -1249,11 +1249,11 @@ void BVHBuild::rotate(BVHNode &node, const int max_depth) const
 
   for (size_t c = 0; c < 2; c++) {
     /* ignore leaf nodes as we cannot descent into */
-    if (parent->children[c]->is_leaf()) {
+    if (parent.children[c]->is_leaf()) {
       continue;
     }
 
-    const InnerNode *child = (InnerNode *)parent->children[c].get();
+    const InnerNode *child = (InnerNode *)parent.children[c].get();
     const BoundBox &other = (c == 0) ? bounds1 : bounds0;
 
     /* transpose child bounds */
@@ -1288,9 +1288,9 @@ void BVHBuild::rotate(BVHNode &node, const int max_depth) const
   assert(best_target != -1);
 
   /* perform the best found tree rotation */
-  InnerNode *child = (InnerNode *)parent->children[best_child].get();
+  InnerNode *child = (InnerNode *)parent.children[best_child].get();
 
-  swap(parent->children[best_other], child->children[best_target]);
+  swap(parent.children[best_other], child->children[best_target]);
   child->bounds = merge(child->children[0]->bounds, child->children[1]->bounds);
 }
 

@@ -607,12 +607,12 @@ static inline blender::FluidDomainSettings *object_fluid_gas_domain_find(blender
 {
   for (blender::ModifierData &b_mod : b_ob.modifiers) {
     if (b_mod.type == blender::eModifierType_Fluid) {
-      auto *b_mmd = reinterpret_cast<blender::FluidModifierData *>(&b_mod);
+      auto &b_mmd = reinterpret_cast<blender::FluidModifierData &>(b_mod);
 
-      if (b_mmd->type == blender::MOD_FLUID_TYPE_DOMAIN &&
-          b_mmd->domain->type == blender::FLUID_DOMAIN_TYPE_GAS)
+      if (b_mmd.type == blender::MOD_FLUID_TYPE_DOMAIN &&
+          b_mmd.domain->type == blender::FLUID_DOMAIN_TYPE_GAS)
       {
-        return b_mmd->domain;
+        return b_mmd.domain;
       }
     }
   }
@@ -635,11 +635,11 @@ static blender::SubsurfModifierData *object_subdivision_modifier(blender::Object
   if ((md->mode & enabled_mode) == 0) {
     return nullptr;
   }
-  blender::SubsurfModifierData *subsurf = reinterpret_cast<blender::SubsurfModifierData *>(md);
-  if ((subsurf->flags & blender::eSubsurfModifierFlag_UseAdaptiveSubdivision) == 0) {
+  blender::SubsurfModifierData &subsurf = *reinterpret_cast<blender::SubsurfModifierData *>(md);
+  if ((subsurf.flags & blender::eSubsurfModifierFlag_UseAdaptiveSubdivision) == 0) {
     return nullptr;
   }
-  return subsurf;
+  return &subsurf;
 }
 
 static inline Mesh::SubdivisionType object_subdivision_type(blender::Object &b_ob,

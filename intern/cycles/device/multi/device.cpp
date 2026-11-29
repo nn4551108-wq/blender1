@@ -244,8 +244,8 @@ class MultiDevice : public Device {
            bvh->params.bvh_layout == BVH_LAYOUT_MULTI_HIPRT_EMBREE ||
            bvh->params.bvh_layout == BVH_LAYOUT_MULTI_EMBREEGPU_EMBREE);
 
-    BVHMulti *const bvh_multi = static_cast<BVHMulti *>(bvh);
-    bvh_multi->sub_bvhs.resize(devices.size());
+    BVHMulti &bvh_multi = *static_cast<BVHMulti *>(bvh);
+    bvh_multi.sub_bvhs.resize(devices.size());
 
     /* Temporarily move ownership of BVH on geometry to this vector, to swap
      * it for each sub device. Need to find a better way to handle this. */
@@ -265,7 +265,7 @@ class MultiDevice : public Device {
             static_cast<BVHMulti *>(geom_bvhs[k].get())->sub_bvhs[i].get());
       }
 
-      if (!bvh_multi->sub_bvhs[i]) {
+      if (!bvh_multi.sub_bvhs[i]) {
         BVHParams params = bvh->params;
         if (bvh->params.bvh_layout == BVH_LAYOUT_MULTI_OPTIX) {
           params.bvh_layout = BVH_LAYOUT_OPTIX;
@@ -304,11 +304,10 @@ class MultiDevice : public Device {
           continue;
         }
 
-        bvh_multi->sub_bvhs[i] = BVH::create(
-            params, bvh->geometry, bvh->objects, sub.device.get());
+        bvh_multi.sub_bvhs[i] = BVH::create(params, bvh->geometry, bvh->objects, sub.device.get());
       }
 
-      sub.device->build_bvh(bvh_multi->sub_bvhs[i].get(), progress, refit);
+      sub.device->build_bvh(bvh_multi.sub_bvhs[i].get(), progress, refit);
       i++;
     }
 

@@ -119,10 +119,10 @@ ccl_device_inline bool volume_shader_sample(KernelGlobals kg,
 
   if (sd.runtime_flag & SR_SCATTER) {
     for (int i = 0; i < sd.num_closure; i++) {
-      const ccl_private ShaderClosure *sc = &sd.closure[i];
+      const ccl_private ShaderClosure &sc = sd.closure[i];
 
-      if (CLOSURE_IS_VOLUME(sc->type)) {
-        coeff.sigma_s += sc->weight;
+      if (CLOSURE_IS_VOLUME(sc.type)) {
+        coeff.sigma_s += sc.weight;
       }
     }
   }
@@ -386,7 +386,7 @@ ccl_device_inline Extrema<float> volume_object_get_extrema(KernelGlobals kg,
 }
 
 /* Find the octree root node in the kernel array that corresponds to the volume stack entry. */
-ccl_device_inline const ccl_global KernelOctreeRoot &volume_find_octree_root(
+ccl_device_inline const ccl_global KernelOctreeRoot *volume_find_octree_root(
     KernelGlobals kg, const VolumeStack entry)
 {
   int root = kernel_data_fetch(volume_tree_root_ids, entry.object);
@@ -396,7 +396,7 @@ ccl_device_inline const ccl_global KernelOctreeRoot &volume_find_octree_root(
      * backwards for the octree with the corresponding shader. */
     kroot = &kernel_data_fetch(volume_tree_roots, --root);
   }
-  return *kroot;
+  return kroot;
 }
 
 template<const bool shadow, typename IntegratorGenericState>
@@ -421,7 +421,7 @@ ccl_device bool volume_octree_setup_single(KernelGlobals kg,
     return true;
   }
 
-  const ccl_global KernelOctreeRoot *kroot = &volume_find_octree_root(kg, entry);
+  const ccl_global KernelOctreeRoot *kroot = volume_find_octree_root(kg, entry);
 
   local.node = &kernel_data_fetch(volume_tree_nodes, kroot->id);
   local.entry = entry;
@@ -522,7 +522,7 @@ ccl_device_inline bool volume_octree_advance(KernelGlobals kg,
     /* Outside of the root node, continue tracing using the extrema of the root node. */
     octree.t = {octree.t.max, ray.tmax};
     octree.node = &kernel_data_fetch(volume_tree_nodes,
-                                     volume_find_octree_root(kg, octree.entry).id);
+                                     volume_find_octree_root(kg, octree.entry)->id);
   }
   else {
     kernel_assert(octree.next_scale > octree.scale);
@@ -810,7 +810,7 @@ ccl_device_inline bool volume_valid_direct_ray_segment(KernelGlobals kg,
 {
   if (ls.type == LIGHT_SPOT) {
     const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
-    return spot_light_valid_ray_segment(kg, klight, ray_P, ray_D, t_range);
+    return spot_light_valid_ray_segment(kg, *klight, ray_P, ray_D, t_range);
   }
   if (ls.type == LIGHT_AREA) {
     const ccl_global KernelLight *klight = &kernel_data_fetch(lights, ls.prim);
@@ -2618,7 +2618,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
 
   float2 rand_phase = path_state_rng_2D(kg, rng_state, PRNG_VOLUME_PHASE);
 
-  const ccl_private ShaderVolumeClosure *svc = &volume_shader_phase_pick(phases, rand_phase);
+  const ccl_private ShaderVolumeClosure &svc = volume_shader_phase_pick(phases, rand_phase);
 
   /* Phase closure, sample direction. */
   float phase_pdf = 0.0f;
@@ -2636,7 +2636,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
                                               state,
                                               sd,
                                               phases,
-                                              *svc,
+                                              svc,
                                               rand_phase,
                                               phase_eval,
                                               phase_wo,
@@ -2654,7 +2654,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
 #  endif
   {
     label = volume_shader_phase_sample(
-        sd, phases, *svc, rand_phase, phase_eval, phase_wo, phase_pdf, sampled_roughness);
+        sd, phases, svc, rand_phase, phase_eval, phase_wo, phase_pdf, sampled_roughness);
 
     if (phase_pdf == 0.0f || bsdf_eval_is_zero(phase_eval)) {
       return false;

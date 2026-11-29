@@ -13,14 +13,14 @@ const char *pass_type_as_string(const PassType type)
 {
   const int type_int = static_cast<int>(type);
 
-  const NodeEnum *type_enum = &Pass::get_type_enum();
+  const NodeEnum &type_enum = Pass::get_type_enum();
 
-  if (!type_enum->exists(type_int)) {
+  if (!type_enum.exists(type_int)) {
     LOG_DFATAL << "Unhandled pass type " << static_cast<int>(type) << ", not supposed to happen.";
     return "UNKNOWN";
   }
 
-  return (*type_enum)[type_int].c_str();
+  return (type_enum)[type_int].c_str();
 }
 
 const char *pass_mode_as_string(PassMode mode)
@@ -133,11 +133,11 @@ NODE_DEFINE(Pass)
 {
   NodeType *type = NodeType::add("pass", create);
 
-  const NodeEnum *pass_type_enum = &get_type_enum();
-  const NodeEnum *pass_mode_enum = &get_mode_enum();
+  const NodeEnum &pass_type_enum = get_type_enum();
+  const NodeEnum &pass_mode_enum = get_mode_enum();
 
-  SOCKET_ENUM(type, "Type", *pass_type_enum, PASS_COMBINED);
-  SOCKET_ENUM(mode, "Mode", *pass_mode_enum, static_cast<int>(PassMode::DENOISED));
+  SOCKET_ENUM(type, "Type", pass_type_enum, PASS_COMBINED);
+  SOCKET_ENUM(mode, "Mode", pass_mode_enum, static_cast<int>(PassMode::DENOISED));
   SOCKET_STRING(name, "Name", ustring());
   SOCKET_BOOLEAN(include_albedo, "Include Albedo", false);
   SOCKET_STRING(lightgroup, "Light Group", ustring());

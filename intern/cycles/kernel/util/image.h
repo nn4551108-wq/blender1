@@ -355,7 +355,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
     /* Tile mapping */
     const KernelTileDescriptor tile_descriptor = kernel_image_tile_map(
-        kg, sd, tex, image_texture_id, uv, xy);
+        kg, *sd, tex, image_texture_id, uv, xy);
 
     if (!kernel_tile_descriptor_loaded(tile_descriptor)) {
       return (tile_descriptor == KERNEL_TILE_LOAD_FAILED) ? missing_rgba : tex.average_color;

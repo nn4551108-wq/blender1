@@ -258,12 +258,12 @@ float2 DiagSplit::split_edge(const Patch *patch,
       edge->mid_vert_index = alloc_verts(1);
 
       bool unused;
-      SubEdge *edge_a = &alloc_edge(
+      SubEdge &edge_a = alloc_edge(
           edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
-      SubEdge *edge_b = &alloc_edge(
+      SubEdge &edge_b = alloc_edge(
           edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
-      assign_edge_factor(*edge_a, patch, uv_start, P);
-      assign_edge_factor(*edge_b, patch, P, uv_end);
+      assign_edge_factor(edge_a, patch, uv_start, P);
+      assign_edge_factor(edge_b, patch, P, uv_end);
     }
 
     /* Allocate sub edges and set ownership. */
@@ -299,14 +299,14 @@ float2 DiagSplit::split_edge(const Patch *patch,
     edge->mid_vert_index = edge->second_vert_index - 1 + mid;
 
     bool unused;
-    SubEdge *edge_a = &alloc_edge(
+    SubEdge &edge_a = alloc_edge(
         edge->start_vert_index, edge->mid_vert_index, edge->depth + 1, unused);
-    SubEdge *edge_b = &alloc_edge(
+    SubEdge &edge_b = alloc_edge(
         edge->mid_vert_index, edge->end_vert_index, edge->depth + 1, unused);
-    edge_a->T = mid;
-    edge_b->T = edge->T - mid;
-    edge_a->second_vert_index = edge->second_vert_index;
-    edge_b->second_vert_index = edge->second_vert_index + edge_a->T;
+    edge_a.T = mid;
+    edge_b.T = edge->T - mid;
+    edge_a.second_vert_index = edge->second_vert_index;
+    edge_b.second_vert_index = edge->second_vert_index + edge_a.T;
   }
 
   /* Allocate sub edges and set ownership. */

@@ -256,14 +256,14 @@ ccl_device_inline void hair_alpha_angles(const float sin_theta_o,
 /* Evaluation function for our shader. */
 ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
                                           const ccl_private ShaderData &sd,
-                                          const ccl_private ShaderClosure *sc,
+                                          const ccl_private ShaderClosure &sc,
                                           const float3 wo,
                                           ccl_private float &pdf)
 {
   kernel_assert(isfinite_safe(sd.P) && isfinite_safe(sd.ray_length));
 
-  const ccl_private ChiangHairBSDF *bsdf = (const ccl_private ChiangHairBSDF *)sc;
-  const float3 Y = bsdf->N;
+  const ccl_private ChiangHairBSDF &bsdf = (const ccl_private ChiangHairBSDF &)sc;
+  const float3 Y = bsdf.N;
 
   const float3 X = safe_normalize(sd.dPdu);
   kernel_assert(fabsf(dot(X, Y)) < 1e-3f);
@@ -277,22 +277,22 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
   const float cos_theta_o = cos_from_sin(sin_theta_o);
   const float phi_o = atan2f(local_O.z, local_O.y);
 
-  const float sin_theta_t = sin_theta_o / bsdf->eta;
+  const float sin_theta_t = sin_theta_o / bsdf.eta;
   const float cos_theta_t = cos_from_sin(sin_theta_t);
 
-  const float sin_gamma_o = bsdf->h;
+  const float sin_gamma_o = bsdf.h;
   const float cos_gamma_o = cos_from_sin(sin_gamma_o);
   const float gamma_o = safe_asinf(sin_gamma_o);
 
-  const float sin_gamma_t = sin_gamma_o * cos_theta_o / sqrtf(sqr(bsdf->eta) - sqr(sin_theta_o));
+  const float sin_gamma_t = sin_gamma_o * cos_theta_o / sqrtf(sqr(bsdf.eta) - sqr(sin_theta_o));
   const float cos_gamma_t = cos_from_sin(sin_gamma_t);
   const float gamma_t = safe_asinf(sin_gamma_t);
 
-  const Spectrum T = exp(-bsdf->sigma * (2.0f * cos_gamma_t / cos_theta_t));
+  const Spectrum T = exp(-bsdf.sigma * (2.0f * cos_gamma_t / cos_theta_t));
   Spectrum Ap[4];
   float Ap_energy[4];
   hair_attenuation(
-      kg, fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf->eta), T, Ap, Ap_energy);
+      kg, fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf.eta), T, Ap, Ap_energy);
 
   const float sin_theta_i = local_I.x;
   const float cos_theta_i = cos_from_sin(sin_theta_i);
@@ -301,7 +301,7 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
   const float phi = phi_i - phi_o;
 
   float angles[6];
-  hair_alpha_angles(sin_theta_o, cos_theta_o, bsdf->alpha, angles);
+  hair_alpha_angles(sin_theta_o, cos_theta_o, bsdf.alpha, angles);
 
   Spectrum F = zero_spectrum();
   float F_energy = 0.0f;
@@ -312,10 +312,10 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
                                              cos_theta_i,
                                              angles[2 * i],
                                              angles[2 * i + 1],
-                                             (i == 0) ? bsdf->m0_roughness :
-                                             (i == 1) ? 0.25f * bsdf->v :
-                                                        4.0f * bsdf->v);
-    const float Np = azimuthal_scattering(phi, i, bsdf->s, gamma_o, gamma_t);
+                                             (i == 0) ? bsdf.m0_roughness :
+                                             (i == 1) ? 0.25f * bsdf.v :
+                                                        4.0f * bsdf.v);
+    const float Np = azimuthal_scattering(phi, i, bsdf.s, gamma_o, gamma_t);
     F += Ap[i] * Mp * Np;
     F_energy += Ap_energy[i] * Mp * Np;
     kernel_assert(isfinite_safe(F) && isfinite_safe(F_energy));
@@ -324,7 +324,7 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
   /* Residual component (TRRT+). */
   {
     const float Mp = longitudinal_scattering(
-        sin_theta_i, cos_theta_i, sin_theta_o, cos_theta_o, 4.0f * bsdf->v);
+        sin_theta_i, cos_theta_i, sin_theta_o, cos_theta_o, 4.0f * bsdf.v);
     const float Np = M_1_2PI_F;
     F += Ap[3] * Mp * Np;
     F_energy += Ap_energy[3] * Mp * Np;
@@ -337,7 +337,7 @@ ccl_device Spectrum bsdf_hair_chiang_eval(KernelGlobals kg,
 
 /* Sampling function for the hair shader. */
 ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
-                                       const ccl_private ShaderClosure *sc,
+                                       const ccl_private ShaderClosure &sc,
                                        ccl_private const ShaderData &sd,
                                        float3 rand,
                                        ccl_private Spectrum &eval,
@@ -345,11 +345,11 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
                                        ccl_private float &pdf,
                                        ccl_private float2 &sampled_roughness)
 {
-  ccl_private const ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
+  ccl_private const ChiangHairBSDF &bsdf = (ccl_private ChiangHairBSDF &)sc;
 
-  sampled_roughness = make_float2(bsdf->m0_roughness, bsdf->m0_roughness);
+  sampled_roughness = make_float2(bsdf.m0_roughness, bsdf.m0_roughness);
 
-  const float3 Y = bsdf->N;
+  const float3 Y = bsdf.N;
 
   const float3 X = safe_normalize(sd.dPdu);
   kernel_assert(fabsf(dot(X, Y)) < 1e-3f);
@@ -362,22 +362,22 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
   const float cos_theta_o = cos_from_sin(sin_theta_o);
   const float phi_o = atan2f(local_O.z, local_O.y);
 
-  const float sin_theta_t = sin_theta_o / bsdf->eta;
+  const float sin_theta_t = sin_theta_o / bsdf.eta;
   const float cos_theta_t = cos_from_sin(sin_theta_t);
 
-  const float sin_gamma_o = bsdf->h;
+  const float sin_gamma_o = bsdf.h;
   const float cos_gamma_o = cos_from_sin(sin_gamma_o);
   const float gamma_o = safe_asinf(sin_gamma_o);
 
-  const float sin_gamma_t = sin_gamma_o * cos_theta_o / sqrtf(sqr(bsdf->eta) - sqr(sin_theta_o));
+  const float sin_gamma_t = sin_gamma_o * cos_theta_o / sqrtf(sqr(bsdf.eta) - sqr(sin_theta_o));
   const float cos_gamma_t = cos_from_sin(sin_gamma_t);
   const float gamma_t = safe_asinf(sin_gamma_t);
 
-  const Spectrum T = exp(-bsdf->sigma * (2.0f * cos_gamma_t / cos_theta_t));
+  const Spectrum T = exp(-bsdf.sigma * (2.0f * cos_gamma_t / cos_theta_t));
   Spectrum Ap[4];
   float Ap_energy[4];
   hair_attenuation(
-      kg, fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf->eta), T, Ap, Ap_energy);
+      kg, fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf.eta), T, Ap, Ap_energy);
 
   int p = 0;
   for (; p < 3; p++) {
@@ -388,7 +388,7 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
   }
   rand.z /= Ap_energy[p];
 
-  float v = bsdf->v;
+  float v = bsdf.v;
   if (p == 1) {
     v *= 0.25f;
   }
@@ -397,7 +397,7 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
   }
 
   float angles[6];
-  hair_alpha_angles(sin_theta_o, cos_theta_o, bsdf->alpha, angles);
+  hair_alpha_angles(sin_theta_o, cos_theta_o, bsdf.alpha, angles);
   float sin_theta_o_tilted = sin_theta_o;
   float cos_theta_o_tilted = cos_theta_o;
   if (p < 3) {
@@ -412,7 +412,7 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
 
   float phi;
   if (p < 3) {
-    phi = delta_phi(p, gamma_o, gamma_t) + sample_trimmed_logistic(rand.x, bsdf->s);
+    phi = delta_phi(p, gamma_o, gamma_t) + sample_trimmed_logistic(rand.x, bsdf.s);
   }
   else {
     phi = M_2PI_F * rand.x;
@@ -428,10 +428,10 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
                                              cos_theta_i,
                                              angles[2 * i],
                                              angles[2 * i + 1],
-                                             (i == 0) ? bsdf->m0_roughness :
-                                             (i == 1) ? 0.25f * bsdf->v :
-                                                        4.0f * bsdf->v);
-    const float Np = azimuthal_scattering(phi, i, bsdf->s, gamma_o, gamma_t);
+                                             (i == 0) ? bsdf.m0_roughness :
+                                             (i == 1) ? 0.25f * bsdf.v :
+                                                        4.0f * bsdf.v);
+    const float Np = azimuthal_scattering(phi, i, bsdf.s, gamma_o, gamma_t);
     F += Ap[i] * Mp * Np;
     F_energy += Ap_energy[i] * Mp * Np;
     kernel_assert(isfinite_safe(F) && isfinite_safe(F_energy));
@@ -440,7 +440,7 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
   /* Residual component (TRRT+). */
   {
     const float Mp = longitudinal_scattering(
-        sin_theta_i, cos_theta_i, sin_theta_o, cos_theta_o, 4.0f * bsdf->v);
+        sin_theta_i, cos_theta_i, sin_theta_o, cos_theta_o, 4.0f * bsdf.v);
     const float Np = M_1_2PI_F;
     F += Ap[3] * Mp * Np;
     F_energy += Ap_energy[3] * Mp * Np;
@@ -455,28 +455,28 @@ ccl_device int bsdf_hair_chiang_sample(KernelGlobals kg,
 }
 
 /* Implements Filter Glossy by capping the effective roughness. */
-ccl_device void bsdf_hair_chiang_blur(ccl_private ShaderClosure *sc, const float roughness)
+ccl_device void bsdf_hair_chiang_blur(ccl_private ShaderClosure &sc, const float roughness)
 {
-  ccl_private ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
+  ccl_private ChiangHairBSDF &bsdf = (ccl_private ChiangHairBSDF &)sc;
 
-  bsdf->v = fmaxf(roughness, bsdf->v);
-  bsdf->s = fmaxf(roughness, bsdf->s);
-  bsdf->m0_roughness = fmaxf(roughness, bsdf->m0_roughness);
+  bsdf.v = fmaxf(roughness, bsdf.v);
+  bsdf.s = fmaxf(roughness, bsdf.s);
+  bsdf.m0_roughness = fmaxf(roughness, bsdf.m0_roughness);
 }
 
 /* Hair Albedo. */
 ccl_device Spectrum bsdf_hair_chiang_albedo(const ccl_private ShaderData &sd,
-                                            const ccl_private ShaderClosure *sc)
+                                            const ccl_private ShaderClosure &sc)
 {
-  ccl_private const ChiangHairBSDF *bsdf = (ccl_private ChiangHairBSDF *)sc;
+  ccl_private const ChiangHairBSDF &bsdf = (ccl_private ChiangHairBSDF &)sc;
 
   const float cos_theta_o = cos_from_sin(dot(sd.wi, safe_normalize(sd.dPdu)));
-  const float cos_gamma_o = cos_from_sin(bsdf->h);
-  const float f = fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf->eta);
+  const float cos_gamma_o = cos_from_sin(bsdf.h);
+  const float f = fresnel_dielectric_cos(cos_theta_o * cos_gamma_o, bsdf.eta);
 
-  const float roughness_scale = bsdf_principled_hair_albedo_roughness_scale(bsdf->v);
+  const float roughness_scale = bsdf_principled_hair_albedo_roughness_scale(bsdf.v);
   /* TODO(lukas): Adding the Fresnel term here as a workaround until the proper refactor. */
-  return exp(-sqrt(bsdf->sigma) * roughness_scale) + make_spectrum(f);
+  return exp(-sqrt(bsdf.sigma) * roughness_scale) + make_spectrum(f);
 }
 
 CCL_NAMESPACE_END

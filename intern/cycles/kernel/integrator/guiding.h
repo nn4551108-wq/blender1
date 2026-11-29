@@ -642,13 +642,13 @@ ccl_device_forceinline void guiding_write_debug_passes(
     float avg_roughness = 0.0f;
     float sum_sample_weight = 0.0f;
     for (int i = 0; i < sd->num_closure; i++) {
-      const ccl_private ShaderClosure *sc = &sd->closure[i];
+      const ccl_private ShaderClosure &sc = sd->closure[i];
 
-      if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc->type)) {
+      if (!CLOSURE_IS_BSDF_OR_BSSRDF(sc.type)) {
         continue;
       }
-      avg_roughness += sc->sample_weight * bsdf_get_specular_roughness_squared(*sc);
-      sum_sample_weight += sc->sample_weight;
+      avg_roughness += sc.sample_weight * bsdf_get_specular_roughness_squared(&sc);
+      sum_sample_weight += sc.sample_weight;
     }
 
     avg_roughness = avg_roughness > 0.0f ? avg_roughness / sum_sample_weight : 0.0f;

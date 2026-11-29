@@ -440,18 +440,18 @@ class AttributeTableBuilder {
     /* Primitive index is global, not per object, so we sneak a correction
      * for that in here. Vertex index is per object. */
     if (geom->is_mesh() || geom->is_volume()) {
-      const Mesh *mesh = static_cast<Mesh *>(geom);
+      const Mesh &mesh = *static_cast<Mesh *>(geom);
       if (element & ATTR_ELEMENT_FACE) {
-        offset -= mesh->prim_offset;
+        offset -= mesh.prim_offset;
       }
       else if (element & ATTR_ELEMENT_CORNER) {
-        offset -= 3 * mesh->prim_offset;
+        offset -= 3 * mesh.prim_offset;
       }
     }
     else if (geom->is_hair()) {
-      const Hair *hair = static_cast<Hair *>(geom);
+      const Hair &hair = *static_cast<Hair *>(geom);
       if (element & ATTR_ELEMENT_CURVE) {
-        offset -= hair->prim_offset;
+        offset -= hair.prim_offset;
       }
     }
     else if (geom->is_pointcloud()) {
@@ -595,17 +595,17 @@ void GeometryManager::device_update_attributes(Device &device,
   scene.need_global_attributes(global_attributes);
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry *geom = scene.geometry[i];
+    Geometry &geom = *scene.geometry[i];
 
-    geom->index = i;
+    geom.index = i;
     geom_attributes[i].add(global_attributes);
 
-    for (Node *node : geom->get_used_shaders()) {
+    for (Node *node : geom.get_used_shaders()) {
       const Shader *shader = static_cast<Shader *>(node);
       geom_attributes[i].add(shader->attributes);
     }
 
-    for (const Attribute &attr : geom->attributes.attributes) {
+    for (const Attribute &attr : geom.attributes.attributes) {
       switch (attr.std) {
         case ATTR_STD_POSITION:
         case ATTR_STD_VERTEX_NORMAL:
@@ -616,8 +616,8 @@ void GeometryManager::device_update_attributes(Device &device,
         default:
           break;
       }
-      if (geom->is_pointcloud() &&
-          static_cast<PointCloud *>(geom)->get_render_as() == PointCloud::RENDER_AS_GSPLATS)
+      if (geom.is_pointcloud() &&
+          static_cast<PointCloud *>(&geom)->get_render_as() == PointCloud::RENDER_AS_GSPLATS)
       {
         switch (attr.std) {
           case ATTR_STD_GSPLAT_RADIANCE_BASE:
@@ -641,12 +641,12 @@ void GeometryManager::device_update_attributes(Device &device,
 
   for (size_t i = 0; i < scene.objects.size(); i++) {
     Object *object = scene.objects[i];
-    Geometry *geom = object->geometry;
-    const size_t geom_idx = geom->index;
+    Geometry &geom = *object->geometry;
+    const size_t geom_idx = geom.index;
 
-    assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == geom);
+    assert(geom_idx < scene.geometry.size() && scene.geometry[geom_idx] == &geom);
 
-    object_attribute_values.push_back(AttributeSet(*geom, ATTR_PRIM_GEOMETRY));
+    object_attribute_values.push_back(AttributeSet(geom, ATTR_PRIM_GEOMETRY));
 
     const AttributeRequestSet &geom_requests = geom_attributes[geom_idx];
     AttributeRequestSet &attributes = object_attributes[i];
@@ -656,12 +656,12 @@ void GeometryManager::device_update_attributes(Device &device,
       const ParamValue &param = object->attributes[j];
 
       /* add attributes that are requested and not already handled by the mesh */
-      if (geom_requests.find(param.name()) && !geom->attributes.find(param.name())) {
+      if (geom_requests.find(param.name()) && !geom.attributes.find(param.name())) {
         attributes.add(param.name());
 
-        Attribute *attr = values.add(param.name(), param.type(), ATTR_ELEMENT_OBJECT);
-        assert(param.nvalues() == attr->size);
-        memcpy(attr->data_for_write(), param.data(), param.datasize());
+        Attribute &attr = *values.add(param.name(), param.type(), ATTR_ELEMENT_OBJECT);
+        assert(param.nvalues() == attr.size);
+        memcpy(attr.data_for_write(), param.data(), param.datasize());
       }
     }
   }
@@ -676,26 +676,26 @@ void GeometryManager::device_update_attributes(Device &device,
   AttributeTableBuilder builder(dscene);
 
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry *geom = scene.geometry[i];
+    Geometry &geom = *scene.geometry[i];
     const AttributeRequestSet &attributes = geom_attributes[i];
     unordered_set<const Attribute *> reserved;
     for (const AttributeRequest &req : attributes.requests) {
-      const Attribute *attr = geom->attributes.find(req);
+      const Attribute *attr = geom.attributes.find(req);
       if (attr && !reserved.insert(attr).second) {
         /* Store attribute requested in different ways once. */
         continue;
       }
-      if (attr && (geom->is_hair() || geom->is_pointcloud())) {
+      if (attr && (geom.is_hair() || geom.is_pointcloud())) {
         /* Special cases for packed position + radius. */
         if (attr->std == ATTR_STD_POSITION) {
-          builder.reserve_position_radius(*geom, *attr);
+          builder.reserve_position_radius(geom, *attr);
           continue;
         }
         if (attr->std == ATTR_STD_RADIUS) {
           continue;
         }
       }
-      builder.reserve(*geom, attr, ATTR_PRIM_GEOMETRY);
+      builder.reserve(geom, attr, ATTR_PRIM_GEOMETRY);
     }
   }
 
@@ -723,13 +723,13 @@ void GeometryManager::device_update_attributes(Device &device,
 
   /* Fill in attributes. */
   for (size_t i = 0; i < scene.geometry.size(); i++) {
-    Geometry *geom = scene.geometry[i];
+    Geometry &geom = *scene.geometry[i];
     AttributeRequestSet &attributes = geom_attributes[i];
 
     unordered_map<const Attribute *, const AttributeRequest *> added;
 
     for (AttributeRequest &req : attributes.requests) {
-      Attribute *attr = geom->attributes.find(req);
+      Attribute *attr = geom.attributes.find(req);
 
       if (attr) {
         const auto it = added.find(attr);
@@ -745,7 +745,7 @@ void GeometryManager::device_update_attributes(Device &device,
         attr->modified |= attributes_need_realloc[int(Attribute::kernel_type(*attr))];
       }
 
-      builder.add(geom, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
+      builder.add(&geom, attr, ATTR_PRIM_GEOMETRY, req.type, req.desc);
 
       if (progress.get_cancel()) {
         return;

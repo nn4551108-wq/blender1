@@ -283,28 +283,28 @@ ccl_device_forceinline void integrator_state_write_shadow_volume_stack(Integrato
 
 ccl_device_forceinline void integrator_state_write_shadow_isect(
     IntegratorShadowState state,
-    const ccl_private Intersection *ccl_restrict isect,
+    const ccl_private Intersection &ccl_restrict isect,
     const int index)
 {
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, t) = isect->t;
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, u) = isect->u;
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, v) = isect->v;
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, object) = isect->object;
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, prim) = isect->prim;
-  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, type) = isect->type;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, t) = isect.t;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, u) = isect.u;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, v) = isect.v;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, object) = isect.object;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, prim) = isect.prim;
+  INTEGRATOR_STATE_ARRAY_WRITE(state, shadow_isect, index, type) = isect.type;
 }
 
 ccl_device_forceinline void integrator_state_read_shadow_isect(
     ConstIntegratorShadowState state,
-    ccl_private Intersection *ccl_restrict isect,
+    ccl_private Intersection &ccl_restrict isect,
     const int index)
 {
-  isect->prim = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, prim);
-  isect->object = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, object);
-  isect->type = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, type);
-  isect->u = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, u);
-  isect->v = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, v);
-  isect->t = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, t);
+  isect.prim = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, prim);
+  isect.object = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, object);
+  isect.type = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, type);
+  isect.u = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, u);
+  isect.v = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, v);
+  isect.t = INTEGRATOR_STATE_ARRAY(state, shadow_isect, index, t);
 }
 
 #ifdef __SHADOW_LINKING__
@@ -315,13 +315,13 @@ ccl_device_forceinline void integrator_state_read_shadow_isect(
 static_assert(INTEGRATOR_SHADOW_ISECT_SIZE > 1, "Light and self intersection must not overlap");
 
 ccl_device_forceinline void integrator_state_write_shadow_light_isect(
-    IntegratorShadowState state, const ccl_private Intersection *ccl_restrict isect)
+    IntegratorShadowState state, const ccl_private Intersection &ccl_restrict isect)
 {
   integrator_state_write_shadow_isect(state, isect, 0);
 }
 
 ccl_device_forceinline void integrator_state_read_shadow_light_isect(
-    ConstIntegratorShadowState state, ccl_private Intersection *ccl_restrict isect)
+    ConstIntegratorShadowState state, ccl_private Intersection &ccl_restrict isect)
 {
   integrator_state_read_shadow_isect(state, isect, 0);
 }

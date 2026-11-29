@@ -86,10 +86,10 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
   while (true) {
     switch (closure->id) {
       case OSL_CLOSURE_MUL_ID: {
-        const ccl_private OSLClosureMul *mul = static_cast<const ccl_private OSLClosureMul *>(
+        const ccl_private OSLClosureMul &mul = *static_cast<const ccl_private OSLClosureMul *>(
             closure);
-        weight *= mul->weight;
-        closure = mul->closure;
+        weight *= mul.weight;
+        closure = mul.closure;
         continue;
       }
       case OSL_CLOSURE_ADD_ID: {
@@ -97,11 +97,11 @@ ccl_device void flatten_closure_tree(KernelGlobals kg,
           kernel_assert(!"Exhausted OSL closure stack");
           break;
         }
-        const ccl_private OSLClosureAdd *add = static_cast<const ccl_private OSLClosureAdd *>(
+        const ccl_private OSLClosureAdd &add = *static_cast<const ccl_private OSLClosureAdd *>(
             closure);
-        closure = add->closureA;
+        closure = add.closureA;
         weight_stack[stack_size] = weight;
-        closure_stack[stack_size++] = add->closureB;
+        closure_stack[stack_size++] = add.closureB;
         continue;
       }
       case OSL_CLOSURE_LAYER_ID: {

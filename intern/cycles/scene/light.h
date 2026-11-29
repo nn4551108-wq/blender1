@@ -65,7 +65,7 @@ class Light : public Geometry {
                       const Scene &scene,
                       const Object &object,
                       const uint shader_flags) const;
-  virtual void copy_to_kernel(KernelLight *klight,
+  virtual void copy_to_kernel(KernelLight &klight,
                               const Scene &scene,
                               const Object &object) const = 0;
 
@@ -94,7 +94,7 @@ class PointLight : public Light {
   PointLight(const NodeType &node_type, const Geometry::Type type) : Light(node_type, type) {};
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight *klight,
+  void copy_to_kernel(KernelLight &klight,
                       const Scene &scene,
                       const Object &object) const override;
   bool is_traceable() const override
@@ -111,7 +111,7 @@ class SpotLight : public PointLight {
   NODE_DECLARE;
 
   SpotLight();
-  void copy_to_kernel(KernelLight *klight,
+  void copy_to_kernel(KernelLight &klight,
                       const Scene &scene,
                       const Object &object) const override;
 
@@ -126,7 +126,7 @@ class AreaLight : public Light {
   AreaLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight *klight,
+  void copy_to_kernel(KernelLight &klight,
                       const Scene &scene,
                       const Object &object) const override;
   bool is_traceable() const override
@@ -153,7 +153,7 @@ class SunLight : public Light {
   SunLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight *klight,
+  void copy_to_kernel(KernelLight &klight,
                       const Scene &scene,
                       const Object &object) const override;
   bool is_traceable() const override
@@ -171,7 +171,7 @@ class BackgroundLight : public Light {
   BackgroundLight();
 
   float area(const Transform &tfm) const override;
-  void copy_to_kernel(KernelLight *klight,
+  void copy_to_kernel(KernelLight &klight,
                       const Scene &scene,
                       const Object &object) const override;
   bool is_traceable() const override

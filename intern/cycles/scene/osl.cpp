@@ -70,9 +70,9 @@ void OSLManager::reset(Scene * /*scene*/)
   tag_update();
 }
 
-OSL::ShadingSystem &OSLManager::get_shading_system(const Device &sub_device)
+OSL::ShadingSystem *OSLManager::get_shading_system(const Device &sub_device)
 {
-  return *ss_map[sub_device.info.type].get();
+  return ss_map[sub_device.info.type].get();
 }
 
 void OSLManager::foreach_shading_system(
@@ -230,26 +230,26 @@ void OSLManager::device_update_post(Device *device,
       return;
     }
     foreach_osl_device(*device, [this, scene](const Device *sub_device, OSLGlobals *og) {
-      OSL::ShadingSystem *ss = &get_shading_system(*sub_device);
+      OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
 
-      OSL::ShaderGroupRef group = ss->ShaderGroupBegin("camera_group");
+      OSL::ShaderGroupRef group = ss.ShaderGroupBegin("camera_group");
       for (const auto &param : scene->camera->script_params) {
         const ustring &name = param.first;
         const vector<uint8_t> &data = param.second.first;
         const TypeDesc &type = param.second.second;
         if (type.basetype == TypeDesc::STRING) {
           const void *string = data.data();
-          ss->Parameter(*group, name, type, (const void *)&string);
+          ss.Parameter(*group, name, type, (const void *)&string);
         }
         else {
-          ss->Parameter(*group, name, type, (const void *)data.data());
+          ss.Parameter(*group, name, type, (const void *)data.data());
         }
       }
-      ss->Shader(*group, "shader", scene->camera->script_name, "camera");
-      ss->ShaderGroupEnd(*group);
+      ss.Shader(*group, "shader", scene->camera->script_name, "camera");
+      ss.ShaderGroupEnd(*group);
 
-      og->ss = ss;
-      og->services = static_cast<OSLRenderServices *>(ss->renderer());
+      og->ss = &ss;
+      og->services = static_cast<OSLRenderServices *>(ss.renderer());
 
       og->camera_state = group;
       og->use_camera = true;
@@ -269,12 +269,12 @@ void OSLManager::device_update_post(Device *device,
       }
 
       auto add_param = [&](const char *name, OIIO::TypeDesc type, bool derivs, int offset) {
-        ss->add_symlocs(group.get(),
-                        OSL::SymLocationDesc(string_printf("camera.%s", name),
-                                             type,
-                                             derivs,
-                                             OSL::SymArena::Outputs,
-                                             offset * sizeof(float)));
+        ss.add_symlocs(group.get(),
+                       OSL::SymLocationDesc(string_printf("camera.%s", name),
+                                            type,
+                                            derivs,
+                                            OSL::SymArena::Outputs,
+                                            offset * sizeof(float)));
       };
 
       if (explicit_derivs) {
@@ -348,10 +348,10 @@ void OSLManager::device_update_post(Device *device,
   if (need_update() || reload_kernels) {
     foreach_osl_device(*device, [this, &progress](Device *sub_device, OSLGlobals *og) {
       if (og->use_shading || og->use_camera) {
-        OSL::ShadingSystem *ss = &get_shading_system(*sub_device);
+        OSL::ShadingSystem &ss = *get_shading_system(*sub_device);
 
-        og->ss = ss;
-        og->services = static_cast<OSLRenderServices *>(ss->renderer());
+        og->ss = &ss;
+        og->services = static_cast<OSLRenderServices *>(ss.renderer());
 
         /* load kernels */
         if (!sub_device->load_osl_kernels()) {
@@ -701,9 +701,9 @@ void OSLShaderManager::device_update_specific(Device &device,
 
   /* setup shader engine */
   OSLManager::foreach_osl_device(device, [&scene](const Device *sub_device, OSLGlobals *og) {
-    OSL::ShadingSystem *ss = &scene.osl_manager->get_shading_system(*sub_device);
-    og->ss = ss;
-    og->services = static_cast<OSLRenderServices *>(ss->renderer());
+    OSL::ShadingSystem &ss = *scene.osl_manager->get_shading_system(*sub_device);
+    og->ss = &ss;
+    og->services = static_cast<OSLRenderServices *>(ss.renderer());
 
     og->use_shading = true;
 
@@ -724,7 +724,7 @@ void OSLShaderManager::device_update_specific(Device &device,
 
     auto compile = [&scene, &progress, shader, background_shader](Device *sub_device,
                                                                   const OSLGlobals *) {
-      OSL::ShadingSystem *ss = &scene.osl_manager->get_shading_system(*sub_device);
+      OSL::ShadingSystem *ss = scene.osl_manager->get_shading_system(*sub_device);
 
       OSLCompiler compiler(ss, &scene, progress, sub_device);
       compiler.background = (shader == background_shader);
@@ -845,7 +845,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
   }
 
   /* create node */
-  OSLNode *node = &OSLNode::create(graph, num_inputs);
+  OSLNode &node = OSLNode::create(graph, num_inputs);
 
   /* add new sockets from parameters */
   const set<void *> used_sockets;
@@ -882,7 +882,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
       }
 
       if (!param->isoutput && param->validdefault) {
-        float3 *default_value = (float3 *)node->input_default_value();
+        float3 *default_value = (float3 *)node.input_default_value();
         default_value->x = param->fdefault[0];
         default_value->y = param->fdefault[1];
         default_value->z = param->fdefault[2];
@@ -893,21 +893,21 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
         socket_type = SocketType::INT;
 
         if (!param->isoutput && param->validdefault) {
-          *(int *)node->input_default_value() = param->idefault[0];
+          *(int *)node.input_default_value() = param->idefault[0];
         }
       }
       else if (param->type.basetype == TypeDesc::FLOAT) {
         socket_type = SocketType::FLOAT;
 
         if (!param->isoutput && param->validdefault) {
-          *(float *)node->input_default_value() = param->fdefault[0];
+          *(float *)node.input_default_value() = param->fdefault[0];
         }
       }
       else if (param->type.basetype == TypeDesc::STRING) {
         socket_type = SocketType::STRING;
 
         if (!param->isoutput && param->validdefault) {
-          *(ustring *)node->input_default_value() = param->sdefault[0];
+          *(ustring *)node.input_default_value() = param->sdefault[0];
         }
       }
       else {
@@ -919,7 +919,7 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
     }
 
     if (param->isoutput) {
-      node->add_output(param->name, socket_type);
+      node.add_output(param->name, socket_type);
     }
     else {
       /* Detect if we should leave parameter initialization to OSL, either though
@@ -959,22 +959,22 @@ OSLNode *OSLShaderManager::osl_node(ShaderGraph &graph,
         }
       }
 
-      node->add_input(param->name, socket_type, socket_flags);
+      node.add_input(param->name, socket_type, socket_flags);
     }
   }
 
   /* Set byte-code hash or file-path. */
   if (!bytecode_hash.empty()) {
-    node->bytecode_hash = bytecode_hash;
+    node.bytecode_hash = bytecode_hash;
   }
   else {
-    node->filepath = filepath;
+    node.filepath = filepath;
   }
 
   /* Generate inputs and outputs */
-  node->create_inputs_outputs(*node->type);
+  node.create_inputs_outputs(*node.type);
 
-  return node;
+  return &node;
 }
 
 void OSLShaderManager::osl_image_handles(Device &device,
@@ -1216,8 +1216,8 @@ void OSLCompiler::add(ShaderNode *node, const char *name, bool isfilepath)
     if (info) {
       if (info->has_surface_emission && node->special_type == SHADER_SPECIAL_TYPE_OSL) {
         /* Will be used by Shader::estimate_emission. */
-        OSLNode *oslnode = static_cast<OSLNode *>(node);
-        oslnode->has_emission = true;
+        OSLNode &oslnode = *static_cast<OSLNode *>(node);
+        oslnode.has_emission = true;
       }
       if (info->has_surface_transparent) {
         current_shader->has_surface_transparent = true;
@@ -1588,32 +1588,32 @@ OSL::ShaderGroupRef OSLCompiler::compile_type(const Shader &shader,
 
   current_group = ss->ShaderGroupBegin(name.str());
 
-  ShaderNode *output = &graph.output();
+  ShaderNode &output = *graph.output();
   ShaderNodeSet dependencies;
 
   if (type == SHADER_TYPE_SURFACE) {
     /* generate surface shader */
-    find_dependencies(dependencies, output->input("Surface"));
+    find_dependencies(dependencies, *output.input("Surface"));
     generate_nodes(dependencies);
-    output->compile(*this);
+    output.compile(*this);
   }
   else if (type == SHADER_TYPE_BUMP) {
     /* generate bump shader */
-    find_dependencies(dependencies, output->input("Normal"));
+    find_dependencies(dependencies, *output.input("Normal"));
     generate_nodes(dependencies);
-    output->compile(*this);
+    output.compile(*this);
   }
   else if (type == SHADER_TYPE_VOLUME) {
     /* generate volume shader */
-    find_dependencies(dependencies, output->input("Volume"));
+    find_dependencies(dependencies, *output.input("Volume"));
     generate_nodes(dependencies);
-    output->compile(*this);
+    output.compile(*this);
   }
   else if (type == SHADER_TYPE_DISPLACEMENT) {
     /* generate displacement shader */
-    find_dependencies(dependencies, output->input("Displacement"));
+    find_dependencies(dependencies, *output.input("Displacement"));
     generate_nodes(dependencies);
-    output->compile(*this);
+    output.compile(*this);
   }
   else {
     assert(0);

@@ -55,8 +55,8 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
       if (isect->object == volume_ray.self.object) {
         continue;
       }
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, isect);
-      volume_stack_enter_exit<false>(kg, state, stack_sd);
+      shader_setup_from_ray(kg, *stack_sd, volume_ray, *isect);
+      volume_stack_enter_exit<false>(kg, state, *stack_sd);
     }
   }
 #  else
@@ -67,8 +67,8 @@ ccl_device void integrator_volume_stack_update_for_subsurface(KernelGlobals kg,
   {
     /* Ignore self, SSS itself already enters and exits the object. */
     if (isect.object != volume_ray.self.object) {
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, &isect);
-      volume_stack_enter_exit<false>(kg, state, stack_sd);
+      shader_setup_from_ray(kg, *stack_sd, volume_ray, isect);
+      volume_stack_enter_exit<false>(kg, state, *stack_sd);
     }
     /* Move ray forward. */
     volume_ray.tmin = intersection_t_offset(isect.t);
@@ -132,7 +132,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
     qsort(hits, num_hits, sizeof(Intersection), intersections_compare);
 
     for (uint hit = 0; hit < num_hits; ++hit, ++isect) {
-      shader_setup_from_ray(kg, stack_sd, &volume_ray, isect);
+      shader_setup_from_ray(kg, *stack_sd, volume_ray, *isect);
       if (stack_sd->runtime_flag & SR_BACKFACING) {
         bool need_add = true;
         for (int i = 0; i < enclosed_index && need_add; ++i) {
@@ -178,7 +178,7 @@ ccl_device void integrator_volume_stack_init(KernelGlobals kg, IntegratorState s
       break;
     }
 
-    shader_setup_from_ray(kg, stack_sd, &volume_ray, &isect);
+    shader_setup_from_ray(kg, *stack_sd, volume_ray, isect);
     if (stack_sd->runtime_flag & SR_BACKFACING) {
       /* If ray exited the volume and never entered to that volume
        * it means that camera is inside such a volume.

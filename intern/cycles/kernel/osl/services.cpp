@@ -628,11 +628,11 @@ bool OSLRenderServices::getmessage(OSL::ShaderGlobals *sg,
         return set_attribute(tracedata->isect.t, type, derivatives, val);
       }
 
-      ShaderData *sd = &tracedata->sd;
+      ShaderData &sd = tracedata->sd;
 
       if (!tracedata->setup) {
         /* lazy shader data setup */
-        shader_setup_from_ray(kg, sd, &tracedata->ray, &tracedata->isect);
+        shader_setup_from_ray(kg, sd, tracedata->ray, tracedata->isect);
         tracedata->setup = true;
       }
 
@@ -640,27 +640,27 @@ bool OSLRenderServices::getmessage(OSL::ShaderGlobals *sg,
         return set_attribute(float(tracedata->self_hit), type, derivatives, val);
       }
       if (name == DeviceStrings::u_N) {
-        return set_attribute(sd->N, type, derivatives, val);
+        return set_attribute(sd.N, type, derivatives, val);
       }
       if (name == DeviceStrings::u_Ng) {
-        return set_attribute(sd->Ng, type, derivatives, val);
+        return set_attribute(sd.Ng, type, derivatives, val);
       }
       if (name == DeviceStrings::u_P) {
-        const differential3 dP = differential_from_compact(sd->Ng, sd->dP);
-        return set_attribute(dual3(sd->P, dP.dx, dP.dy), type, derivatives, val);
+        const differential3 dP = differential_from_compact(sd.Ng, sd.dP);
+        return set_attribute(dual3(sd.P, dP.dx, dP.dy), type, derivatives, val);
       }
       if (name == DeviceStrings::u_I) {
-        const differential3 dI = differential_from_compact(sd->wi, sd->dI);
-        return set_attribute(dual3(sd->wi, dI.dx, dI.dy), type, derivatives, val);
+        const differential3 dI = differential_from_compact(sd.wi, sd.dI);
+        return set_attribute(dual3(sd.wi, dI.dx, dI.dy), type, derivatives, val);
       }
       if (name == DeviceStrings::u_u) {
-        return set_attribute(dual1(sd->u, sd->du.dx, sd->du.dy), type, derivatives, val);
+        return set_attribute(dual1(sd.u, sd.du.dx, sd.du.dy), type, derivatives, val);
       }
       if (name == DeviceStrings::u_v) {
-        return set_attribute(dual1(sd->v, sd->dv.dx, sd->dv.dy), type, derivatives, val);
+        return set_attribute(dual1(sd.v, sd.dv.dx, sd.dv.dy), type, derivatives, val);
       }
 
-      return get_attribute(globals, sd, derivatives, DeviceStrings::u_empty, type, name, val);
+      return get_attribute(globals, &sd, derivatives, DeviceStrings::u_empty, type, name, val);
     }
   }
 

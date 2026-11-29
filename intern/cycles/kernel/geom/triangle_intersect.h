@@ -22,7 +22,7 @@
 CCL_NAMESPACE_BEGIN
 
 ccl_device_inline bool triangle_intersect(KernelGlobals kg,
-                                          ccl_private Intersection *isect,
+                                          ccl_private Intersection &isect,
                                           const float3 P,
                                           const float3 dir,
                                           const float tmin,
@@ -49,12 +49,12 @@ ccl_device_inline bool triangle_intersect(KernelGlobals kg,
     if (kernel_data_fetch(prim_visibility, prim_addr) & visibility)
 #endif
     {
-      isect->object = object;
-      isect->prim = prim;
-      isect->type = PRIMITIVE_TRIANGLE;
-      isect->u = u;
-      isect->v = v;
-      isect->t = t;
+      isect.object = object;
+      isect.prim = prim;
+      isect.type = PRIMITIVE_TRIANGLE;
+      isect.u = u;
+      isect.v = v;
+      isect.t = t;
       return true;
     }
   }
@@ -103,13 +103,13 @@ ccl_device_inline bool triangle_intersect_local(KernelGlobals kg,
   }
 
   /* Record intersection. */
-  ccl_private Intersection *isect = &local_isect->hits[hit_index];
-  isect->prim = prim;
-  isect->object = object;
-  isect->type = PRIMITIVE_TRIANGLE;
-  isect->u = u;
-  isect->v = v;
-  isect->t = t;
+  ccl_private Intersection &isect = local_isect->hits[hit_index];
+  isect.prim = prim;
+  isect.object = object;
+  isect.type = PRIMITIVE_TRIANGLE;
+  isect.u = u;
+  isect.v = v;
+  isect.t = t;
 
   /* Record geometric normal. */
   local_isect->Ng[hit_index] = normalize(cross(tri_b - tri_a, tri_c - tri_a));

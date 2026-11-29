@@ -32,7 +32,7 @@ ccl_device_inline bool subsurface_entry_bounce(KernelGlobals kg,
     if (rand_bsdf.x < 0.5f) {
       rand_bsdf.x *= 2.0f;
       float pdf;
-      sample_cos_hemisphere(-bssrdf.N, rand_bsdf, wo, pdf);
+      sample_cos_hemisphere(-bssrdf.N, rand_bsdf, &wo, &pdf);
       return true;
     }
     rand_bsdf.x = 2.0f * (rand_bsdf.x - 0.5f);
@@ -81,7 +81,7 @@ ccl_device int subsurface_bounce(KernelGlobals kg,
 {
 
   /* Setup path state for intersect_subsurface kernel. */
-  const ccl_private Bssrdf *bssrdf = (const ccl_private Bssrdf *)&sc;
+  const ccl_private Bssrdf &bssrdf = (const ccl_private Bssrdf &)sc;
 
   /* Setup ray into surface. */
   INTEGRATOR_STATE_WRITE(state, ray, P) = sd.P;
@@ -115,7 +115,7 @@ ccl_device int subsurface_bounce(KernelGlobals kg,
     RNGState rng_state;
     path_state_rng_load(state, rng_state);
     float3 wo;
-    if (!subsurface_entry_bounce(kg, *bssrdf, sd, rng_state, wo) || dot(sd.Ng, wo) >= 0.0f) {
+    if (!subsurface_entry_bounce(kg, bssrdf, sd, rng_state, wo) || dot(sd.Ng, wo) >= 0.0f) {
       /* Sampling failed, give up on this bounce. */
       return LABEL_NONE;
     }
@@ -138,16 +138,16 @@ ccl_device int subsurface_bounce(KernelGlobals kg,
   }
 
   /* Pass BSSRDF parameters. */
-  INTEGRATOR_STATE_WRITE(state, subsurface, albedo) = bssrdf->albedo;
-  INTEGRATOR_STATE_WRITE(state, subsurface, radius) = bssrdf->radius;
+  INTEGRATOR_STATE_WRITE(state, subsurface, albedo) = bssrdf.albedo;
+  INTEGRATOR_STATE_WRITE(state, subsurface, radius) = bssrdf.radius;
   /* Encode the bssrdf type in anisotropy. */
-  INTEGRATOR_STATE_WRITE(state, subsurface, anisotropy) = (bssrdf->type ==
+  INTEGRATOR_STATE_WRITE(state, subsurface, anisotropy) = (bssrdf.type ==
                                                            CLOSURE_BSSRDF_RANDOM_WALK_ID) ?
-                                                              bssrdf->anisotropy :
-                                                              bssrdf->anisotropy + 2.0f;
+                                                              bssrdf.anisotropy :
+                                                              bssrdf.anisotropy + 2.0f;
 
   /* Path guiding. */
-  guiding_record_bssrdf_weight(kg, state, weight, bssrdf->albedo);
+  guiding_record_bssrdf_weight(kg, state, weight, bssrdf.albedo);
 
   return LABEL_SUBSURFACE_SCATTER;
 }

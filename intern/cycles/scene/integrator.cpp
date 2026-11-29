@@ -214,39 +214,39 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
     use_pixel_jitter = true;
   }
 
-  KernelIntegrator *kintegrator = &dscene.data.integrator;
+  KernelIntegrator &kintegrator = dscene.data.integrator;
 
   device_free(device, dscene);
 
   /* integrator parameters */
 
   /* Plus one so that a bounce of 0 indicates no global illumination, only direct illumination. */
-  kintegrator->min_bounce = min_bounce + 1;
-  kintegrator->max_bounce = max_bounce + 1;
+  kintegrator.min_bounce = min_bounce + 1;
+  kintegrator.max_bounce = max_bounce + 1;
 
-  kintegrator->max_diffuse_bounce = max_diffuse_bounce + 1;
-  kintegrator->max_glossy_bounce = max_glossy_bounce + 1;
-  kintegrator->max_transmission_bounce = max_transmission_bounce + 1;
-  kintegrator->max_volume_bounce = max_volume_bounce + 1;
+  kintegrator.max_diffuse_bounce = max_diffuse_bounce + 1;
+  kintegrator.max_glossy_bounce = max_glossy_bounce + 1;
+  kintegrator.max_transmission_bounce = max_transmission_bounce + 1;
+  kintegrator.max_volume_bounce = max_volume_bounce + 1;
 
-  kintegrator->transparent_min_bounce = transparent_min_bounce + 1;
+  kintegrator.transparent_min_bounce = transparent_min_bounce + 1;
 
   /* Unlike other type of bounces, 0 transparent bounce means there is no transparent bounce in the
    * scene. */
-  kintegrator->transparent_max_bounce = transparent_max_bounce;
+  kintegrator.transparent_max_bounce = transparent_max_bounce;
 
-  kintegrator->ao_bounces = (ao_factor != 0.0f) ? ao_bounces : 0;
-  kintegrator->ao_bounces_distance = ao_distance;
-  kintegrator->ao_bounces_factor = ao_factor;
-  kintegrator->ao_additive_factor = ao_additive_factor;
+  kintegrator.ao_bounces = (ao_factor != 0.0f) ? ao_bounces : 0;
+  kintegrator.ao_bounces_distance = ao_distance;
+  kintegrator.ao_bounces_factor = ao_factor;
+  kintegrator.ao_additive_factor = ao_additive_factor;
 
-  kintegrator->direct_light_sampling_type = direct_light_sampling_type;
+  kintegrator.direct_light_sampling_type = direct_light_sampling_type;
 
   /* Transparent Shadows
    * We only need to enable transparent shadows, if we actually have
    * transparent shaders in the scene. Otherwise we can disable it
    * to improve performance a bit. */
-  kintegrator->transparent_shadows = false;
+  kintegrator.transparent_shadows = false;
   for (const Shader *shader : scene.shaders) {
     if (shader->reference_count() == 0) {
       continue;
@@ -255,7 +255,7 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
     if ((shader->has_surface_transparent && shader->get_use_transparent_shadow()) ||
         shader->has_volume)
     {
-      kintegrator->transparent_shadows = true;
+      kintegrator.transparent_shadows = true;
       break;
     }
   }
@@ -263,114 +263,114 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
   /* TODO(sergey): Treat Gaussian splats as semi-transparent objects. */
   /* It will allow accumulation of transparency in the intersect_shadows_all(). */
 
-  kintegrator->volume_ray_marching = volume_ray_marching;
-  kintegrator->volume_max_steps = volume_max_steps;
+  kintegrator.volume_ray_marching = volume_ray_marching;
+  kintegrator.volume_max_steps = volume_max_steps;
 
-  kintegrator->caustics_reflective = caustics_reflective;
-  kintegrator->caustics_refractive = caustics_refractive;
-  kintegrator->filter_glossy = (filter_glossy == 0.0f) ? FLT_MAX : 1.0f / filter_glossy;
-  kintegrator->differential_widen_scale = min(1.0f, filter_glossy);
+  kintegrator.caustics_reflective = caustics_reflective;
+  kintegrator.caustics_refractive = caustics_refractive;
+  kintegrator.filter_glossy = (filter_glossy == 0.0f) ? FLT_MAX : 1.0f / filter_glossy;
+  kintegrator.differential_widen_scale = min(1.0f, filter_glossy);
 
-  kintegrator->filter_closures = 0;
+  kintegrator.filter_closures = 0;
   if (!use_direct_light) {
-    kintegrator->filter_closures |= FILTER_CLOSURE_DIRECT_LIGHT;
+    kintegrator.filter_closures |= FILTER_CLOSURE_DIRECT_LIGHT;
   }
   if (!use_indirect_light) {
-    kintegrator->min_bounce = 1;
-    kintegrator->max_bounce = 1;
+    kintegrator.min_bounce = 1;
+    kintegrator.max_bounce = 1;
   }
   if (!use_diffuse) {
-    kintegrator->filter_closures |= FILTER_CLOSURE_DIFFUSE;
+    kintegrator.filter_closures |= FILTER_CLOSURE_DIFFUSE;
   }
   if (!use_glossy) {
-    kintegrator->filter_closures |= FILTER_CLOSURE_GLOSSY;
+    kintegrator.filter_closures |= FILTER_CLOSURE_GLOSSY;
   }
   if (!use_transmission) {
-    kintegrator->filter_closures |= FILTER_CLOSURE_TRANSMISSION;
+    kintegrator.filter_closures |= FILTER_CLOSURE_TRANSMISSION;
   }
   if (!use_emission) {
-    kintegrator->filter_closures |= FILTER_CLOSURE_EMISSION;
+    kintegrator.filter_closures |= FILTER_CLOSURE_EMISSION;
   }
   if (scene.bake_manager->get_baking()) {
     /* Baking does not need to trace through transparency, we only want to bake
      * the object itself. */
-    kintegrator->filter_closures |= FILTER_CLOSURE_TRANSPARENT;
+    kintegrator.filter_closures |= FILTER_CLOSURE_TRANSPARENT;
   }
 
   const GuidingParams guiding_params = get_guiding_params(device);
-  kintegrator->use_guiding = guiding_params.use;
-  kintegrator->train_guiding = kintegrator->use_guiding;
-  kintegrator->use_surface_guiding = guiding_params.use_surface_guiding;
-  kintegrator->use_volume_guiding = guiding_params.use_volume_guiding;
-  kintegrator->surface_guiding_probability = surface_guiding_probability;
-  kintegrator->volume_guiding_probability = volume_guiding_probability;
-  kintegrator->use_guiding_direct_light = use_guiding_direct_light;
-  kintegrator->use_guiding_mis_weights = use_guiding_mis_weights;
-  kintegrator->guiding_distribution_type = guiding_params.type;
-  kintegrator->guiding_directional_sampling_type = guiding_params.sampling_type;
-  kintegrator->guiding_roughness_threshold = guiding_params.roughness_threshold;
+  kintegrator.use_guiding = guiding_params.use;
+  kintegrator.train_guiding = kintegrator.use_guiding;
+  kintegrator.use_surface_guiding = guiding_params.use_surface_guiding;
+  kintegrator.use_volume_guiding = guiding_params.use_volume_guiding;
+  kintegrator.surface_guiding_probability = surface_guiding_probability;
+  kintegrator.volume_guiding_probability = volume_guiding_probability;
+  kintegrator.use_guiding_direct_light = use_guiding_direct_light;
+  kintegrator.use_guiding_mis_weights = use_guiding_mis_weights;
+  kintegrator.guiding_distribution_type = guiding_params.type;
+  kintegrator.guiding_directional_sampling_type = guiding_params.sampling_type;
+  kintegrator.guiding_roughness_threshold = guiding_params.roughness_threshold;
 
-  kintegrator->sample_clamp_direct = (sample_clamp_direct == 0.0f) ? FLT_MAX :
-                                                                     sample_clamp_direct * 3.0f;
-  kintegrator->sample_clamp_indirect = (sample_clamp_indirect == 0.0f) ?
-                                           FLT_MAX :
-                                           sample_clamp_indirect * 3.0f;
+  kintegrator.sample_clamp_direct = (sample_clamp_direct == 0.0f) ? FLT_MAX :
+                                                                    sample_clamp_direct * 3.0f;
+  kintegrator.sample_clamp_indirect = (sample_clamp_indirect == 0.0f) ?
+                                          FLT_MAX :
+                                          sample_clamp_indirect * 3.0f;
 
   const int clamped_aa_samples = min(aa_samples, MAX_SAMPLES);
 
-  kintegrator->sampling_pattern = sampling_pattern;
-  kintegrator->scrambling_distance = scrambling_distance;
-  kintegrator->sobol_index_mask = reverse_integer_bits(next_power_of_two(clamped_aa_samples - 1) -
-                                                       1);
-  kintegrator->blue_noise_sequence_length = clamped_aa_samples;
-  if (kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_ROUND) {
+  kintegrator.sampling_pattern = sampling_pattern;
+  kintegrator.scrambling_distance = scrambling_distance;
+  kintegrator.sobol_index_mask = reverse_integer_bits(next_power_of_two(clamped_aa_samples - 1) -
+                                                      1);
+  kintegrator.blue_noise_sequence_length = clamped_aa_samples;
+  if (kintegrator.sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_ROUND) {
     if (!is_power_of_two(clamped_aa_samples)) {
-      kintegrator->blue_noise_sequence_length = next_power_of_two(clamped_aa_samples);
+      kintegrator.blue_noise_sequence_length = next_power_of_two(clamped_aa_samples);
     }
-    kintegrator->sampling_pattern = SAMPLING_PATTERN_BLUE_NOISE_PURE;
+    kintegrator.sampling_pattern = SAMPLING_PATTERN_BLUE_NOISE_PURE;
   }
-  if (kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST) {
-    kintegrator->blue_noise_sequence_length -= 1;
+  if (kintegrator.sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST) {
+    kintegrator.blue_noise_sequence_length -= 1;
   }
 
   /* Randomize the seed every frame when applying pixel jitter. */
   if (use_pixel_jitter) {
     if (use_custom_pixel_jitter_sample) {
-      kintegrator->seed = hash_uint2(seed, pixel_jitter_frame);
+      kintegrator.seed = hash_uint2(seed, pixel_jitter_frame);
     }
     else {
-      kintegrator->seed = hash_uint3(seed, pixel_jitter_state.a2, pixel_jitter_state.a3);
+      kintegrator.seed = hash_uint3(seed, pixel_jitter_state.a2, pixel_jitter_state.a3);
     }
   }
   /* The blue-noise sampler needs a randomized seed to scramble properly, providing e.g. 0 won't
    * work properly. Therefore, hash the seed in those cases. */
-  else if (kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST ||
-           kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_PURE)
+  else if (kintegrator.sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST ||
+           kintegrator.sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_PURE)
   {
-    kintegrator->seed = hash_uint(seed);
+    kintegrator.seed = hash_uint(seed);
   }
   else {
-    kintegrator->seed = seed;
+    kintegrator.seed = seed;
   }
 
   /* NOTE: The kintegrator->use_light_tree is assigned to the efficient value in the light manager,
    * and the synchronization code is expected to tag the light manager for update when the
    * `use_light_tree` is changed. */
-  if (light_sampling_threshold > 0.0f && !kintegrator->use_light_tree) {
-    kintegrator->light_inv_rr_threshold = scene.film->get_exposure() / light_sampling_threshold;
+  if (light_sampling_threshold > 0.0f && !kintegrator.use_light_tree) {
+    kintegrator.light_inv_rr_threshold = scene.film->get_exposure() / light_sampling_threshold;
   }
   else {
-    kintegrator->light_inv_rr_threshold = 0.0f;
+    kintegrator.light_inv_rr_threshold = 0.0f;
   }
 
   /* Build pre-tabulated Sobol samples if needed. */
   const int sequence_size = clamp(
       next_power_of_two(clamped_aa_samples - 1), MIN_TAB_SOBOL_SAMPLES, MAX_TAB_SOBOL_SAMPLES);
   const int table_size = sequence_size * NUM_TAB_SOBOL_PATTERNS * NUM_TAB_SOBOL_DIMENSIONS;
-  if (kintegrator->sampling_pattern == SAMPLING_PATTERN_TABULATED_SOBOL &&
+  if (kintegrator.sampling_pattern == SAMPLING_PATTERN_TABULATED_SOBOL &&
       dscene.sample_pattern_lut.size() != table_size)
   {
-    kintegrator->tabulated_sobol_sequence_size = sequence_size;
+    kintegrator.tabulated_sobol_sequence_size = sequence_size;
 
     if (dscene.sample_pattern_lut.size() != 0) {
       dscene.sample_pattern_lut.free();
@@ -387,20 +387,20 @@ void Integrator::device_update(const Device &device, DeviceScene &dscene, Scene 
   }
 
   scene_has_shadow_catcher_ = scene.has_shadow_catcher();
-  kintegrator->has_shadow_catcher = scene_has_shadow_catcher_;
+  kintegrator.has_shadow_catcher = scene_has_shadow_catcher_;
 
   if (use_pixel_jitter) {
     if (use_custom_pixel_jitter_sample) {
-      kintegrator->pixel_jitter = make_float2(custom_pixel_jitter_sample[0],
-                                              custom_pixel_jitter_sample[1]);
+      kintegrator.pixel_jitter = make_float2(custom_pixel_jitter_sample[0],
+                                             custom_pixel_jitter_sample[1]);
       ++pixel_jitter_frame;
     }
     else {
-      kintegrator->pixel_jitter = pixel_jitter_state.next();
+      kintegrator.pixel_jitter = pixel_jitter_state.next();
     }
   }
   else {
-    kintegrator->pixel_jitter = make_float2(FLT_MAX);
+    kintegrator.pixel_jitter = make_float2(FLT_MAX);
     pixel_jitter_state.reset();
   }
 

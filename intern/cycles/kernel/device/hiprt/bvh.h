@@ -60,7 +60,7 @@ ccl_device_inline void set_intersect_point(const hiprtHit &hit, ccl_private Inte
  */
 
 ccl_device_inline bool curve_custom_intersect(const hiprtRay &ray,
-                                              BVHPayload *payload,
+                                              BVHPayload &payload,
                                               hiprtHit &hit)
 
 {
@@ -75,16 +75,16 @@ ccl_device_inline bool curve_custom_intersect(const hiprtRay &ray,
   const KernelCurveSegment segment = kernel_data_fetch(curve_segments, hit.primID + prim_offset);
 
 #ifdef __SHADOW_LINKING__
-  if (intersection_skip_shadow_link(kg, payload->ray_self, object)) {
+  if (intersection_skip_shadow_link(kg, payload.ray_self, object)) {
     return false; /* Ignore hit - continue traversal. */
   }
 #endif
 
-  if (intersection_skip_self_shadow(payload->ray_self, object, segment.prim)) {
+  if (intersection_skip_self_shadow(payload.ray_self, object, segment.prim)) {
     return false;
   }
 
-  const float ray_time = payload->ray_time;
+  const float ray_time = payload.ray_time;
 
   Intersection isect;
   const bool b_hit = curve_intersect(kg,
@@ -107,7 +107,7 @@ ccl_device_inline bool curve_custom_intersect(const hiprtRay &ray,
 }
 
 ccl_device_inline bool motion_triangle_custom_intersect(const hiprtRay &ray,
-                                                        BVHPayload *payload,
+                                                        BVHPayload &payload,
                                                         hiprtHit &hit)
 {
   KernelGlobals kg = nullptr;
@@ -117,7 +117,7 @@ ccl_device_inline bool motion_triangle_custom_intersect(const hiprtRay &ray,
 
   const int prim = hit.primID + prim_offset;
 
-  if (intersection_skip_self_shadow(payload->ray_self, object, prim)) {
+  if (intersection_skip_self_shadow(payload.ray_self, object, prim)) {
     return false;
   }
 
@@ -128,8 +128,8 @@ ccl_device_inline bool motion_triangle_custom_intersect(const hiprtRay &ray,
                                                ray.direction,
                                                ray.minT,
                                                ray.maxT,
-                                               payload->ray_time,
-                                               payload->ray_visibility,
+                                               payload.ray_time,
+                                               payload.ray_visibility,
                                                object,
                                                prim,
                                                hit.instanceID);
@@ -144,32 +144,32 @@ ccl_device_inline bool motion_triangle_custom_intersect(const hiprtRay &ray,
 }
 
 ccl_device_inline bool motion_triangle_custom_local_intersect(const hiprtRay &ray,
-                                                              LocalPayload *payload,
+                                                              LocalPayload &payload,
                                                               hiprtHit &hit)
 {
 #ifdef __OBJECT_MOTION__
   KernelGlobals kg = nullptr;
 
-  const int object = payload->local_object;
+  const int object = payload.local_object;
 
   const int prim_offset = kernel_data_fetch(object_prim_offset, object);
   const int prim = hit.primID + prim_offset;
 
-  if (intersection_skip_self_local(payload->self, prim)) {
+  if (intersection_skip_self_local(payload.self, prim)) {
     return false;
   }
 
   return motion_triangle_intersect_local(kg,
-                                         payload->local_isect,
+                                         payload.local_isect,
                                          ray.origin,
                                          ray.direction,
-                                         payload->ray_time,
+                                         payload.ray_time,
                                          object,
                                          prim,
                                          ray.minT,
                                          ray.maxT,
-                                         payload->lcg_state,
-                                         payload->max_hits);
+                                         payload.lcg_state,
+                                         payload.max_hits);
 
 #else
   return false;
@@ -177,7 +177,7 @@ ccl_device_inline bool motion_triangle_custom_local_intersect(const hiprtRay &ra
 }
 
 ccl_device_inline bool motion_triangle_custom_volume_intersect(const hiprtRay &ray,
-                                                               BVHPayload *payload,
+                                                               BVHPayload &payload,
                                                                hiprtHit &hit)
 {
 #ifdef __OBJECT_MOTION__
@@ -188,7 +188,7 @@ ccl_device_inline bool motion_triangle_custom_volume_intersect(const hiprtRay &r
   const int prim = hit.primID + prim_offset;
 
   if (bvh_volume_anyhit_triangle_filter(
-          kg, object, prim, payload->ray_self, payload->ray_visibility))
+          kg, object, prim, payload.ray_self, payload.ray_visibility))
   {
     return false;
   }
@@ -200,8 +200,8 @@ ccl_device_inline bool motion_triangle_custom_volume_intersect(const hiprtRay &r
                                                ray.direction,
                                                ray.minT,
                                                ray.maxT,
-                                               payload->ray_time,
-                                               payload->ray_visibility,
+                                               payload.ray_time,
+                                               payload.ray_visibility,
                                                object,
                                                prim,
                                                hit.instanceID);
@@ -219,7 +219,7 @@ ccl_device_inline bool motion_triangle_custom_volume_intersect(const hiprtRay &r
 }
 
 ccl_device_inline bool point_custom_intersect(const hiprtRay &ray,
-                                              BVHPayload *payload,
+                                              BVHPayload &payload,
                                               hiprtHit &hit)
 {
 #if defined(__POINTCLOUD__)
@@ -233,12 +233,12 @@ ccl_device_inline bool point_custom_intersect(const hiprtRay &ray,
   const int primitive_type = kernel_data_fetch(objects, object).primitive_type;
 
 #  ifdef __SHADOW_LINKING__
-  if (intersection_skip_shadow_link(kg, payload->ray_self, object)) {
+  if (intersection_skip_shadow_link(kg, payload.ray_self, object)) {
     return false; /* Ignore hit - continue traversal */
   }
 #  endif
 
-  if (intersection_skip_self_shadow(payload->ray_self, object, prim)) {
+  if (intersection_skip_self_shadow(payload.ray_self, object, prim)) {
     return false;
   }
 
@@ -251,7 +251,7 @@ ccl_device_inline bool point_custom_intersect(const hiprtRay &ray,
                                                ray.maxT,
                                                object,
                                                prim,
-                                               payload->ray_time,
+                                               payload.ray_time,
                                                primitive_type);
 
   if (b_hit) {
@@ -271,7 +271,7 @@ ccl_device_inline bool point_custom_intersect(const hiprtRay &ray,
  */
 
 ccl_device_inline bool closest_intersection_filter(const hiprtRay &ray,
-                                                   BVHPayload *payload,
+                                                   BVHPayload &payload,
                                                    const hiprtHit &hit)
 {
   KernelGlobals kg = nullptr;
@@ -281,12 +281,12 @@ ccl_device_inline bool closest_intersection_filter(const hiprtRay &ray,
   const int prim = hit.primID + prim_offset;
 
 #ifdef __SHADOW_LINKING__
-  if (intersection_skip_shadow_link(kg, payload->ray_self, object_id)) {
+  if (intersection_skip_shadow_link(kg, payload.ray_self, object_id)) {
     return true; /* Ignore hit - continue traversal. */
   }
 #endif
 
-  if (intersection_skip_self_shadow(payload->ray_self, object_id, prim)) {
+  if (intersection_skip_self_shadow(payload.ray_self, object_id, prim)) {
     return true; /* Ignore hit - continue traversal. */
   }
 
@@ -294,7 +294,7 @@ ccl_device_inline bool closest_intersection_filter(const hiprtRay &ray,
 }
 
 ccl_device_inline bool shadow_intersection_filter(const hiprtRay &ray,
-                                                  BVHShadowAllPayload *payload,
+                                                  BVHShadowAllPayload &payload,
                                                   const hiprtHit &hit)
 
 {
@@ -302,11 +302,11 @@ ccl_device_inline bool shadow_intersection_filter(const hiprtRay &ray,
   Intersection isect;
   set_intersect_point(hit, &isect);
   return bvh_shadow_all_anyhit_filter<ISECT_TEST_ALL, PRIMITIVE_ALL & ~PRIMITIVE_CURVE>(
-      kg, payload->state, *payload, payload->ray_self, payload->ray_visibility, isect);
+      kg, payload.state, payload, payload.ray_self, payload.ray_visibility, isect);
 }
 
 ccl_device_inline bool shadow_intersection_filter_curve(const hiprtRay &ray,
-                                                        BVHShadowAllPayload *payload,
+                                                        BVHShadowAllPayload &payload,
                                                         const hiprtHit &hit)
 
 {
@@ -314,18 +314,18 @@ ccl_device_inline bool shadow_intersection_filter_curve(const hiprtRay &ray,
   Intersection isect;
   set_intersect_point(hit, &isect);
   return bvh_shadow_all_anyhit_filter<ISECT_TEST_ALL, PRIMITIVE_CURVE>(
-      kg, payload->state, *payload, payload->ray_self, payload->ray_visibility, isect);
+      kg, payload.state, payload, payload.ray_self, payload.ray_visibility, isect);
 }
 
 ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
-                                                 LocalPayload *payload,
+                                                 LocalPayload &payload,
                                                  const hiprtHit &hit)
 {
 #ifdef __BVH_LOCAL__
   KernelGlobals kg = nullptr;
 
-  const int object_id = payload->local_object;
-  const uint max_hits = payload->max_hits;
+  const int object_id = payload.local_object;
+  const uint max_hits = payload.max_hits;
 
   /* Triangle primitive uses hardware intersection, other primitives do custom intersection
    * which does reservoir sampling for intersections. For the custom primitives only check
@@ -342,7 +342,7 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
   const int prim_offset = kernel_data_fetch(object_prim_offset, object_id);
   const int prim = hit.primID + prim_offset;
 #  ifndef __RAY_OFFSET__
-  if (intersection_skip_self_local(payload->self, prim)) {
+  if (intersection_skip_self_local(payload.self, prim)) {
     return true; /* Continue search. */
   }
 #  endif
@@ -352,12 +352,12 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
   }
 
   const int hit_index = local_intersect_get_record_index(
-      payload->local_isect, hit.t, payload->lcg_state, max_hits);
+      payload.local_isect, hit.t, payload.lcg_state, max_hits);
   if (hit_index == -1) {
     return true; /* Continue search. */
   }
 
-  Intersection *isect = &payload->local_isect->hits[hit_index];
+  Intersection *isect = &payload.local_isect->hits[hit_index];
   isect->t = hit.t;
   isect->u = hit.uv.x;
   isect->v = hit.uv.y;
@@ -365,7 +365,7 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
   isect->object = object_id;
   isect->type = primitive_type;
 
-  payload->local_isect->Ng[hit_index] = hit.normal;
+  payload.local_isect->Ng[hit_index] = hit.normal;
 
   return true;
 #else
@@ -374,7 +374,7 @@ ccl_device_inline bool local_intersection_filter(const hiprtRay &ray,
 }
 
 ccl_device_inline bool volume_triangle_intersection_filter(const hiprtRay &ray,
-                                                           BVHPayload *payload,
+                                                           BVHPayload &payload,
                                                            const hiprtHit &hit)
 {
   KernelGlobals kg = nullptr;
@@ -384,7 +384,7 @@ ccl_device_inline bool volume_triangle_intersection_filter(const hiprtRay &ray,
   const int prim = hit.primID + prim_offset;
 
   if (bvh_volume_anyhit_triangle_filter(
-          kg, object, prim, payload->ray_self, payload->ray_visibility))
+          kg, object, prim, payload.ray_self, payload.ray_visibility))
   {
     return true;
   }
@@ -403,17 +403,17 @@ HIPRT_DEVICE bool intersectFunc(const uint geom_type,
   switch (index) {
     case Curve_Intersect_Function:
     case Curve_Intersect_Shadow:
-      return curve_custom_intersect(ray, (BVHPayload *)payload, hit);
+      return curve_custom_intersect(ray, *(BVHPayload *)payload, hit);
     case Motion_Triangle_Intersect_Function:
     case Motion_Triangle_Intersect_Shadow:
-      return motion_triangle_custom_intersect(ray, (BVHPayload *)payload, hit);
+      return motion_triangle_custom_intersect(ray, *(BVHPayload *)payload, hit);
     case Motion_Triangle_Intersect_Local:
-      return motion_triangle_custom_local_intersect(ray, (LocalPayload *)payload, hit);
+      return motion_triangle_custom_local_intersect(ray, *(LocalPayload *)payload, hit);
     case Motion_Triangle_Intersect_Volume:
-      return motion_triangle_custom_volume_intersect(ray, (BVHPayload *)payload, hit);
+      return motion_triangle_custom_volume_intersect(ray, *(BVHPayload *)payload, hit);
     case Point_Intersect_Function:
     case Point_Intersect_Shadow:
-      return point_custom_intersect(ray, (BVHPayload *)payload, hit);
+      return point_custom_intersect(ray, *(BVHPayload *)payload, hit);
     default:
       break;
   }
@@ -430,18 +430,18 @@ HIPRT_DEVICE bool filterFunc(const uint geom_type,
   const uint index = tableHeader.numGeomTypes * ray_type + geom_type;
   switch (index) {
     case Triangle_Filter_Closest:
-      return closest_intersection_filter(ray, (BVHPayload *)payload, hit);
+      return closest_intersection_filter(ray, *(BVHPayload *)payload, hit);
     case Curve_Filter_Shadow:
-      return shadow_intersection_filter_curve(ray, (BVHShadowAllPayload *)payload, hit);
+      return shadow_intersection_filter_curve(ray, *(BVHShadowAllPayload *)payload, hit);
     case Triangle_Filter_Shadow:
     case Motion_Triangle_Filter_Shadow:
     case Point_Filter_Shadow:
-      return shadow_intersection_filter(ray, (BVHShadowAllPayload *)payload, hit);
+      return shadow_intersection_filter(ray, *(BVHShadowAllPayload *)payload, hit);
     case Triangle_Filter_Local:
     case Motion_Triangle_Filter_Local:
-      return local_intersection_filter(ray, (LocalPayload *)payload, hit);
+      return local_intersection_filter(ray, *(LocalPayload *)payload, hit);
     case Triangle_Filter_Volume:
-      return volume_triangle_intersection_filter(ray, (BVHPayload *)payload, hit);
+      return volume_triangle_intersection_filter(ray, *(BVHPayload *)payload, hit);
     case Motion_Triangle_Filter_Volume:
       /* Motion triangle volume filtering is done in the custom intersection function. */
       return false;

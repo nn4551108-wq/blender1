@@ -81,7 +81,7 @@ ccl_device bool svm_raycast(KernelGlobals kg,
     }
   }
 
-  shader_setup_from_ray(kg, &hit_sd, &ray, &isect);
+  shader_setup_from_ray(kg, hit_sd, ray, isect);
 
   return true;
 }

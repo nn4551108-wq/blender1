@@ -21,7 +21,7 @@ ccl_device_inline Spectrum integrate_camera_sample(KernelGlobals kg,
                                                    const int x,
                                                    const int y,
                                                    const uint rng_pixel,
-                                                   ccl_private Ray &ray,
+                                                   ccl_private Ray *ray,
                                                    ccl_private int &r_cache_miss)
 {
   /* Filter sampling. */
@@ -95,7 +95,7 @@ ccl_device bool integrator_init_from_camera(KernelGlobals kg,
   /* Generate camera ray. */
   Ray ray;
   int cache_miss = 0;
-  Spectrum T = integrate_camera_sample(kg, sample, x, y, rng_pixel, ray, cache_miss);
+  Spectrum T = integrate_camera_sample(kg, sample, x, y, rng_pixel, &ray, cache_miss);
   if (cache_miss) {
     if (tile != nullptr) {
       integrator_path_init(state, DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA);

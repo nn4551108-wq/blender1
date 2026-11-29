@@ -62,58 +62,58 @@ void Background::device_update(const Device &device, DeviceScene &dscene, Scene 
   const Shader *bg_shader = get_shader(scene);
 
   /* set shader index and transparent option */
-  KernelBackground *kbackground = &dscene.data.background;
+  KernelBackground &kbackground = dscene.data.background;
 
-  kbackground->transparent = transparent;
-  kbackground->surface_shader = scene.shader_manager->get_shader_id(*bg_shader);
+  kbackground.transparent = transparent;
+  kbackground.surface_shader = scene.shader_manager->get_shader_id(*bg_shader);
 
   if (transparent && transparent_glass) {
     /* Square twice, once for principled BSDF convention, and once for
      * faster comparison in kernel with anisotropic roughness. */
-    kbackground->transparent_roughness_squared_threshold = sqr(
+    kbackground.transparent_roughness_squared_threshold = sqr(
         sqr(transparent_roughness_threshold));
   }
   else {
-    kbackground->transparent_roughness_squared_threshold = -1.0f;
+    kbackground.transparent_roughness_squared_threshold = -1.0f;
   }
 
   if (bg_shader->has_volume) {
-    kbackground->volume_shader = kbackground->surface_shader;
+    kbackground.volume_shader = kbackground.surface_shader;
   }
   else {
-    kbackground->volume_shader = SHADER_NONE;
+    kbackground.volume_shader = SHADER_NONE;
   }
 
   /* No background node, make world shader invisible to all rays, to skip evaluation in kernel. */
   if (bg_shader->graph->nodes.size() <= 1) {
-    kbackground->surface_shader |= SHADER_EXCLUDE_ANY;
+    kbackground.surface_shader |= SHADER_EXCLUDE_ANY;
   }
   /* Background present, check visibilities */
   else {
     if (!(visibility & PATH_RAY_VISIBILITY_DIFFUSE)) {
-      kbackground->surface_shader |= SHADER_EXCLUDE_DIFFUSE;
+      kbackground.surface_shader |= SHADER_EXCLUDE_DIFFUSE;
     }
     if (!(visibility & PATH_RAY_VISIBILITY_GLOSSY)) {
-      kbackground->surface_shader |= SHADER_EXCLUDE_GLOSSY;
+      kbackground.surface_shader |= SHADER_EXCLUDE_GLOSSY;
     }
     if (!(visibility & PATH_RAY_VISIBILITY_TRANSMIT)) {
-      kbackground->surface_shader |= SHADER_EXCLUDE_TRANSMIT;
+      kbackground.surface_shader |= SHADER_EXCLUDE_TRANSMIT;
     }
     if (!(visibility & PATH_RAY_VISIBILITY_VOLUME_SCATTER)) {
-      kbackground->surface_shader |= SHADER_EXCLUDE_SCATTER;
+      kbackground.surface_shader |= SHADER_EXCLUDE_SCATTER;
     }
     if (!(visibility & PATH_RAY_VISIBILITY_CAMERA)) {
-      kbackground->surface_shader |= SHADER_EXCLUDE_CAMERA;
+      kbackground.surface_shader |= SHADER_EXCLUDE_CAMERA;
     }
   }
 
   /* Light group. */
   auto it = scene.lightgroups.find(lightgroup);
   if (it != scene.lightgroups.end()) {
-    kbackground->lightgroup = it->second;
+    kbackground.lightgroup = it->second;
   }
   else {
-    kbackground->lightgroup = LIGHTGROUP_NONE;
+    kbackground.lightgroup = LIGHTGROUP_NONE;
   }
 
   clear_modified();

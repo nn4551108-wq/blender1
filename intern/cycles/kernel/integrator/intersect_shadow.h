@@ -94,10 +94,10 @@ ccl_device_inline void sort_shadow_intersections(IntegratorShadowState state, ui
       {
         struct Intersection tmp_j ccl_optional_struct_init;
         struct Intersection tmp_j_1 ccl_optional_struct_init;
-        integrator_state_read_shadow_isect(state, &tmp_j, j);
-        integrator_state_read_shadow_isect(state, &tmp_j_1, j + 1);
-        integrator_state_write_shadow_isect(state, &tmp_j_1, j);
-        integrator_state_write_shadow_isect(state, &tmp_j, j + 1);
+        integrator_state_read_shadow_isect(state, tmp_j, j);
+        integrator_state_read_shadow_isect(state, tmp_j_1, j + 1);
+        integrator_state_write_shadow_isect(state, tmp_j_1, j);
+        integrator_state_write_shadow_isect(state, tmp_j, j + 1);
         swapped = true;
       }
     }

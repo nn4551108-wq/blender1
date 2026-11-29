@@ -184,7 +184,7 @@ ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
 #ifdef __OBJECT_MOTION__
   if (sd.object_flag & SD_OBJECT_MOTION) {
     if (sd.object != OBJECT_NONE) {
-      N = safe_normalize(transform_direction_transposed_auto(sd.ob_tfm_motion, N));
+      N = safe_normalize(transform_direction_transposed_auto(&sd.ob_tfm_motion, N));
     }
     return;
   }
@@ -192,7 +192,7 @@ ccl_device_inline void object_inverse_normal_transform(KernelGlobals kg,
 
   if (sd.object != OBJECT_NONE) {
     const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_TRANSFORM);
-    N = safe_normalize(transform_direction_transposed(tfm, N));
+    N = safe_normalize(transform_direction_transposed(&tfm, N));
   }
 }
 
@@ -204,14 +204,14 @@ ccl_device_inline void object_normal_transform(KernelGlobals kg,
 {
 #ifdef __OBJECT_MOTION__
   if (sd.object_flag & SD_OBJECT_MOTION) {
-    N = normalize(transform_direction_transposed_auto(sd.ob_itfm_motion, N));
+    N = normalize(transform_direction_transposed_auto(&sd.ob_itfm_motion, N));
     return;
   }
 #endif
 
   if (sd.object != OBJECT_NONE) {
     const Transform tfm = object_fetch_transform(kg, sd.object, OBJECT_INVERSE_TRANSFORM);
-    N = normalize(transform_direction_transposed(tfm, N));
+    N = normalize(transform_direction_transposed(&tfm, N));
   }
 }
 
@@ -503,14 +503,14 @@ ccl_device_inline void bvh_instance_motion_push(KernelGlobals kg,
 
 /* Transform ray to exit static object in BVH. */
 
-ccl_device_inline void bvh_instance_pop(const ccl_private Ray *ray,
-                                        ccl_private float3 *P,
-                                        ccl_private float3 *dir,
-                                        ccl_private float3 *idir)
+ccl_device_inline void bvh_instance_pop(const ccl_private Ray &ray,
+                                        ccl_private float3 &P,
+                                        ccl_private float3 &dir,
+                                        ccl_private float3 &idir)
 {
-  *P = ray->P;
-  *dir = bvh_clamp_direction(ray->D);
-  *idir = bvh_inverse_direction(*dir);
+  P = ray.P;
+  dir = bvh_clamp_direction(ray.D);
+  idir = bvh_inverse_direction(dir);
 }
 
 CCL_NAMESPACE_END

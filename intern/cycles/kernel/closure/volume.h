@@ -36,13 +36,13 @@ ccl_device Spectrum volume_phase_eval(const ccl_private ShaderData &sd,
 {
   switch (svc.type) {
     case CLOSURE_VOLUME_FOURNIER_FORAND_ID:
-      return volume_fournier_forand_eval(sd, &svc, wo, pdf);
+      return volume_fournier_forand_eval(sd, svc, wo, pdf);
     case CLOSURE_VOLUME_RAYLEIGH_ID:
       return volume_rayleigh_eval(sd, wo, pdf);
     case CLOSURE_VOLUME_DRAINE_ID:
-      return volume_draine_eval(sd, &svc, wo, pdf);
+      return volume_draine_eval(sd, svc, wo, pdf);
     case CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID:
-      return volume_henyey_greenstein_eval(sd, &svc, wo, pdf);
+      return volume_henyey_greenstein_eval(sd, svc, wo, pdf);
     default:
       kernel_assert(false);
       pdf = 0.0f;
@@ -59,13 +59,13 @@ ccl_device int volume_phase_sample(const ccl_private ShaderData &sd,
 {
   switch (svc.type) {
     case CLOSURE_VOLUME_FOURNIER_FORAND_ID:
-      return volume_fournier_forand_sample(sd, &svc, rand, eval, wo, pdf);
+      return volume_fournier_forand_sample(sd, svc, rand, eval, wo, pdf);
     case CLOSURE_VOLUME_RAYLEIGH_ID:
       return volume_rayleigh_sample(sd, rand, eval, wo, pdf);
     case CLOSURE_VOLUME_DRAINE_ID:
-      return volume_draine_sample(sd, &svc, rand, eval, wo, pdf);
+      return volume_draine_sample(sd, svc, rand, eval, wo, pdf);
     case CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID:
-      return volume_henyey_greenstein_sample(sd, &svc, rand, eval, wo, pdf);
+      return volume_henyey_greenstein_sample(sd, svc, rand, eval, wo, pdf);
     default:
       kernel_assert(false);
       pdf = 0.0f;
@@ -90,21 +90,21 @@ ccl_device bool volume_phase_equal(const ccl_private ShaderClosure &c1,
   }
   switch (c1.type) {
     case CLOSURE_VOLUME_FOURNIER_FORAND_ID: {
-      ccl_private const FournierForandVolume *v1 = (ccl_private FournierForandVolume *)&c1;
-      ccl_private const FournierForandVolume *v2 = (ccl_private FournierForandVolume *)&c2;
-      return v1->c1 == v2->c1 && v1->c2 == v2->c2 && v1->c3 == v2->c3;
+      ccl_private const FournierForandVolume &v1 = (ccl_private FournierForandVolume &)c1;
+      ccl_private const FournierForandVolume &v2 = (ccl_private FournierForandVolume &)c2;
+      return v1.c1 == v2.c1 && v1.c2 == v2.c2 && v1.c3 == v2.c3;
     }
     case CLOSURE_VOLUME_RAYLEIGH_ID:
       return true;
     case CLOSURE_VOLUME_DRAINE_ID: {
-      ccl_private const DraineVolume *v1 = (ccl_private DraineVolume *)&c1;
-      ccl_private const DraineVolume *v2 = (ccl_private DraineVolume *)&c2;
-      return v1->g == v2->g && v1->alpha == v2->alpha;
+      ccl_private const DraineVolume &v1 = (ccl_private DraineVolume &)c1;
+      ccl_private const DraineVolume &v2 = (ccl_private DraineVolume &)c2;
+      return v1.g == v2.g && v1.alpha == v2.alpha;
     }
     case CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID: {
-      ccl_private const HenyeyGreensteinVolume *v1 = (ccl_private HenyeyGreensteinVolume *)&c1;
-      ccl_private const HenyeyGreensteinVolume *v2 = (ccl_private HenyeyGreensteinVolume *)&c2;
-      return v1->g == v2->g;
+      ccl_private const HenyeyGreensteinVolume &v1 = (ccl_private HenyeyGreensteinVolume &)c1;
+      ccl_private const HenyeyGreensteinVolume &v2 = (ccl_private HenyeyGreensteinVolume &)c2;
+      return v1.g == v2.g;
     }
     default:
       return false;

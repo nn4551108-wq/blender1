@@ -22,8 +22,8 @@
  */
 
 ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                                     const ccl_private Ray *ray,
-                                                     ccl_private Intersection *isect,
+                                                     const ccl_private Ray &ray,
+                                                     ccl_private Intersection &isect,
                                                      const uint visibility)
 {
   /* todo:
@@ -42,17 +42,17 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
   int node_addr = kernel_data.bvh.root;
 
   /* ray parameters in registers */
-  float3 P = ray->P;
-  float3 dir = bvh_clamp_direction(ray->D);
+  float3 P = ray.P;
+  float3 dir = bvh_clamp_direction(ray.D);
   float3 idir = bvh_inverse_direction(dir);
-  const float tmin = ray->tmin;
+  const float tmin = ray.tmin;
   int object = OBJECT_NONE;
 
-  isect->t = ray->tmax;
-  isect->u = 0.0f;
-  isect->v = 0.0f;
-  isect->prim = PRIM_NONE;
-  isect->object = OBJECT_NONE;
+  isect.t = ray.tmax;
+  isect.u = 0.0f;
+  isect.v = 0.0f;
+  isect.prim = PRIM_NONE;
+  isect.object = OBJECT_NONE;
 
   /* traversal loop */
   do {
@@ -71,7 +71,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
 #endif
                                          idir,
                                          tmin,
-                                         isect->t,
+                                         isect.t,
                                          node_addr,
                                          visibility,
                                          dist);
@@ -126,12 +126,12 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
                                         kernel_data_fetch(prim_object, prim_addr) :
                                         object;
             const int prim = kernel_data_fetch(prim_index, prim_addr);
-            if (intersection_skip_self_shadow(ray->self, prim_object, prim)) {
+            if (intersection_skip_self_shadow(ray.self, prim_object, prim)) {
               continue;
             }
 
 #ifdef __SHADOW_LINKING__
-            if (intersection_skip_shadow_link(kg, ray->self, prim_object)) {
+            if (intersection_skip_shadow_link(kg, ray.self, prim_object)) {
               continue;
             }
 #endif
@@ -143,7 +143,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
                                        P,
                                        dir,
                                        tmin,
-                                       isect->t,
+                                       isect.t,
                                        visibility,
                                        prim_object,
                                        prim,
@@ -159,12 +159,12 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
 #if BVH_FEATURE(BVH_MOTION)
               case PRIMITIVE_MOTION_TRIANGLE: {
                 if (motion_triangle_intersect(kg,
-                                              isect,
+                                              &isect,
                                               P,
                                               dir,
                                               tmin,
-                                              isect->t,
-                                              ray->time,
+                                              isect.t,
+                                              ray.time,
                                               visibility,
                                               prim_object,
                                               prim,
@@ -186,14 +186,14 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
               case PRIMITIVE_MOTION_CURVE_THICK_LINEAR: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     break;
                   }
                 }
 
                 const int curve_type = kernel_data_fetch(prim_type, prim_addr);
                 const bool hit = curve_intersect(
-                    kg, isect, P, dir, tmin, isect->t, prim_object, prim, ray->time, curve_type);
+                    kg, &isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, curve_type);
                 if (hit) {
                   /* shadow ray early termination */
                   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE)
@@ -208,14 +208,14 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
               case PRIMITIVE_MOTION_POINT: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     break;
                   }
                 }
 
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 const bool hit = point_intersect(
-                    kg, *isect, P, dir, tmin, isect->t, prim_object, prim, ray->time, point_type);
+                    kg, isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, point_type);
                 if (hit) {
                   /* shadow ray early termination */
                   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE)
@@ -229,14 +229,14 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
               case PRIMITIVE_MOTION_GSPLAT: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
                   const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
-                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                  if (ray.time < prim_time.x || ray.time > prim_time.y) {
                     break;
                   }
                 }
 
                 const int point_type = kernel_data_fetch(prim_type, prim_addr);
                 const bool hit = gsplat_intersect(
-                    kg, isect, P, dir, tmin, isect->t, prim_object, prim, ray->time, point_type);
+                    kg, &isect, P, dir, tmin, isect.t, prim_object, prim, ray.time, point_type);
                 if (hit) {
                   /* shadow ray early termination */
                   if (visibility & PATH_RAY_VISIBILITY_SHADOW_OPAQUE)
@@ -254,9 +254,9 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
           object = kernel_data_fetch(prim_object, -prim_addr - 1);
 
 #if BVH_FEATURE(BVH_MOTION)
-          bvh_instance_motion_push(kg, object, ray, &P, &dir, &idir);
+          bvh_instance_motion_push(kg, object, &ray, &P, &dir, &idir);
 #else
-          bvh_instance_push(kg, object, ray, &P, &dir, &idir);
+          bvh_instance_push(kg, object, &ray, &P, &dir, &idir);
 #endif
 
           ++stack_ptr;
@@ -272,7 +272,7 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
       kernel_assert(object != OBJECT_NONE);
 
       /* instance pop */
-      bvh_instance_pop(ray, &P, &dir, &idir);
+      bvh_instance_pop(ray, P, dir, idir);
 
       object = OBJECT_NONE;
       node_addr = traversal_stack[stack_ptr];
@@ -280,12 +280,12 @@ ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
     }
   } while (node_addr != ENTRYPOINT_SENTINEL);
 
-  return (isect->prim != PRIM_NONE);
+  return (isect.prim != PRIM_NONE);
 }
 
 ccl_device_inline bool BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ray,
-                                         ccl_private Intersection *isect,
+                                         const ccl_private Ray &ray,
+                                         ccl_private Intersection &isect,
                                          const uint visibility)
 {
   return BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, isect, visibility);

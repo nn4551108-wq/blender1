@@ -81,10 +81,10 @@ ccl_device_inline bool is_triangle(const ccl_global KernelLightTreeEmitter &kemi
   return !is_light(&kemitter) && kemitter.object_id != OBJECT_NONE;
 }
 
-ccl_device_inline bool is_leaf(const ccl_global KernelLightTreeNode &knode)
+ccl_device_inline bool is_leaf(const ccl_global KernelLightTreeNode *knode)
 {
   /* The distant node is also considered o leaf node. */
-  return knode.type >= LIGHT_TREE_LEAF;
+  return knode->type >= LIGHT_TREE_LEAF;
 }
 
 template<bool in_volume_segment>
@@ -114,7 +114,7 @@ ccl_device void light_tree_to_local_space(KernelGlobals kg,
     else if (!is_zero(N_or_D)) {
       /* Transform normal. */
       const Transform tfm = object_fetch_transform(kg, object_id, OBJECT_TRANSFORM);
-      N_or_D = normalize(transform_direction_transposed(tfm, N_or_D));
+      N_or_D = normalize(transform_direction_transposed(&tfm, N_or_D));
     }
   }
 }
@@ -305,18 +305,18 @@ ccl_device void light_tree_node_importance(const float3 P,
                                            const float3 N_or_D,
                                            const float t,
                                            const bool has_transmission,
-                                           const ccl_global KernelLightTreeNode &knode,
+                                           const ccl_global KernelLightTreeNode *knode,
                                            ccl_private float &max_importance,
                                            ccl_private float &min_importance)
 {
-  const KernelBoundingCone bcone = knode.bcone;
-  const KernelBoundingBox bbox = knode.bbox;
+  const KernelBoundingCone bcone = knode->bcone;
+  const KernelBoundingBox bbox = knode->bbox;
 
   float3 point_to_centroid;
   float cos_theta_u;
   float distance;
   float theta_d;
-  if (knode.type == LIGHT_TREE_DISTANT) {
+  if (knode->type == LIGHT_TREE_DISTANT) {
     point_to_centroid = -bcone.axis;
     cos_theta_u = fast_cosf(bcone.theta_o + bcone.theta_e);
     distance = 1.0f;
@@ -387,7 +387,7 @@ ccl_device void light_tree_node_importance(const float3 P,
                                            bcone,
                                            distance,
                                            distance,
-                                           knode.energy,
+                                           knode->energy,
                                            theta_d,
                                            max_importance,
                                            min_importance);
@@ -414,7 +414,7 @@ ccl_device void light_tree_emitter_importance(KernelGlobals kg,
                                                                      kemitter->mesh.node_id);
 
     light_tree_node_importance<in_volume_segment>(
-        P, N_or_D, t, has_transmission, *knode, max_importance, min_importance);
+        P, N_or_D, t, has_transmission, knode, max_importance, min_importance);
     return;
   }
 
@@ -542,7 +542,7 @@ ccl_device void light_tree_child_importance(KernelGlobals kg,
   }
   else if (knode->num_emitters != 0) {
     light_tree_node_importance<in_volume_segment>(
-        P, N_or_D, t, has_transmission, *knode, max_importance, min_importance);
+        P, N_or_D, t, has_transmission, knode, max_importance, min_importance);
   }
 }
 
@@ -765,7 +765,7 @@ ccl_device bool light_tree_sample(KernelGlobals kg,
   while (true) {
     const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
 
-    if (is_leaf(*knode)) {
+    if (is_leaf(knode)) {
       /* At a leaf node, we pick an emitter. */
       selected_emitter = light_tree_cluster_select_emitter<in_volume_segment>(
           kg, rand_selection, local_P, N_or_D, t, has_transmission, node_index, pdf_selection);
@@ -855,7 +855,7 @@ ccl_device float light_tree_pdf(KernelGlobals kg,
   while (true) {
     const ccl_global KernelLightTreeNode *knode = &kernel_data_fetch(light_tree_nodes, node_index);
 
-    if (is_leaf(*knode)) {
+    if (is_leaf(knode)) {
       /* Iterate through leaf node to find the probability of sampling the target emitter. */
       float target_max_importance = 0.0f;
       float target_min_importance = 0.0f;

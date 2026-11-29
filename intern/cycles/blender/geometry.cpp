@@ -214,24 +214,24 @@ Geometry &BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
     progress.set_sync_status("Synchronizing object", BKE_id_name(b_ob_info.real_object->id));
 
     if (geom->is_light()) {
-      Light *light = static_cast<Light *>(geom);
-      sync_light(b_ob_info, *light);
+      Light &light = *static_cast<Light *>(geom);
+      sync_light(b_ob_info, light);
     }
     else if (geom_type == Geometry::HAIR) {
-      Hair *hair = static_cast<Hair *>(geom);
-      sync_hair(b_ob_info, *hair);
+      Hair &hair = *static_cast<Hair *>(geom);
+      sync_hair(b_ob_info, hair);
     }
     else if (geom_type == Geometry::VOLUME) {
-      Volume *volume = static_cast<Volume *>(geom);
-      sync_volume(b_ob_info, *volume);
+      Volume &volume = *static_cast<Volume *>(geom);
+      sync_volume(b_ob_info, volume);
     }
     else if (geom_type == Geometry::POINTCLOUD) {
       PointCloud *pointcloud = static_cast<PointCloud *>(geom);
       sync_pointcloud(pointcloud, b_ob_info);
     }
     else {
-      Mesh *mesh = static_cast<Mesh *>(geom);
-      sync_mesh(b_ob_info, *mesh);
+      Mesh &mesh = *static_cast<Mesh *>(geom);
+      sync_mesh(b_ob_info, mesh);
     }
   };
 

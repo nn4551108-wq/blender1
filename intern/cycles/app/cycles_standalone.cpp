@@ -157,9 +157,9 @@ static void session_init()
   scene_init();
 
   /* add pass for output. */
-  Pass *pass = options.scene->create_node<Pass>();
-  pass->set_name(ustring(options.output_pass.c_str()));
-  pass->set_type(PASS_COMBINED);
+  Pass &pass = *options.scene->create_node<Pass>();
+  pass.set_name(ustring(options.output_pass.c_str()));
+  pass.set_type(PASS_COMBINED);
 
   options.session->reset(options.session_params, session_buffer_params());
   options.session->start();

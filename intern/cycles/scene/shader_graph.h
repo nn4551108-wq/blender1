@@ -150,7 +150,7 @@ class ShaderNode : public Node {
   void create_inputs_outputs(const NodeType &type);
 
   /** Socket by name, which must exist. */
-  ShaderInput &input(const char *name);
+  ShaderInput *input(const char *name);
   ShaderOutput &output(const char *name);
   ShaderInput &input(ustring name);
   ShaderOutput &output(ustring name);
@@ -356,7 +356,7 @@ class ShaderGraph : public NodeOwner {
   ShaderGraph();
   ~ShaderGraph() override;
 
-  OutputNode &output();
+  OutputNode *output();
 
   void connect(ShaderOutput *from, ShaderInput *to);
   void disconnect(ShaderOutput *from);
@@ -394,13 +394,13 @@ class ShaderGraph : public NodeOwner {
   }
 
   /* Create node from node type and add it to the shader graph. */
-  ShaderNode &create_node(const NodeType &node_type)
+  ShaderNode *create_node(const NodeType &node_type)
   {
     unique_ptr<Node> node = node_type.create(node_type);
     unique_ptr<ShaderNode> shader_node(static_cast<ShaderNode *>(node.release()));
     ShaderNode *shader_node_ptr = shader_node.get();
     this->add_node(std::move(shader_node));
-    return *shader_node_ptr;
+    return shader_node_ptr;
   }
 
  protected:

@@ -134,11 +134,11 @@ ShaderOutput *ShaderNode::find_output(ustring name)
   return nullptr;
 }
 
-ShaderInput &ShaderNode::input(const char *name)
+ShaderInput *ShaderNode::input(const char *name)
 {
   ShaderInput *socket = find_input(name);
   assert(socket);
-  return *socket;
+  return socket;
 }
 
 ShaderInput &ShaderNode::input(ustring name)
@@ -266,9 +266,9 @@ void ShaderGraph::add_node(unique_ptr<ShaderNode> &&node)
   nodes.push_back(std::move(node));
 }
 
-OutputNode &ShaderGraph::output()
+OutputNode *ShaderGraph::output()
 {
-  return *static_cast<OutputNode *>(nodes[0]);
+  return static_cast<OutputNode *>(nodes[0]);
 }
 
 void ShaderGraph::connect(ShaderOutput *from, ShaderInput *to)
@@ -295,17 +295,17 @@ void ShaderGraph::connect(ShaderOutput *from, ShaderInput *to)
     ShaderInput *convert_in;
 
     if (to->type() == SocketType::CLOSURE) {
-      EmissionNode *emission = create_node<EmissionNode>();
-      emission->from_auto_conversion = true;
-      emission->set_color(one_float3());
-      emission->set_strength(1.0f);
-      convert = emission;
+      EmissionNode &emission = *create_node<EmissionNode>();
+      emission.from_auto_conversion = true;
+      emission.set_color(one_float3());
+      emission.set_strength(1.0f);
+      convert = &emission;
       /* Connect float inputs to Strength to save an additional Value->Color conversion. */
       if (from->type() == SocketType::FLOAT) {
-        convert_in = &convert->input("Strength");
+        convert_in = convert->input("Strength");
       }
       else {
-        convert_in = &convert->input("Color");
+        convert_in = convert->input("Color");
       }
     }
     else {
@@ -411,16 +411,16 @@ void ShaderGraph::finalize(Scene &scene, bool do_bump, bool bump_in_object_space
       bump_from_displacement(bump_in_object_space);
     }
 
-    ShaderInput *surface_in = &output().input("Surface");
-    ShaderInput *volume_in = &output().input("Volume");
+    ShaderInput &surface_in = *output()->input("Surface");
+    ShaderInput &volume_in = *output()->input("Volume");
 
     /* todo: make this work when surface and volume closures are tangled up */
 
-    if (surface_in->link) {
-      transform_multi_closure(*surface_in->link->parent, nullptr, false);
+    if (surface_in.link) {
+      transform_multi_closure(*surface_in.link->parent, nullptr, false);
     }
-    if (volume_in->link) {
-      transform_multi_closure(*volume_in->link->parent, nullptr, true);
+    if (volume_in.link) {
+      transform_multi_closure(*volume_in.link->parent, nullptr, true);
     }
 
     finalized = true;
@@ -504,11 +504,11 @@ void ShaderGraph::remove_proxy_nodes()
         for (ShaderInput *to : links) {
           /* Remove any auto-convert nodes too if they lead to
            * sockets with an automatically set default value. */
-          ShaderNode *tonode = to->parent;
+          ShaderNode &tonode = *to->parent;
 
-          if (tonode->special_type == SHADER_SPECIAL_TYPE_AUTOCONVERT) {
+          if (tonode.special_type == SHADER_SPECIAL_TYPE_AUTOCONVERT) {
             bool all_links_removed = true;
-            const vector<ShaderInput *> links = tonode->outputs[0]->links;
+            const vector<ShaderInput *> links = tonode.outputs[0]->links;
 
             for (ShaderInput *autoin : links) {
               if (autoin->flags() & SocketType::DEFAULT_LINK_MASK) {
@@ -520,14 +520,14 @@ void ShaderGraph::remove_proxy_nodes()
             }
 
             if (all_links_removed) {
-              removed[tonode->id] = true;
+              removed[tonode.id] = true;
             }
           }
 
           disconnect(to);
 
           /* transfer the default input value to the target socket */
-          tonode->copy_value(to->socket_type, *proxy, input->socket_type);
+          tonode.copy_value(to->socket_type, *proxy, input->socket_type);
         }
       }
 
@@ -562,7 +562,7 @@ void ShaderGraph::constant_fold(Scene &scene)
   ShaderNodeSet scheduled;
   queue<ShaderNode *> traverse_queue;
 
-  const bool has_displacement = (output().input("Displacement").link != nullptr);
+  const bool has_displacement = (output()->input("Displacement")->link != nullptr);
 
   /* Schedule nodes which doesn't have any dependencies. */
   for (ShaderNode *node : nodes) {
@@ -606,11 +606,11 @@ void ShaderGraph::constant_fold(Scene &scene)
    * even tho there is displacement to be applied, so add in a value node if
    * that happens to ensure there is still a valid graph for displacement.
    */
-  if (has_displacement && !output().input("Displacement").link) {
-    ColorNode *value = create_node<ColorNode>();
-    value->set_value(output().get_displacement());
+  if (has_displacement && !output()->input("Displacement")->link) {
+    ColorNode &value = *create_node<ColorNode>();
+    value.set_value(output()->get_displacement());
 
-    connect(&value->output("Color"), &output().input("Displacement"));
+    connect(&value.output("Color"), output()->input("Displacement"));
   }
 }
 
@@ -704,8 +704,8 @@ void ShaderGraph::deduplicate_nodes()
  * - Tag volume attribute nodes as supporting stochastic sampling. */
 void ShaderGraph::optimize_volume_output()
 {
-  ShaderInput *volume_in = &output().input("Volume");
-  if (volume_in->link == nullptr) {
+  ShaderInput &volume_in = *output()->input("Volume");
+  if (volume_in.link == nullptr) {
     return;
   }
 
@@ -716,8 +716,8 @@ void ShaderGraph::optimize_volume_output()
   queue<ShaderNodeAndNonLinear> traverse_queue;
 
   /* Schedule volume output. */
-  traverse_queue.emplace(volume_in->link->parent, false);
-  scheduled.insert({volume_in->link->parent, false});
+  traverse_queue.emplace(volume_in.link->parent, false);
+  scheduled.insert({volume_in.link->parent, false});
 
   /* Traverse down the tree. */
   while (!traverse_queue.empty()) {
@@ -762,7 +762,7 @@ void ShaderGraph::optimize_volume_output()
   if (!has_valid_volume) {
     /* We can remove the entire volume shader. */
     LOG_TRACE << "Disconnect meaningless volume output.";
-    disconnect(volume_in);
+    disconnect(&volume_in);
   }
 }
 
@@ -773,16 +773,16 @@ void ShaderGraph::break_cycles(ShaderNode &node, vector<bool> &visited, vector<b
 
   for (ShaderInput *input : node.inputs) {
     if (input->link) {
-      ShaderNode *depnode = input->link->parent;
+      ShaderNode &depnode = *input->link->parent;
 
-      if (on_stack[depnode->id]) {
+      if (on_stack[depnode.id]) {
         /* break cycle */
         disconnect(input);
         LOG_WARNING << "Shader graph: detected cycle in graph, connection removed.";
       }
-      else if (!visited[depnode->id]) {
+      else if (!visited[depnode.id]) {
         /* visit dependencies */
-        break_cycles(*depnode, visited, on_stack);
+        break_cycles(depnode, visited, on_stack);
       }
     }
   }
@@ -794,15 +794,15 @@ void ShaderGraph::compute_displacement_hash()
 {
   /* Compute hash of all nodes linked to displacement, to detect if we need
    * to recompute displacement when shader nodes change. */
-  ShaderInput *displacement_in = &output().input("Displacement");
+  ShaderInput &displacement_in = *output()->input("Displacement");
 
-  if (!displacement_in->link) {
+  if (!displacement_in.link) {
     displacement_hash = "";
     return;
   }
 
   ShaderNodeSet nodes_displace;
-  find_dependencies(nodes_displace, *displacement_in);
+  find_dependencies(nodes_displace, displacement_in);
 
   MD5Hash md5;
   for (ShaderNode *node : nodes_displace) {
@@ -842,7 +842,7 @@ void ShaderGraph::clean(Scene &scene)
   vector<bool> on_stack(num_node_ids, false);
 
   /* break cycles */
-  break_cycles(output(), visited, on_stack);
+  break_cycles(*output(), visited, on_stack);
   for (ShaderNode *node : nodes) {
     if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT_AOV) {
       break_cycles(*node, visited, on_stack);
@@ -931,7 +931,7 @@ void ShaderGraph::default_inputs(bool do_osl)
             normal_transform->set_transform_type(NODE_VECTOR_TRANSFORM_TYPE_NORMAL);
             normal_transform->set_convert_from(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_WORLD);
             normal_transform->set_convert_to(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT);
-            connect(&geom->output("Incoming"), &normal_transform->input("Vector"));
+            connect(&geom->output("Incoming"), normal_transform->input("Vector"));
           }
 
           connect(&normal_transform->output("Vector"), input);
@@ -980,9 +980,9 @@ void ShaderGraph::refine_bump_nodes()
   for (int i = 0; i < nodes.size(); i++) {
     ShaderNode *node = nodes[i];
 
-    if (node->special_type == SHADER_SPECIAL_TYPE_BUMP && node->input("Height").link) {
+    if (node->special_type == SHADER_SPECIAL_TYPE_BUMP && node->input("Height")->link) {
       const BumpNode *bump = static_cast<BumpNode *>(node);
-      ShaderInput *bump_input = &node->input("Height");
+      ShaderInput &bump_input = *node->input("Height");
       ShaderNodeSet nodes_bump;
 
       /* Make 2 extra copies of the subgraph defined in Bump input. */
@@ -990,7 +990,7 @@ void ShaderGraph::refine_bump_nodes()
       ShaderNodeMap nodes_dy;
 
       /* Find dependencies for the given input. */
-      find_dependencies(nodes_bump, *bump_input);
+      find_dependencies(nodes_bump, bump_input);
 
       copy_nodes(nodes_bump, nodes_dx);
       copy_nodes(nodes_bump, nodes_dy);
@@ -1010,20 +1010,20 @@ void ShaderGraph::refine_bump_nodes()
         pair.second->bump_filter_width = bump->get_filter_width();
       }
 
-      ShaderOutput *out = bump_input->link;
+      ShaderOutput *out = bump_input.link;
       ShaderOutput *out_dx = &nodes_dx[out->parent]->output(out->name());
       ShaderOutput *out_dy = &nodes_dy[out->parent]->output(out->name());
 
-      connect(out_dx, &node->input("SampleX"));
-      connect(out_dy, &node->input("SampleY"));
+      connect(out_dx, node->input("SampleX"));
+      connect(out_dy, node->input("SampleY"));
 
       /* Connect what is connected is bump to sample-center input. */
-      connect(out, &node->input("SampleCenter"));
+      connect(out, node->input("SampleCenter"));
 
       /* Bump input is just for connectivity purpose for the graph input,
        * we re-connected this input to sample-center, so lets disconnect it
        * from bump input. */
-      disconnect(bump_input);
+      disconnect(&bump_input);
     }
   }
 }
@@ -1043,20 +1043,20 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
    * these 3 displacement values are then fed into the bump node, which will
    * output the perturbed normal. */
 
-  ShaderInput *displacement_in = &output().input("Displacement");
+  ShaderInput &displacement_in = *output()->input("Displacement");
 
-  if (!displacement_in->link) {
+  if (!displacement_in.link) {
     return;
   }
 
   /* find dependencies for the given input */
   ShaderNodeSet nodes_displace;
-  find_dependencies(nodes_displace, *displacement_in);
+  find_dependencies(nodes_displace, displacement_in);
 
   /* Add bump node. */
-  BumpNode *bump = create_node<BumpNode>();
-  bump->set_use_object_space(use_object_space);
-  bump->set_distance(1.0f);
+  BumpNode &bump = *create_node<BumpNode>();
+  bump.set_use_object_space(use_object_space);
+  bump.set_distance(1.0f);
 
   /* copy nodes for 3 bump samples */
   ShaderNodeMap nodes_center;
@@ -1071,57 +1071,57 @@ void ShaderGraph::bump_from_displacement(bool use_object_space)
    * that any texture coordinates are shifted by dx/dy when sampling */
   for (const NodePair &pair : nodes_center) {
     pair.second->bump = SHADER_BUMP_CENTER;
-    pair.second->bump_filter_width = bump->get_filter_width();
+    pair.second->bump_filter_width = bump.get_filter_width();
   }
   for (const NodePair &pair : nodes_dx) {
     pair.second->bump = SHADER_BUMP_DX;
-    pair.second->bump_filter_width = bump->get_filter_width();
+    pair.second->bump_filter_width = bump.get_filter_width();
   }
   for (const NodePair &pair : nodes_dy) {
     pair.second->bump = SHADER_BUMP_DY;
-    pair.second->bump_filter_width = bump->get_filter_width();
+    pair.second->bump_filter_width = bump.get_filter_width();
   }
 
   /* add set normal node and connect the bump normal output to the set normal
    * output, so it can finally set the shader normal, note we are only doing
    * this for bump from displacement, this will be the only bump allowed to
    * overwrite the shader normal */
-  ShaderNode *set_normal = create_node<SetNormalNode>();
+  ShaderNode &set_normal = *create_node<SetNormalNode>();
 
   /* Connect copied graphs to bump node. */
-  const ShaderOutput *out = displacement_in->link;
+  const ShaderOutput *out = displacement_in.link;
   ShaderOutput *out_center = &nodes_center[out->parent]->output(out->name());
   ShaderOutput *out_dx = &nodes_dx[out->parent]->output(out->name());
   ShaderOutput *out_dy = &nodes_dy[out->parent]->output(out->name());
 
   /* convert displacement vector to height */
-  VectorMathNode *dot_center = create_node<VectorMathNode>();
-  VectorMathNode *dot_dx = create_node<VectorMathNode>();
-  VectorMathNode *dot_dy = create_node<VectorMathNode>();
+  VectorMathNode &dot_center = *create_node<VectorMathNode>();
+  VectorMathNode &dot_dx = *create_node<VectorMathNode>();
+  VectorMathNode &dot_dy = *create_node<VectorMathNode>();
 
-  dot_center->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-  dot_dx->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-  dot_dy->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
+  dot_center.set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
+  dot_dx.set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
+  dot_dy.set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
 
-  GeometryNode *geom = create_node<GeometryNode>();
-  connect(&geom->output("Normal"), &bump->input("Normal"));
-  connect(&geom->output("Normal"), &dot_center->input("Vector2"));
-  connect(&geom->output("Normal"), &dot_dx->input("Vector2"));
-  connect(&geom->output("Normal"), &dot_dy->input("Vector2"));
+  GeometryNode &geom = *create_node<GeometryNode>();
+  connect(&geom.output("Normal"), bump.input("Normal"));
+  connect(&geom.output("Normal"), dot_center.input("Vector2"));
+  connect(&geom.output("Normal"), dot_dx.input("Vector2"));
+  connect(&geom.output("Normal"), dot_dy.input("Vector2"));
 
-  connect(out_center, &dot_center->input("Vector1"));
-  connect(out_dx, &dot_dx->input("Vector1"));
-  connect(out_dy, &dot_dy->input("Vector1"));
+  connect(out_center, dot_center.input("Vector1"));
+  connect(out_dx, dot_dx.input("Vector1"));
+  connect(out_dy, dot_dy.input("Vector1"));
 
-  connect(&dot_center->output("Value"), &bump->input("SampleCenter"));
-  connect(&dot_dx->output("Value"), &bump->input("SampleX"));
-  connect(&dot_dy->output("Value"), &bump->input("SampleY"));
+  connect(&dot_center.output("Value"), bump.input("SampleCenter"));
+  connect(&dot_dx.output("Value"), bump.input("SampleX"));
+  connect(&dot_dy.output("Value"), bump.input("SampleY"));
 
   /* connect the bump out to the set normal in: */
-  connect(&bump->output("Normal"), &set_normal->input("Direction"));
+  connect(&bump.output("Normal"), set_normal.input("Direction"));
 
   /* connect to output node */
-  connect(&set_normal->output("Normal"), &output().input("Normal"));
+  connect(&set_normal.output("Normal"), output()->input("Normal"));
 }
 
 void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight_out, bool volume)
@@ -1133,30 +1133,30 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
 
   if (node.special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) {
     ShaderInput *fin = node.find_input("Fac");
-    ShaderInput *cl1in = &node.input("Closure1");
-    ShaderInput *cl2in = &node.input("Closure2");
+    ShaderInput &cl1in = *node.input("Closure1");
+    ShaderInput &cl2in = *node.input("Closure2");
     ShaderOutput *weight1_out;
     ShaderOutput *weight2_out;
 
     if (fin) {
       /* mix closure: add node to mix closure weights */
-      MixClosureWeightNode *mix_node = create_node<MixClosureWeightNode>();
-      ShaderInput *fac_in = &mix_node->input("Fac");
-      ShaderInput *weight_in = &mix_node->input("Weight");
+      MixClosureWeightNode &mix_node = *create_node<MixClosureWeightNode>();
+      ShaderInput *fac_in = mix_node.input("Fac");
+      ShaderInput *weight_in = mix_node.input("Weight");
 
       if (fin->link) {
         connect(fin->link, fac_in);
       }
       else {
-        mix_node->set_fac(node.get_float(fin->socket_type));
+        mix_node.set_fac(node.get_float(fin->socket_type));
       }
 
       if (weight_out) {
         connect(weight_out, weight_in);
       }
 
-      weight1_out = &mix_node->output("Weight1");
-      weight2_out = &mix_node->output("Weight2");
+      weight1_out = &mix_node.output("Weight1");
+      weight2_out = &mix_node.output("Weight2");
     }
     else {
       /* add closure: just pass on any weights */
@@ -1164,11 +1164,11 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
       weight2_out = weight_out;
     }
 
-    if (cl1in->link) {
-      transform_multi_closure(*cl1in->link->parent, weight1_out, volume);
+    if (cl1in.link) {
+      transform_multi_closure(*cl1in.link->parent, weight1_out, volume);
     }
-    if (cl2in->link) {
-      transform_multi_closure(*cl2in->link->parent, weight2_out, volume);
+    if (cl2in.link) {
+      transform_multi_closure(*cl2in.link->parent, weight2_out, volume);
     }
   }
   else {
@@ -1182,23 +1182,23 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
     /* already has a weight connected to it? add weights */
     const float weight_value = node.get_float(weight_in->socket_type);
     if (weight_in->link || weight_value != 0.0f) {
-      MathNode *math_node = create_node<MathNode>();
+      MathNode &math_node = *create_node<MathNode>();
 
       if (weight_in->link) {
-        connect(weight_in->link, &math_node->input("Value1"));
+        connect(weight_in->link, math_node.input("Value1"));
       }
       else {
-        math_node->set_value1(weight_value);
+        math_node.set_value1(weight_value);
       }
 
       if (weight_out) {
-        connect(weight_out, &math_node->input("Value2"));
+        connect(weight_out, math_node.input("Value2"));
       }
       else {
-        math_node->set_value2(1.0f);
+        math_node.set_value2(1.0f);
       }
 
-      weight_out = &math_node->output("Value");
+      weight_out = &math_node.output("Value");
       if (weight_in->link) {
         disconnect(weight_in);
       }
@@ -1216,7 +1216,7 @@ void ShaderGraph::transform_multi_closure(ShaderNode &node, ShaderOutput *weight
 
 bool ShaderGraph::has_volume_connected()
 {
-  return output().input("Volume").link;
+  return output()->input("Volume")->link;
 }
 
 int ShaderGraph::get_num_closures()

@@ -227,8 +227,8 @@ static bool buffer_params_to_image_spec_atttributes(ImageSpec &image_spec,
   for (int pass_index = 0; pass_index < num_passes; ++pass_index) {
     const string attr_name_prefix = string_printf(ATTR_PASS_SOCKET_PREFIX_FORMAT, pass_index);
 
-    const BufferPass *pass = &buffer_params.passes[pass_index];
-    if (!node_to_image_spec_atttributes(image_spec, *pass, attr_name_prefix)) {
+    const BufferPass &pass = buffer_params.passes[pass_index];
+    if (!node_to_image_spec_atttributes(image_spec, pass, attr_name_prefix)) {
       return false;
     }
   }

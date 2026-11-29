@@ -40,21 +40,21 @@ ccl_device int bsdf_hair_transmission_setup(ccl_private HairBsdf &bsdf)
   return SR_BSDF | SR_BSDF_HAS_EVAL | SR_BSDF_HAS_TRANSMISSION;
 }
 
-ccl_device Spectrum bsdf_hair_reflection_eval(const ccl_private ShaderClosure *sc,
+ccl_device Spectrum bsdf_hair_reflection_eval(const ccl_private ShaderClosure &sc,
                                               const float3 wi,
                                               const float3 wo,
                                               ccl_private float &pdf)
 {
-  const ccl_private HairBsdf *bsdf = (const ccl_private HairBsdf *)sc;
-  if (dot(bsdf->N, wo) < 0.0f) {
+  const ccl_private HairBsdf &bsdf = (const ccl_private HairBsdf &)sc;
+  if (dot(bsdf.N, wo) < 0.0f) {
     pdf = 0.0f;
     return zero_spectrum();
   }
 
-  const float offset = bsdf->offset;
-  const float3 Tg = bsdf->T;
-  const float roughness1 = bsdf->roughness1;
-  const float roughness2 = bsdf->roughness2;
+  const float offset = bsdf.offset;
+  const float3 Tg = bsdf.T;
+  const float roughness1 = bsdf.roughness1;
+  const float roughness2 = bsdf.roughness2;
 
   const float Iz = dot(Tg, wi);
   const float3 locy = normalize(wi - Tg * Iz);
@@ -92,21 +92,21 @@ ccl_device Spectrum bsdf_hair_reflection_eval(const ccl_private ShaderClosure *s
   return make_spectrum(pdf);
 }
 
-ccl_device Spectrum bsdf_hair_transmission_eval(const ccl_private ShaderClosure *sc,
+ccl_device Spectrum bsdf_hair_transmission_eval(const ccl_private ShaderClosure &sc,
                                                 const float3 wi,
                                                 const float3 wo,
                                                 ccl_private float &pdf)
 {
-  const ccl_private HairBsdf *bsdf = (const ccl_private HairBsdf *)sc;
-  if (dot(bsdf->N, wo) >= 0.0f) {
+  const ccl_private HairBsdf &bsdf = (const ccl_private HairBsdf &)sc;
+  if (dot(bsdf.N, wo) >= 0.0f) {
     pdf = 0.0f;
     return zero_spectrum();
   }
 
-  const float offset = bsdf->offset;
-  const float3 Tg = bsdf->T;
-  const float roughness1 = bsdf->roughness1;
-  const float roughness2 = bsdf->roughness2;
+  const float offset = bsdf.offset;
+  const float3 Tg = bsdf.T;
+  const float roughness1 = bsdf.roughness1;
+  const float roughness2 = bsdf.roughness2;
   const float Iz = dot(Tg, wi);
   const float3 locy = normalize(wi - Tg * Iz);
 
@@ -143,7 +143,7 @@ ccl_device Spectrum bsdf_hair_transmission_eval(const ccl_private ShaderClosure 
   return make_spectrum(pdf);
 }
 
-ccl_device int bsdf_hair_reflection_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_hair_reflection_sample(const ccl_private ShaderClosure &sc,
                                            const float3 /*Ng*/,
                                            const float3 wi,
                                            const float2 rand,
@@ -152,11 +152,11 @@ ccl_device int bsdf_hair_reflection_sample(const ccl_private ShaderClosure *sc,
                                            ccl_private float &pdf,
                                            ccl_private float2 &sampled_roughness)
 {
-  const ccl_private HairBsdf *bsdf = (const ccl_private HairBsdf *)sc;
-  const float offset = bsdf->offset;
-  const float3 Tg = bsdf->T;
-  const float roughness1 = bsdf->roughness1;
-  const float roughness2 = bsdf->roughness2;
+  const ccl_private HairBsdf &bsdf = (const ccl_private HairBsdf &)sc;
+  const float offset = bsdf.offset;
+  const float3 Tg = bsdf.T;
+  const float roughness1 = bsdf.roughness1;
+  const float roughness2 = bsdf.roughness2;
   sampled_roughness = make_float2(roughness1, roughness2);
   const float Iz = dot(Tg, wi);
   const float3 locy = normalize(wi - Tg * Iz);
@@ -198,7 +198,7 @@ ccl_device int bsdf_hair_reflection_sample(const ccl_private ShaderClosure *sc,
   return LABEL_REFLECT | LABEL_GLOSSY;
 }
 
-ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure &sc,
                                              const float3 /*Ng*/,
                                              const float3 wi,
                                              const float2 rand,
@@ -207,11 +207,11 @@ ccl_device int bsdf_hair_transmission_sample(const ccl_private ShaderClosure *sc
                                              ccl_private float &pdf,
                                              ccl_private float2 &sampled_roughness)
 {
-  const ccl_private HairBsdf *bsdf = (const ccl_private HairBsdf *)sc;
-  const float offset = bsdf->offset;
-  const float3 Tg = bsdf->T;
-  const float roughness1 = bsdf->roughness1;
-  const float roughness2 = bsdf->roughness2;
+  const ccl_private HairBsdf &bsdf = (const ccl_private HairBsdf &)sc;
+  const float offset = bsdf.offset;
+  const float3 Tg = bsdf.T;
+  const float roughness1 = bsdf.roughness1;
+  const float roughness2 = bsdf.roughness2;
   sampled_roughness = make_float2(roughness1, roughness2);
   const float Iz = dot(Tg, wi);
   const float3 locy = normalize(wi - Tg * Iz);

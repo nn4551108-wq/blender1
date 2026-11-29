@@ -626,121 +626,121 @@ void GeometryManager::device_update_preprocess(Device &device, Scene &scene, Pro
   }
 
   /* tag the device arrays for reallocation or modification */
-  DeviceScene *dscene = &scene.dscene;
+  DeviceScene &dscene = scene.dscene;
 
   if (device_update_flags & (DEVICE_MESH_DATA_NEEDS_REALLOC | DEVICE_CURVE_DATA_NEEDS_REALLOC |
                              DEVICE_POINT_DATA_NEEDS_REALLOC))
   {
     scene.bvh.reset();
 
-    dscene->bvh_nodes.tag_realloc();
-    dscene->bvh_leaf_nodes.tag_realloc();
-    dscene->object_node.tag_realloc();
-    dscene->prim_type.tag_realloc();
-    dscene->prim_visibility.tag_realloc();
-    dscene->prim_index.tag_realloc();
-    dscene->prim_object.tag_realloc();
-    dscene->prim_time.tag_realloc();
+    dscene.bvh_nodes.tag_realloc();
+    dscene.bvh_leaf_nodes.tag_realloc();
+    dscene.object_node.tag_realloc();
+    dscene.prim_type.tag_realloc();
+    dscene.prim_visibility.tag_realloc();
+    dscene.prim_index.tag_realloc();
+    dscene.prim_object.tag_realloc();
+    dscene.prim_time.tag_realloc();
 
     if (device_update_flags & DEVICE_MESH_DATA_NEEDS_REALLOC) {
-      dscene->tri_vindex.tag_realloc();
-      dscene->tri_shader.tag_realloc();
+      dscene.tri_vindex.tag_realloc();
+      dscene.tri_shader.tag_realloc();
     }
 
     if (device_update_flags & DEVICE_CURVE_DATA_NEEDS_REALLOC) {
-      dscene->curves.tag_realloc();
-      dscene->curve_segments.tag_realloc();
+      dscene.curves.tag_realloc();
+      dscene.curve_segments.tag_realloc();
     }
 
     if (device_update_flags & DEVICE_POINT_DATA_NEEDS_REALLOC) {
-      dscene->points_shader.tag_realloc();
+      dscene.points_shader.tag_realloc();
     }
   }
 
   if ((update_flags & VISIBILITY_MODIFIED) != 0) {
-    dscene->prim_visibility.tag_modified();
+    dscene.prim_visibility.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_float.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_float.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT_MODIFIED) {
-    dscene->attributes_float.tag_modified();
+    dscene.attributes_float.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT2_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_float2.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_float2.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT2_MODIFIED) {
-    dscene->attributes_float2.tag_modified();
+    dscene.attributes_float2.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT3_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_float3.tag_realloc();
-    dscene->tri_verts.tag_realloc();
-    dscene->curve_keys.tag_realloc();
-    dscene->points.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_float3.tag_realloc();
+    dscene.tri_verts.tag_realloc();
+    dscene.curve_keys.tag_realloc();
+    dscene.points.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT3_MODIFIED) {
-    dscene->attributes_float3.tag_modified();
+    dscene.attributes_float3.tag_modified();
   }
 
   if (device_update_flags & ATTR_FLOAT4_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_float4.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_float4.tag_realloc();
   }
   else if (device_update_flags & ATTR_FLOAT4_MODIFIED) {
-    dscene->attributes_float4.tag_modified();
+    dscene.attributes_float4.tag_modified();
   }
 
   if (device_update_flags & ATTR_UCHAR4_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_uchar4.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_uchar4.tag_realloc();
   }
   else if (device_update_flags & ATTR_UCHAR4_MODIFIED) {
-    dscene->attributes_uchar4.tag_modified();
+    dscene.attributes_uchar4.tag_modified();
   }
 
   if (device_update_flags & ATTR_NORMAL_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_normal.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_normal.tag_realloc();
   }
   else if (device_update_flags & ATTR_NORMAL_MODIFIED) {
-    dscene->attributes_normal.tag_modified();
+    dscene.attributes_normal.tag_modified();
   }
 
   if (device_update_flags & ATTR_QUATERNION_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_quaternion.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_quaternion.tag_realloc();
   }
   else if (device_update_flags & ATTR_QUATERNION_MODIFIED) {
-    dscene->attributes_quaternion.tag_modified();
+    dscene.attributes_quaternion.tag_modified();
   }
 
   if (device_update_flags & ATTR_SPHERICAL_HARMONICS_REST_NEEDS_REALLOC) {
-    dscene->attributes_map.tag_realloc();
-    dscene->attributes_spherical_harmonics_rest.tag_realloc();
+    dscene.attributes_map.tag_realloc();
+    dscene.attributes_spherical_harmonics_rest.tag_realloc();
   }
   else if (device_update_flags & ATTR_SPHERICAL_HARMONICS_REST_MODIFIED) {
-    dscene->attributes_spherical_harmonics_rest.tag_modified();
+    dscene.attributes_spherical_harmonics_rest.tag_modified();
   }
 
   if (device_update_flags & DEVICE_MESH_DATA_MODIFIED) {
     /* if anything else than vertices or shaders are modified, we would need to reallocate, so
      * these are the only arrays that can be updated */
-    dscene->tri_shader.tag_modified();
+    dscene.tri_shader.tag_modified();
   }
 
   if (device_update_flags & DEVICE_CURVE_DATA_MODIFIED) {
-    dscene->curves.tag_modified();
-    dscene->curve_segments.tag_modified();
+    dscene.curves.tag_modified();
+    dscene.curve_segments.tag_modified();
   }
 
   if (device_update_flags & DEVICE_POINT_DATA_MODIFIED) {
-    dscene->points_shader.tag_modified();
+    dscene.points_shader.tag_modified();
   }
 
   need_flags_update = false;

@@ -63,7 +63,7 @@ class ShaderGraphBuilder {
  public:
   ShaderGraphBuilder(ShaderGraph &graph) : graph_(&graph)
   {
-    node_map_["Output"] = &graph.output();
+    node_map_["Output"] = graph.output();
   }
 
   ShaderNode *find_node(const string &name)

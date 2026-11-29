@@ -218,13 +218,13 @@ static void AddInstanceIdAOV(ShaderGraph &graph)
   /* Instance AOV is provided for every network, to make picking work. */
   const ustring instanceId(HdAovTokens->instanceId.GetString());
 
-  OutputAOVNode *aovNode = graph.create_node<OutputAOVNode>();
-  aovNode->set_name(instanceId);
+  OutputAOVNode &aovNode = *graph.create_node<OutputAOVNode>();
+  aovNode.set_name(instanceId);
 
-  AttributeNode *instanceIdNode = graph.create_node<AttributeNode>();
-  instanceIdNode->set_attribute(instanceId);
+  AttributeNode &instanceIdNode = *graph.create_node<AttributeNode>();
+  instanceIdNode.set_attribute(instanceId);
 
-  graph.connect(&instanceIdNode->output("Fac"), &aovNode->input("Value"));
+  graph.connect(&instanceIdNode.output("Fac"), aovNode.input("Value"));
 }
 
 HdCyclesMaterial::HdCyclesMaterial(const SdfPath &sprimId) : HdMaterial(sprimId) {}
@@ -281,8 +281,8 @@ void HdCyclesMaterial::Sync(HdSceneDelegate *sceneDelegate,
       if (!graph) {
         /* Default shader if translation failed, so something is visible. */
         graph = make_unique<ShaderGraph>();
-        PrincipledBsdfNode *bsdf = graph->create_node<PrincipledBsdfNode>();
-        graph->connect(&bsdf->output("BSDF"), &graph->output().input("Surface"));
+        PrincipledBsdfNode &bsdf = *graph->create_node<PrincipledBsdfNode>();
+        graph->connect(&bsdf.output("BSDF"), graph->output()->input("Surface"));
       }
 
       AddInstanceIdAOV(*graph.get());
@@ -504,7 +504,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
 
       /* If it's a native Cycles' node-type, just do the lookup now. */
       if (const NodeType *nodeType = NodeType::find(cyclesType)) {
-        nodeDesc.node = &graph->create_node(*nodeType);
+        nodeDesc.node = graph->create_node(*nodeType);
         _nodes.emplace(nodePath, nodeDesc);
       }
       else {
@@ -586,7 +586,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
       outputName = upstreamOutputName.GetText();
     }
 
-    ShaderInput *const input = inputName ? graph->output().find_input(inputName) : nullptr;
+    ShaderInput *const input = inputName ? graph->output()->find_input(inputName) : nullptr;
     if (!input) {
       TF_RUNTIME_ERROR("Could not find terminal input '%s.%s'",
                        upstreamNodePath.GetText(),
@@ -608,7 +608,7 @@ unique_ptr<ShaderGraph> HdCyclesMaterial::BuildShaderGraph(HdMaterialNetworkSche
   /* Return no graph if nothing got successfully linked due unsupported nodes,
    * avoids the surface becoming transparent then. */
   bool any_output_linked = false;
-  for (const ShaderInput *input : graph->output().inputs) {
+  for (const ShaderInput *input : graph->output()->inputs) {
     any_output_linked |= input->link != nullptr;
   }
   if (!any_output_linked) {

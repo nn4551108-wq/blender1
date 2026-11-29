@@ -262,7 +262,7 @@ __device__ void gpu_parallel_sorted_index_array(const uint state_index,
                                                 const uint num_states,
                                                 const int num_states_limit,
                                                 ccl_global int *indices,
-                                                ccl_global int *num_indices,
+                                                ccl_global const int *num_indices,
                                                 ccl_global int *key_counter,
                                                 ccl_global int *key_prefix_sum,
                                                 GetKeyOp get_key_op)

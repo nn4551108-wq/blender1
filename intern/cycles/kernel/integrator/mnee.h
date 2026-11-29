@@ -119,7 +119,7 @@ ccl_device_inline float mat22_inverse(const float4 m, ccl_private float4 &m_inve
 /* Manifold vertex setup from ray and intersection data */
 ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
                                                   ccl_private ManifoldVertex &vtx,
-                                                  ccl_private ShaderClosure &bsdf,
+                                                  ccl_private ShaderClosure *bsdf,
                                                   const float eta,
                                                   const float2 n_offset,
                                                   const ccl_private Ray &ray,
@@ -227,7 +227,7 @@ ccl_device_inline void mnee_setup_manifold_vertex(KernelGlobals kg,
   vtx.n_offset = n_offset;
 
   /* Closure information. */
-  vtx.bsdf = &bsdf;
+  vtx.bsdf = bsdf;
   vtx.eta = eta;
 
   /* Geometric information. */
@@ -247,7 +247,8 @@ __attribute__((noinline))
 ccl_device_inline
 #endif
 bool mnee_compute_constraint_derivatives(const int vertex_count,
-                                         ccl_private ManifoldVertex *vertices,
+                                         ccl_private ManifoldVertex
+                                             vertices[MNEE_MAX_CAUSTIC_CASTERS],
                                          const ccl_private float3 &surface_sample_pos,
                                          const bool light_fixed_direction,
                                          const float3 light_sample)
@@ -366,8 +367,9 @@ bool mnee_compute_constraint_derivatives(const int vertex_count,
  * (See for example http://faculty.washington.edu/finlayso/ebook/algebraic/advanced/LUtri.htm
  *  for block tridiagonal matrix based linear system solve) */
 ccl_device_inline bool mnee_solve_matrix_h_to_x(const int vertex_count,
-                                                ccl_private const ManifoldVertex *vertices,
-                                                ccl_private float2 *dx)
+                                                ccl_private const ManifoldVertex
+                                                    vertices[MNEE_MAX_CAUSTIC_CASTERS],
+                                                ccl_private float2 dx[MNEE_MAX_CAUSTIC_CASTERS])
 {
   float4 Li[MNEE_MAX_CAUSTIC_CASTERS];
   float2 C[MNEE_MAX_CAUSTIC_CASTERS];
@@ -406,7 +408,8 @@ ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
                                           const ccl_private LightSample &ls,
                                           const bool light_fixed_direction,
                                           const int vertex_count,
-                                          ccl_private ManifoldVertex *vertices)
+                                          ccl_private ManifoldVertex
+                                              vertices[MNEE_MAX_CAUSTIC_CASTERS])
 {
   float2 dx[MNEE_MAX_CAUSTIC_CASTERS];
   ManifoldVertex tentative[MNEE_MAX_CAUSTIC_CASTERS];
@@ -517,7 +520,7 @@ ccl_device_inline bool mnee_newton_solver(KernelGlobals kg,
 
       /* Setup corrected manifold vertex. */
       mnee_setup_manifold_vertex(
-          kg, tv, *mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
+          kg, tv, mv.bsdf, mv.eta, mv.n_offset, projection_ray, projection_isect, sd_vtx);
 
       /* Fail newton solve if we are not making progress, probably stuck trying to move off the
        * edge of the mesh. */
@@ -662,7 +665,8 @@ ccl_device_inline bool mnee_compute_transfer_matrix(const ccl_private ShaderData
                                                     const ccl_private LightSample &ls,
                                                     const bool light_fixed_direction,
                                                     const int vertex_count,
-                                                    ccl_private const ManifoldVertex *vertices,
+                                                    ccl_private const ManifoldVertex
+                                                        vertices[MNEE_MAX_CAUSTIC_CASTERS],
                                                     ccl_private float &dx1_dxlight,
                                                     ccl_private float &dh_dx)
 {
@@ -794,7 +798,7 @@ mnee_path_contribution(KernelGlobals kg,
                        ccl_private LightSample &ls,
                        const bool light_fixed_direction,
                        const int vertex_count,
-                       ccl_private const ManifoldVertex *vertices,
+                       ccl_private const ManifoldVertex vertices[MNEE_MAX_CAUSTIC_CASTERS],
                        ccl_private Spectrum &throughput,
                        ccl_private float3 &r_receiver_wo)
 {
@@ -1009,7 +1013,7 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
       ccl_private ManifoldVertex &mv = vertices[vertex_count++];
 
       /* Setup shader data on caustic caster and evaluate context. */
-      shader_setup_from_ray(kg, sd_mnee, &probe_ray, &probe_isect);
+      shader_setup_from_ray(kg, *sd_mnee, probe_ray, probe_isect);
 
 #ifdef __SPECTRAL__
       shader_setup_wavelength(kg, *sd_mnee, state);
@@ -1046,30 +1050,27 @@ ccl_device_inline ShaderEvalResult kernel_path_mnee_sample(KernelGlobals kg,
       /* Get and sample refraction bsdf */
       bool found_refractive_microfacet_bsdf = false;
       for (int ci = 0; ci < sd_mnee->num_closure; ci++) {
-        ccl_private ShaderClosure *bsdf = &sd_mnee->closure[ci];
-        if (CLOSURE_IS_REFRACTION(bsdf->type) || CLOSURE_IS_GLASS(bsdf->type)) {
+        ccl_private ShaderClosure &bsdf = sd_mnee->closure[ci];
+        if (CLOSURE_IS_REFRACTION(bsdf.type) || CLOSURE_IS_GLASS(bsdf.type)) {
           /* Note that Glass closures are treated as refractive further below. */
 
           found_refractive_microfacet_bsdf = true;
-          ccl_private const MicrofacetBsdf *microfacet_bsdf = (ccl_private MicrofacetBsdf *)bsdf;
+          ccl_private const MicrofacetBsdf &microfacet_bsdf = (ccl_private MicrofacetBsdf &)bsdf;
 
           /* Figure out appropriate index of refraction ratio. */
-          const float eta = (sd_mnee->runtime_flag & SR_BACKFACING) ? 1.0f / microfacet_bsdf->ior :
-                                                                      microfacet_bsdf->ior;
+          const float eta = (sd_mnee->runtime_flag & SR_BACKFACING) ? 1.0f / microfacet_bsdf.ior :
+                                                                      microfacet_bsdf.ior;
 
           float2 h = zero_float2();
-          if (microfacet_bsdf->alpha_x > 0.f && microfacet_bsdf->alpha_y > 0.f) {
+          if (microfacet_bsdf.alpha_x > 0.f && microfacet_bsdf.alpha_y > 0.f) {
             /* Sample transmissive microfacet bsdf. */
             const float2 bsdf_uv = path_state_rng_2D(kg, rng_state, PRNG_SURFACE_BSDF);
-            h = mnee_sample_bsdf_dh(bsdf->type,
-                                    microfacet_bsdf->alpha_x,
-                                    microfacet_bsdf->alpha_y,
-                                    bsdf_uv.x,
-                                    bsdf_uv.y);
+            h = mnee_sample_bsdf_dh(
+                bsdf.type, microfacet_bsdf.alpha_x, microfacet_bsdf.alpha_y, bsdf_uv.x, bsdf_uv.y);
           }
 
           /* Setup differential geometry on vertex. */
-          mnee_setup_manifold_vertex(kg, mv, *bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
+          mnee_setup_manifold_vertex(kg, mv, &bsdf, eta, h, probe_ray, probe_isect, *sd_mnee);
           break;
         }
       }

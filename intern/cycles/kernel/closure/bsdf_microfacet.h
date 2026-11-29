@@ -909,23 +909,23 @@ ccl_device_forceinline int bsdf_microfacet_eval_flag(const ccl_private Microface
 
 template<MicrofacetType m_type>
 ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
-                                         const ccl_private ShaderClosure *sc,
+                                         const ccl_private ShaderClosure &sc,
                                          const float3 wi,
                                          const float3 wo,
                                          ccl_private float &pdf)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
 
   /* Whether the closure has reflective or transmissive lobes. */
-  const bool has_reflection = !CLOSURE_IS_REFRACTION(bsdf->type);
-  const bool has_transmission = CLOSURE_IS_GLASS(bsdf->type) || !has_reflection;
+  const bool has_reflection = !CLOSURE_IS_REFRACTION(bsdf.type);
+  const bool has_transmission = CLOSURE_IS_GLASS(bsdf.type) || !has_reflection;
 
-  const float3 N = bsdf->N;
+  const float3 N = bsdf.N;
   const float cos_NI = dot(N, wi);
   const float cos_NO = dot(N, wo);
 
-  const float alpha_x = bsdf->alpha_x;
-  const float alpha_y = bsdf->alpha_y;
+  const float alpha_x = bsdf.alpha_x;
+  const float alpha_y = bsdf.alpha_y;
 
   const bool is_transmission = (cos_NO < 0.0f);
 
@@ -935,7 +935,7 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
    * - Purely reflective closures can't have refraction.
    * - Purely refractive closures can't have reflection.
    */
-  if ((cos_NI <= 0) || !bsdf_microfacet_eval_flag(*bsdf) ||
+  if ((cos_NI <= 0) || !bsdf_microfacet_eval_flag(bsdf) ||
       (is_transmission && !has_transmission) || (!is_transmission && !has_reflection))
   {
     return zero_spectrum();
@@ -945,13 +945,13 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
   /* TODO: deal with the case when `bsdf->ior` is close to one. */
   /* TODO: check if the refraction configuration is valid. See `btdf_ggx()` in
    * `eevee_bxdf_lib.glsl`. */
-  float3 H = is_transmission ? -(bsdf->ior * wo + wi) : (wi + wo);
+  float3 H = is_transmission ? -(bsdf.ior * wo + wi) : (wi + wo);
   const float inv_len_H = safe_divide(1.0f, len(H));
   H *= inv_len_H;
 
   /* Compute Fresnel coefficients. */
   const float cos_HI = dot(H, wi);
-  const FresnelCoeff coeff = microfacet_fresnel(kg, *bsdf, cos_HI, nullptr);
+  const FresnelCoeff coeff = microfacet_fresnel(kg, bsdf, cos_HI, nullptr);
 
   if (iszero(coeff)) {
     return zero_spectrum();
@@ -973,7 +973,7 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
     /* Anisotropic. */
     float3 X;
     float3 Y;
-    make_orthonormals_tangent(N, bsdf->T, X, Y);
+    make_orthonormals_tangent(N, bsdf.T, X, Y);
 
     const float3 local_H = make_float3(dot(X, H), dot(Y, H), cos_NH);
     const float3 local_I = make_float3(dot(X, wi), dot(Y, wi), cos_NI);
@@ -986,7 +986,7 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
   }
 
   const float common = D / cos_NI *
-                       (is_transmission ? sqr(bsdf->ior * inv_len_H) * fabsf(cos_HI * dot(H, wo)) :
+                       (is_transmission ? sqr(bsdf.ior * inv_len_H) * fabsf(cos_HI * dot(H, wo)) :
                                           0.25f);
 
   const float pdf_reflect = average(coeff.reflectance) / average(coeff.sum());
@@ -999,7 +999,7 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
 
 template<MicrofacetType m_type>
 ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
-                                      const ccl_private ShaderClosure *sc,
+                                      const ccl_private ShaderClosure &sc,
                                       const float3 Ng,
                                       const float3 wi,
                                       const float3 rand,
@@ -1009,19 +1009,19 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
                                       ccl_private float2 &sampled_roughness,
                                       ccl_private float &eta)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
 
-  const float3 N = bsdf->N;
+  const float3 N = bsdf.N;
   const float cos_NI = dot(N, wi);
   if (cos_NI <= 0) {
     /* Incident angle from the lower hemisphere is invalid. */
     return LABEL_NONE;
   }
 
-  const float m_eta = bsdf->ior;
-  const float m_inv_eta = safe_divide(1.0f, bsdf->ior);
-  const float alpha_x = bsdf->alpha_x;
-  const float alpha_y = bsdf->alpha_y;
+  const float m_eta = bsdf.ior;
+  const float m_inv_eta = safe_divide(1.0f, bsdf.ior);
+  const float alpha_x = bsdf.alpha_x;
+  const float alpha_y = bsdf.alpha_y;
   bool m_singular = alpha_is_almost_specular(alpha_x, alpha_y);
 
   /* Half vector. */
@@ -1036,7 +1036,7 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
       make_orthonormals(N, X, Y);
     }
     else {
-      make_orthonormals_tangent(N, bsdf->T, X, Y);
+      make_orthonormals_tangent(N, bsdf.T, X, Y);
     }
 
     /* Importance sampling with distribution of visible normals. Vectors are transformed to local
@@ -1057,7 +1057,7 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
   /* The angle between the half vector and the refracted ray. Not used when sampling reflection. */
   float cos_HO;
   /* Compute Fresnel coefficients. */
-  const FresnelCoeff coeff = microfacet_fresnel(kg, *bsdf, cos_HI, &cos_HO);
+  const FresnelCoeff coeff = microfacet_fresnel(kg, bsdf, cos_HI, &cos_HO);
 
   if (iszero(coeff)) {
     return LABEL_NONE;
@@ -1289,26 +1289,26 @@ ccl_device int bsdf_microfacet_ggx_glass_setup(ccl_private MicrofacetBsdf &bsdf)
   return SR_BSDF | SR_BSDF_HAS_TRANSMISSION | bsdf_microfacet_eval_flag(bsdf);
 }
 
-ccl_device void bsdf_microfacet_blur(ccl_private ShaderClosure *sc, const float roughness)
+ccl_device void bsdf_microfacet_blur(ccl_private ShaderClosure &sc, const float roughness)
 {
-  ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)sc;
+  ccl_private MicrofacetBsdf &bsdf = (ccl_private MicrofacetBsdf &)sc;
 
-  bsdf->alpha_x = fmaxf(roughness, bsdf->alpha_x);
-  bsdf->alpha_y = fmaxf(roughness, bsdf->alpha_y);
+  bsdf.alpha_x = fmaxf(roughness, bsdf.alpha_x);
+  bsdf.alpha_y = fmaxf(roughness, bsdf.alpha_y);
 }
 
 ccl_device Spectrum bsdf_microfacet_ggx_eval(KernelGlobals kg,
-                                             const ccl_private ShaderClosure *sc,
+                                             const ccl_private ShaderClosure &sc,
                                              const float3 wi,
                                              const float3 wo,
                                              ccl_private float &pdf)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
-  return bsdf->energy_scale * bsdf_microfacet_eval<MicrofacetType::GGX>(kg, sc, wi, wo, pdf);
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
+  return bsdf.energy_scale * bsdf_microfacet_eval<MicrofacetType::GGX>(kg, sc, wi, wo, pdf);
 }
 
 ccl_device int bsdf_microfacet_ggx_sample(KernelGlobals kg,
-                                          const ccl_private ShaderClosure *sc,
+                                          const ccl_private ShaderClosure &sc,
                                           const float3 Ng,
                                           const float3 wi,
                                           const float3 rand,
@@ -1320,7 +1320,7 @@ ccl_device int bsdf_microfacet_ggx_sample(KernelGlobals kg,
 {
   const int label = bsdf_microfacet_sample<MicrofacetType::GGX>(
       kg, sc, Ng, wi, rand, eval, wo, pdf, sampled_roughness, eta);
-  eval *= ((const ccl_private MicrofacetBsdf *)sc)->energy_scale;
+  eval *= ((const ccl_private MicrofacetBsdf *)&sc)->energy_scale;
   return label;
 }
 
@@ -1363,7 +1363,7 @@ ccl_device int bsdf_microfacet_beckmann_glass_setup(ccl_private MicrofacetBsdf &
 }
 
 ccl_device Spectrum bsdf_microfacet_beckmann_eval(KernelGlobals kg,
-                                                  const ccl_private ShaderClosure *sc,
+                                                  const ccl_private ShaderClosure &sc,
                                                   const float3 wi,
                                                   const float3 wo,
                                                   ccl_private float &pdf)
@@ -1372,7 +1372,7 @@ ccl_device Spectrum bsdf_microfacet_beckmann_eval(KernelGlobals kg,
 }
 
 ccl_device int bsdf_microfacet_beckmann_sample(KernelGlobals kg,
-                                               const ccl_private ShaderClosure *sc,
+                                               const ccl_private ShaderClosure &sc,
                                                const float3 Ng,
                                                const float3 wi,
                                                const float3 rand,
@@ -1588,7 +1588,7 @@ ccl_device Spectrum bsdf_thin_glass_transmission_eval(KernelGlobals kg,
                                                       const float3 wo,
                                                       ccl_private float &pdf)
 {
-  return bsdf_microfacet_ggx_eval(kg, &sc, reflect(wi, sc.N), wo, pdf);
+  return bsdf_microfacet_ggx_eval(kg, sc, reflect(wi, sc.N), wo, pdf);
 }
 
 ccl_device int bsdf_thin_glass_transmission_sample(KernelGlobals kg,
@@ -1602,8 +1602,8 @@ ccl_device int bsdf_thin_glass_transmission_sample(KernelGlobals kg,
                                                    ccl_private float2 &sampled_roughness,
                                                    ccl_private float &eta)
 {
-  const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)&sc;
-  if (alpha_is_almost_specular(bsdf->alpha_x, bsdf->alpha_y)) {
+  const ccl_private MicrofacetBsdf &bsdf = (const ccl_private MicrofacetBsdf &)sc;
+  if (alpha_is_almost_specular(bsdf.alpha_x, bsdf.alpha_y)) {
     /* Effectively transparent. */
     wo = -wi;
 
@@ -1619,7 +1619,7 @@ ccl_device int bsdf_thin_glass_transmission_sample(KernelGlobals kg,
   }
 
   const int label = bsdf_microfacet_ggx_sample(
-      kg, &sc, -Ng, reflect(wi, sc.N), rand, eval, wo, pdf, sampled_roughness, eta);
+      kg, sc, -Ng, reflect(wi, sc.N), rand, eval, wo, pdf, sampled_roughness, eta);
   if (label == LABEL_NONE) {
     return LABEL_NONE;
   }

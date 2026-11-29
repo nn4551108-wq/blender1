@@ -109,13 +109,13 @@ ccl_device_inline bool motion_triangle_intersect_local(KernelGlobals kg,
   }
 
   /* Record intersection. */
-  ccl_private Intersection *isect = &local_isect->hits[hit_index];
-  isect->t = t;
-  isect->u = u;
-  isect->v = v;
-  isect->prim = prim;
-  isect->object = object;
-  isect->type = PRIMITIVE_MOTION_TRIANGLE;
+  ccl_private Intersection &isect = local_isect->hits[hit_index];
+  isect.t = t;
+  isect.u = u;
+  isect.v = v;
+  isect.prim = prim;
+  isect.object = object;
+  isect.type = PRIMITIVE_MOTION_TRIANGLE;
 
   /* Record geometric normal. */
   local_isect->Ng[hit_index] = normalize(cross(verts[1] - verts[0], verts[2] - verts[0]));

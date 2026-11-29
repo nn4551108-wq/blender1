@@ -303,16 +303,16 @@ ccl_device_inline void camera_sample_to_ray(ccl_constant KernelCamera &cam,
 }
 
 ccl_device_inline Spectrum camera_sample_custom(KernelGlobals kg,
-                                                ccl_constant KernelCamera *cam,
+                                                ccl_constant KernelCamera &cam,
                                                 const ccl_global DecomposedTransform *cam_motion,
                                                 const float2 raster,
                                                 const float2 rand_lens,
-                                                ccl_private Ray *ray,
+                                                ccl_private Ray &ray,
                                                 ccl_private int &r_cache_miss)
 {
 #ifdef WITH_OSL
   /* Transform raster position to camera space. */
-  const ProjectionTransform rastertocamera = cam->rastertocamera;
+  const ProjectionTransform rastertocamera = cam.rastertocamera;
   float3 sensor = transform_perspective(&rastertocamera, make_float3(raster.x, raster.y, 0.0f));
   float3 dSdx = transform_perspective_direction(rastertocamera, make_float3(1.0f, 0.0f, 0.0f));
   float3 dSdy = transform_perspective_direction(rastertocamera, make_float3(0.0f, 1.0f, 0.0f));
@@ -340,7 +340,7 @@ ccl_device_inline Spectrum camera_sample_custom(KernelGlobals kg,
     return zero_spectrum();
   }
 
-  camera_sample_to_ray(*cam,
+  camera_sample_to_ray(cam,
                        cam_motion,
                        P,
                        D,
@@ -352,16 +352,16 @@ ccl_device_inline Spectrum camera_sample_custom(KernelGlobals kg,
                        P + dPdy,
                        D + dDdy,
 #  endif
-                       *ray);
+                       ray);
 
   return throughput;
 #else
   (void)kg;
-  (void)cam;
+  (void)&cam;
   (void)cam_motion;
   (void)raster;
   (void)rand_lens;
-  (void)ray;
+  (void)&ray;
   (void)r_cache_miss;
   return zero_spectrum();
 #endif
@@ -452,7 +452,7 @@ ccl_device_inline Spectrum camera_sample(KernelGlobals kg,
                                          const float2 filter_uv,
                                          const float time,
                                          const float2 lens_uv,
-                                         ccl_private Ray &ray,
+                                         ccl_private Ray *ray,
                                          ccl_private int &r_cache_miss)
 {
   float2 raster = make_float2(x, y);
@@ -469,14 +469,14 @@ ccl_device_inline Spectrum camera_sample(KernelGlobals kg,
 
   /* motion blur */
   if (kernel_data.cam.shuttertime == -1.0f) {
-    ray.time = 0.5f;
+    ray->time = 0.5f;
   }
   else {
     /* TODO(sergey): Such lookup is unneeded when there's rolling shutter
      * effect in use but rolling shutter duration is set to 0.0.
      */
     const int shutter_table_offset = kernel_data.cam.shutter_table_offset;
-    ray.time = lookup_table_read(kg, time, shutter_table_offset, SHUTTER_TABLE_SIZE);
+    ray->time = lookup_table_read(kg, time, shutter_table_offset, SHUTTER_TABLE_SIZE);
     /* TODO(sergey): Currently single rolling shutter effect type only
      * where scan-lines are acquired from top to bottom and whole scan-line
      * is acquired at once (no delay in acquisition happens between pixels
@@ -496,11 +496,11 @@ ccl_device_inline Spectrum camera_sample(KernelGlobals kg,
          * linear interpolation between how much rolling shutter effect
          * exist on the frame and how much of it is a motion blur effect.
          */
-        ray.time = (ray.time - 0.5f) * duration;
-        ray.time += (time - 0.5f) * (1.0f - duration) + 0.5f;
+        ray->time = (ray->time - 0.5f) * duration;
+        ray->time += (time - 0.5f) * (1.0f - duration) + 0.5f;
       }
       else {
-        ray.time = time;
+        ray->time = time;
       }
     }
   }
@@ -508,19 +508,19 @@ ccl_device_inline Spectrum camera_sample(KernelGlobals kg,
   /* sample */
   r_cache_miss = false;
   if (kernel_data.cam.type == CAMERA_PERSPECTIVE) {
-    return camera_sample_perspective(kg, raster, lens_uv, ray);
+    return camera_sample_perspective(kg, raster, lens_uv, *ray);
   }
   if (kernel_data.cam.type == CAMERA_ORTHOGRAPHIC) {
-    return camera_sample_orthographic(kg, raster, lens_uv, ray);
+    return camera_sample_orthographic(kg, raster, lens_uv, *ray);
   }
   if (kernel_data.cam.type == CAMERA_PANORAMA) {
     const ccl_global DecomposedTransform *cam_motion = kernel_data_array(camera_motion);
-    return camera_sample_panorama(&kernel_data.cam, cam_motion, raster, lens_uv, &ray);
+    return camera_sample_panorama(&kernel_data.cam, cam_motion, raster, lens_uv, ray);
   }
   if (kernel_data.cam.type == CAMERA_CUSTOM) {
     const ccl_global DecomposedTransform *cam_motion = kernel_data_array(camera_motion);
     return camera_sample_custom(
-        kg, &kernel_data.cam, cam_motion, raster, lens_uv, &ray, r_cache_miss);
+        kg, kernel_data.cam, cam_motion, raster, lens_uv, *ray, r_cache_miss);
   }
   kernel_assert(false);
   return zero_spectrum();

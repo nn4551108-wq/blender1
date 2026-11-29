@@ -68,7 +68,7 @@ ccl_device_inline void volume_stack_exit(IntegratorGenericState state, const int
 template<const bool shadow, typename IntegratorGenericState>
 ccl_device void volume_stack_enter_exit(KernelGlobals kg,
                                         IntegratorGenericState state,
-                                        const ccl_private ShaderData *sd)
+                                        const ccl_private ShaderData &sd)
 {
 #  ifdef __KERNEL_USE_DATA_CONSTANTS__
   /* If we're using data constants, this fetch disappears.
@@ -82,11 +82,11 @@ ccl_device void volume_stack_enter_exit(KernelGlobals kg,
   /* todo: we should have some way for objects to indicate if they want the
    * world shader to work inside them. excluding it by default is problematic
    * because non-volume objects can't be assumed to be closed manifolds */
-  if (!(sd->shader_flag & SD_HAS_VOLUME)) {
+  if (!(sd.shader_flag & SD_HAS_VOLUME)) {
     return;
   }
 
-  if (sd->runtime_flag & SR_BACKFACING) {
+  if (sd.runtime_flag & SR_BACKFACING) {
     /* Exit volume object: remove from stack. */
     for (int i = 0;; i++) {
       const VolumeStack entry = volume_stack_read<shadow>(state, i);
@@ -94,7 +94,7 @@ ccl_device void volume_stack_enter_exit(KernelGlobals kg,
         break;
       }
 
-      if (entry.object == sd->object && entry.shader == sd->shader) {
+      if (entry.object == sd.object && entry.shader == sd.shader) {
         volume_stack_exit<shadow>(state, i);
         return;
       }
@@ -110,7 +110,7 @@ ccl_device void volume_stack_enter_exit(KernelGlobals kg,
       }
 
       /* Already in the stack? then we have nothing to do. */
-      if (entry.object == sd->object && entry.shader == sd->shader) {
+      if (entry.object == sd.object && entry.shader == sd.shader) {
         return;
       }
     }
@@ -121,7 +121,7 @@ ccl_device void volume_stack_enter_exit(KernelGlobals kg,
     }
 
     /* Add to the end of the stack. */
-    const VolumeStack new_entry = {sd->object, sd->shader};
+    const VolumeStack new_entry = {sd.object, sd.shader};
     const VolumeStack empty_entry = {OBJECT_NONE, SHADER_NONE};
     volume_stack_write<shadow>(state, i, new_entry);
     volume_stack_write<shadow>(state, i + 1, empty_entry);

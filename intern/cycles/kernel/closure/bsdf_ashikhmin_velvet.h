@@ -32,14 +32,14 @@ ccl_device int bsdf_ashikhmin_velvet_setup(ccl_private VelvetBsdf &bsdf)
   return SR_BSDF | SR_BSDF_HAS_EVAL;
 }
 
-ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure *sc,
+ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure &sc,
                                                const float3 wi,
                                                const float3 wo,
                                                ccl_private float &pdf)
 {
-  const ccl_private VelvetBsdf *bsdf = (const ccl_private VelvetBsdf *)sc;
-  const float m_invsigma2 = bsdf->invsigma2;
-  const float3 N = bsdf->N;
+  const ccl_private VelvetBsdf &bsdf = (const ccl_private VelvetBsdf &)sc;
+  const float m_invsigma2 = bsdf.invsigma2;
+  const float3 N = bsdf.N;
 
   const float cosNI = dot(N, wi);
   const float cosNO = dot(N, wo);
@@ -76,7 +76,7 @@ ccl_device Spectrum bsdf_ashikhmin_velvet_eval(const ccl_private ShaderClosure *
   return make_spectrum(out);
 }
 
-ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure *sc,
+ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure &sc,
                                             const float3 Ng,
                                             const float3 wi,
                                             const float2 rand,
@@ -84,9 +84,9 @@ ccl_device int bsdf_ashikhmin_velvet_sample(const ccl_private ShaderClosure *sc,
                                             ccl_private float3 &wo,
                                             ccl_private float &pdf)
 {
-  const ccl_private VelvetBsdf *bsdf = (const ccl_private VelvetBsdf *)sc;
-  const float m_invsigma2 = bsdf->invsigma2;
-  const float3 N = bsdf->N;
+  const ccl_private VelvetBsdf &bsdf = (const ccl_private VelvetBsdf &)sc;
+  const float m_invsigma2 = bsdf.invsigma2;
+  const float3 N = bsdf.N;
 
   // we are viewing the surface from above - send a ray out with uniform
   // distribution over the hemisphere
