@@ -40,6 +40,8 @@ def regenerate(args, tool):
         cmd = [tool, "apply", "-p", args.p, "--cache", cache, "--hints", args.hints_dir]
         for target in args.target:
             cmd += ["--target", target]
+        for extra in args.extra_commands:
+            cmd += ["--extra-commands", extra]
         result = run(cmd, check=False, capture=True)
         if result.returncode != 0:
             print(result.stdout)
@@ -68,6 +70,8 @@ def main():
     parser.add_argument("--group", help="Hints file name in the directory")
     parser.add_argument("--title-prefix", default="Cleanup")
     parser.add_argument("--passes", type=int, default=2, help="Maximum apply passes")
+    parser.add_argument("--extra-commands", action="append", default=[],
+                        help="Additional compile_commands.json, see cuda/commands.py")
     args = parser.parse_args()
 
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "ref_refactor")

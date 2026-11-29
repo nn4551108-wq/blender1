@@ -47,6 +47,10 @@ static cl::list<std::string> scan_paths(
     "scan",
     cl::desc("Path whose translation units are analyzed (repeatable, default: targets)"),
     cl::cat(category));
+static cl::list<std::string> extra_commands(
+    "extra-commands",
+    cl::desc("Additional compile_commands.json, e.g. for GPU kernels (repeatable)"),
+    cl::cat(category));
 static cl::opt<std::string> cache_dir("cache",
                                       cl::desc("Fact cache directory"),
                                       cl::init("ref-refactor-cache"),
@@ -216,6 +220,39 @@ static std::string clang_resource_dir()
   return "";
 #endif
 }
+
+/**
+ * Compile commands from several databases, the first one with commands for a
+ * file wins. Extra databases come first, the build database may infer commands
+ * for files it does not know, like a CUDA kernel next to a CPU kernel.
+ */
+class MergedCompilationDatabase : public clang::tooling::CompilationDatabase {
+ public:
+  std::vector<std::unique_ptr<clang::tooling::CompilationDatabase>> databases;
+
+  std::vector<clang::tooling::CompileCommand> getCompileCommands(
+      llvm::StringRef file) const override
+  {
+    for (const auto &db : databases) {
+      std::vector<clang::tooling::CompileCommand> commands = db->getCompileCommands(file);
+      if (!commands.empty()) {
+        return commands;
+      }
+    }
+    return {};
+  }
+
+  std::vector<std::string> getAllFiles() const override
+  {
+    std::set<std::string> files;
+    for (const auto &db : databases) {
+      for (std::string &file : db->getAllFiles()) {
+        files.insert(std::move(file));
+      }
+    }
+    return std::vector<std::string>(files.begin(), files.end());
+  }
+};
 
 /** Extract facts for all translation units in the scan paths, using the cache. */
 static std::vector<std::string> extract_all(const clang::tooling::CompilationDatabase &db,
@@ -416,8 +453,22 @@ int main(int argc, const char **argv)
   }
 
   std::string error;
-  auto db = clang::tooling::JSONCompilationDatabase::loadFromDirectory(build_path, error);
-  if (!db) {
+  auto db = std::make_unique<MergedCompilationDatabase>();
+  for (const std::string &path : extra_commands) {
+    auto extra_db = clang::tooling::JSONCompilationDatabase::loadFromFile(
+        path, error, clang::tooling::JSONCommandLineSyntax::AutoDetect);
+    if (!extra_db) {
+      llvm::errs() << error << "\n";
+      return 1;
+    }
+    db->databases.push_back(std::move(extra_db));
+  }
+  if (auto build_db = clang::tooling::JSONCompilationDatabase::loadFromDirectory(build_path,
+                                                                                error))
+  {
+    db->databases.push_back(std::move(build_db));
+  }
+  else {
     llvm::errs() << error << "\n";
     return 1;
   }

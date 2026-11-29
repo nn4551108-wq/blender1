@@ -195,6 +195,25 @@ struct Solver::Impl {
   std::vector<std::unordered_set<std::string>> skipped_regions;
   std::unordered_map<std::string, std::vector<int>> skipped_name_regions;
   std::unordered_set<std::string> skipped_defines;
+  /**
+   * Inactive regions are ignored when active in another inclusion of the file,
+   * in any translation unit: inclusions per file, and skipped content ranges
+   * per "file|inclusion".
+   */
+  std::unordered_map<std::string, std::vector<std::string>> inclusions;
+  std::unordered_map<std::string, std::vector<std::pair<unsigned, unsigned>>> skipped_content;
+  struct RegionBlock {
+    std::string key;
+    bool ref;
+    Reason reason;
+    std::string region;
+  };
+  std::vector<RegionBlock> region_blocks;
+  /** Identifiers and macro definitions of inactive regions, with the region. */
+  std::vector<std::pair<std::string, std::string>> region_names;
+  std::vector<std::pair<std::string, std::string>> region_defines;
+  mutable std::unordered_map<std::string, bool> covered_regions;
+  bool region_covered(const std::string &region) const;
   std::map<std::string, std::set<std::string>> overloads;
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
@@ -452,25 +471,27 @@ void Solver::Impl::add_line(const std::string &line)
     dependent_arg_slots.push_back({str(1), str(2), str(3)});
   }
   else if (type == "SKR") {
-    /* Identifiers of an inactive region, indexed by name. */
-    const int region = int(skipped_regions.size());
-    skipped_regions.emplace_back();
-    std::string_view names = f.size() > 2 ? f[2] : std::string_view();
-    while (!names.empty()) {
-      const size_t space = names.find(' ');
-      const std::string name(names.substr(0, space));
-      if (!name.empty()) {
-        skipped_regions.back().insert(name);
-        skipped_name_regions[name].push_back(region);
-      }
-      if (space == std::string_view::npos) {
-        break;
-      }
-      names.remove_prefix(space + 1);
-    }
+    /* Indexed in prepare(), when coverage by other inclusions is known. */
+    region_names.emplace_back(str(2), str(3));
   }
   else if (type == "SKD") {
-    skipped_defines.insert(str(1));
+    region_defines.emplace_back(str(1), str(2));
+  }
+  else if (type == "INC") {
+    const std::string field = str(1);
+    const size_t sep = field.find('|');
+    inclusions[field.substr(0, sep)].push_back(field.substr(sep + 1));
+  }
+  else if (type == "SKC") {
+    const std::string field = str(1);
+    const size_t end_sep = field.rfind('|');
+    const size_t begin_sep = field.rfind('|', end_sep - 1);
+    skipped_content[field.substr(0, begin_sep)].emplace_back(
+        unsigned(std::stoul(field.substr(begin_sep + 1, end_sep - begin_sep - 1))),
+        unsigned(std::stoul(field.substr(end_sep + 1))));
+  }
+  else if (type == "CBR" || type == "RBR") {
+    region_blocks.push_back({str(1), type == "RBR", {str(2), str(3)}, str(4)});
   }
 }
 
@@ -501,8 +522,83 @@ bool Solver::Impl::in_inactive_code(const Slot &s) const
   return false;
 }
 
+bool Solver::Impl::region_covered(const std::string &region) const
+{
+  if (region.empty()) {
+    return false;
+  }
+  auto memo = covered_regions.find(region);
+  if (memo != covered_regions.end()) {
+    return memo->second;
+  }
+  /* "file|inclusion|begin|end" */
+  const size_t end_sep = region.rfind('|');
+  const size_t begin_sep = region.rfind('|', end_sep - 1);
+  const size_t inclusion_sep = region.rfind('|', begin_sep - 1);
+  const std::string file = region.substr(0, inclusion_sep);
+  const std::string inclusion = region.substr(inclusion_sep + 1, begin_sep - inclusion_sep - 1);
+  const unsigned begin = unsigned(std::stoul(region.substr(begin_sep + 1, end_sep - begin_sep - 1)));
+  const unsigned end = unsigned(std::stoul(region.substr(end_sep + 1)));
+
+  bool covered = false;
+  auto it = inclusions.find(file);
+  if (it != inclusions.end()) {
+    for (const std::string &other : it->second) {
+      if (other == inclusion) {
+        continue;
+      }
+      bool overlap = false;
+      auto ranges = skipped_content.find(file + "|" + other);
+      if (ranges != skipped_content.end()) {
+        for (const auto &[other_begin, other_end] : ranges->second) {
+          overlap |= other_begin < end && begin < other_end;
+        }
+      }
+      if (!overlap) {
+        covered = true;
+        break;
+      }
+    }
+  }
+  covered_regions[region] = covered;
+  return covered;
+}
+
 void Solver::Impl::prepare()
 {
+  /* Inactive regions that are not active in any other inclusion. */
+  for (const RegionBlock &block : region_blocks) {
+    if (!region_covered(block.region)) {
+      Slot &s = slots[slot(block.key)];
+      (block.ref ? s.ref_blocks : s.const_blocks).push_back(block.reason);
+    }
+  }
+  for (const auto &[names_text, region] : region_names) {
+    if (region_covered(region)) {
+      continue;
+    }
+    const int index = int(skipped_regions.size());
+    skipped_regions.emplace_back();
+    std::string_view names = names_text;
+    while (!names.empty()) {
+      const size_t space = names.find(' ');
+      const std::string name(names.substr(0, space));
+      if (!name.empty()) {
+        skipped_regions.back().insert(name);
+        skipped_name_regions[name].push_back(index);
+      }
+      if (space == std::string_view::npos) {
+        break;
+      }
+      names.remove_prefix(space + 1);
+    }
+  }
+  for (const auto &[name, region] : region_defines) {
+    if (!region_covered(region)) {
+      skipped_defines.insert(name);
+    }
+  }
+
   /* Dependent call arguments delegated to the callees in all translation
    * units. Otherwise the callees can't become references. */
   delegated.assign(slots.size(), 0);

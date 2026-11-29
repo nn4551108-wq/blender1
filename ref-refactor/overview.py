@@ -68,6 +68,7 @@ def main():
     parser.add_argument("--target", action="append", required=True)
     parser.add_argument("--cache", required=True)
     parser.add_argument("--hints", action="append", default=[])
+    parser.add_argument("--extra-commands", action="append", default=[])
     parser.add_argument("--json", help="Use this json output instead of running the tool")
     parser.add_argument("--dir", help="Only slots under this directory")
     parser.add_argument("--depth", type=int, default=3, help="Directory depth to group by")
@@ -84,6 +85,8 @@ def main():
             cmd += ["--target", target]
         for hints in args.hints:
             cmd += ["--hints", hints]
+        for extra in args.extra_commands:
+            cmd += ["--extra-commands", extra]
         result = subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         entries = json.loads(result.stdout)

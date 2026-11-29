@@ -123,12 +123,20 @@ static std::vector<std::string> lex_defines(std::string_view text)
   return result;
 }
 
-/** Identifiers of an inactive preprocessor region or unparsed file. */
-static std::string region_fact(const std::string &id, const std::set<std::string> &names)
+/**
+ * Identifiers of an inactive preprocessor region or unparsed file. A region of
+ * a parsed file has its inclusion and content range appended, see #SkippedRange.
+ */
+static std::string region_fact(const std::string &id,
+                               const std::set<std::string> &names,
+                               const std::string &region = "")
 {
   std::string line = "SKR\t" + id + "\t";
   for (const std::string &name : names) {
     line += name + " ";
+  }
+  if (!region.empty()) {
+    line += "\t" + region;
   }
   return line;
 }
@@ -159,9 +167,15 @@ struct SkippedRange {
   /** Identifiers, prefixed with "." when accessed as a member. */
   std::set<std::string> identifiers;
   std::string loc;
+  std::vector<std::string> defines;
   /** Lines between the directives, empty when there are none. */
   unsigned content_begin = 0;
   unsigned content_end = 0;
+  /**
+   * Fact field "file|inclusion|begin|end" identifying the content, for the
+   * solver to check if it's active in an inclusion in another translation unit.
+   */
+  std::string region;
   /**
    * Active in another inclusion of the same header, like Cycles BVH traversal
    * included once per feature set. Its code is analyzed there, for slots
@@ -206,9 +220,7 @@ class SkippedRangeCollector : public PPCallbacks {
       skipped.content_begin = begin_offset + unsigned(first_newline) + 1;
       skipped.content_end = begin_offset + unsigned(last_newline);
     }
-    for (std::string &name : lex_defines(text)) {
-      defines.insert(std::move(name));
-    }
+    skipped.defines = lex_defines(text);
     skipped.loc = begin.printToString(sm_);
     ranges_.push_back(std::move(skipped));
   }
@@ -227,9 +239,41 @@ class SkippedRangeCollector : public PPCallbacks {
     }
   }
 
-  /** Mark ranges active in another inclusion of the same file. */
-  void mark_covered()
+  /**
+   * Mark ranges active in another inclusion of the same file, and add facts
+   * for the solver to do the same across translation units.
+   */
+  void mark_covered(const std::string &tu, std::set<std::string> &facts)
   {
+    auto inclusion_id = [&](const FileID fid) {
+      return tu + "#" + std::to_string(fid.getHashValue());
+    };
+    auto path_of = [&](const FileID fid) {
+      OptionalFileEntryRef entry = sm_.getFileEntryRefForID(fid);
+      if (!entry) {
+        return std::string();
+      }
+      llvm::SmallString<256> abs(entry->getName());
+      sm_.getFileManager().makeAbsolutePath(abs);
+      return normalize_path(std::string(abs));
+    };
+    for (const auto &[entry, fids] : inclusions_) {
+      for (const FileID fid : fids) {
+        if (!sm_.isInSystemHeader(sm_.getLocForStartOfFile(fid))) {
+          facts.insert("INC\t" + path_of(fid) + "|" + inclusion_id(fid));
+        }
+      }
+    }
+    for (SkippedRange &range : ranges_) {
+      if (range.content_begin == range.content_end) {
+        continue;
+      }
+      range.region = path_of(range.fid) + "|" + inclusion_id(range.fid) + "|" +
+                     std::to_string(range.content_begin) + "|" +
+                     std::to_string(range.content_end);
+      facts.insert("SKC\t" + range.region);
+    }
+
     std::map<FileID, std::vector<const SkippedRange *>> by_fid;
     for (const SkippedRange &range : ranges_) {
       by_fid[range.fid].push_back(&range);
@@ -256,7 +300,6 @@ class SkippedRangeCollector : public PPCallbacks {
     }
   }
 
-  std::set<std::string> defines;
 
  private:
   SourceManager &sm_;
@@ -1444,9 +1487,10 @@ void Extractor::check_skipped_use(const std::string &key,
       continue;
     }
     if (range.identifiers.count(name)) {
-      fact({"CB", key, "used in inactive preprocessor block", range.loc});
+      /* Unless active in another translation unit. */
+      fact({"CBR", key, "used in inactive preprocessor block", range.loc, range.region});
       if (ref_too) {
-        fact({"RB", key, "used in inactive preprocessor block", range.loc});
+        fact({"RBR", key, "used in inactive preprocessor block", range.loc, range.region});
       }
     }
   }
@@ -4549,22 +4593,24 @@ class ExtractConsumer : public ASTConsumer {
   void HandleTranslationUnit(ASTContext &ctx) override
   {
     std::set<std::string> facts;
-    collector_->mark_covered();
+    const SourceManager &sm = ctx.getSourceManager();
+    OptionalFileEntryRef main_file = sm.getFileEntryRefForID(sm.getMainFileID());
+    collector_->mark_covered(main_file ? std::string(main_file->getName()) : "", facts);
     Extractor extractor(ctx, skipped_, facts);
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
 
     for (const SkippedRange &range : skipped_) {
-      if (!range.covered) {
-        facts.insert(region_fact(range.loc, range.identifiers));
+      if (range.covered) {
+        continue;
+      }
+      facts.insert(region_fact(range.loc, range.identifiers, range.region));
+      for (const std::string &name : range.defines) {
+        facts.insert(join_fields({"SKD", name, range.region}));
       }
     }
-    for (const std::string &name : collector_->defines) {
-      facts.insert("SKD\t" + name);
-    }
 
-    const SourceManager &sm = ctx.getSourceManager();
     std::set<std::string> deps;
     for (auto it = sm.fileinfo_begin(); it != sm.fileinfo_end(); ++it) {
       llvm::SmallString<256> abs(it->first.getName());
