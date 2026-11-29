@@ -926,6 +926,21 @@ void Solver::Impl::resolve_lexical_calls()
         candidates.push_back(fkey);
       }
     }
+    /* An unqualified name can be a method declared in a class that is not
+     * parsed, like a backend override. Only free functions then. */
+    if (def.name.find("::") == std::string::npos) {
+      bool method = false;
+      for (const std::string &fkey : candidates) {
+        method |= find_slot(fkey + "#this") != -1;
+        for (int i = 0; i < argc; i++) {
+          const int slot = find_slot(fkey + "#" + std::to_string(i));
+          method |= slot != -1 && !slots[slot].class_name.empty();
+        }
+      }
+      if (method) {
+        continue;
+      }
+    }
     if (candidates.empty()) {
       continue;
     }
