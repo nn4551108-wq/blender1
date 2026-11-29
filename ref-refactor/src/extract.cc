@@ -98,7 +98,7 @@ std::vector<std::string> lex_identifiers(std::string_view text,
         if (j < n) {
           const char next = text[j];
           type_use = next == '*' || next == '&' || next == ',' || next == ')' || next == ';' ||
-                     (next == ':' && j + 1 < n && text[j + 1] == ':') ||
+                     next == '{' || (next == ':' && j + 1 < n && text[j + 1] == ':') ||
                      (next == '>' && !(j + 1 < n && text[j + 1] == '('));
         }
       }
@@ -443,14 +443,18 @@ std::vector<std::string> lexical_definition_facts(std::string_view text,
     while (q >= 2 && tokens[q - 1].text == "::" && tokens[q - 2].kind == LexToken::Ident) {
       q -= 2;
     }
-    if (q == 0) {
+    /* Constructors have no return type, like "Class::Class(". */
+    const bool constructor = q + 2 < t && tokens[t - 1].text == tokens[t - 3].text;
+    if (q == 0 && !constructor) {
       continue;
     }
-    const LexToken &before = tokens[q - 1];
-    if (!((before.kind == LexToken::Ident && !not_types.count(before.text)) ||
-          before.text == "*" || before.text == "&" || before.text == ">"))
-    {
-      continue;
+    if (!constructor) {
+      const LexToken &before = tokens[q - 1];
+      if (!((before.kind == LexToken::Ident && !not_types.count(before.text)) ||
+            before.text == "*" || before.text == "&" || before.text == ">"))
+      {
+        continue;
+      }
     }
     std::string qualname;
     for (size_t k = q; k < t; k++) {
@@ -492,18 +496,28 @@ std::vector<std::string> lexical_definition_facts(std::string_view text,
     {
       after++;
     }
-    if (after >= tokens.size() || (tokens[after].text != "{" && tokens[after].text != ";")) {
+    /* Constructors can have an initializer list before the body. */
+    const bool initializers = constructor && after < tokens.size() && tokens[after].text == ":";
+    if (after >= tokens.size() ||
+        (tokens[after].text != "{" && tokens[after].text != ";" && !initializers))
+    {
       continue;
     }
     std::set<std::string_view> body_names;
-    if (tokens[after].text == "{") {
+    if (tokens[after].text != ";") {
       int body_depth = 0;
+      bool body = false;
       for (size_t k = after; k < tokens.size(); k++) {
-        body_depth += (tokens[k].text == "{") - (tokens[k].text == "}");
+        if (tokens[k].text == "{" && body_depth == 0) {
+          /* Braces of the initializer list are in parentheses or follow a name. */
+          body = !initializers || tokens[k - 1].text == ")" || tokens[k - 1].text == "}";
+        }
+        body_depth += (tokens[k].text == "{" || tokens[k].text == "(") -
+                      (tokens[k].text == "}" || tokens[k].text == ")");
         if (tokens[k].kind == LexToken::Ident) {
           body_names.insert(tokens[k].text);
         }
-        if (body_depth == 0) {
+        if (body && body_depth == 0) {
           break;
         }
       }
