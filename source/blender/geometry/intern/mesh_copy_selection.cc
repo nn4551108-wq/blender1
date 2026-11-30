@@ -33,7 +33,8 @@ static void remap_verts(const OffsetIndices<int> src_faces,
                         MutableSpan<int2> dst_edges,
                         MutableSpan<int> dst_corner_verts)
 {
-  const IndexMaskLookup map = IndexMaskLookup::from_mask(vert_mask, src_verts_num);
+  IndexMaskMemory memory;
+  const IndexMaskLookup map = IndexMaskLookup::from_mask(vert_mask, src_verts_num, memory);
   threading::parallel_invoke(
       vert_mask.size() > 1024,
       [&]() {
@@ -65,7 +66,8 @@ static void remap_edges(const OffsetIndices<int> src_faces,
                         const Span<int> src_corner_edges,
                         MutableSpan<int> dst_corner_edges)
 {
-  const IndexMaskLookup map = IndexMaskLookup::from_mask(edge_mask, src_edges_num);
+  IndexMaskMemory memory;
+  const IndexMaskLookup map = IndexMaskLookup::from_mask(edge_mask, src_edges_num, memory);
   face_mask.foreach_index(
       [&](const int64_t src_i, const int64_t dst_i) {
         const IndexRange src_face = src_faces[src_i];

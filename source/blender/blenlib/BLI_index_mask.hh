@@ -601,28 +601,52 @@ inline const IndexMask &IndexMaskFromSegment::update(const IndexMaskSegment segm
 /**
  * Finds the position of each index of a subset of `[0, universe_size)` within that subset.
  * This is like a reverse map array (see #index_mask::build_reverse_map) but about 20 times
- * smaller: it stores the subset as bits, plus the number of indices in the subset before each
+ * smaller: it uses the subset as bits, plus the number of indices in the subset before each
  * #bits::BitInt.
+ *
+ * Like #IndexMask, this is a view type. The offsets, and the bits unless they are passed in with
+ * #from_bits, are owned by the allocator passed to the constructor functions.
  */
 class IndexMaskLookup {
-  Array<bits::BitInt, 16> ints_;
-  Array<int, 16> int_offsets_;
+  /** The subset, starting at the first bit of the first integer. */
+  BoundedBitSpan bits_;
+  /** The number of indices in the subset before each #bits::BitInt, followed by the total. */
+  Span<int> int_offsets_;
 
  public:
+  /** Create an empty lookup with an empty universe. */
+  IndexMaskLookup() = default;
+
+  /**
+   * Create a subset lookup that references existing bits. Only the offsets are allocated, and the
+   * bits must stay alive as long as the lookup is used.
+   */
+  static IndexMaskLookup from_bits(BoundedBitSpan bits, LinearAllocator<> &allocator);
+
   /** Create a subset lookup from an #IndexMask. */
-  static IndexMaskLookup from_mask(const IndexMask &mask, int64_t universe_size);
+  static IndexMaskLookup from_mask(const IndexMask &mask,
+                                   int64_t universe_size,
+                                   LinearAllocator<> &allocator);
 
   /**
    * Create a subset lookup directly from a predicate. When a mask isn't necessary for some other
    * purpose, this is faster than creating a mask and using the #from_mask constructor.
    */
   template<typename Fn>
-  static IndexMaskLookup from_predicate(const int64_t universe_size, const Fn &predicate);
+  static IndexMaskLookup from_predicate(int64_t universe_size,
+                                        LinearAllocator<> &allocator,
+                                        const Fn &predicate);
+
+  /** The subset as bits, with one bit for every index in the universe. */
+  BoundedBitSpan bits() const
+  {
+    return bits_;
+  }
 
   /** The number of indices in the subset. */
-  int size() const
+  int64_t size() const
   {
-    return int_offsets_.last();
+    return int_offsets_.is_empty() ? 0 : int_offsets_.last();
   }
 
   /** The position of the index in the subset, or -1 if the subset doesn't contain it. */
@@ -632,22 +656,25 @@ class IndexMaskLookup {
   int64_t index_of(const int index) const;
 
  private:
-  IndexMaskLookup() = default;
-
   /**
-   * Allocate the bits, call #fill_ints to set chunks of them in parallel, and count the bits of
-   * each chunk in the same task. Chunks contain whole integers, so tasks never write to the
-   * same integer.
+   * Allocate and compute the offsets for the bits in `ints`. If #fill_ints is provided, it is
+   * called first to set chunks of the bits in parallel, in the same task that counts them.
+   * Chunks contain whole integers, so tasks never write to the same integer.
    */
-  void build(int64_t universe_size, FunctionRef<void(IndexRange ints_range)> fill_ints);
+  static IndexMaskLookup build(const bits::BitInt *ints,
+                               int64_t universe_size,
+                               LinearAllocator<> &allocator,
+                               FunctionRef<void(IndexRange ints_range)> fill_ints);
 };
 
 template<typename Fn>
 inline IndexMaskLookup IndexMaskLookup::from_predicate(const int64_t universe_size,
+                                                       LinearAllocator<> &allocator,
                                                        const Fn &predicate)
 {
-  IndexMaskLookup lookup;
-  lookup.build(universe_size, [&](const IndexRange ints_range) {
+  const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
+      (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
+  return build(ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
     for (const int64_t int_i : ints_range) {
       const IndexRange range = IndexRange::from_begin_end(
           int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
@@ -656,16 +683,16 @@ inline IndexMaskLookup IndexMaskLookup::from_predicate(const int64_t universe_si
       for (const int64_t i : range.index_range()) {
         value |= bits::BitInt(predicate(range[i])) << i;
       }
-      lookup.ints_[int_i] = value;
+      ints[int_i] = value;
     }
   });
-  return lookup;
 }
 
 inline int64_t IndexMaskLookup::index_of_try(const int index) const
 {
+  BLI_assert(bits_.index_range().contains(index));
   const int int_i = index >> bits::BitToIntIndexShift;
-  const bits::BitInt value = ints_[int_i];
+  const bits::BitInt value = bits_.data()[int_i];
   const int bit_i = index & bits::BitIndexMask;
   if (!(value & bits::mask_single_bit(bit_i))) {
     return -1;
@@ -675,8 +702,9 @@ inline int64_t IndexMaskLookup::index_of_try(const int index) const
 
 inline int64_t IndexMaskLookup::index_of(const int index) const
 {
+  BLI_assert(bits_.index_range().contains(index));
   const int int_i = index >> bits::BitToIntIndexShift;
-  const bits::BitInt value = ints_[int_i];
+  const bits::BitInt value = bits_.data()[int_i];
   const int bit_i = index & bits::BitIndexMask;
   BLI_assert(value & bits::mask_single_bit(bit_i));
   return int64_t(int_offsets_[int_i]) + count_bits_uint64(value & bits::mask_first_n_bits(bit_i));

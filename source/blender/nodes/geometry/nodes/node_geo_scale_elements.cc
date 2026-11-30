@@ -252,7 +252,8 @@ static int face_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> face_island_indices,
                                 MutableSpan<int> vert_island_indices)
 {
-  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num);
+  IndexMaskMemory memory;
+  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const GroupedSpan<int> face_verts(mesh.faces(), mesh.corner_verts());
@@ -325,7 +326,8 @@ static int edge_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> edge_island_indices,
                                 MutableSpan<int> vert_island_indices)
 {
-  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num);
+  IndexMaskMemory memory;
+  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const Span<int2> edges = mesh.edges();

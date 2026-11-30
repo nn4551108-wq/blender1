@@ -7426,10 +7426,10 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
                                           .complement(IndexMask(src_mesh.faces_num), memory);
 
   /* Old->new index maps for surviving original elements. */
-  const IndexMaskLookup src_vert_map = IndexMaskLookup::from_mask(src_survive_verts,
-                                                                  src_mesh.verts_num);
-  const IndexMaskLookup src_edge_map = IndexMaskLookup::from_mask(src_survive_edges,
-                                                                  src_mesh.edges_num);
+  const IndexMaskLookup src_vert_map = IndexMaskLookup::from_mask(
+      src_survive_verts, src_mesh.verts_num, memory);
+  const IndexMaskLookup src_edge_map = IndexMaskLookup::from_mask(
+      src_survive_edges, src_mesh.edges_num, memory);
 
   /* Count surviving corners: only corners in surviving original faces are kept. */
   const Span<float3> src_positions = src_mesh.vert_positions();
