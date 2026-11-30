@@ -2188,6 +2188,14 @@ int SculptSession::last_active_vert_index() const
   return -1;
 }
 
+std::optional<float2> SculptSession::paint_clone_source_position_get(const float2 &mouse) const
+{
+  if (!this->clone_source_position || !this->clone_source_mouse) {
+    return this->clone_source_position;
+  }
+  return *this->clone_source_position + (mouse - *this->clone_source_mouse);
+}
+
 float3 SculptSession::active_vert_position(const Depsgraph &depsgraph, const Object &object) const
 {
   if (std::holds_alternative<int>(active_vert_)) {

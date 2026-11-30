@@ -490,6 +490,12 @@ void paint_brush_init_tex(Brush *brush);
 void paint_brush_exit_tex(Brush *brush);
 
 void PAINT_OT_grab_clone(wmOperatorType *ot);
+void PAINT_OT_clone_source_set(wmOperatorType *ot);
+enum {
+  CLONE_SOURCE_SET_MODAL_CANCEL = 1,
+  CLONE_SOURCE_SET_MODAL_CONFIRM = 2,
+};
+wmKeyMap *clone_source_set_modal_keymap(wmKeyConfig *keyconf);
 namespace ed::sculpt_paint {
 void PAINT_OT_sample_color(wmOperatorType *ot);
 }

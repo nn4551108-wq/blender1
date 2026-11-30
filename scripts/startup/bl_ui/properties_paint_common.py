@@ -214,7 +214,7 @@ def brush_asset_shelf_filter_draw(panel, context):
 def show_experimental_texture_paint(brush):
     if not bpy.context.preferences.experimental.use_3d_texture_paint or not brush:
         return False
-    return brush.image_brush_type in {'DRAW', 'MASK', 'SMEAR'}
+    return brush.image_brush_type in {'DRAW', 'MASK', 'SMEAR', 'CLONE'}
 
 
 class UnifiedPaintPanel:
@@ -478,7 +478,7 @@ class ClonePanel(BrushPanel):
         mode = cls.get_brush_mode(context)
         if mode == 'PAINT_TEXTURE':
             brush = settings.brush
-            return brush.image_brush_type == 'CLONE'
+            return brush.image_brush_type == 'CLONE' and not show_experimental_texture_paint(brush)
         return False
 
     def draw_header(self, context):
@@ -1167,6 +1167,11 @@ def brush_settings(layout, context, brush, popover=False):
                     layout.prop(brush, "fill_threshold", text="Fill Threshold", slider=True)
             elif brush.color_type == 'GRADIENT':
                 layout.row().prop(brush, "gradient_fill_mode", expand=True)
+
+        elif brush.image_brush_type == 'CLONE':
+            if mode == 'PAINT_TEXTURE' and show_experimental_texture_paint(brush):
+                # TODO: Should we expose this elsewhere? At all?
+                layout.operator("paint.clone_source_set", text="Set Clone Source", icon='EYEDROPPER')
 
     elif mode == 'SCULPT_CURVES':
         if brush.curves_sculpt_brush_type == 'ADD':

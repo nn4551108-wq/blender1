@@ -44,9 +44,11 @@
 #include "BKE_mesh.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_object.hh"
+#include "BKE_object_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_scene.hh"
+#include "BKE_screen.hh"
 
 #include "NOD_texture.h"
 
@@ -611,6 +613,171 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
                        "Delta offset of clone image in 0.0 to 1.0 coordinates",
                        -1.0f,
                        1.0f);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Set Clone Source Operator
+ * \{ */
+
+static bool clone_source_set_poll(bContext *C)
+{
+  if (!USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    return false;
+  }
+  const Object *ob = CTX_data_active_object(C);
+  if (!ob || !(ob->mode & OB_MODE_TEXTURE_PAINT) || !ob->runtime->sculpt_session) {
+    return false;
+  }
+  const Brush *brush = image_paint_brush(C);
+  return brush && brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE;
+}
+
+static SculptSession *clone_source_sculpt_session(bContext *C)
+{
+  Object *ob = CTX_data_active_object(C);
+  return ob ? ob->runtime->sculpt_session : nullptr;
+}
+
+static void clone_source_position_set(SculptSession &ss, ARegion *region, const float2 &position)
+{
+  ss.clone_source_position = position;
+  ss.clone_source_mouse.reset();
+  if (region) {
+    ED_region_tag_redraw(region);
+  }
+}
+
+static void clone_source_set_end(bContext *C)
+{
+  wmWindow *win = CTX_wm_window(C);
+  WM_cursor_modal_restore(win);
+  if (SculptSession *ss = clone_source_sculpt_session(C)) {
+    ss->is_clone_source_picking = false;
+  }
+  WM_cursor_overlay_tag_redraw(win, nullptr);
+}
+
+static wmOperatorStatus clone_source_set_exec(bContext *C, wmOperator *op)
+{
+  const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
+  clone_source_position_set(*clone_source_sculpt_session(C), CTX_wm_region(C), position);
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus clone_source_set_invoke(bContext *C,
+                                                wmOperator *op,
+                                                const wmEvent * /*event*/)
+{
+  /* Wait for a click, both when invoked from a shortcut or from a button. */
+  wmWindow *win = CTX_wm_window(C);
+  clone_source_sculpt_session(C)->is_clone_source_picking = true;
+  WM_cursor_modal_set(win, WM_CURSOR_CROSS);
+  WM_cursor_overlay_tag_redraw(win, nullptr);
+  WM_event_add_modal_handler(C, op);
+  return OPERATOR_RUNNING_MODAL;
+}
+
+static wmOperatorStatus clone_source_set_modal(bContext *C,
+                                               wmOperator * /*op*/,
+                                               const wmEvent *event)
+{
+  SculptSession *ss = clone_source_sculpt_session(C);
+  if (ss == nullptr) {
+    clone_source_set_end(C);
+    return OPERATOR_CANCELLED;
+  }
+
+  if (event->type == MOUSEMOVE) {
+    /* Let the window manager update the active region and redraw the paint cursor. */
+    wmWindow *win = CTX_wm_window(C);
+    WM_cursor_overlay_tag_redraw(win, nullptr);
+    return OPERATOR_RUNNING_MODAL | OPERATOR_PASS_THROUGH;
+  }
+  if (event->type != EVT_MODAL_MAP) {
+    return OPERATOR_RUNNING_MODAL;
+  }
+
+  switch (event->val) {
+    case CLONE_SOURCE_SET_MODAL_CANCEL:
+      clone_source_set_end(C);
+      return OPERATOR_CANCELLED;
+    case CLONE_SOURCE_SET_MODAL_CONFIRM: {
+      clone_source_set_end(C);
+      bScreen *screen = CTX_wm_screen(C);
+      ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_VIEW3D, event->xy);
+      ARegion *region = area ? BKE_area_find_region_xy(area, RGN_TYPE_WINDOW, event->xy) : nullptr;
+      if (region == nullptr) {
+        return OPERATOR_CANCELLED;
+      }
+      const float2 position(event->xy[0] - region->winrct.xmin,
+                            event->xy[1] - region->winrct.ymin);
+      clone_source_position_set(*ss, region, position);
+      return OPERATOR_FINISHED;
+    }
+  }
+  return OPERATOR_RUNNING_MODAL;
+}
+
+static void clone_source_set_cancel(bContext *C, wmOperator * /*op*/)
+{
+  clone_source_set_end(C);
+}
+
+wmKeyMap *clone_source_set_modal_keymap(wmKeyConfig *keyconf)
+{
+  static const EnumPropertyItem modal_items[] = {
+      {CLONE_SOURCE_SET_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
+      {CLONE_SOURCE_SET_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  static const char *name = "Clone Source Set Modal Map";
+
+  wmKeyMap *keymap = WM_modalkeymap_find(keyconf, name);
+
+  /* This function is called for each space-type, only needs to add map once. */
+  if (keymap && keymap->modal_items) {
+    return nullptr;
+  }
+
+  keymap = WM_modalkeymap_ensure(keyconf, name, modal_items);
+  WM_modalkeymap_assign(keymap, "PAINT_OT_clone_source_set");
+
+  return keymap;
+}
+
+void PAINT_OT_clone_source_set(wmOperatorType *ot)
+{
+  ot->name = "Set Clone Source";
+  ot->idname = "PAINT_OT_clone_source_set";
+  ot->description = "Set the screen position the clone brush samples from";
+
+  ot->invoke = clone_source_set_invoke;
+  ot->modal = clone_source_set_modal;
+  ot->exec = clone_source_set_exec;
+  ot->cancel = clone_source_set_cancel;
+  ot->poll = clone_source_set_poll;
+
+  RNA_def_float(ot->srna,
+                "mouse_x",
+                0.0f,
+                0.0f,
+                FLT_MAX,
+                "Mouse X",
+                "Region space position of the clone source",
+                0.0f,
+                10000.0f);
+  RNA_def_float(ot->srna,
+                "mouse_y",
+                0.0f,
+                0.0f,
+                FLT_MAX,
+                "Mouse Y",
+                "Region space position of the clone source",
+                0.0f,
+                10000.0f);
 }
 
 /** \} */

@@ -584,6 +584,7 @@ void ED_operatortypes_paint()
   WM_operatortype_append(PAINT_OT_image_paint);
   WM_operatortype_append(PAINT_OT_sample_color);
   WM_operatortype_append(PAINT_OT_grab_clone);
+  WM_operatortype_append(PAINT_OT_clone_source_set);
   WM_operatortype_append(PAINT_OT_project_image);
   WM_operatortype_append(PAINT_OT_image_from_view);
   WM_operatortype_append(PAINT_OT_brush_colors_flip);
@@ -713,6 +714,8 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
   WM_modalkeymap_assign(keymap, "PAINT_OT_vertex_paint");
   WM_modalkeymap_assign(keymap, "PAINT_OT_weight_paint");
   WM_modalkeymap_assign(keymap, "PAINT_OT_image_paint");
+
+  clone_source_set_modal_keymap(keyconf);
 
   /* Curves Sculpt mode. */
   keymap = WM_keymap_ensure(keyconf, "Sculpt Curves", SPACE_EMPTY, RGN_TYPE_WINDOW);

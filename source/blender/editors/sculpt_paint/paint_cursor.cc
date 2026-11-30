@@ -1237,6 +1237,47 @@ static void paint_cursor_restore_drawing_state()
   GPU_line_smooth(false);
 }
 
+static void paint_cursor_draw_clone_source(PaintCursorOverlayContext &pcontext,
+                                           const float2 &source_position)
+{
+  const rcti &winrct = pcontext.region->winrct;
+  const float2 center = source_position + float2(winrct.xmin, winrct.ymin);
+  const float radius = pcontext.final_radius;
+  const float cross_size = 5.0f * UI_SCALE_FAC;
+  /* TODO: Should this use a theme setting? */
+  const float4 color(0.6f, 0.6f, 0.6f, 0.9f);
+
+  paint_cursor_setup_2D_drawing(pcontext);
+
+  immUniformColor4fv(color);
+  immBegin(GPU_PRIM_LINES, 4);
+  immVertex2f(pcontext.pos, center.x - cross_size, center.y);
+  immVertex2f(pcontext.pos, center.x + cross_size, center.y);
+  immVertex2f(pcontext.pos, center.x, center.y - cross_size);
+  immVertex2f(pcontext.pos, center.x, center.y + cross_size);
+  immEnd();
+
+  immUnbindProgram();
+
+  immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
+
+  float viewport_size[4];
+  GPU_viewport_size_get_f(viewport_size);
+  immUniform2f("viewport_size", viewport_size[2], viewport_size[3]);
+
+  immUniformColor4fv(color);
+  immUniform1i("colors_len", 0); /* "simple" mode */
+  immUniform1f("dash_width", 12.0f);
+  immUniform1f("udash_factor", 0.5f);
+
+  /* XXX Dashed shader gives bad results with sets of small segments
+   * currently, temp hack around the issue. :( */
+  const int nsegments = max_ii(8, radius / 2);
+  imm_draw_circle_wire_2d(pcontext.pos, center.x, center.y, radius, nsegments);
+
+  paint_cursor_restore_drawing_state();
+}
+
 static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, void * /*unused*/)
 {
   PRF_scope(ProfileCategory::Default);
@@ -1258,6 +1299,19 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
   if (paint_cursor_is_3d_view_navigating(pcontext)) {
     /* Still draw stencil while navigating. */
     paint_cursor_check_and_draw_alpha_overlays(pcontext);
+    return;
+  }
+
+  const bool is_3d_clone_brush = pcontext.mode == PaintMode::Texture3D &&
+                                 USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint) &&
+                                 pcontext.brush->image_brush_type ==
+                                     IMAGE_PAINT_BRUSH_TYPE_CLONE &&
+                                 pcontext.ss;
+  if (is_3d_clone_brush && pcontext.ss->is_clone_source_picking) {
+    /* Only draw the clone source preview at the mouse cursor while picking it. */
+    const rcti &winrct = pcontext.region->winrct;
+    paint_cursor_draw_clone_source(pcontext,
+                                   float2(pcontext.mval - int2(winrct.xmin, winrct.ymin)));
     return;
   }
 
@@ -1289,6 +1343,14 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
       break;
     default:
       BLI_assert_unreachable();
+  }
+
+  if (is_3d_clone_brush) {
+    const rcti &winrct = pcontext.region->winrct;
+    const float2 mouse(pcontext.mval - int2(winrct.xmin, winrct.ymin));
+    if (const std::optional<float2> source = pcontext.ss->paint_clone_source_position_get(mouse)) {
+      paint_cursor_draw_clone_source(pcontext, *source);
+    }
   }
 }
 

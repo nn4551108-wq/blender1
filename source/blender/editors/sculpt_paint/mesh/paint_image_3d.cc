@@ -12,9 +12,11 @@
 #include "DNA_brush_types.h"
 #include "DNA_image_types.h"
 #include "DNA_object_types.h"
+#include "DNA_screen_types.h"
 #include "DNA_userdef_types.h"
 
 #include "ED_paint.hh"
+#include "ED_view3d.hh"
 
 #include "BLI_bit_vector.hh"
 #include "BLI_bounds.hh"
@@ -27,6 +29,7 @@
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector.hh"
+#include "BLI_task.hh"
 #include "BLI_task_c.hh"
 #include "BLI_vector_set.hh"
 #ifdef DEBUG_PIXEL_NODES
@@ -37,14 +40,22 @@
 
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_interp.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_brush.hh"
+#include "BKE_bvh.hh"
+#include "BKE_image.hh"
 #include "BKE_image_wrappers.hh"
+#include "BKE_mesh.hh"
+#include "BKE_mesh_sample.hh"
+#include "BKE_object.hh"
 #include "BKE_object_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_bvh.hh"
 #include "BKE_paint_bvh_pixels.hh"
+
+#include "DEG_depsgraph_query.hh"
 
 #include "image_paint_intern.hh"
 #include "mesh_brush_common.hh"
@@ -85,8 +96,9 @@ std::unique_ptr<ImageData> ImageData::init_active_image(Object &ob, ImagePaintSe
   }
 
   std::unique_ptr<ImageData> image_data = std::make_unique<ImageData>();
-  image_data->image = canvas_image_data->first;
-  image_data->image_user = canvas_image_data->second;
+  image_data->image = canvas_image_data->image;
+  image_data->image_user = canvas_image_data->image_user;
+  image_data->interp = canvas_image_data->interp;
 
   BLI_assert(image_data->image);
 
@@ -1910,6 +1922,277 @@ static void paint_constant_color(const Depsgraph &depsgraph,
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
 
+/* -------------------------------------------------------------------- */
+/** \name Clone brush helpers
+ * \{ */
+
+namespace {
+
+/** Canvas image colors as seen from the view, used as the source of the clone brush. */
+struct CloneSourceTexture {
+  /** Region space position of the first pixel. */
+  int2 offset = int2(0);
+  int2 size = int2(0);
+  /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
+  Array<float4> colors;
+
+  /** Bilinear sample at a region space position, transparent outside of the texture. */
+  float4 sample(const float2 &position) const
+  {
+    const float2 co = position - float2(this->offset);
+    const int2 co0 = int2(math::floor(co));
+    const float2 frac = co - float2(co0);
+    const auto texel = [&](const int x, const int y) -> float4 {
+      if (x < 0 || y < 0 || x >= this->size.x || y >= this->size.y) {
+        return float4(0.0f);
+      }
+      return this->colors[y * this->size.x + x];
+    };
+    const float4 a = math::interpolate(texel(co0.x, co0.y), texel(co0.x + 1, co0.y), frac.x);
+    const float4 b = math::interpolate(
+        texel(co0.x, co0.y + 1), texel(co0.x + 1, co0.y + 1), frac.x);
+    return math::interpolate(a, b, frac.y);
+  }
+};
+
+}  // namespace
+
+/**
+ * Sample the canvas image at a UV coordinate with the interpolation it is displayed with.
+ * \return Premultiplied scene linear color, or nothing when there is no image buffer at the UV.
+ */
+static std::optional<float4> sample_canvas_image(const ImageData &image_data, const float2 &uv)
+{
+  TileNumber tile_number = 1001;
+  float2 tile_uv = uv;
+  if (image_data.image->source == IMA_SRC_TILED) {
+    tile_number = BKE_image_get_tile_from_pos(image_data.image, uv, tile_uv, nullptr);
+    if (tile_number == 0) {
+      return std::nullopt;
+    }
+  }
+
+  ImBuf *const *image_buffer = image_data.image_buffers.lookup_ptr(tile_number);
+  const TileColorspaceProcessor *processor = image_data.processors.lookup_ptr(tile_number);
+  if (image_buffer == nullptr || *image_buffer == nullptr || processor == nullptr) {
+    return std::nullopt;
+  }
+  const ImBuf *ibuf = *image_buffer;
+
+  const bool use_nearest = image_data.interp == IMAGEPAINT_INTERP_CLOSEST;
+  float u = tile_uv.x * ibuf->x;
+  float v = tile_uv.y * ibuf->y;
+  if (!use_nearest) {
+    u -= 0.5f;
+    v -= 0.5f;
+  }
+
+  if (ibuf->float_data()) {
+    float4 color = use_nearest ? imbuf::interpolate_nearest_wrap_fl(ibuf, u, v) :
+                                 imbuf::interpolate_bilinear_wrap_fl(ibuf, u, v);
+    if (!processor->is_noop) {
+      processor->buffer_to_linear_processor.apply_v4(color);
+    }
+    return color;
+  }
+
+  const uchar4 rgba = use_nearest ? imbuf::interpolate_nearest_wrap_byte(ibuf, u, v) :
+                                    imbuf::interpolate_bilinear_wrap_byte(ibuf, u, v);
+  float4 color;
+  if (processor->is_srgb_byte) {
+    srgb_to_linearrgb_uchar4(color, rgba);
+    IMB_colormanagement_rec709_to_scene_linear(color, color);
+  }
+  else {
+    rgba_uchar_to_float(color, rgba);
+    processor->buffer_to_linear_processor.apply_v4(color);
+  }
+  /* Byte buffers store straight alpha. */
+  return float4(color.xyz() * color.w, color.w);
+}
+
+/**
+ * Sample the canvas image as seen from the view into a temporary texture, by ray casting the
+ * evaluated mesh below every region pixel within the bounds.
+ */
+static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph,
+                                                      Object &ob,
+                                                      const ImageData &image_data,
+                                                      const Bounds<int2> &region_bounds)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  const ViewContext &vc = *ob.runtime->sculpt_session->cache->vc;
+  const ARegion &region = *vc.region;
+
+  CloneSourceTexture texture;
+  const int2 min = math::max(region_bounds.min, int2(0));
+  const int2 max = math::min(region_bounds.max, int2(region.winx, region.winy) - 1);
+  if (min.x > max.x || min.y > max.y) {
+    return texture;
+  }
+  texture.offset = min;
+  texture.size = max - min + 1;
+  texture.colors.reinitialize(int64_t(texture.size.x) * int64_t(texture.size.y));
+  texture.colors.fill(float4(0.0f));
+
+  const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
+  if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
+    return texture;
+  }
+  const StringRef active_uv_name = mesh_eval->active_uv_map_name();
+  const bke::AttributeAccessor attributes = mesh_eval->attributes();
+  const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
+  if (uv_map.is_empty()) {
+    return texture;
+  }
+  const Span<int3> corner_tris = mesh_eval->corner_tris();
+  const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
+  const float4x4 &world_to_object = ob_eval.world_to_object();
+
+  threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
+    for (const int y : rows) {
+      threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
+        for (const int x : columns) {
+          const float2 position(texture.offset + int2(x, y));
+          float3 start;
+          float3 end;
+          if (!ED_view3d_win_to_segment_clipped(
+                  vc.depsgraph, vc.region, vc.v3d, position, start, end, true))
+          {
+            continue;
+          }
+          start = math::transform_point(world_to_object, start);
+          end = math::transform_point(world_to_object, end);
+
+          const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(
+              bke::bvh::Ray(start, end - start, 1.0f));
+          if (!hit) {
+            continue;
+          }
+          const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
+              hit->bary_coord, corner_tris[hit->index], uv_map);
+          if (const std::optional<float4> color = sample_canvas_image(image_data, uv)) {
+            const int index = y * texture.size.x + x;
+            texture.colors[index] = *color;
+          }
+        }
+      });
+    }
+  });
+
+  return texture;
+}
+
+static std::optional<float2> project_to_region(const ARegion &region,
+                                               const float4x4 &projection_mat,
+                                               const float3 &position)
+{
+  float2 co;
+  if (ED_view3d_project_float_ex(&region,
+                                 const_cast<float (*)[4]>(projection_mat.ptr()),
+                                 true,
+                                 position,
+                                 co,
+                                 eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
+      V3D_PROJ_RET_OK)
+  {
+    return co;
+  }
+  return std::nullopt;
+}
+
+static std::optional<Bounds<float2>> project_bounds_to_region(const ARegion &region,
+                                                              const float4x4 &projection_mat,
+                                                              const Bounds<float3> &bounds)
+{
+  std::optional<Bounds<float2>> result;
+  for (const float3 &corner : bounds::corners(bounds)) {
+    const std::optional<float2> co = project_to_region(region, projection_mat, corner);
+    if (!co) {
+      return std::nullopt;
+    }
+    result = bounds::min_max(result, *co);
+  }
+  return result;
+}
+
+/**
+ * Region space bounds of every pixel the brush step can paint, or nothing when e.g. they are
+ * behind the view.
+ */
+static std::optional<Bounds<float2>> calc_clone_target_bounds(
+    const StrokeCache &cache,
+    const Brush &brush,
+    const Span<bke::pbvh::MeshNode> nodes,
+    const IndexMask &node_mask)
+{
+  const ARegion &region = *cache.vc->region;
+
+  Bounds<float3> nodes_bounds = nodes[node_mask.first()].bounds();
+  node_mask.foreach_index(
+      [&](const int i) { nodes_bounds = bounds::merge(nodes_bounds, nodes[i].bounds()); });
+
+  const std::optional<Bounds<float2>> target_bounds = project_bounds_to_region(
+      region, cache.projection_mat, nodes_bounds);
+  if (brush.falloff_shape != PAINT_FALLOFF_SHAPE_SPHERE) {
+    return target_bounds;
+  }
+
+  const Bounds<float3> sphere_bounds(cache.location_symm - cache.radius,
+                                     cache.location_symm + cache.radius);
+  const std::optional<Bounds<float2>> sphere_target_bounds = project_bounds_to_region(
+      region, cache.projection_mat, sphere_bounds);
+  if (!target_bounds) {
+    return sphere_target_bounds;
+  }
+  if (!sphere_target_bounds) {
+    return target_bounds;
+  }
+  return bounds::intersect(*target_bounds, *sphere_target_bounds).value_or(*target_bounds);
+}
+
+static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
+                                              const PaintBlendSettings &blend_settings,
+                                              const CloneSourceTexture &source,
+                                              const float2 &source_offset,
+                                              ImageData &image_data,
+                                              bke::pbvh::MeshNode &node,
+                                              PixelNode &pixel_node)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  const ARegion &region = *ctx.cache.vc->region;
+  foreach_run(ctx,
+              image_data,
+              node,
+              pixel_node,
+              [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
+                tls.texture_colors.resize(run.size, float4(0.0f));
+                for (const int i : IndexRange(run.size)) {
+                  if (run.factors[i] == 0.0f) {
+                    continue;
+                  }
+                  if (const std::optional<float2> target = project_to_region(
+                          region, ctx.cache.projection_mat, run.positions[i]))
+                  {
+                    tls.texture_colors[i] = source.sample(*target + source_offset);
+                  }
+                }
+                paint_blend_pixels(blend_settings,
+                                   TexturePaintColor{tls.texture_colors},
+                                   run.factors,
+                                   tile.buffer,
+                                   run.y * tile.image_buffer.x + run.x,
+                                   run.y,
+                                   tile.processors,
+                                   tls.paint_blend_pixels);
+              });
+}
+
+/** \} */
+
 static float4 brush_paint_color_get(const Paint &paint,
                                     const Brush &brush,
                                     const StrokeCache &cache)
@@ -2043,6 +2326,59 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
       do_apply_tile(blend_settings, image_data, dirty_tiles[udim_tile_i]);
     }
   });
+
+  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+}
+
+void do_3d_image_clone_brush(const Depsgraph &depsgraph,
+                             const ImagePaintSettings &paint_settings,
+                             const Brush &brush,
+                             Object &ob,
+                             ImageData &image_data,
+                             ImageData *mask_data,
+                             const IndexMask &node_mask)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  const SculptSession &ss = *ob.runtime->sculpt_session;
+  const StrokeCache &cache = *ss.cache;
+
+  const std::optional<float2> source_position = ss.paint_clone_source_position_get(cache.mouse);
+  if (!source_position) {
+    return;
+  }
+  const float2 source_offset = *source_position - cache.mouse;
+
+  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
+  MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
+  MutableSpan<PixelNode> pixel_nodes = pbvh.pixels_->nodes;
+
+  /* The clone source can be anywhere on the mesh, so the buffers of all tiles are needed. */
+  for (const int i : pixel_nodes.index_range()) {
+    fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]);
+  }
+
+  /* Sample the source before painting, as the source and target regions can overlap. When the
+   * target bounds are unknown, sample the whole region. The sampling is clamped to the region. */
+  const ARegion &region = *cache.vc->region;
+  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(
+      cache, brush, nodes, node_mask);
+  const Bounds<int2> source_bounds =
+      target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
+                                   int2(math::ceil(target_bounds->max + source_offset)) + 1) :
+                      Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
+  const CloneSourceTexture source = sample_clone_source_texture(
+      depsgraph, ob, image_data, source_bounds);
+
+  const PaintBlendSettings blend_settings(brush);
+  const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data);
+
+  node_mask.foreach_index(
+      [&](const int i) {
+        do_paint_pixels_from_clone_source(
+            ctx, blend_settings, source, source_offset, image_data, nodes[i], pixel_nodes[i]);
+      },
+      exec_mode::grain_size(1));
 
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }

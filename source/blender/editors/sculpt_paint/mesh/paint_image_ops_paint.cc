@@ -536,6 +536,12 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   }
 
   SculptSession &ss = *this->object->runtime->sculpt_session;
+  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && !ss.clone_source_position) {
+    /* Clone brush needs a source to clone from. */
+    BKE_report(op->reports, RPT_WARNING, "Set a clone source before painting");
+    return false;
+  }
+
   StrokeCache &cache = *ss.cache;
   stroke_cache_common_init(this->vc, *this->paint, *this->brush, *this->object, mouse);
   cache.accum = true;
@@ -578,6 +584,11 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   }
 
   cursor_geometry_info_update(*this->depsgraph, *paint, nullptr, this->vc, base_, mouse, false);
+
+  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && !ss.clone_source_mouse) {
+    /* The picked source stays in place until the first stroke, then follows the mouse. */
+    ss.clone_source_mouse = mouse;
+  }
 
   ED_image_undo_push_begin(op->type->name, PaintMode::Texture3D);
 
@@ -708,6 +719,15 @@ static void do_brush_action(const Depsgraph &depsgraph,
                               node_mask);
       break;
     }
+    case IMAGE_PAINT_BRUSH_TYPE_CLONE:
+      do_3d_image_clone_brush(depsgraph,
+                              image_paint_settings,
+                              brush,
+                              ob,
+                              *mode_data->image_data,
+                              mask_data,
+                              node_mask);
+      break;
     default:
       /* TODO: Implement the rest of them... */
       BLI_assert(0);
@@ -788,6 +808,10 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
     WM_event_add_notifier(this->evil_C, NC_IMAGE | NA_PAINTING, image);
 
     DEG_id_tag_update(&image->id, ID_RECALC_SYNC_TO_EVAL);
+  }
+
+  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && ss.clone_source_mouse) {
+    ss.clone_source_mouse.reset();
   }
 }
 

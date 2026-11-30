@@ -8,6 +8,7 @@
  * \ingroup bke
  */
 
+#include <optional>
 #include <variant>
 
 #include "BKE_paint_types.hh"
@@ -33,6 +34,7 @@
 #include "DNA_scene_types.h"
 
 namespace blender {
+enum eNodeInterp_Image : short;
 
 struct AssetWeakReference;
 struct BMFace;
@@ -472,6 +474,15 @@ struct SculptSession : NonCopyable, NonMovable {
   float4 prev_pivot_rot = float4(1.0f, 0.0f, 0.0f, 0.0f);
   float3 prev_pivot_scale = {};
 
+  std::optional<float2> clone_source_position;
+  /**
+   * Region space mouse position that #clone_source_position is anchored to. Set when a stroke
+   * starts, from then on the source follows the mouse movement.
+   */
+  std::optional<float2> clone_source_mouse;
+  /* Used by the cursor drawing code. */
+  bool is_clone_source_picking = false;
+
   eObjectMode mode_type = OB_MODE_OBJECT;
 
   /**
@@ -538,6 +549,9 @@ struct SculptSession : NonCopyable, NonMovable {
    * \returns float3 at negative infinity if there is no currently active vertex
    */
   float3 active_vert_position(const Depsgraph &depsgraph, const Object &object) const;
+
+  /** The clone brush source position for the given region space mouse position. */
+  std::optional<float2> paint_clone_source_position_get(const float2 &mouse) const;
 
   void set_active_vert(ActiveVert vert);
   void clear_active_elements(bool persist_last_active);
@@ -618,7 +632,12 @@ bool BKE_object_sculpt_use_dyntopo(const Object *object);
 /* paint_canvas.cc */
 
 using CanvasImageUser = std::variant<ImageUser, ImageUser *>;
-using CanvasImageData = std::pair<Image *, CanvasImageUser>;
+
+struct CanvasImageData {
+  Image *image;
+  CanvasImageUser image_user;
+  eImagePaint_Interpolation interp;
+};
 
 /**
  * Create a key that can be used to compare with previous ones to identify changes.
