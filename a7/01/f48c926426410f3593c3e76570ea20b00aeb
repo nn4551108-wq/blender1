@@ -19,3 +19,4 @@ Referenced by commit 995ed443990, Fix: GPU: Shader Tool: BSL compiler crash on a
 Referenced by commit 3a9c53fa74b, Fix: GPU: Shader Tool: Broken support for anonymous enum
 Referenced by issue #166428, Text rendering is broken on older Intel GPUs
 Referenced by issue #165582, Vulkan: Filmic view transform does not display certain colours properly on Qualcomm GPU
+Referenced by commit 41e1e2399ffc98904521fe74056f2da59b817461, Fix: GPU: Shader Tool: Default arguments of forward declaration ignored
