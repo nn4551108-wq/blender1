@@ -6434,6 +6434,13 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   /* OpenGL */
 
   /* Viewport anti-aliasing */
+  prop = RNA_def_property(srna, "use_outline_smooth_wire", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_negative_sdna(
+      prop, nullptr, "gpu_flag", USER_GPU_FLAG_NO_OUTLINE_SMOOTH_WIRE);
+  RNA_def_property_ui_text(
+      prop, "Outline Smooth Wires", "Enable object selection outline anti-aliasing");
+  RNA_def_property_update(prop, 0, "rna_userdef_gpu_update");
+
   prop = RNA_def_property(srna, "use_overlay_smooth_wire", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "gpu_flag", USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE);
   RNA_def_property_ui_text(
@@ -6474,7 +6481,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   prop = RNA_def_property(srna, "viewport_aa", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, rna_enum_userdef_viewport_aa_items);
   RNA_def_property_ui_text(
-      prop, "Viewport Anti-Aliasing", "Method of anti-aliasing in 3d viewport");
+      prop, "Object Anti-Aliasing", "Method of anti-aliasing in 3d viewport");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 

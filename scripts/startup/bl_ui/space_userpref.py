@@ -994,7 +994,7 @@ class USERPREF_PT_viewport_display(ViewportPanel, CenterAlignMixIn, Panel):
 
 
 class USERPREF_PT_viewport_quality(ViewportPanel, CenterAlignMixIn, Panel):
-    bl_label = "Quality"
+    bl_label = "Viewport Anti-Aliasing"
 
     def draw_centered(self, context, layout):
         prefs = context.preferences
@@ -1004,6 +1004,7 @@ class USERPREF_PT_viewport_quality(ViewportPanel, CenterAlignMixIn, Panel):
         col.prop(system, "viewport_aa")
 
         col = layout.column(heading="Smooth Wires")
+        col.prop(system, "use_outline_smooth_wire", text="Outline")
         col.prop(system, "use_overlay_smooth_wire", text="Overlay")
         col.prop(system, "use_edit_mode_smooth_wire", text="Edit Mode")
 
