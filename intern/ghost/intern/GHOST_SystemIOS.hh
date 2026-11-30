@@ -226,19 +226,6 @@ class GHOST_SystemIOS : public GHOST_System {
    */
   void putClipboard(const char *buffer, bool selection) const override;
 
-  /** \copydoc #GHOST_ISystem::popupOnScreenKeyboard */
-  GHOST_TSuccess popupOnScreenKeyboard(
-      GHOST_IWindow *window, const GHOST_KeyboardProperties &keyboard_properties) override;
-
-  /** \copydoc #GHOST_ISystem::hideOnScreenKeyboard */
-  GHOST_TSuccess hideOnScreenKeyboard(GHOST_IWindow *window) override;
-
-  /** \copydoc #GHOST_ISystem::setOnScreenKeyInput */
-  GHOST_TSuccess setOnScreenKeyInput(GHOST_IWindow *window,
-                                     bool active,
-                                     int32_t x,
-                                     int32_t y) override;
-
   GHOST_TSuccess startSecurityScopedFileAccess(const char *filepath) override;
   GHOST_TSuccess stopSecurityScopedFileAccess(const char *filepath) override;
 

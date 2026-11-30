@@ -3936,8 +3936,7 @@ static void wm_event_onscreen_key_input_update(bContext *C, wmWindow *win, const
    * to the editor and close a menu, so the keyboard isn't kept for after it closes. */
   if (BKE_screen_find_region_type(WM_window_get_active_screen(win), RGN_TYPE_TEMPORARY)) {
     if (is_tap) {
-      GHOST_ISystem::getSystem()->setOnScreenKeyInput(
-          ghost_window, false, ghost_xy[0], ghost_xy[1]);
+      ghost_window->setOnScreenKeyInput(false, ghost_xy[0], ghost_xy[1]);
     }
     return;
   }
@@ -3958,7 +3957,7 @@ static void wm_event_onscreen_key_input_update(bContext *C, wmWindow *win, const
     return;
   }
 
-  GHOST_ISystem::getSystem()->setOnScreenKeyInput(ghost_window, active, ghost_xy[0], ghost_xy[1]);
+  ghost_window->setOnScreenKeyInput(active, ghost_xy[0], ghost_xy[1]);
 
   /* Redraw so the region reports its caret position. */
   if (active) {

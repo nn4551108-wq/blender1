@@ -263,6 +263,23 @@ class GHOST_Window : public GHOST_IWindow {
   }
 #endif /* WITH_INPUT_IME */
 
+  /** \copydoc #GHOST_IWindow::popupOnScreenKeyboard */
+  GHOST_TSuccess popupOnScreenKeyboard(
+      const GHOST_KeyboardProperties & /*keyboard_properties*/) override
+  {
+    return GHOST_kFailure;
+  }
+  /** \copydoc #GHOST_IWindow::hideOnScreenKeyboard */
+  GHOST_TSuccess hideOnScreenKeyboard() override
+  {
+    return GHOST_kFailure;
+  }
+  /** \copydoc #GHOST_IWindow::setOnScreenKeyInput */
+  GHOST_TSuccess setOnScreenKeyInput(bool /*active*/, int32_t /*x*/, int32_t /*y*/) override
+  {
+    return GHOST_kFailure;
+  }
+
   /**
    * Returns the associated OS object/handle.
    * \return The associated OS object/handle.

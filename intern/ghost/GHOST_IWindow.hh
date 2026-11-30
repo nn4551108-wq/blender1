@@ -232,6 +232,27 @@ class GHOST_IWindow {
    */
   virtual unsigned int getDefaultFramebuffer() = 0;
 
+  /**
+   * Show the on-screen keyboard while a text button is edited with typing sent as key events.
+   * Call again when the button moves (e.g. on each draw) so it can be kept clear of the keyboard.
+   */
+  virtual GHOST_TSuccess popupOnScreenKeyboard(
+      const GHOST_KeyboardProperties &keyboard_properties) = 0;
+
+  /** Hide the keyboard shown by #popupOnScreenKeyboard. */
+  virtual GHOST_TSuccess hideOnScreenKeyboard() = 0;
+
+  /**
+   * Show or hide the on-screen keyboard for an editor that takes key events directly (e.g. the
+   * text editor or console). Typing is sent as key events, like a hardware keyboard. Ignored while
+   * a text button is being edited.
+   *
+   * \param active: Whether the tapped region accepts text.
+   * \param x, y: Where the region was tapped, in GHOST screen coordinates. Typing is directed
+   * there.
+   */
+  virtual GHOST_TSuccess setOnScreenKeyInput(bool active, int32_t x, int32_t y) = 0;
+
 #ifdef WITH_VULKAN_BACKEND
   /** \copydoc #GHOST_GetVulkanSwapChainFormat */
   virtual GHOST_TSuccess getVulkanSwapChainFormat(

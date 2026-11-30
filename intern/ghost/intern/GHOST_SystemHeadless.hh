@@ -89,26 +89,6 @@ class GHOST_SystemHeadless : public GHOST_System {
     return nullptr;
   }
 #ifdef IOS
-  GHOST_TSuccess popupOnScreenKeyboard(
-      GHOST_IWindow * /*window*/,
-      const GHOST_KeyboardProperties & /*keyboard_properties*/) override
-  {
-    return GHOST_kSuccess;
-  }
-
-  GHOST_TSuccess hideOnScreenKeyboard(GHOST_IWindow * /*window*/) override
-  {
-    return GHOST_kSuccess;
-  }
-
-  GHOST_TSuccess setOnScreenKeyInput(GHOST_IWindow * /*window*/,
-                                     bool /*active*/,
-                                     int32_t /*x*/,
-                                     int32_t /*y*/) override
-  {
-    return GHOST_kSuccess;
-  }
-
   GHOST_TSuccess startSecurityScopedFileAccess(const char * /*filepath*/) override
   {
     return GHOST_kSuccess;

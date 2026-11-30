@@ -267,6 +267,14 @@ class GHOST_WindowIOS : public GHOST_Window {
   /** \copydoc #GHOST_IWindow::applyWindowDecorationStyle */
   GHOST_TSuccess applyWindowDecorationStyle() override;
 
+  /** \copydoc #GHOST_IWindow::popupOnScreenKeyboard */
+  GHOST_TSuccess popupOnScreenKeyboard(
+      const GHOST_KeyboardProperties &keyboard_properties) override;
+  /** \copydoc #GHOST_IWindow::hideOnScreenKeyboard */
+  GHOST_TSuccess hideOnScreenKeyboard() override;
+  /** \copydoc #GHOST_IWindow::setOnScreenKeyInput */
+  GHOST_TSuccess setOnScreenKeyInput(bool active, int32_t x, int32_t y) override;
+
  protected:
   /**
    * \param type: The type of rendering context create.
@@ -352,10 +360,6 @@ class GHOST_WindowIOS : public GHOST_Window {
   void flushDeferredSwapBuffers();
   int deferred_swap_buffers_count;
 
-  /* Keyboard handling */
-  GHOST_TSuccess popupOnScreenKeyboard(const GHOST_KeyboardProperties &keyboard_properties);
-  GHOST_TSuccess hideOnScreenKeyboard();
-  GHOST_TSuccess setOnScreenKeyInput(bool active, int32_t x, int32_t y);
   const GHOST_TabletData getTabletData();
 
   /* This is the size of the window pre-scaled */

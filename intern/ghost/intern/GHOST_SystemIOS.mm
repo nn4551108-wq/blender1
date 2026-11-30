@@ -942,41 +942,6 @@ GHOST_TSuccess GHOST_SystemIOS::handleWindowEvent(GHOST_TEventType eventType,
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_SystemIOS::popupOnScreenKeyboard(
-    GHOST_IWindow *window, const GHOST_KeyboardProperties &keyboard_properties)
-{
-  if (!validWindow((GHOST_IWindow *)window)) {
-    return GHOST_kFailure;
-  }
-  GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
-  return windowIOS->popupOnScreenKeyboard(keyboard_properties);
-}
-
-GHOST_TSuccess GHOST_SystemIOS::hideOnScreenKeyboard(GHOST_IWindow *window)
-{
-  if (!validWindow((GHOST_IWindow *)window)) {
-    return GHOST_kFailure;
-  }
-
-  GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
-
-  return windowIOS->hideOnScreenKeyboard();
-}
-
-GHOST_TSuccess GHOST_SystemIOS::setOnScreenKeyInput(GHOST_IWindow *window,
-                                                    bool active,
-                                                    int32_t x,
-                                                    int32_t y)
-{
-  if (!validWindow((GHOST_IWindow *)window)) {
-    return GHOST_kFailure;
-  }
-
-  GHOST_WindowIOS *windowIOS = (GHOST_WindowIOS *)window;
-
-  return windowIOS->setOnScreenKeyInput(active, x, y);
-}
-
 GHOST_TSuccess GHOST_SystemIOS::startSecurityScopedFileAccess(const char *filepath)
 {
   NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:filepath]];

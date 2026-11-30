@@ -3728,8 +3728,8 @@ void button_onscreen_keyboard_update(Button *but)
   keyboard_properties.text_ymin = int(rect_win.ymin);
   keyboard_properties.text_ymax = int(rect_win.ymax);
 
-  GHOST_ISystem::getSystem()->popupOnScreenKeyboard(
-      static_cast<GHOST_IWindow *>(data->window->runtime->ghostwin), keyboard_properties);
+  static_cast<GHOST_IWindow *>(data->window->runtime->ghostwin)
+      ->popupOnScreenKeyboard(keyboard_properties);
 }
 #endif
 
@@ -3993,7 +3993,7 @@ static void textedit_end(bContext *C, Button *but, HandleButtonData *data)
 
 #ifdef IOS
   /* The on-screen keyboard sends key events, so the text is already in the button. */
-  ghost_system->hideOnScreenKeyboard(static_cast<GHOST_IWindow *>(win->runtime->ghostwin));
+  static_cast<GHOST_IWindow *>(win->runtime->ghostwin)->hideOnScreenKeyboard();
 #endif
 
   if (but) {
