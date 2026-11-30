@@ -8,12 +8,18 @@
 
 #include "fbx_export.hh"
 
+#include <atomic>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 #include "fbx_export_anim.hh"
 #include "fbx_export_scene.hh"
 #include "fbx_export_skin.hh"
 #include "fbx_export_transform.hh"
+
+#include "MEM_guardedalloc.h"
 
 #include "BKE_blender_version.h"
 #include "BKE_context.hh"
@@ -22,6 +28,7 @@
 #include "BKE_scene.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_path_utils.hh"
+#include "BLI_task_c.hh"
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 #include "DNA_collection_types.h"
@@ -82,6 +89,104 @@ static ufbxw_coordinate_axis fbx_coordinate_axis(const float3 &axis)
 {
   const int index = math::dominant_axis(axis);
   return ufbxw_coordinate_axis(index * 2 + (axis[index] < 0.0f ? 1 : 0));
+}
+
+/* ------------------------------------------------------------- */
+/* ufbx_write threading: similar to their upstream `extra/ufbxw_cpp_threads.h`,
+ * except using our own task pool. */
+
+struct UfbxwThreadSync {
+  struct Slot {
+    std::mutex mutex;
+    std::condition_variable cv;
+  };
+  static constexpr int slot_bits = 4;
+  Slot slots[1 << slot_bits];
+
+  Slot &slot_for(const uint32_t *ptr)
+  {
+    const uint64_t hash = uint64_t(uintptr_t(ptr)) * 0x9E3779B97F4A7C15ull;
+    return this->slots[hash >> (64 - slot_bits)];
+  }
+};
+
+static void *ufbxw_sync_init(void * /*user*/)
+{
+  return MEM_new<UfbxwThreadSync>(__func__);
+}
+
+static void ufbxw_sync_wait(void * /*user*/, void *ctx, uint32_t *p_value, uint32_t ref_value)
+{
+  UfbxwThreadSync::Slot &slot = static_cast<UfbxwThreadSync *>(ctx)->slot_for(p_value);
+  std::unique_lock lock(slot.mutex);
+  while (std::atomic_ref(*p_value).load(std::memory_order_acquire) == ref_value) {
+    slot.cv.wait(lock);
+  }
+}
+
+static void ufbxw_sync_notify(void * /*user*/,
+                              void *ctx,
+                              uint32_t *p_value,
+                              uint32_t /*wake_count*/)
+{
+  UfbxwThreadSync::Slot &slot = static_cast<UfbxwThreadSync *>(ctx)->slot_for(p_value);
+  /* Taking the mutex makes sure that any waiter that saw the old value is already waiting on
+   * the condition variable, so the notification below is not lost. Other addresses can
+   * share the slot, so wake all waiters; they re-check their values. */
+  {
+    std::lock_guard lock(slot.mutex);
+  }
+  slot.cv.notify_all();
+}
+
+static void ufbxw_sync_free(void * /*user*/, void *ctx)
+{
+  MEM_delete(static_cast<UfbxwThreadSync *>(ctx));
+}
+
+static void ufbxw_pool_task_run(TaskPool *__restrict pool, void * /*taskdata*/)
+{
+  const ufbxw_thread_pool_context ctx = ufbxw_thread_pool_context(
+      uintptr_t(BLI_task_pool_user_data(pool)));
+  /* Hint to reuse the same ufbx_write thread context (e.g. deflate state) on the same thread. */
+  const uint32_t thread_hint = uint32_t(std::hash<std::thread::id>()(std::this_thread::get_id()));
+  ufbxw_thread_pool_try_run_tasks(ctx, thread_hint, 1);
+}
+
+static bool ufbxw_pool_init(void * /*user*/, ufbxw_thread_pool_context ctx, size_t /*num_threads*/)
+{
+  TaskPool *pool = BLI_task_pool_create(reinterpret_cast<void *>(uintptr_t(ctx)),
+                                        TASK_PRIORITY_HIGH);
+  ufbxw_thread_pool_set_user_ptr(ctx, pool);
+  return pool != nullptr;
+}
+
+static void ufbxw_pool_run(void * /*user*/, ufbxw_thread_pool_context ctx, uint32_t count)
+{
+  TaskPool *pool = static_cast<TaskPool *>(ufbxw_thread_pool_get_user_ptr(ctx));
+  for (uint32_t i = 0; i < count; i++) {
+    BLI_task_pool_push(pool, ufbxw_pool_task_run, nullptr, false, nullptr);
+  }
+}
+
+static void ufbxw_pool_free(void * /*user*/, ufbxw_thread_pool_context ctx)
+{
+  TaskPool *pool = static_cast<TaskPool *>(ufbxw_thread_pool_get_user_ptr(ctx));
+  BLI_task_pool_work_and_wait(pool);
+  BLI_task_pool_free(pool);
+}
+
+static void setup_ufbxw_threading(ufbxw_save_opts &opts)
+{
+  opts.thread_sync.init_fn = ufbxw_sync_init;
+  opts.thread_sync.wait_fn = ufbxw_sync_wait;
+  opts.thread_sync.notify_fn = ufbxw_sync_notify;
+  opts.thread_sync.free_fn = ufbxw_sync_free;
+  opts.thread_pool.init_fn = ufbxw_pool_init;
+  opts.thread_pool.run_fn = ufbxw_pool_run;
+  opts.thread_pool.free_fn = ufbxw_pool_free;
+  /* Smaller than default cutoff for when arrays are compressed on worker threads. */
+  opts.threaded_min_deflate_bytes = 16;
 }
 
 void exporter_main(bContext *C, const FBXExportParams &params)
@@ -156,6 +261,7 @@ void exporter_main(bContext *C, const FBXExportParams &params)
   opts.compression_level = 4;
   opts.ascii_float_format = UFBXW_ASCII_FLOAT_FORMAT_ROUND_TRIP;
   ufbxw_fmtlib_setup(&opts.ascii_formatter);
+  setup_ufbxw_threading(opts);
   ufbxw_error error = {};
   if (ufbxw_get_error(ctx.fbx, &error) ||
       !ufbxw_save_file(ctx.fbx, params.filepath, &opts, &error))
