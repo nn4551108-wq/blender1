@@ -1,2 +1,3 @@
 Referenced by issue #167349, LTS: Crash during Blender shutdown after an uncaught exception in a script using BlendData.temp_data()
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
+Referenced by issue #167404, 5.2 LTS: bpy.data.temp_data() __enter__ returns a borrowed reference, which crashes Python (please backport 9b217bcbd)
