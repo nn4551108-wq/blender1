@@ -43,6 +43,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_broker.hh"
 #include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
@@ -523,6 +524,9 @@ int BLI_rename(const char *from, const char *to)
 #    if __GLIBC_PREREQ(2, 28)
   /* Most common Linux case, use `RENAME_NOREPLACE` when available. */
   int ret = renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
+  if (ret < 0 && broker::is_access_denied(errno)) {
+    return broker::rename(from, to, false);
+  }
   if (!(ret < 0 && errno == EINVAL)) {
     return ret;
   }
@@ -555,7 +559,11 @@ int BLI_rename_overwrite(const char *from, const char *to)
   }
   return urename(from, to, true);
 #else
-  return rename(from, to);
+  const int ret = rename(from, to);
+  if (ret < 0 && broker::is_access_denied(errno)) {
+    return broker::rename(from, to, true);
+  }
+  return ret;
 #endif
 }
 
@@ -1197,7 +1205,11 @@ FILE *BLI_fopen(const char *filepath, const char *mode)
 {
   BLI_assert(!BLI_path_is_rel(filepath));
 
-  return fopen(filepath, mode);
+  FILE *file = fopen(filepath, mode);
+  if (file == nullptr && broker::is_access_denied(errno)) {
+    file = broker::fopen(filepath, mode);
+  }
+  return file;
 }
 
 void *BLI_gzopen(const char *filepath, const char *mode)
@@ -1211,7 +1223,11 @@ int BLI_open(const char *filepath, int oflag, int pmode)
 {
   BLI_assert(!BLI_path_is_rel(filepath));
 
-  return open(filepath, oflag, pmode);
+  int fd = open(filepath, oflag, pmode);
+  if (fd == -1 && broker::is_access_denied(errno)) {
+    fd = broker::open(filepath, oflag, pmode);
+  }
+  return fd;
 }
 
 int BLI_access(const char *filepath, int mode)

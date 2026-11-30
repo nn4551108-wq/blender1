@@ -13,7 +13,9 @@
 
 #include <cmath>
 #include <cstddef>
+#include <optional>
 
+#include "BLI_fileops.hh"
 #include "BLI_listbase_iterator.hh"
 #include "BLI_string_utf8.hh"
 
@@ -390,11 +392,30 @@ bool imb_oiio_write(const WriteContext &ctx, const char *filepath, const ImageSp
 
   oiio_write_prepare(file_spec, orig_buf, final_buf);
 
+  /* OIIO opens files by path itself, which bypasses Blender's file access functions. Open the file
+   * with #BLI_fopen instead and let OIIO write through a proxy, so that writing also works when
+   * Blender runs under the broker and only the broker can open the file. */
+  FILE *file = nullptr;
+  std::optional<Filesystem::IOFile> file_proxy;
+  if (out->supports("ioproxy")) {
+    file = BLI_fopen(filepath, "wb");
+    if (file == nullptr) {
+      CLOG_ERROR(&LOG_WRITE, "Could not open file for writing: %s", filepath);
+      return false;
+    }
+    file_proxy.emplace(file, Filesystem::IOProxy::Write);
+    out->set_ioproxy(&*file_proxy);
+  }
+
   bool write_ok = false;
   bool close_ok = false;
   if (out->open(filepath, file_spec)) {
     write_ok = final_buf.write(out.get());
     close_ok = out->close();
+  }
+  if (file != nullptr) {
+    file_proxy.reset();
+    close_ok &= fclose(file) == 0;
   }
 
   const bool all_ok = write_ok && close_ok;

@@ -1320,6 +1320,75 @@ class DataRetrieveInfo:
         self.size_hint = -1
 
 
+# -----------------------------------------------------------------------------
+# Broker
+#
+# When Blender runs under `blender-broker` it has no network access of its own.
+# Requests are sent to the broker instead, which only allows an allow-list of hosts.
+# The wire format must match `source/broker/src/ipc.rs`.
+
+BROKER_FD_ENV = "BLENDER_BROKER_FD"
+BROKER_OP_HTTP_GET = 3
+
+
+def broker_fd_from_env() -> int | None:
+    value = os.environ.get(BROKER_FD_ENV)
+    if value is None or not value.isdigit():
+        return None
+    return int(value)
+
+
+def broker_http_get(broker_fd: int, url: str, headers: dict[str, str]) -> tuple[int, int]:
+    """
+    Request a URL from the broker, returning the HTTP status and a file descriptor
+    containing the complete response body.
+    """
+    import socket
+    import struct
+
+    request_lines = [url, *("{:s}: {:s}".format(name, value) for name, value in headers.items())]
+    request = bytes((BROKER_OP_HTTP_GET,)) + "\n".join(request_lines).encode("utf-8")
+
+    # Each request gets its own reply socket, so concurrent requests don't need to be serialized.
+    reply_socket, reply_socket_for_broker = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    with socket.socket(fileno=os.dup(broker_fd)) as broker_socket, reply_socket:
+        with reply_socket_for_broker:
+            socket.send_fds(broker_socket, [request], [reply_socket_for_broker.fileno()])
+        reply, fds, _flags, _address = socket.recv_fds(reply_socket, 8, 1)
+
+    if len(reply) != 8:
+        for fd in fds:
+            os.close(fd)
+        raise urllib.error.URLError("invalid reply from broker")
+    error, status = struct.unpack("<ii", reply)
+    if error != 0 or len(fds) != 1:
+        for fd in fds:
+            os.close(fd)
+        raise urllib.error.URLError(OSError(error, os.strerror(error)))
+    return status, fds[0]
+
+
+def url_retrieve_to_data_iter_via_broker(
+        broker_fd: int,
+        url: str,
+        *,
+        headers: dict[str, str],
+        chunk_size: int,
+        retrieve_info: DataRetrieveInfo,
+) -> Iterator[bytes]:
+    from email.message import Message
+
+    status, body_fd = broker_http_get(broker_fd, url, headers)
+    with open(body_fd, "rb") as fh:
+        if not (200 <= status < 300):
+            raise urllib.error.HTTPError(url, status, "HTTP Error {:d}".format(status), Message(), None)
+        # The broker downloads the whole body before replying, so the size is known.
+        retrieve_info.size_hint = os.fstat(fh.fileno()).st_size
+        yield b""
+        while (block := fh.read(chunk_size)):
+            yield block
+
+
 # Originally based on `urllib.request.urlretrieve`.
 def url_retrieve_to_data_iter(
         url: str,
@@ -1339,6 +1408,18 @@ def url_retrieve_to_data_iter(
     - The iterator will start with an empty block, so the size can be known
       before time is spent downloading data.
     """
+    if (broker_fd := broker_fd_from_env()) is not None:
+        if data is not None:
+            raise urllib.error.URLError("only GET requests are supported by the broker")
+        yield from url_retrieve_to_data_iter_via_broker(
+            broker_fd,
+            url,
+            headers=headers,
+            chunk_size=chunk_size,
+            retrieve_info=retrieve_info,
+        )
+        return
+
     from urllib.error import ContentTooShortError
     from urllib.request import urlopen
 

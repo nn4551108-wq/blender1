@@ -15,6 +15,7 @@
 
 #include <sys/stat.h>
 
+#include <cerrno>
 #include <cstring>
 
 /* path/file handling stuff */
@@ -28,6 +29,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_broker.hh"
 #include "BLI_fileops.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
@@ -378,6 +380,11 @@ static bool missing_files_find__recursive(const char *search_directory,
 
   BLI_assert(!BLI_path_is_rel(search_directory));
   dir = opendir(search_directory);
+#ifndef WIN32
+  if (dir == nullptr && broker::is_access_denied(errno)) {
+    dir = broker::opendir(search_directory);
+  }
+#endif
 
   if (dir == nullptr) {
     return found;

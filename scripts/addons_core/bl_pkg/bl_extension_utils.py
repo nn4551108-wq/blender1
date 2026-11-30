@@ -252,7 +252,17 @@ def command_output_from_json_0(
     if sys.platform == "win32":
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
 
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, creationflags=creationflags) as ps:
+    # When running under `blender-broker`, the sub-process needs the broker socket for network access.
+    pass_fds = ()
+    if (broker_fd := os.environ.get("BLENDER_BROKER_FD", "")).isdigit():
+        pass_fds = (int(broker_fd),)
+
+    with subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            creationflags=creationflags,
+            pass_fds=pass_fds,
+    ) as ps:
         stdout = ps.stdout
         assert stdout is not None
 

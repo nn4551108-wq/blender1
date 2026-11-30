@@ -35,6 +35,7 @@
 
 #include "DNA_listBase.h"
 
+#include "BLI_broker.hh"
 #include "BLI_fileops.hh"
 #include "BLI_fileops_types.hh"
 #include "BLI_listbase.hh"
@@ -112,6 +113,11 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
 {
   BLI_assert(!BLI_path_is_rel(dirname));
   DIR *dir = opendir(dirname);
+#ifndef WIN32
+  if (dir == nullptr && broker::is_access_denied(errno)) {
+    dir = broker::opendir(dirname);
+  }
+#endif
   if (dir == nullptr) [[unlikely]] {
     fprintf(stderr,
             "Failed to open dir (%s): %s\n",

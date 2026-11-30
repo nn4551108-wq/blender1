@@ -47,6 +47,7 @@ set(SRC
   intern/bitmap.cc
   intern/bitmap_draw_2d.cc
   intern/boxpack_2d.cc
+  intern/broker.cc
   intern/cache_mutex.cc
   intern/compression.cc
   intern/compute_context.cc
@@ -195,6 +196,7 @@ set(SRC
   BLI_bounds.hh
   BLI_bounds_types.hh
   BLI_boxpack_2d.hh
+  BLI_broker.hh
   BLI_build_config.hh
   BLI_bytes_type.hh
   BLI_bytes_type_common.hh
