@@ -68,10 +68,12 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
         self.excluded_link_append_paths = {
             # invalid_blendfiles/invalid_struct_size_boid_rule.blend
             # invalid_blendfiles/invalid_struct_size_modifier.blend
+            # invalid_blendfiles/invalid_bone_collection_root_count.blend
             # Linking from a library that fails to read leaves data-blocks with unresolved pointers
             # in the main database (crash).
             "invalid_struct_size_boid_rule.blend",
             "invalid_struct_size_modifier.blend",
+            "invalid_bone_collection_root_count.blend",
         }
 
         # Some files are known broken currently on re-saving & re-opening.
@@ -495,6 +497,12 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             "invalid_screen_failed_read_id_property.blend": (
                 (OSError, RuntimeError),
                 "Corrupt .blend file, failed to read a data-block"
+            ),
+            # invalid_blendfiles/invalid_bone_collection_root_count.blend
+            # Bone collection root count out of range.
+            "invalid_bone_collection_root_count.blend": (
+                (OSError, RuntimeError),
+                "Corrupt .blend file, invalid bone collection hierarchy"
             ),
         }
 
