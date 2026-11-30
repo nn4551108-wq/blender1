@@ -260,6 +260,7 @@ PyDoc_STRVAR(
     "relative=False, "
     "set_fake=False, "
     "recursive=False, "
+    "allow_local_references=False, "
     "reuse_local_id=False, "
     "assets_only=False, "
     "clear_asset_data=False, "
@@ -302,6 +303,10 @@ PyDoc_STRVAR(
     "   :type set_fake: bool\n"
     "   :param recursive: If True, also make indirect dependencies of appended libraries local.\n"
     "   :type recursive: bool\n"
+    "   :param allow_local_references: If True, allow newly linked data to reference current "
+    "loaded blendfile data. Only for append usages, and works best combined when ``recursive`` is "
+    "also enabled.\n"
+    "   :type allow_local_references: bool\n"
     "   :param reuse_local_id: If True,"
     "try to re-use previously appended matching ID on new append.\n"
     "   :type reuse_local_id: bool\n"
@@ -337,6 +342,7 @@ static PyObject *bpy_lib_load(BPy_PropertyRNA *self, PyObject *args, PyObject *k
     BoolFlagPair is_relative = {false, FILE_RELPATH};
     BoolFlagPair set_fake = {false, BLO_LIBLINK_APPEND_SET_FAKEUSER};
     BoolFlagPair recursive = {false, BLO_LIBLINK_APPEND_RECURSIVE};
+    BoolFlagPair allow_local_references = {false, BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES};
     BoolFlagPair reuse_local_id = {false, BLO_LIBLINK_APPEND_LOCAL_ID_REUSE};
     BoolFlagPair assets_only = {false, FILE_ASSETS_ONLY};
     BoolFlagPair clear_asset_data = {false, BLO_LIBLINK_APPEND_ASSET_DATA_CLEAR};
@@ -357,6 +363,7 @@ static PyObject *bpy_lib_load(BPy_PropertyRNA *self, PyObject *args, PyObject *k
       "relative",
       "set_fake",
       "recursive",
+      "allow_local_references",
       "reuse_local_id",
       "assets_only",
       "clear_asset_data",
@@ -374,6 +381,7 @@ static PyObject *bpy_lib_load(BPy_PropertyRNA *self, PyObject *args, PyObject *k
       "O&" /* `relative` */
       "O&" /* `set_fake` */
       "O&" /* `recursive` */
+      "O&" /* `allow_local_references` */
       "O&" /* `reuse_local_id` */
       "O&" /* `assets_only` */
       "O&" /* `clear_asset_data` */
@@ -399,6 +407,8 @@ static PyObject *bpy_lib_load(BPy_PropertyRNA *self, PyObject *args, PyObject *k
                                         &flag_vars.set_fake,
                                         PyC_ParseBool,
                                         &flag_vars.recursive,
+                                        PyC_ParseBool,
+                                        &flag_vars.allow_local_references,
                                         PyC_ParseBool,
                                         &flag_vars.reuse_local_id,
                                         PyC_ParseBool,
@@ -449,6 +459,11 @@ static PyObject *bpy_lib_load(BPy_PropertyRNA *self, PyObject *args, PyObject *k
     }
     if (flag_vars.recursive.value) {
       PyErr_SetString(PyExc_ValueError, "`link` must be False if `recursive` is True");
+      return nullptr;
+    }
+    if (flag_vars.allow_local_references.value) {
+      PyErr_SetString(PyExc_ValueError,
+                      "`link` must be False if `allow_local_references` is True");
       return nullptr;
     }
     if (flag_vars.reuse_local_id.value) {
