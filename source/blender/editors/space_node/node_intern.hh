@@ -527,8 +527,7 @@ bNodeSocket *get_main_socket(bNodeTree &ntree, bNode &node, eNodeSocketInOut in_
 
 void NODE_OT_link(wmOperatorType *ot);
 void NODE_OT_link_make(wmOperatorType *ot);
-void NODE_OT_update_dynamic_socket_types(wmOperatorType *ot);
-void NODE_OT_keep_dynamic_socket_types(wmOperatorType *ot);
+void NODE_OT_update_dynamic_socket_type(wmOperatorType *ot);
 void NODE_OT_links_cut(wmOperatorType *ot);
 void NODE_OT_links_detach(wmOperatorType *ot);
 void NODE_OT_links_mute(wmOperatorType *ot);

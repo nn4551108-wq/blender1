@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BLI_vector.hh"
+
 #include "BKE_node.hh"
 
 namespace blender {
@@ -43,13 +45,19 @@ void set_stored_dynamic_type(bNodeTree &ntree,
                              eNodeSocketDatatype type);
 
 /**
+ * The sockets in the node that have to have the same type as the given socket, which stores its
+ * dynamic type, including the socket itself.
+ */
+Vector<const bNodeSocket *> get_stored_dynamic_type_group(const bNode &node,
+                                                          const bNodeSocket &socket);
+
+/**
  * Store the inferred type of dynamic sockets that store their type
  * (#decl::Dynamic::store_inferred_type) but don't have one yet, so that unlinked inputs get an
  * editable default value. Types are only stored the first time they are known. Afterwards they
- * are only changed explicitly, see #bke::node_dynamic_type_inferencing::infer_stored_types.
+ * are only changed explicitly, see #bke::bNodeSocketRuntime::inferred_dynamic_type.
  *
- * 
-eturn True if any socket type changed.
+ * \return True if any socket type changed.
  */
 bool store_first_inferred_dynamic_types(bNodeTree &ntree);
 

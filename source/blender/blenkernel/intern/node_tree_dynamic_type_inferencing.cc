@@ -302,22 +302,6 @@ class DynamicTypeInferencer {
   }
 };
 
-static Vector<StoredTypeChange> find_stored_type_changes(const bNodeTree &tree)
-{
-  const Array<eNodeSocketDatatype> new_types = DynamicTypeInferencer(tree, true).infer();
-  Vector<StoredTypeChange> changes;
-  for (const bNodeSocket *socket : tree.all_sockets()) {
-    const eNodeSocketDatatype new_type = new_types[socket->index_in_tree()];
-    if (stores_type(*socket) && is_known_socket_type(new_type) && new_type != socket->type &&
-        node_tree_type_supports_socket_type_static(tree.type, new_type))
-    {
-      bNodeSocket &mutable_socket = const_cast<bNodeSocket &>(*socket);
-      changes.append({&mutable_socket.owner_node(), &mutable_socket, new_type});
-    }
-  }
-  return changes;
-}
-
 void update_inferred_types(bNodeTree &tree)
 {
   tree.ensure_topology_cache();
@@ -329,20 +313,26 @@ void update_inferred_types(bNodeTree &tree)
                                                  SOCK_DYNAMIC;
     has_stored_types |= stores_type(*socket);
   }
-  for (bNode *node : tree.all_nodes()) {
-    node->runtime->has_outdated_stored_dynamic_types = false;
+  if (!has_stored_types) {
+    return;
   }
-  if (has_stored_types) {
-    for (const StoredTypeChange &change : find_stored_type_changes(tree)) {
-      change.node->runtime->has_outdated_stored_dynamic_types = true;
+  const Array<eNodeSocketDatatype> reinferred_types = DynamicTypeInferencer(tree, true).infer();
+  for (bNodeSocket *socket : tree.all_sockets()) {
+    const eNodeSocketDatatype type = reinferred_types[socket->index_in_tree()];
+    if (socket->type == SOCK_DYNAMIC) {
+      continue;
     }
+    if (!is_known_socket_type(type)) {
+      continue;
+    }
+    if (!stores_type(*socket)) {
+      continue;
+    }
+    if (!node_tree_type_supports_socket_type_static(tree.type, type)) {
+      continue;
+    }
+    socket->runtime->inferred_dynamic_type = type;
   }
-}
-
-Vector<StoredTypeChange> infer_stored_types(bNodeTree &tree)
-{
-  tree.ensure_topology_cache();
-  return find_stored_type_changes(tree);
 }
 
 std::optional<std::string> get_link_type_error(const bNodeTree &tree, const bNodeLink &link)

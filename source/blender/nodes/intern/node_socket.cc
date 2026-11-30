@@ -655,23 +655,24 @@ static bool stores_dynamic_type(const bNodeSocket &socket)
   return decl && decl->store_inferred_type;
 }
 
-static VectorSet<bNodeSocket *> get_stored_dynamic_type_group(bNode &node, bNodeSocket &socket)
+Vector<const bNodeSocket *> get_stored_dynamic_type_group(const bNode &node,
+                                                             const bNodeSocket &socket)
 {
-  Vector<bNodeSocket *> inputs;
-  Vector<bNodeSocket *> stored_inputs;
-  for (bNodeSocket &input : node.inputs) {
+  Vector<const bNodeSocket *> inputs;
+  Vector<const bNodeSocket *> stored_inputs;
+  for (const bNodeSocket &input : node.inputs) {
     inputs.append(&input);
     if (stores_dynamic_type(input)) {
       stored_inputs.append(&input);
     }
   }
-  VectorSet<bNodeSocket *> group;
+  VectorSet<const bNodeSocket *> group;
   group.add(&socket);
-  for (bNodeSocket &output : node.outputs) {
+  for (const bNodeSocket &output : node.outputs) {
     if (!stores_dynamic_type(output)) {
       continue;
     }
-    Vector<bNodeSocket *> shared_inputs = stored_inputs;
+    Vector<const bNodeSocket *> shared_inputs = stored_inputs;
     if (const std::optional<Vector<int>> &explicit_inputs =
             output.runtime->declaration->dynamic_type_shared_inputs)
     {
@@ -687,7 +688,7 @@ static VectorSet<bNodeSocket *> get_stored_dynamic_type_group(bNode &node, bNode
       group.add_multiple(shared_inputs);
     }
   }
-  return group;
+  return group.extract_vector();
 }
 
 void set_stored_dynamic_type(bNodeTree &ntree,
@@ -695,7 +696,8 @@ void set_stored_dynamic_type(bNodeTree &ntree,
                              bNodeSocket &socket,
                              const eNodeSocketDatatype type)
 {
-  for (bNodeSocket *group_socket : get_stored_dynamic_type_group(node, socket)) {
+  for (const bNodeSocket *group_socket_const : get_stored_dynamic_type_group(node, socket)) {
+    bNodeSocket *group_socket = const_cast<bNodeSocket *>(group_socket_const);
     if (group_socket->type != type) {
       bke::node_modify_socket_type_static(&ntree, &node, group_socket, type, PROP_NONE);
       BKE_ntree_update_tag_socket_type(&ntree, group_socket);

@@ -25,12 +25,6 @@ struct NodeExtraInfoRow {
   void *(*tooltip_fn_copy_arg)(void *) = nullptr;
 
   std::function<void(ui::Button &)> set_execute_fn;
-
-  /**
-   * Draws the row with a row layout instead of the icon and text above, for rows with more
-   * complex contents.
-   */
-  std::function<void(ui::Layout &layout)> draw_fn;
 };
 
 struct NodeExtraInfoParams {

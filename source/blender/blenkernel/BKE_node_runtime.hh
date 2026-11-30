@@ -313,6 +313,9 @@ class bNodeSocketRuntime : NonCopyable, NonMovable {
    * For #SOCK_DYNAMIC sockets, this can contain a concrete socket type in cases where that is
    * statically available. This is only a UI hint and isn't stored in files. The type used for
    * evaluation is determined from the actual values.
+   *
+   * For sockets that store their dynamic type (see #nodes::decl::Dynamic::store_inferred_type),
+   * this is the type inferred from links while ignoring the stored types.
    */
   eNodeSocketDatatype inferred_dynamic_type = SOCK_DYNAMIC;
 
@@ -420,12 +423,6 @@ class bNodeRuntime : NonCopyable, NonMovable {
    */
   bool is_dangling_reroute = false;
 
-  /**
-   * True if sockets that store their dynamic type have a different type than what would be
-   * inferred from links if the stored types were ignored. Updated by the node tree update.
-   */
-  bool has_outdated_stored_dynamic_types = false;
-
   /** Only valid if #topology_cache_is_dirty is false. */
   Vector<bNodeSocket *> inputs;
   Vector<bNodeSocket *> outputs;
@@ -511,24 +508,11 @@ bool update_structure_type_interface(bNodeTree &tree);
 namespace node_dynamic_type_inferencing {
 
 /**
- * Update #bNodeSocketRuntime::inferred_dynamic_type for all #SOCK_DYNAMIC sockets and
- * #bNodeRuntime::has_outdated_stored_dynamic_types for all nodes.
+ * Update #bNodeSocketRuntime::inferred_dynamic_type for all #SOCK_DYNAMIC sockets and sockets that
+ * store their dynamic type. For the latter, the stored types are ignored, except on nodes with
+ * #NODE_KEEP_STORED_DYNAMIC_TYPES.
  */
 void update_inferred_types(bNodeTree &tree);
-
-struct StoredTypeChange {
-  bNode *node;
-  bNodeSocket *socket;
-  eNodeSocketDatatype type;
-};
-
-/**
- * Infer the types of all sockets that store their type (see
- * #nodes::decl::Dynamic::store_inferred_type) from links again, ignoring the stored types except
- * on nodes with #NODE_KEEP_STORED_DYNAMIC_TYPES. Only the sockets whose type would change are
- * returned.
- */
-Vector<StoredTypeChange> infer_stored_types(bNodeTree &tree);
 
 /** Check the link against the supported types of dynamic sockets it is connected to. */
 std::optional<std::string> get_link_type_error(const bNodeTree &tree, const bNodeLink &link);

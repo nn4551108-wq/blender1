@@ -98,6 +98,7 @@
 #include "NOD_geometry_nodes_gizmos.hh"
 #include "NOD_node_declaration.hh"
 #include "NOD_node_extra_info.hh"
+#include "NOD_socket.hh"
 #include "NOD_sync_sockets.hh"
 #include "NOD_trace_values.hh"
 
@@ -107,6 +108,7 @@
 
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <numbers>
 #include <sstream>
 
 namespace blender {
@@ -2511,19 +2513,6 @@ static Vector<NodeExtraInfoRow> node_get_extra_info(const bContext &C,
     return rows;
   }
 
-  if (node.runtime->has_outdated_stored_dynamic_types) {
-    NodeExtraInfoRow row;
-    row.draw_fn = [node_name = std::string(node.name)](ui::Layout &layout) {
-      layout.emboss_set(ui::EmbossType::None);
-      PointerRNA op_ptr = layout.op(
-          "NODE_OT_update_dynamic_socket_types", IFACE_("Update Types"), ICON_FILE_REFRESH);
-      RNA_string_set(&op_ptr, "node_name", node_name.c_str());
-      op_ptr = layout.op("NODE_OT_keep_dynamic_socket_types", "", ICON_UNPINNED);
-      RNA_string_set(&op_ptr, "node_name", node_name.c_str());
-    };
-    rows.append(std::move(row));
-  }
-
   if (snode.overlay.flag & SN_OVERLAY_SHOW_NAMED_ATTRIBUTES) {
     if (std::optional<NodeExtraInfoRow> row = node_get_accessed_attributes_row(tree_draw_ctx,
                                                                                node))
@@ -2580,25 +2569,6 @@ static void node_draw_extra_info_row(const bNode &node,
                                      const int row,
                                      const NodeExtraInfoRow &extra_info_row)
 {
-  if (extra_info_row.draw_fn) {
-    const float padding = 6.0f * UI_SCALE_FAC;
-    ui::Layout &layout = ui::block_layout(&block,
-                                          ui::LayoutDirection::Vertical,
-                                          ui::LayoutType::Panel,
-                                          rect.xmin + padding,
-                                          rect.ymin + row * EXTRA_INFO_ROW_HEIGHT + UI_UNIT_Y,
-                                          BLI_rctf_size_x(&rect) - 2.0f * padding,
-                                          0,
-                                          0,
-                                          ui::style_get_dpi());
-    if (node.is_muted()) {
-      layout.active_set(false);
-    }
-    extra_info_row.draw_fn(layout.row(false));
-    ui::block_layout_resolve(&block);
-    return;
-  }
-
   const float but_icon_left = rect.xmin + 6.0f * UI_SCALE_FAC;
   const float but_icon_width = NODE_HEADER_ICON_SIZE * 0.8f;
   const float but_icon_right = but_icon_left + but_icon_width;
@@ -2894,6 +2864,164 @@ static void node_header_custom_tooltip(const bNodeTree &ntree, const bNode &node
                                  have_description);
         }
       });
+}
+
+/**
+ * Outline of a rounded rectangle with a triangle on its left or right side pointing at the given
+ * tip location, in counter-clockwise order.
+ */
+static Vector<float2, 64> stored_type_update_popover_outline(const rctf &rect,
+                                                             const float radius,
+                                                             const float2 tip,
+                                                             const float arrow_half_height,
+                                                             const bool arrow_on_right)
+{
+  constexpr int corner_resolution = 6;
+  Vector<float2, 64> points;
+  const auto add_corner = [&](const float2 center, const float start_angle) {
+    for (const int i : IndexRange(corner_resolution + 1)) {
+      const float angle = start_angle + float(M_PI_2) * i / corner_resolution;
+      points.append(center + radius * float2(std::cos(angle), std::sin(angle)));
+    }
+  };
+  const auto add_arrow = [&](const float edge_x, const float sign) {
+    points.append({edge_x, tip.y - sign * arrow_half_height});
+    points.append(tip);
+    points.append({edge_x, tip.y + sign * arrow_half_height});
+  };
+  add_corner({rect.xmax - radius, rect.ymin + radius}, -float(M_PI_2));
+  if (arrow_on_right) {
+    add_arrow(rect.xmax, 1.0f);
+  }
+  add_corner({rect.xmax - radius, rect.ymax - radius}, 0.0f);
+  add_corner({rect.xmin + radius, rect.ymax - radius}, float(M_PI_2));
+  if (!arrow_on_right) {
+    add_arrow(rect.xmin, -1.0f);
+  }
+  add_corner({rect.xmin + radius, rect.ymin + radius}, float(M_PI));
+  return points;
+}
+
+/** Currently there isn't a good generalized way to draw the required shape in the UI API. */
+static void draw_stored_type_update_popover(const Span<float2> outline, const float2 center)
+{
+  const bTheme &theme = *ui::theme::theme_get();
+  const uiWidgetColors &wcol = theme.tui.wcol_menu_back;
+  float4 fill_color;
+  float4 outline_color;
+  rgba_uchar_to_float(fill_color, wcol.inner);
+  rgba_uchar_to_float(outline_color, wcol.outline);
+  fill_color.w *= 0.8f;
+
+  GPU_blend(GPU_BLEND_ALPHA);
+  const uint pos = GPU_vertformat_attr_add(
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
+
+  /* A fan from the center can fill the shape. */
+  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+  immUniformColor4fv(fill_color);
+  immBegin(GPU_PRIM_TRI_FAN, outline.size() + 2);
+  immVertex2fv(pos, center);
+  for (const float2 &point : outline) {
+    immVertex2fv(pos, point);
+  }
+  immVertex2fv(pos, outline.first());
+  immEnd();
+  immUnbindProgram();
+
+  /* The smooth outline also hides the aliased edges of the fill. */
+  float viewport[4];
+  GPU_viewport_size_get_f(viewport);
+  immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
+  immUniform2fv("viewportSize", &viewport[2]);
+  immUniform1f("lineWidth", U.pixelsize);
+  immUniformColor4fv(outline_color);
+  immBegin(GPU_PRIM_LINE_STRIP, outline.size() + 1);
+  for (const float2 &point : outline) {
+    immVertex2fv(pos, point);
+  }
+  immVertex2fv(pos, outline.first());
+  immEnd();
+  immUnbindProgram();
+
+  GPU_blend(GPU_BLEND_NONE);
+}
+
+/**
+ * Draw a button next to sockets whose stored type would change if it was inferred from links
+ * again (see #bke::bNodeSocketRuntime::inferred_dynamic_type).
+ */
+static void node_draw_stored_type_updates(const SpaceNode &snode,
+                                          const bNodeTree &ntree,
+                                          const bNode &node,
+                                          ui::Block &block)
+{
+  if (ntree.type != NTREE_GEOMETRY || !draw_node_details(snode) || !ID_IS_EDITABLE(&ntree.id)) {
+    return;
+  }
+  const float size = NODE_DY;
+  const float arrow_length = 0.3f * size;
+  const float arrow_half_height = 0.25f * size;
+  const float gap = NODE_SOCKSIZE + 2.0f * UI_SCALE_FAC;
+  const float radius = std::min(ui::theme::theme_get()->tui.wcol_menu_back.roundness * NODE_DY,
+                                0.3f * size);
+  /* Sockets in a node that share their type are updated together, so the button is only drawn
+   * for the first visible one. */
+  Set<const bNodeSocket *, 16> handled_sockets;
+  for (const Span<const bNodeSocket *> sockets : {node.input_sockets(), node.output_sockets()}) {
+    for (const bNodeSocket *socket : sockets) {
+      const eNodeSocketDatatype new_type = socket->runtime->inferred_dynamic_type;
+      if (ELEM(SOCK_DYNAMIC, new_type, socket->type)) {
+        continue;
+      }
+      if (socket->type == new_type) {
+        continue;
+      }
+      if (!socket->is_icon_visible() || handled_sockets.contains(socket)) {
+        continue;
+      }
+      handled_sockets.add_multiple(nodes::get_stored_dynamic_type_group(node, *socket));
+      /* Inputs get the popover on their left, outputs on their right, outside of the node. */
+      const bool is_input = socket->is_input();
+      const float sign = is_input ? -1.0f : 1.0f;
+      const float2 location = socket->runtime->location;
+      const float2 tip(location.x + sign * gap, location.y);
+      const float near_x = tip.x + sign * arrow_length;
+      const float far_x = near_x + sign * size;
+      rctf rect;
+      BLI_rctf_init(&rect,
+                    std::min(near_x, far_x),
+                    std::max(near_x, far_x),
+                    location.y - size / 2.0f,
+                    location.y + size / 2.0f);
+
+      const Vector<float2, 64> outline = stored_type_update_popover_outline(
+          rect, radius, tip, arrow_half_height, is_input);
+      draw_stored_type_update_popover(outline, float2(BLI_rctf_cent_x(&rect), location.y));
+
+      const ui::EmbossType emboss = block_emboss_get(&block);
+      ui::block_emboss_set(&block, ui::EmbossType::None);
+      ui::Button *but = uiDefIconBut(&block,
+                                     ui::ButtonType::But,
+                                     ICON_FILE_REFRESH,
+                                     rect.xmin,
+                                     rect.ymin,
+                                     BLI_rctf_size_x(&rect),
+                                     BLI_rctf_size_y(&rect),
+                                     nullptr,
+                                     0,
+                                     0,
+                                     "");
+      ui::block_emboss_set(&block, emboss);
+      wmOperatorType *ot = WM_operatortype_find("NODE_OT_update_dynamic_socket_type", false);
+      button_operator_set(but, ot, wm::OpCallContext::InvokeDefault);
+      PointerRNA *opptr = button_operator_ptr_ensure(but);
+      opptr->data = bke::idprop::create_group("wmOperatorProperties").release();
+      RNA_string_set(opptr, "node_name", node.name);
+      RNA_string_set(opptr, "socket_identifier", socket->identifier);
+      RNA_boolean_set(opptr, "is_output", socket->is_output());
+    }
+  }
 }
 
 static void node_draw_basis(const bContext &C,
@@ -3275,6 +3403,8 @@ static void node_draw_basis(const bContext &C,
     node_draw_panels(ntree, node, block);
   }
 
+  node_draw_stored_type_updates(snode, ntree, node, block);
+
   block_end_ex(&C,
                tree_draw_ctx.bmain,
                tree_draw_ctx.window,
@@ -3302,6 +3432,7 @@ static void node_draw_collapsed(const bContext &C,
   const int color_id = node_get_colorid(tree_draw_ctx, node);
 
   node_draw_extra_info_panel(C, tree_draw_ctx, snode, node, nullptr, block);
+
   /* Shadow. */
   node_draw_shadow(snode, node, BASIS_RAD, 1.0f);
 
@@ -3427,6 +3558,7 @@ static void node_draw_collapsed(const bContext &C,
   }
 
   node_draw_sockets(C, block, snode, ntree, node);
+  node_draw_stored_type_updates(snode, ntree, node, block);
 
   block_end_ex(&C,
                tree_draw_ctx.bmain,
