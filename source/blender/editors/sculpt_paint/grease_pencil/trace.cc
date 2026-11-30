@@ -552,14 +552,14 @@ static void GREASE_PENCIL_OT_trace_image(wmOperatorType *ot)
                   "use_alpha_limit",
                   true,
                   "Use Alpha Threshold",
-                  "Skip any pixel less then a threshold");
+                  "Ignore any pixel with a transparency that's less than the alpha threshold");
   RNA_def_float_factor(ot->srna,
                        "alpha_limit",
                        0.2f,
                        0.0f,
                        1.0f,
                        "Alpha Threshold",
-                       "Ignore any pixel more transparent than the threshold",
+                       "Ignore any pixel with a transparency that's less than this threshold",
                        0.0f,
                        1.0f);
 }
