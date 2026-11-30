@@ -3020,7 +3020,7 @@ void BKE_pose_rebuild(Main *bmain, Object *ob, bArmature *arm, const bool do_id_
     ob->pose->runtime = MEM_new<bke::bPoseRuntime>(__func__);
 
     /* set default settings for animviz */
-    blender::bke::animviz::settings_init(&ob->pose->avs);
+    bke::animviz::settings_init(&ob->pose->avs);
   }
   pose = ob->pose;
 
