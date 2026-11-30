@@ -3128,12 +3128,18 @@ void Extractor::fn_type_declaration(const FunctionProtoTypeLoc ftl)
     if (const TypeSourceInfo *tsi = pvd->getTypeSourceInfo()) {
       tl = tsi->getTypeLoc();
     }
+    /* The declaration location links function types that differ between
+     * translation units, like a typedef depending on build options. */
     const std::string const_key = fn_type_param_slot(ftl.getType(), i, false);
     if (!const_key.empty()) {
+      declare_location(const_key, pvd->getLocation());
       declare_pointee_const_edit(tl, const_key, pvd->getLocation());
     }
     const std::string ref_key = fn_type_param_slot(ftl.getType(), i, true);
     if (!ref_key.empty()) {
+      if (ref_key != const_key) {
+        declare_location(ref_key, pvd->getLocation());
+      }
       pointer_to_reference_edit(tl, type, pvd->getLocation(), {"R:" + ref_key});
     }
   }
@@ -4066,13 +4072,38 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
   }
   if (to_function_pointer) {
     /* The function pointer type, without "const" of the call operator. */
-    const auto *proto = le->getCallOperator()->getType()->getAs<FunctionProtoType>();
-    const std::string ft = proto ? fn_type_key(ctx_.getFunctionType(proto->getReturnType(),
-                                                                    proto->getParamTypes(),
-                                                                    FunctionProtoType::ExtProtoInfo())) :
-                                   "";
-    if (!ft.empty()) {
-      fact({"FB", ft, "lambda converted to function pointer", loc_str(le->getBeginLoc())});
+    std::set<std::string> fts;
+    if (const auto *proto = le->getCallOperator()->getType()->getAs<FunctionProtoType>()) {
+      fts.insert(fn_type_key(ctx_.getFunctionType(
+          proto->getReturnType(), proto->getParamTypes(), FunctionProtoType::ExtProtoInfo())));
+    }
+    /* In templates the return type is not deduced yet, use the type it is
+     * converted to, like the parameter of a call. */
+    const Stmt *p = parent_stmt(top);
+    QualType target;
+    if (const auto *ce = dyn_cast_or_null<CallExpr>(p)) {
+      const FunctionDecl *callee = callee_of(ce);
+      for (unsigned i = 0; callee && i < ce->getNumArgs() && i < callee->getNumParams(); i++) {
+        if (ce->getArg(i) == top) {
+          target = callee->getParamDecl(i)->getType();
+        }
+      }
+    }
+    else if (const auto *bo = dyn_cast_or_null<BinaryOperator>(p)) {
+      target = bo->getLHS()->getType();
+    }
+    else if (const auto *vd = parent(DynTypedNode::create(*static_cast<const Stmt *>(top)))
+                                  .get<VarDecl>())
+    {
+      target = vd->getType();
+    }
+    if (!target.isNull() && target->isPointerType()) {
+      fts.insert(fn_type_key(target->getPointeeType()));
+    }
+    for (const std::string &ft : fts) {
+      if (!ft.empty()) {
+        fact({"FB", ft, "lambda converted to function pointer", loc_str(le->getBeginLoc())});
+      }
     }
     for (const ParmVarDecl *pvd : le->getCallOperator()->parameters()) {
       const VarInfo &vi = var_info(pvd);
