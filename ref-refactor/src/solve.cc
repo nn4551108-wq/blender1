@@ -268,7 +268,8 @@ struct Solver::Impl {
   std::unordered_set<std::string> config_signatures;
   void resolve_lexical_calls();
   void index_skipped_names();
-  std::map<std::string, std::set<std::string>> overloads;
+  /** Overloads by scope, name and arity, with their signatures. */
+  std::map<std::string, std::map<std::string, std::vector<std::string>>> overloads;
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
 
@@ -520,7 +521,16 @@ void Solver::Impl::add_line(const std::string &line)
     slots[slot(str(1))].const_macros.push_back(str(2));
   }
   else if (type == "O") {
-    overloads[str(1) + "\t" + str(2)].insert(str(3));
+    {
+      const std::string signature = str(2);
+      std::vector<std::string> types;
+      size_t begin = 0;
+      for (size_t end; (end = signature.find(';', begin)) != std::string::npos; begin = end + 1) {
+        types.push_back(signature.substr(begin, end - begin));
+      }
+      types.push_back(signature.substr(begin));
+      overloads[str(1) + "\t" + str(4) + "\t" + std::to_string(types.size())][str(3)] = types;
+    }
     const std::string qualname = str(1);
     const size_t scope = qualname.rfind("::");
     const std::string fname = scope == std::string::npos ? qualname : qualname.substr(scope + 2);
@@ -1098,15 +1108,33 @@ void Solver::Impl::prepare()
       }
     }
   }
-  for (const auto &[signature, fkeys] : overloads) {
-    if (fkeys.size() < 2) {
+  /* Overloads that could collide or become ambiguous: block parameters with
+   * the same type in another overload, or everything for the same signature. */
+  for (const auto &[name, signatures] : overloads) {
+    if (signatures.size() < 2) {
       continue;
     }
-    for (const std::string &fkey : fkeys) {
-      for (const int i : function_slots[fkey]) {
-        const Reason reason{"overloaded with a similar signature", location(i)};
-        slots[i].const_blocks.push_back(reason);
-        slots[i].ref_blocks.push_back(reason);
+    for (const auto &[fkey, types] : signatures) {
+      for (const auto &[other_fkey, other_types] : signatures) {
+        if (other_fkey == fkey) {
+          continue;
+        }
+        const bool same = types == other_types;
+        for (const int i : function_slots[fkey]) {
+          const Slot &s = slots[i];
+          const size_t hash = s.key.rfind('#');
+          const std::string index = s.key.substr(hash + 1);
+          if (!same) {
+            if (s.kind != 'P' || index.empty() || !std::isdigit(index[0]) ||
+                types[std::stoul(index)] != other_types[std::stoul(index)])
+            {
+              continue;
+            }
+          }
+          const Reason reason{"overloaded with a similar signature", location(i)};
+          slots[i].const_blocks.push_back(reason);
+          slots[i].ref_blocks.push_back(reason);
+        }
       }
     }
   }

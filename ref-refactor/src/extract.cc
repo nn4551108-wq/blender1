@@ -877,6 +877,16 @@ static const FunctionDecl *callee_of(const CallExpr *ce)
   return dyn_cast<FunctionDecl>(decl);
 }
 
+/** Constructor called, the base class constructor for inherited constructors. */
+static const CXXConstructorDecl *called_constructor(const CXXConstructExpr *ce)
+{
+  const CXXConstructorDecl *ctor = ce->getConstructor();
+  if (ctor && ctor->isInheritingConstructor()) {
+    return ctor->getInheritedConstructor().getConstructor();
+  }
+  return ctor;
+}
+
 /** The function whose source declares the slots: the template pattern for instantiations. */
 static const FunctionDecl *slot_function(const FunctionDecl *fd)
 {
@@ -936,9 +946,10 @@ struct VarInfo {
 class Extractor : public RecursiveASTVisitor<Extractor> {
  public:
   Extractor(ASTContext &ctx,
+            Preprocessor &pp,
             const std::vector<SkippedRange> &skipped,
             std::set<std::string> &facts)
-      : ctx_(ctx), sm_(ctx.getSourceManager()), skipped_(skipped), facts_(facts)
+      : ctx_(ctx), sm_(ctx.getSourceManager()), pp_(pp), skipped_(skipped), facts_(facts)
   {
   }
 
@@ -970,6 +981,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e);
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
+  bool VisitParenListExpr(ParenListExpr *ple);
 
  private:
   /* Output. */
@@ -996,6 +1008,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::string file_path(FileID fid);
   std::string loc_str(SourceLocation loc);
   SourceLocation resolve_file_loc(SourceLocation loc, bool at_end);
+  bool macro_arg_expanded_once(SourceLocation loc);
   bool resolve_edit_loc(SourceLocation loc, bool at_end, std::string &r_file, unsigned &r_offset);
   std::string function_key(const FunctionDecl *fd);
   std::string param_key(const FunctionDecl *fd, unsigned index)
@@ -1056,6 +1069,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   void call_return_use(const CallExpr *ce, const std::string &ret_key);
   void null_check(const DeclRefExpr *dre, const VarInfo &vi, const Expr *check);
   bool is_delegated_to_sink(const Expr *e);
+  bool dependent_cast_arg(const DeclRefExpr *dre, const std::string &key);
   void array_source(const Expr *arg, const std::string &slot);
   void sink(const Expr *arg,
             const std::string &slot,
@@ -1108,7 +1122,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
                            const Expr *&r_next,
                            Level &r_level);
   ConstResult const_range_for(const CXXForRangeStmt *frs, Level level);
-  const CXXMethodDecl *const_overload(const CXXMethodDecl *md);
+  const CXXMethodDecl *const_overload(const CXXMethodDecl *md, bool similar = false);
   using TemplateParamSet = std::set<std::tuple<const Decl *, unsigned, int>>;
   TemplateParamSet deduced_params(const FunctionDecl *callee, int index);
   /* Arguments of the call being analyzed and the variable the walk started from. */
@@ -1136,10 +1150,13 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
 
   ASTContext &ctx_;
   SourceManager &sm_;
+  Preprocessor &pp_;
   const std::vector<SkippedRange> &skipped_;
   std::set<std::string> &facts_;
 
   std::unordered_map<unsigned, std::string> file_paths_;
+  /** Per macro argument expansion FileID, see macro_arg_expanded_once(). */
+  std::unordered_map<unsigned, bool> macro_arg_once_;
   std::unordered_map<const FunctionDecl *, std::string> function_keys_;
   std::unordered_map<const VarDecl *, VarInfo> var_infos_;
   std::set<const FunctionDecl *> declared_functions_;
@@ -1239,6 +1256,9 @@ SourceLocation Extractor::resolve_file_loc(SourceLocation loc, bool at_end)
   }
   while (loc.isMacroID()) {
     if (sm_.isMacroArgExpansion(loc)) {
+      if (!macro_arg_expanded_once(loc)) {
+        return {};
+      }
       loc = sm_.getImmediateSpellingLoc(loc);
       continue;
     }
@@ -1257,6 +1277,50 @@ SourceLocation Extractor::resolve_file_loc(SourceLocation loc, bool at_end)
     return {};
   }
   return loc;
+}
+
+/**
+ * Whether the macro argument containing the token is expanded once, without
+ * "#" or "##". Editing the argument text changes all its uses, like
+ * "&base" in "#define BASE_SELECTED(v3d, base) (visible(v3d, base) && (base)->flag)".
+ */
+bool Extractor::macro_arg_expanded_once(const SourceLocation loc)
+{
+  const auto [it, inserted] = macro_arg_once_.try_emplace(sm_.getFileID(loc).getHashValue(), false);
+  if (!inserted) {
+    return it->second;
+  }
+
+  /* Parameter name, as spelled in the macro definition. */
+  const SrcMgr::ExpansionInfo &expansion = sm_.getSLocEntry(sm_.getFileID(loc)).getExpansion();
+  const SourceLocation param_loc = sm_.getSpellingLoc(expansion.getExpansionLocStart());
+  llvm::SmallString<32> buffer;
+  const StringRef param = Lexer::getSpelling(param_loc, buffer, sm_, ctx_.getLangOpts());
+
+  /* The macro, as defined where it was expanded. */
+  const StringRef name = Lexer::getImmediateMacroName(loc, sm_, ctx_.getLangOpts());
+  IdentifierInfo *ii = pp_.getIdentifierInfo(name);
+  const MacroInfo *mi = pp_.getMacroDefinitionAtLoc(ii, sm_.getExpansionLoc(loc)).getMacroInfo();
+  if (mi == nullptr) {
+    return false;
+  }
+
+  int uses = 0;
+  const ArrayRef<Token> tokens = mi->tokens();
+  for (size_t i = 0; i < tokens.size(); i++) {
+    const IdentifierInfo *token_ii = tokens[i].getIdentifierInfo();
+    if (token_ii == nullptr || token_ii->getName() != param) {
+      continue;
+    }
+    const bool pasted = (i > 0 && tokens[i - 1].isOneOf(tok::hash, tok::hashhash)) ||
+                        (i + 1 < tokens.size() && tokens[i + 1].is(tok::hashhash));
+    if (pasted) {
+      return false;
+    }
+    uses++;
+  }
+  it->second = uses == 1;
+  return it->second;
 }
 
 bool Extractor::resolve_edit_loc(SourceLocation loc,
@@ -1838,6 +1902,13 @@ void Extractor::declare_function(const FunctionDecl *fd)
   }
   if (sf->getTemplateSpecializationKind() == TSK_ExplicitSpecialization) {
     fact({"FB", fkey, "explicit template specialization", loc_str(sf->getLocation())});
+    /* The primary template must keep the signature the specialization matches. */
+    if (const FunctionTemplateDecl *primary = sf->getPrimaryTemplate()) {
+      fact({"FB",
+            function_key(primary->getTemplatedDecl()),
+            "explicitly specialized",
+            loc_str(sf->getLocation())});
+    }
   }
 
   /* Overloads that could collide after the change. */
@@ -1848,7 +1919,8 @@ void Extractor::declare_function(const FunctionDecl *fd)
   if (md) {
     signature += md->isConst() ? "const" : "";
   }
-  fact({"O", qualname, signature, fkey});
+  /* Functions with internal linkage only overload others in the same file. */
+  fact({"O", qualname, signature, fkey, sf->isExternallyVisible() ? "" : file});
 
   /* Parameters that depend on the configuration, like "#ifdef __KERNEL_HIP__" in
    * the parameter list: calls with another number of arguments may call it. */
@@ -1881,7 +1953,7 @@ void Extractor::declare_function(const FunctionDecl *fd)
           pure ? "cv" : "c",
           class_name,
           class_name});
-    if (const_overload(md)) {
+    if (const_overload(md, true)) {
       block_const(this_key, "const overload exists", sf->getLocation());
     }
   }
@@ -2391,7 +2463,7 @@ void Extractor::analyze_body(const FunctionDecl *fd)
           }
         }
         else if (const auto *cce = dyn_cast<CXXConstructExpr>(s)) {
-          callee = cce->getConstructor();
+          callee = called_constructor(cce);
           args = llvm::ArrayRef<const Expr *>(cce->getArgs(), cce->getNumArgs());
         }
         if (callee == nullptr) {
@@ -2706,9 +2778,19 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
     cur = p;
     p = parent_stmt(cur);
   }
-  if (const auto *ce = dyn_cast_or_null<CallExpr>(p)) {
-    if (ce->getCallee() == cur && callee_of(ce)) {
-      return true;
+  const auto *ce = dyn_cast_or_null<CallExpr>(p);
+  if (ce && ce->getCallee() == cur && callee_of(ce)) {
+    return true;
+  }
+
+  /* Not called: address taken of a function in the set, like "fn<1>" in the
+   * syntactic form of an initializer list. */
+  if (ce == nullptr || ce->getCallee() != cur) {
+    for (const NamedDecl *decl : e->decls()) {
+      const FunctionDecl *fd = decl->getUnderlyingDecl()->getAsFunction();
+      if (is_slot_function(fd)) {
+        fact({"FB", function_key(fd), "address taken", loc_str(e->getNameLoc())});
+      }
     }
   }
   fact({"DN", e->getName().getAsString(), loc_str(e->getNameLoc()), dependent_pattern(e)});
@@ -2735,6 +2817,47 @@ bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
 {
   fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern(e)});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
+  return true;
+}
+
+/**
+ * Initializer in a template, like "Base(state)" of a base class, resolves to a
+ * constructor only in instantiations. Without instantiations, the arguments are
+ * not edited for the constructor.
+ */
+bool Extractor::VisitParenListExpr(ParenListExpr *ple)
+{
+  const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(ple)));
+  const CXXCtorInitializer *init = pnode.get<CXXCtorInitializer>();
+  if (const auto *ctor = pnode.get<CXXConstructorDecl>()) {
+    for (const CXXCtorInitializer *ctor_init : ctor->inits()) {
+      if (ctor_init->getInit() == ple) {
+        init = ctor_init;
+      }
+    }
+  }
+  QualType type;
+  if (init && init->isBaseInitializer()) {
+    type = QualType(init->getBaseClass(), 0);
+  }
+  else if (init && init->getAnyMember()) {
+    type = init->getAnyMember()->getType();
+  }
+  else if (const auto *vd = pnode.get<VarDecl>()) {
+    type = vd->getType();
+  }
+  const CXXRecordDecl *rd = type.isNull() ? nullptr : type->getAsCXXRecordDecl();
+  if (rd == nullptr || !rd->hasDefinition()) {
+    return true;
+  }
+  for (const CXXConstructorDecl *ctor : rd->ctors()) {
+    for (unsigned i = 0; i < ctor->getNumParams(); i++) {
+      const std::string slot = param_slot(ctor, i, true);
+      if (!slot.empty()) {
+        block_ref(slot, "constructed in template", ple->getExprLoc());
+      }
+    }
+  }
   return true;
 }
 
@@ -2795,7 +2918,7 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
 
 bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
 {
-  const CXXConstructorDecl *ctor = ce->getConstructor();
+  const CXXConstructorDecl *ctor = called_constructor(ce);
   if (ctor == nullptr || !is_slot_function(ctor)) {
     return true;
   }
@@ -2883,7 +3006,7 @@ bool Extractor::resolve_forward(const FunctionDecl *callee,
     }
     bool VisitCXXConstructExpr(CXXConstructExpr *ce)
     {
-      arg(ce, ce->getConstructor(), ce->getArgs(), ce->getNumArgs());
+      arg(ce, called_constructor(ce), ce->getArgs(), ce->getNumArgs());
       return true;
     }
   } visitor;
@@ -3055,7 +3178,7 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
     }
     bool VisitCXXConstructExpr(CXXConstructExpr *ce)
     {
-      call(ce->getConstructor(), ce);
+      call(called_constructor(ce), ce);
       return true;
     }
     bool VisitDeclRefExpr(DeclRefExpr *dre)
@@ -3232,6 +3355,26 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
     if (capture.isImplicit()) {
       edit(le->getIntroducerRange().getEnd(), 0, ", &" + vi.name, {"R:" + vi.key});
     }
+    else if (le->getCaptureDefault() == LCD_ByRef) {
+      /* "[&, p]" becomes "[&]", "&p" is not allowed with a "&" default. */
+      const SourceLocation loc = capture.getLocation();
+      const auto [fid, offset] = sm_.getDecomposedLoc(sm_.getSpellingLoc(loc));
+      const StringRef buffer = sm_.getBufferData(fid);
+      size_t comma = offset;
+      while (comma > 0 && isspace(buffer[comma - 1])) {
+        comma--;
+      }
+      if (loc.isFileID() && comma > 0 && buffer[comma - 1] == ',') {
+        comma--;
+        edit(loc.getLocWithOffset(int(comma) - int(offset)),
+             unsigned(offset - comma + vi.name.size()),
+             "",
+             {"R:" + vi.key});
+      }
+      else {
+        block_ref(vi.key, "captured by copy in macro", loc);
+      }
+    }
     else {
       edit(capture.getLocation(), 0, "&", {"R:" + vi.key});
     }
@@ -3247,6 +3390,24 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
     }
     if (const auto *me = dyn_cast<MemberExpr>(p)) {
       to_function_pointer = isa<CXXConversionDecl>(me->getMemberDecl());
+      break;
+    }
+    /* Aggregate initialization, the conversion is in the semantic form. */
+    if (const auto *ile = dyn_cast<InitListExpr>(p)) {
+      const InitListExpr *semantic = ile->isSemanticForm() ? ile : ile->getSemanticForm();
+      for (unsigned i = 0; semantic && i < semantic->getNumInits(); i++) {
+        const Expr *init = semantic->getInit(i);
+        if (init && init->getBeginLoc() == le->getBeginLoc() && init->getType()->isPointerType()) {
+          to_function_pointer = true;
+        }
+      }
+      if (to_function_pointer) {
+        break;
+      }
+    }
+    /* Use resolved in template instantiations, like "ot->exec = [](...) {...};". */
+    if (const auto *e = dyn_cast<Expr>(p); e && e->isTypeDependent() && !isa<ParenExpr>(p)) {
+      to_function_pointer = true;
       break;
     }
     if (!isa<ImplicitCastExpr>(p) && !isa<MaterializeTemporaryExpr>(p) &&
@@ -3317,6 +3478,13 @@ Extractor::ConstResult Extractor::const_param_use(const FunctionDecl *callee,
   const QualType type = callee->getParamDecl(param)->getType();
   const TemplateParamSet deduced = deduced_params(callee, int(param));
   if (!deduced.empty()) {
+    /* Another type may select another specialization. */
+    for (const FunctionDecl *spec : callee->getPrimaryTemplate()->specializations()) {
+      if (spec->getTemplateSpecializationKind() == TSK_ExplicitSpecialization) {
+        block.text = "passed to explicitly specialized template " + name;
+        return block;
+      }
+    }
     if (level == Level::Obj && !type->isReferenceType()) {
       return {}; /* Copy. */
     }
@@ -3454,6 +3622,15 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
     if (rt->isLValueReferenceType() && !rt->getPointeeType().isConstQualified()) {
       r_next = call;
       r_level = Level::Obj;
+      return {};
+    }
+    /* Const pointer to non-const data, like "T *const &" of Span<T *>::operator[]. */
+    if ((rt->isLValueReferenceType() || rt->isPointerType()) &&
+        rt->getPointeeType()->isPointerType() &&
+        !rt->getPointeeType()->getPointeeType().isConstQualified())
+    {
+      r_next = call;
+      r_level = rt->isPointerType() ? Level::Ptr : Level::Obj;
       return {};
     }
   }
@@ -3612,6 +3789,20 @@ bool derives_from(const Expr *e, const ValueDecl *decl)
   return false;
 }
 
+/**
+ * Conversion of an object in a template that is only resolved in
+ * instantiations, like "return *this;" using a non-const conversion operator.
+ */
+static bool dependent_conversion(const Expr *e, const QualType to)
+{
+  const QualType from = e->getType();
+  if (!from->isDependentType() && !to->isDependentType()) {
+    return false;
+  }
+  return from.getCanonicalType().getUnqualifiedType() !=
+         to.getNonReferenceType().getCanonicalType().getUnqualifiedType();
+}
+
 /** Type contains a template parameter substituted by instantiation. */
 bool has_template_subst(QualType type)
 {
@@ -3707,11 +3898,15 @@ void Extractor::process_hypothetical()
   }
 }
 
-/** Const method with the same parameters, if any. */
-const CXXMethodDecl *Extractor::const_overload(const CXXMethodDecl *md)
+/**
+ * Const method with the same parameters, if any. With #similar, parameters
+ * only differing in const or pointer versus reference match too, as they may
+ * become the same.
+ */
+const CXXMethodDecl *Extractor::const_overload(const CXXMethodDecl *md, const bool similar)
 {
   for (const NamedDecl *nd : md->getParent()->lookup(md->getDeclName())) {
-    const auto *other = dyn_cast<CXXMethodDecl>(nd->getUnderlyingDecl());
+    const auto *other = dyn_cast_or_null<CXXMethodDecl>(nd->getUnderlyingDecl()->getAsFunction());
     if (other == nullptr || other == md || !other->isConst() ||
         other->getNumParams() != md->getNumParams() ||
         other->getRefQualifier() != md->getRefQualifier())
@@ -3720,8 +3915,12 @@ const CXXMethodDecl *Extractor::const_overload(const CXXMethodDecl *md)
     }
     bool same = true;
     for (unsigned i = 0; i < md->getNumParams(); i++) {
-      if (ctx_.getCanonicalType(other->getParamDecl(i)->getType()) !=
-          ctx_.getCanonicalType(md->getParamDecl(i)->getType()))
+      /* Top level const of parameters is not part of the signature. */
+      const QualType a = other->getParamDecl(i)->getType();
+      const QualType b = md->getParamDecl(i)->getType();
+      if (similar ? overload_type_key(a) != overload_type_key(b) :
+                    ctx_.getCanonicalType(a).getUnqualifiedType() !=
+                        ctx_.getCanonicalType(b).getUnqualifiedType())
       {
         same = false;
       }
@@ -4024,6 +4223,9 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       if (type->isRValueReferenceType()) {
         return block("bound to rvalue reference", cur_loc);
       }
+      if (dependent_conversion(cast<Expr>(cur), type)) {
+        return block("converted in template", cur_loc);
+      }
       return {}; /* Copy. */
     }
 
@@ -4141,6 +4343,10 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       switch (uo->getOpcode()) {
         case UO_Deref:
           if (level == Level::Obj) {
+            if (uo->isTypeDependent()) {
+              /* Overloaded operator resolved in instantiations, like "**this". */
+              return block("dependent operator", uo->getOperatorLoc());
+            }
             return {};
           }
           level = Level::Obj;
@@ -4175,7 +4381,10 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
           if (level == Level::Obj) {
             return block("assigned", bo->getOperatorLoc());
           }
-          return {}; /* Pointer itself reassigned. */
+          /* Pointer itself reassigned, the result may be used too, like
+           * "a = b = c". */
+          cur = p;
+          continue;
         }
         if (bo->isCompoundAssignmentOp() || level == Level::Obj) {
           return {};
@@ -4201,7 +4410,10 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
         cur = p;
         continue;
       }
-      if (bo->isAdditiveOp() && level == Level::Ptr && bo->getType()->isPointerType()) {
+      /* Pointer arithmetic, with a dependent type in templates. */
+      if (bo->isAdditiveOp() && level == Level::Ptr &&
+          (bo->getType()->isPointerType() || bo->isTypeDependent()))
+      {
         cur = p;
         continue;
       }
@@ -4353,7 +4565,7 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
         if (cce->getArg(i) == cur) {
           current_call_args_ = cce->getArgs();
           current_call_num_args_ = cce->getNumArgs();
-          const ConstResult result = const_param_use(cce->getConstructor(), i, level, cur_loc);
+          const ConstResult result = const_param_use(called_constructor(cce), i, level, cur_loc);
           current_call_args_ = nullptr;
           return result;
         }
@@ -4397,6 +4609,9 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       }
       if (type->isReferenceType() && !type->getPointeeType().isConstQualified()) {
         return block("returned as non-const reference", cur_loc);
+      }
+      if (!type->isReferenceType() && dependent_conversion(cast<Expr>(cur), type)) {
+        return block("converted in template", cur_loc);
       }
       return {};
     }
@@ -5128,7 +5343,7 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
     if (const auto *ce = dyn_cast<CXXConstructExpr>(p)) {
       for (unsigned i = 0; i < ce->getNumArgs(); i++) {
         if (ce->getArg(i) == cur) {
-          return !param_slot(ce->getConstructor(), i, true).empty();
+          return !param_slot(called_constructor(ce), i, true).empty();
         }
       }
       return false;
@@ -5140,6 +5355,47 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
     }
     return false;
   }
+}
+
+/**
+ * Operand of a cast passed to a dependent call, like "(ListBase *)list". When
+ * delegated, sink() edits the cast and operand, otherwise it stays a pointer.
+ */
+bool Extractor::dependent_cast_arg(const DeclRefExpr *dre, const std::string &key)
+{
+  const Stmt *cur = dre;
+  const Stmt *p = parent_stmt(cur);
+  while (p && (isa<ParenExpr>(p) || isa<ImplicitCastExpr>(p))) {
+    cur = p;
+    p = parent_stmt(cur);
+  }
+  const auto *ece = dyn_cast_or_null<ExplicitCastExpr>(p);
+  if (ece == nullptr || reference_cast(ece) != ece || ece->getBeginLoc().isMacroID() ||
+      ece->getSubExprAsWritten()->IgnoreParenImpCasts() != dre)
+  {
+    return false;
+  }
+  cur = p;
+  p = parent_stmt(cur);
+  while (p && (isa<ParenExpr>(p) || isa<ImplicitCastExpr>(p))) {
+    cur = p;
+    p = parent_stmt(cur);
+  }
+  const auto *ce = dyn_cast_or_null<CallExpr>(p);
+  if (ce == nullptr) {
+    return false;
+  }
+  auto dc = dependent_calls_.find(ce->getBeginLoc().getRawEncoding());
+  if (dc == dependent_calls_.end() || dc->second != ce) {
+    return false;
+  }
+  for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+    if (ce->getArg(i) == cur) {
+      dependent_call_vars_.emplace_back(ce, i, dre, key);
+      return true;
+    }
+  }
+  return false;
 }
 
 /* -------------------------------------------------------------------- */
@@ -5251,6 +5507,9 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
   }
 
   if (is_delegated_to_sink(dre)) {
+    return;
+  }
+  if (dependent_cast_arg(dre, vi.key)) {
     return;
   }
 
@@ -5526,8 +5785,11 @@ void Extractor::call_return_use(const CallExpr *ce, const std::string &ret_key)
 
 class ExtractConsumer : public ASTConsumer {
  public:
-  ExtractConsumer(TUResult &result, std::vector<SkippedRange> &skipped, SkippedRangeCollector *collector)
-      : result_(result), skipped_(skipped), collector_(collector)
+  ExtractConsumer(TUResult &result,
+                  Preprocessor &pp,
+                  std::vector<SkippedRange> &skipped,
+                  SkippedRangeCollector *collector)
+      : result_(result), pp_(pp), skipped_(skipped), collector_(collector)
   {
   }
 
@@ -5537,7 +5799,7 @@ class ExtractConsumer : public ASTConsumer {
     const SourceManager &sm = ctx.getSourceManager();
     OptionalFileEntryRef main_file = sm.getFileEntryRefForID(sm.getMainFileID());
     collector_->mark_covered(main_file ? std::string(main_file->getName()) : "", facts);
-    Extractor extractor(ctx, skipped_, facts);
+    Extractor extractor(ctx, pp_, skipped_, facts);
     extractor.TraverseDecl(ctx.getTranslationUnitDecl());
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
@@ -5579,6 +5841,7 @@ class ExtractConsumer : public ASTConsumer {
 
  private:
   TUResult &result_;
+  Preprocessor &pp_;
   std::vector<SkippedRange> &skipped_;
   SkippedRangeCollector *collector_;
 };
@@ -5592,7 +5855,8 @@ class ExtractAction : public ASTFrontendAction {
     auto collector = std::make_unique<SkippedRangeCollector>(ci.getSourceManager(), skipped_);
     SkippedRangeCollector *collector_ptr = collector.get();
     ci.getPreprocessor().addPPCallbacks(std::move(collector));
-    return std::make_unique<ExtractConsumer>(result_, skipped_, collector_ptr);
+    return std::make_unique<ExtractConsumer>(
+        result_, ci.getPreprocessor(), skipped_, collector_ptr);
   }
 
  private:
