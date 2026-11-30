@@ -21,6 +21,15 @@ namespace blender::geometry {
 
 namespace grid_sampling {
 
+namespace details {
+template<typename T> struct is_openvdb_vector_type {
+  static constexpr bool value = false;
+};
+template<typename U> struct is_openvdb_vector_type<openvdb::math::Vec3<U>> {
+  static constexpr bool value = true;
+};
+}  // namespace details
+
 template<int N, class AccessorT>
 inline bool probe_values(const AccessorT &accessor,
                          const openvdb::CoordBBox &index_box,
@@ -158,8 +167,18 @@ struct NearestPointKernel {
   {
     return values[0];
   }
+  template<class ValueT>
+  static ValueT sample_value_staggered(const ValueT *values, const openvdb::Vec3f & /*weight*/)
+  {
+    return values[0];
+  }
 
   template<class ValueT> static ValueT sample_gradient(const ValueT * /*values*/, float /*weight*/)
+  {
+    return ValueT(0.0);
+  }
+  template<class ValueT>
+  static ValueT sample_gradient_staggered(const ValueT * /*values*/, openvdb::Vec3f /*weight*/)
   {
     return ValueT(0.0);
   }
@@ -207,8 +226,21 @@ struct LinearKernel {
     const ValueT con = ValueT(values[0]);
     return ValueT(weight * lin) + con;
   }
+  template<class ValueT>
+  static ValueT sample_value_staggered(const ValueT *values, openvdb::Vec3f weight)
+  {
+    const ValueT lin = ValueT(values[1] - values[0]);
+    const ValueT con = ValueT(values[0]);
+    return ValueT(weight * lin) + con;
+  }
 
   template<class ValueT> static ValueT sample_gradient(const ValueT *values, float /*weight*/)
+  {
+    const ValueT con = ValueT(values[1] - values[0]);
+    return con;
+  }
+  template<class ValueT>
+  static ValueT sample_gradient_staggered(const ValueT *values, float /*weight*/)
   {
     const ValueT con = ValueT(values[1] - values[0]);
     return con;
@@ -414,12 +446,45 @@ template<typename KernelT> struct SamplerWithKernel {
   {
     return grid_sampling::sample_tree<KernelT>(accessor, coord, result);
   }
+  template<class AccessorT>
+  static bool sample_staggered(const AccessorT &accessor,
+                               const openvdb::Vec3R &coord,
+                               typename AccessorT::ValueType &result)
+  {
+    using ValueT = AccessorT::ValueType;
+    BLI_STATIC_ASSERT(details::is_openvdb_vector_type<ValueT>::value,
+                      "Staggered sampling requires vector value type");
+    ValueT result_x, result_y, result_z;
+    const bool active_x = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.5f, 0.0f, 0.0f), result_x);
+    const bool active_y = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.0f, 0.5f, 0.0f), result_y);
+    const bool active_z = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.0f, 0.0f, 0.5f), result_z);
+    result = ValueT{result_x.x(), result_y.y(), result_z.z()};
+    return active_x || active_y || active_z;
+  }
 
   template<class AccessorT>
   static typename AccessorT::ValueType sample(const AccessorT &accessor,
                                               const openvdb::Vec3R &coord)
   {
     return grid_sampling::sample_tree<KernelT>(accessor, coord);
+  }
+  template<class AccessorT>
+  static typename AccessorT::ValueType sample_staggered(const AccessorT &accessor,
+                                                        const openvdb::Vec3R &coord)
+  {
+    using ValueT = AccessorT::ValueType;
+    BLI_STATIC_ASSERT(details::is_openvdb_vector_type<ValueT>::value,
+                      "Staggered sampling requires vector value type");
+    ValueT result_x = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.5f, 0.0f, 0.0f));
+    ValueT result_y = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.0f, 0.5f, 0.0f));
+    ValueT result_z = grid_sampling::sample_tree<KernelT>(
+        accessor, coord + openvdb::Vec3R(0.0f, 0.0f, 0.5f));
+    return ValueT{result_x.x(), result_y.y(), result_z.z()};
   }
 };
 
