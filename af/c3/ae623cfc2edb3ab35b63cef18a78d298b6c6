@@ -1,2 +1,3 @@
 Referenced by issue #137268, CTRL+Shift clicking creates additional Material Outputs
 Referenced by issue #167367, Many built-in grease pencil attributes cannot be read by the "Get Attribute Names" node in geometry nodes
+Referenced by pull request #167397, Fix #167367: Grease Pencil attributes miss in "Get Attribute Names" node
