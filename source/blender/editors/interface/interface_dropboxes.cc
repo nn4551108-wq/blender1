@@ -14,6 +14,7 @@
 #include "BKE_context.hh"
 #include "BKE_library.hh"
 
+#include "BLI_rect.hh"
 #include "BLT_translation.hh"
 
 #include "DNA_material_types.h"
@@ -180,39 +181,18 @@ static void workspace_draw_drop_overlay(bContext *C,
   const bool after = (xy[0] > (rect.xmax + rect.xmin) * 0.5f);
   const float x = after ? rect.xmax : rect.xmin;
 
-  GPU_line_width(2.0f);
+  GPU_line_width(1.5f);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   const uchar color[4] = {255, 255, 255, 255};
   immUniformColor4ubv(color);
   immBegin(GPU_PRIM_LINES, 2);
-  immVertex2f(pos_id, x, rect.ymin);
-  immVertex2f(pos_id, x, rect.ymax);
+  immVertex2f(pos_id, x, rect.ymin + BLI_rcti_size_y(&rect) / 7);
+  immVertex2f(pos_id, x, rect.ymax - BLI_rcti_size_y(&rect) / 7);
   immEnd();
 
   immUnbindProgram();
-}
-
-/* Use alongside with drop indicator? */
-static std::string workspace_drop_tooltip(bContext *C,
-                                          wmDrag *drag,
-                                          const int xy[2],
-                                          wmDropBox * /*drop*/)
-{
-  rcti rect;
-  wmWindow *win = CTX_wm_window(C);
-  WorkSpace *drop_workspace = reinterpret_cast<WorkSpace *>(
-      ui::context_mouse_over_but_get_tab_ID(C, win->runtime->eventstate, rect));
-  ID *id = drag->ids.first()->id;
-
-  const bool after = (xy[0] > (rect.xmax + rect.xmin) * 0.5);
-  if (after) {
-    return fmt::format(
-        fmt::runtime(TIP_("Move {} after {}")), id->name + 2, drop_workspace->id.name + 2);
-  }
-  return fmt::format(
-      fmt::runtime(TIP_("Move {} before {}")), id->name + 2, drop_workspace->id.name + 2);
 }
 
 static bool workspace_drop_poll(bContext *C, wmDrag *drag, const wmEvent * /*event*/)

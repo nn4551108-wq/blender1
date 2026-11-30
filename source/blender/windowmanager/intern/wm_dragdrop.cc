@@ -1334,11 +1334,7 @@ static void wm_drag_draw_tooltip(bContext *C, wmWindow *win, wmDrag *drag, const
     }
   }
   else if (area && (area->spacetype == SPACE_TOPBAR)) {
-    /* Option A: Padding if we want to draw tooltip during workspace dragdrop
-     *  x = xy[0] + iconsize;
-     *  y = xy[1] - iconsize;
-     */
-    /* Option B: Skip tooltip if we're drawing indicator line instead. */
+    /* Draw indicator line instead for workspace dragdrop, see: !165356. */
     return;
   }
   else {
