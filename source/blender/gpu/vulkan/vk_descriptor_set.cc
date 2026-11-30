@@ -221,6 +221,7 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_input_attachmen
   const VKDevice &device = VKBackend::get().device;
   VKTexture *texture = nullptr;
   if (device.extensions_get().dynamic_rendering_local_read) {
+    /* Bound by #VKFrameBuffer::subpass_transition_impl, so it is in #images_. */
     texture = state_manager.images_.get(resource_binding.binding);
   }
   else {
@@ -390,6 +391,7 @@ void VKDescriptorSetUpdator::bind_input_attachment_resource(
 {
   const bool supports_local_read = device.extensions_get().dynamic_rendering_local_read;
   if (supports_local_read) {
+    /* Bound by #VKFrameBuffer::subpass_transition_impl. */
     VKTexture *texture = state_manager.images_.get(resource_binding.binding);
     BLI_assert(texture);
     bind_image(VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,
@@ -556,14 +558,14 @@ void VKDescriptorSetUpdator::bind_shader_resources(const VKDevice &device,
  * \{ */
 
 void VKDescriptorSetPoolUpdator::allocate_new_descriptor_set(
-    VKDevice & /*device*/,
+    VKDevice &device,
     VKContext &context,
     VKShader &shader,
     VkDescriptorSetLayout vk_descriptor_set_layout,
     render_graph::VKPipelineData &r_pipeline_data)
 {
   /* Use descriptor pools/sets. */
-  vk_descriptor_set = context.descriptor_pools_get().allocate(vk_descriptor_set_layout);
+  vk_descriptor_set = device.descriptor_pools.allocate(context, vk_descriptor_set_layout);
   BLI_assert(vk_descriptor_set != VK_NULL_HANDLE);
   debug::object_label(vk_descriptor_set, shader.name_get());
   r_pipeline_data.vk_descriptor_set = vk_descriptor_set;

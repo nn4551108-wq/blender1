@@ -23,7 +23,7 @@ static void extract_paint_overlay_flags(const MeshRenderData &mr, MutableSpan<in
     selection = mr.select_vert;
   }
   const Span<bool> hide_poly = mr.hide_poly;
-  const Span<int> orig_indices = mr.edit_bmesh && mr.orig_index_vert ?
+  const Span<int> orig_indices = mr.edit_mesh && mr.orig_index_vert ?
                                      Span(mr.orig_index_vert, mr.verts_num) :
                                      Span<int>();
   if (selection.is_empty() && hide_poly.is_empty() && orig_indices.is_empty()) {
@@ -56,7 +56,7 @@ static void extract_paint_overlay_flags(const MeshRenderData &mr, MutableSpan<in
   });
 }
 
-static void extract_edit_flags_bm(const MeshRenderData &mr, MutableSpan<int> flags)
+static void extract_edit_flags_bmesh(const MeshRenderData &mr, MutableSpan<int> flags)
 {
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
@@ -89,7 +89,7 @@ gpu::VertBufPtr extract_paint_overlay_flags(const MeshRenderData &mr)
     extract_paint_overlay_flags(mr, corners_data);
   }
   else {
-    extract_edit_flags_bm(mr, corners_data);
+    extract_edit_flags_bmesh(mr, corners_data);
   }
 
   loose_data.fill(0);

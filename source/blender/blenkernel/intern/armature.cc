@@ -601,6 +601,7 @@ IDTypeInfo IDType_ID_AR = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = armature_blend_write,
     .blend_read_data = armature_blend_read_data,
@@ -1079,8 +1080,8 @@ bool bone_autoside_name(
     }
 
     /* Subtract 1 from #MAXBONENAME for the null byte. Add 1 to the extension for the '.' */
-    const int basename_maxncpy = (MAXBONENAME - 1) - (1 + strlen(extension));
-    BLI_str_utf8_truncate_at_size(basename, basename_maxncpy);
+    BLI_str_utf8_truncate_at_size(
+        MutableCStr(basename, (MAXBONENAME - 1) - (1 + strlen(extension))));
     BLI_snprintf_utf8(name, MAXBONENAME, "%s.%s", basename, extension);
 
     return true;

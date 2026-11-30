@@ -95,10 +95,12 @@ static void save_selection_as_attribute(MutableAttributeAccessor attributes,
 {
   BLI_assert(!attributes.contains(name));
 
-  SpanAttributeWriter<bool> attribute = attributes.lookup_or_add_for_write_span<bool>(name,
-                                                                                      domain);
-  selection.to_bools(attribute.span);
-  attribute.finish();
+  if (SpanAttributeWriter<bool> attribute = attributes.lookup_or_add_for_write_span<bool>(name,
+                                                                                          domain))
+  {
+    selection.to_bools(attribute.span);
+    attribute.finish();
+  }
 }
 
 static void remove_non_propagated_attributes(MutableAttributeAccessor attributes,
@@ -269,7 +271,7 @@ static IDsByDomain get_transfer_attribute_names(const AttributeAccessor attribut
 {
   IDsByDomain names_by_domain;
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (iter.storage_type == bke::AttrStorageType::Single) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
       return;
     }
     if (iter.data_type == bke::AttrType::String) {

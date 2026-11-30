@@ -120,8 +120,7 @@ static void init_facesets(const Mesh *object_mesh, Mesh *primitive_mesh)
 
   bke::MutableAttributeAccessor primitive_attributes = primitive_mesh->attributes_for_write();
   bke::SpanAttributeWriter<int> primitive_face_sets =
-      primitive_attributes.lookup_or_add_for_write_span<int>(".sculpt_face_set",
-                                                             bke::AttrDomain::Face);
+      primitive_attributes.ensure_for_write_span<int>(".sculpt_face_set", bke::AttrDomain::Face);
 
   primitive_face_sets.span.fill(ed::sculpt_paint::face_set::find_next_available_id(*object_mesh));
   primitive_face_sets.finish();
@@ -162,7 +161,7 @@ static void make_prim_finish(bContext *C,
     ed::sculpt_paint::undo::geometry_end(*obedit);
   }
   else {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
     /* TODO(@ideasman42): maintain UV sync for newly created data. */
     EDBM_uvselect_clear(bm);
@@ -214,7 +213,7 @@ static bool make_prim_from_bmo_args(bContext *C,
     }
   }
   else {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (calc_uvs) {
       ED_mesh_uv_ensure(id_cast<Mesh *>(obedit->data), nullptr);
     }

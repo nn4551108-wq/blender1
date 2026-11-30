@@ -80,18 +80,18 @@ bool BLI_change_working_dir(const char *dir)
 #  endif
 }
 
-char *BLI_current_working_dir(char *dir, const size_t maxncpy)
+char *BLI_current_working_dir(MutableCStr dir)
 {
 #  if defined(WIN32)
   wchar_t path[MAX_PATH];
   if (_wgetcwd(path, MAX_PATH)) {
-    if (BLI_strncpy_wchar_as_utf8(dir, path, maxncpy) != maxncpy) {
-      return dir;
+    if (BLI_strncpy_wchar_as_utf8(dir, path) != dir.size()) {
+      return dir.data();
     }
   }
   return nullptr;
 #  else
-  return getcwd(dir, maxncpy);
+  return getcwd(dir.data(), dir.size());
 #  endif
 }
 #endif /* !defined (__APPLE__) */
@@ -524,10 +524,10 @@ void *BLI_file_read_data_as_mem_from_handle(FILE *fp,
   }
   else {
     if (filelen_read < filelen) {
-      mem = MEM_realloc_uninitialized(mem, filelen_read + pad_bytes);
-      if (mem == nullptr) {
-        return nullptr;
-      }
+      void *mem_shrunk = MEM_new_uninitialized(filelen_read + pad_bytes, __func__);
+      memcpy(mem_shrunk, mem, filelen_read);
+      MEM_delete_void(mem);
+      mem = mem_shrunk;
     }
   }
 

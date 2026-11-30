@@ -69,6 +69,7 @@
 #include "BKE_paint_types.hh"
 #include "BKE_scene.hh"
 #include "BKE_subdiv_ccg.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -82,6 +83,8 @@
 #include "BLO_read_write.hh"
 
 #include "IMB_colormanagement.hh"
+
+#include "WM_api.hh"
 
 #include "bmesh.hh"
 
@@ -178,6 +181,7 @@ IDTypeInfo IDType_ID_PAL = {
     .foreach_working_space_color = palette_foreach_working_space_color,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = palette_blend_write,
     .blend_read_data = palette_blend_read_data,
@@ -249,6 +253,7 @@ IDTypeInfo IDType_ID_PC = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = paint_curve_blend_write,
     .blend_read_data = paint_curve_blend_read_data,
@@ -725,6 +730,7 @@ bool BKE_paint_brush_set(Main *bmain,
     if (brush != nullptr) {
       BLI_assert(bke::asset_edit_weak_reference_from_id(brush->id) == brush_asset_reference);
       paint->brush_asset_reference = MEM_new<AssetWeakReference>(__func__, brush_asset_reference);
+      WM_main_add_notifier(NC_BRUSH | NA_SELECTED, nullptr);
     }
   }
 
@@ -998,7 +1004,7 @@ static void paint_brush_default_essentials_name_get(const bke::paint::AssetCateg
       }
       break;
     case bke::paint::AssetCategory::GPencilSculpt:
-      name = "Smooth";
+      name = "Pull";
       if (brush_type) {
         switch (eBrushGPSculptType(*brush_type)) {
           case GPSCULPT_BRUSH_TYPE_CLONE:
@@ -1554,7 +1560,7 @@ void BKE_paint_init(Main *bmain, Scene *sce, PaintMode mode, const bool ensure_b
     BKE_paint_cavity_curve_preset(paint, CURVE_PRESET_LINE);
   }
 
-  if (ELEM(mode, PaintMode::Sculpt, PaintMode::Vertex, PaintMode::Weight)) {
+  if (ELEM(mode, PaintMode::Sculpt, PaintMode::Vertex, PaintMode::Weight, PaintMode::Texture3D)) {
     BKE_paint_mesh_automasking_settings_ensure(*paint);
   }
 }
@@ -2761,7 +2767,7 @@ bool BKE_sculptsession_use_pbvh_draw(const Object *ob, const RegionView3D *rv3d)
 
   /* External render engines like Cycles do not have access to the pbvh::Tree
    * like Eevee does, and need evaluated mesh geometry to render from. */
-  const bool external_engine = rv3d && rv3d->view_render != nullptr;
+  const bool external_engine = rv3d && rv3d->runtime->view_render != nullptr;
 
   if (pbvh->type() == bke::pbvh::Type::Mesh) {
     /* Regular mesh only draws from pbvh::Tree without modifiers and shape keys,

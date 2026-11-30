@@ -481,11 +481,8 @@ bool modifier_remove(Strip *strip, StripModifierData *smd)
 
 void modifier_clear(Strip *strip)
 {
-  StripModifierData *smd, *smd_next;
-
-  for (smd = strip->modifiers.first(); smd; smd = smd_next) {
-    smd_next = smd->next;
-    modifier_free(smd);
+  for (StripModifierData &smd : strip->modifiers.items_mutable()) {
+    modifier_free(&smd);
   }
 
   strip->modifiers.clear_no_delete();
@@ -655,8 +652,9 @@ void modifier_set_active(Strip *strip, StripModifierData *smd)
 void modifier_type_panel_id(eStripModifierType type, char *r_idname)
 {
   const StripModifierTypeInfo *mti = modifier_type_info_get(type);
-  BLI_string_join(
-      r_idname, sizeof(PanelType::idname), STRIP_MODIFIER_TYPE_PANEL_PREFIX, mti->idname);
+  BLI_string_join(MutableCStr(r_idname, sizeof(PanelType::idname)),
+                  STRIP_MODIFIER_TYPE_PANEL_PREFIX,
+                  mti->idname);
 }
 
 void foreach_strip_modifier_id(Strip *strip, const FunctionRef<void(ID *)> fn)

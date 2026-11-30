@@ -269,7 +269,7 @@ static void filelist_filter_and_sort_assets(FileList *filelist,
 
   /* `filter->filter_search` contains "*the search text*". */
   char filter_search_buf[sizeof(FileListFilter::filter_search)];
-  const size_t string_length = STRNCPY_RLEN(filter_search_buf, filter.filter_search);
+  const size_t string_length = STRNCPY_UTF8_RLEN(filter_search_buf, filter.filter_search);
 
   /* When doing a name comparison, get rid of the leading/trailing asterisks. */
   filter_search_buf[string_length - 1] = '\0';
@@ -425,10 +425,7 @@ void filelist_setfilter_options(FileList *filelist,
     update = true;
   }
   if (BLI_strcmp_ignore_pad(filelist->filter_data.filter_search, filter_search, '*') != 0) {
-    BLI_strncpy_ensure_pad(filelist->filter_data.filter_search,
-                           filter_search,
-                           '*',
-                           sizeof(filelist->filter_data.filter_search));
+    BLI_strncpy_ensure_pad(filelist->filter_data.filter_search, filter_search, '*');
     update = true;
   }
 

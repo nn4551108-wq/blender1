@@ -565,8 +565,9 @@ option(WITH_INPUT_NDOF "Enable NDOF input devices (SpaceNavigator and friends)" 
 # is the only supported installation type, so there is no option.
 if(UNIX AND (NOT APPLE OR WITH_PYTHON_MODULE))
   option(WITH_INSTALL_PORTABLE "\
-Install redistributable runtime (otherwise install into CMAKE_INSTALL_PREFIX, \
-or into PYTHON_SITE_PACKAGES for WITH_PYTHON_MODULE)"
+Install a redistributable runtime into CMAKE_INSTALL_PREFIX \
+(otherwise use a system directory layout, \
+or install into PYTHON_SITE_PACKAGES for WITH_PYTHON_MODULE)"
     ON
   )
 else()
@@ -985,11 +986,8 @@ endif()
 
 # Metal
 if(APPLE)
-  option(WITH_METAL_BACKEND "\
-Use Metal for graphics instead of (or as well as) OpenGL on macOS."
-    ON
-  )
-  mark_as_advanced(WITH_METAL_BACKEND)
+  # The Metal backend is unconditionally enabled for Apple devices (Mac, iPad, etc...).
+  set(WITH_METAL_BACKEND ON)
 else()
   set(WITH_METAL_BACKEND OFF)
 endif()
@@ -1028,7 +1026,7 @@ Can cause linking issues due to too large binary size."
 mark_as_advanced(WITH_COMPILER_ASAN_EXTERN)
 # Note: The TBB malloc proxy replaces the global allocator, which conflicts with ASAN's
 # allocator interposition. Depending on compiler and runtime this reports false
-# "alloc-dealloc-mismatch" errors, see #165242.
+# `alloc-dealloc-mismatch` errors, see #165242.
 if(DEFINED WITH_TBB_MALLOC_PROXY)
   set_and_warn_incompatible(WITH_COMPILER_ASAN WITH_TBB_MALLOC_PROXY OFF)
 endif()
@@ -1647,6 +1645,10 @@ if(WITH_COMPILER_ASAN AND NOT WITH_COMPILER_ASAN_EXTERN)
     "`WITH_COMPILER_ASAN_EXTERN` is disabled, which can cause mismatch usages of Eigen allocators."
   )
   add_definitions(-DEIGEN_MALLOC_ALREADY_ALIGNED=0)
+endif()
+
+if(WITH_COMPILER_CCACHE)
+  include(build_files/cmake/compiler_ccache_max_size_check.cmake)
 endif()
 
 # -----------------------------------------------------------------------------
@@ -2487,7 +2489,6 @@ if(WITH_BLENDER)
   # internal and external library information first, for test linking
   add_subdirectory(source)
 elseif(WITH_CYCLES_STANDALONE OR WITH_CYCLES_HYDRA_RENDER_DELEGATE)
-  add_subdirectory(intern/atomic)
   add_subdirectory(intern/guardedalloc)
   add_subdirectory(intern/libc_compat)
   add_subdirectory(intern/sky)

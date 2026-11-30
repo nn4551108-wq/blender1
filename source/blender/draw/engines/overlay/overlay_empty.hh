@@ -285,8 +285,13 @@ class Empties : Overlay {
     const bool use_alpha_blend = (ob_ref.object->empty_image_flag &
                                   OB_EMPTY_IMAGE_USE_ALPHA_BLEND) != 0;
     const bool use_alpha_premult = ima && (ima->alpha_mode == IMA_ALPHA_PREMUL);
+    const bool hide_surface_pick = ob_ref.object->visibility_flag & OB_HIDE_SURFACE_PICK;
 
     if (!show_frame) {
+      return;
+    }
+
+    if (hide_surface_pick && (state.is_depth_only_drawing || res.is_selection())) {
       return;
     }
 
@@ -296,6 +301,10 @@ class Empties : Overlay {
       int2 size = int2(0);
       if (ima != nullptr) {
         ImageUser iuser = *ob->iuser;
+        /* Match the depsgraph, which keeps the stored frame without Auto Refresh. */
+        if (iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+          BKE_image_user_frame_calc(ima, &iuser, state.cfra);
+        }
         Images::stereo_setup(state.scene, state.v3d, ima, &iuser);
         tex = BKE_image_acquire_gpu_texture(ima, &iuser);
         if (tex) {

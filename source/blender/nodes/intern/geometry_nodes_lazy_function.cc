@@ -2893,10 +2893,10 @@ struct GeometryNodesLazyFunctionBuilder {
   void build_fallback_group_outputs(lf::Graph &lf_graph)
   {
     for (const bNodeTreeInterfaceSocket *interface_output : btree_.interface_outputs()) {
-      const bke::bNodeSocketType *typeinfo = interface_output->socket_typeinfo();
+      const bke::bNodeSocketType &typeinfo = interface_output->socket_typeinfo();
       lf::GraphOutputSocket &lf_socket = lf_graph.add_output(CPPType::get<SocketValueVariant>(),
                                                              interface_output->name());
-      lf_socket.set_default_value(typeinfo->geometry_nodes_default_value);
+      lf_socket.set_default_value(typeinfo.geometry_nodes_default_value);
       standard_group_output_sockets_.append(&lf_socket);
     }
   }
@@ -3690,12 +3690,27 @@ struct GeometryNodesLazyFunctionBuilder {
     }
     const bNodeSocket *output_bsocket = bnode.output_sockets()[0];
 
+    /* The menu input is used when any of the outputs is used. The other value inputs are used only
+     * if the value output is used (regardless of whether the boolean outputs are used). */
+    Vector<lf::OutputSocket *> all_output_usages;
+    for (const bNodeSocket *output_socket : bnode.output_sockets()) {
+      if (lf::OutputSocket *lf_usage = graph_params.usage_by_bsocket.lookup_default(output_socket,
+                                                                                    nullptr))
+      {
+        all_output_usages.append_non_duplicates(lf_usage);
+      }
+    }
+    if (lf::OutputSocket *menu_is_used_socket = this->or_socket_usages(all_output_usages,
+                                                                       graph_params))
+    {
+      graph_params.usage_by_bsocket.add(switch_input_bsocket, menu_is_used_socket);
+    }
+
     lf::OutputSocket *output_is_used_socket = graph_params.usage_by_bsocket.lookup_default(
         output_bsocket, nullptr);
     if (output_is_used_socket == nullptr) {
       return;
     }
-    graph_params.usage_by_bsocket.add(switch_input_bsocket, output_is_used_socket);
     if (switch_input_bsocket->is_directly_linked()) {
       /* The condition input is dynamic, so the usage of the other inputs is as well. */
       std::unique_ptr<LazyFunction> lazy_function =
@@ -4292,14 +4307,12 @@ ensure_geometry_nodes_lazy_function_graph_impl(const bNodeTree &btree)
     }
   }
   for (const bNodeTreeInterfaceSocket *interface_bsocket : btree.interface_inputs()) {
-    const bke::bNodeSocketType *typeinfo = interface_bsocket->socket_typeinfo();
-    if (!typeinfo || !typeinfo->geometry_nodes_default_value) {
+    if (!interface_bsocket->socket_typeinfo().geometry_nodes_default_value) {
       return nullptr;
     }
   }
   for (const bNodeTreeInterfaceSocket *interface_bsocket : btree.interface_outputs()) {
-    const bke::bNodeSocketType *typeinfo = interface_bsocket->socket_typeinfo();
-    if (!typeinfo || !typeinfo->geometry_nodes_default_value) {
+    if (!interface_bsocket->socket_typeinfo().geometry_nodes_default_value) {
       return nullptr;
     }
   }

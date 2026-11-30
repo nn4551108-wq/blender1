@@ -139,7 +139,7 @@ bool search_item_add(SearchItems *items,
   }
 
   if (items->names) {
-    name.copy_utf8_truncated(items->names[items->totitem], items->maxstrlen);
+    name.copy_utf8_truncated(MutableCStr(items->names[items->totitem], items->maxstrlen));
   }
   if (items->pointers) {
     items->pointers[items->totitem] = poin;
@@ -353,7 +353,13 @@ bool searchbox_apply(Button *but, ARegion *region)
     /* Search button with dynamic string properties may have their own method of applying
      * the search results, so only copy the result if there is a proper space for it. */
     if (but->hardmax != 0) {
-      BLI_strncpy(but->editstr, name, name_sep ? (name_sep - name) + 1 : data->items.maxstrlen);
+      const size_t name_maxncpy = name_sep ? (name_sep - name) + 1 : data->items.maxstrlen;
+      if (but_is_utf8(but)) {
+        BLI_strncpy_utf8(but->editstr, name, name_maxncpy);
+      }
+      else {
+        BLI_strncpy(but->editstr, name, name_maxncpy);
+      }
     }
 
     search_but->item_active = data->items.pointers[data->active];
@@ -625,7 +631,7 @@ int searchbox_autocomplete(bContext *C, ARegion *region, Button *but, char *str)
       /* The string length is dynamic, just assume a reasonable length. */
       maxncpy = strlen(str) + 1024;
     }
-    data->items.autocpl = autocomplete_begin(str, maxncpy);
+    data->items.autocpl = autocomplete_begin(str, maxncpy, but_is_utf8(but));
 
     searchbox_update_fn(C, search_but, but->editstr, &data->items);
 
@@ -1074,11 +1080,11 @@ ARegion *searchbox_create_generic(bContext *C, ARegion *butregion, ButtonSearch 
  * - we know words are upper case and ASCII only.
  * - `_` are replaced by spaces.
  */
-static void str_tolower_titlecaps_ascii(char *str, const size_t len)
+static void str_tolower_titlecaps_ascii(MutableCStr str)
 {
   bool prev_delim = true;
 
-  for (size_t i = 0; (i < len) && str[i]; i++) {
+  for (size_t i = 0; (i < str.size()) && str[i]; i++) {
     if (str[i] >= 'A' && str[i] <= 'Z') {
       if (prev_delim == false) {
         str[i] += 'a' - 'A';
@@ -1135,7 +1141,7 @@ static void searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegion *
               text_pre, ot->idname, min_ii(sizeof(text_pre), text_pre_p - ot->idname));
           text_pre[text_pre_len] = ':';
           text_pre[text_pre_len + 1] = '\0';
-          str_tolower_titlecaps_ascii(text_pre, sizeof(text_pre));
+          str_tolower_titlecaps_ascii(text_pre);
         }
 
         draw_menu_item(&data->fstyle,

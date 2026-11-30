@@ -2723,9 +2723,13 @@ void CustomData_set_layer_flag(CustomData *data,
 
 static void customData_resize(CustomData *data, const int grow_amount)
 {
-  data->layers = static_cast<CustomDataLayer *>(MEM_realloc_uninitialized(
-      data->layers, (data->maxlayer + grow_amount) * sizeof(CustomDataLayer)));
-  data->maxlayer += grow_amount;
+  const int new_maxlayer = data->maxlayer + grow_amount;
+  BLI_assert(data->totlayer <= new_maxlayer);
+  CustomDataLayer *new_layers = MEM_new_array<CustomDataLayer>(new_maxlayer, __func__);
+  std::copy_n(data->layers, data->totlayer, new_layers);
+  MEM_delete(data->layers);
+  data->layers = new_layers;
+  data->maxlayer = new_maxlayer;
 }
 
 static CustomDataLayer *customData_add_layer__internal(
@@ -2829,6 +2833,9 @@ static CustomDataLayer *customData_add_layer__internal(
   if (!name.is_empty()) {
     name.copy_utf8_truncated(new_layer.name);
     CustomData_set_layer_unique_name(data, index);
+    if (STR_ELEM(new_layer.name, "skin_modifier_root", "skin_modifier_loose")) {
+      new_layer.flag |= CD_FLAG_RUNTIME_NOINTERP;
+    }
   }
   else {
     new_layer.name[0] = '\0';
@@ -3946,6 +3953,11 @@ void CustomData_bmesh_interp_n(CustomData *data,
   BLI_assert(count > 0);
 
   CustomDataLayer *layer = &data->layers[n];
+  if (layer->flag & CD_FLAG_RUNTIME_NOINTERP) {
+    CustomData_data_set_default_value(eCustomDataType(layer->type), dst_block_ofs);
+    return;
+  }
+
   const LayerTypeInfo *typeInfo = layerType_getInfo(eCustomDataType(layer->type));
 
   typeInfo->interp(src_blocks_ofs, weights, count, dst_block_ofs);
@@ -4088,8 +4100,6 @@ void CustomData_set_layer_unique_name(CustomData *data, const int index)
     return;
   }
 
-  const int name_maxncpy = CustomData_name_maxncpy_calc(nlayer->name);
-
   /* Set default name if none specified. Note we only call DATA_() when
    * needed to avoid overhead of locale lookups in the depsgraph. */
   if (nlayer->name[0] == '\0') {
@@ -4103,8 +4113,7 @@ void CustomData_set_layer_unique_name(CustomData *data, const int index)
       },
       defname,
       '.',
-      nlayer->name,
-      name_maxncpy);
+      MutableCStr(nlayer->name, CustomData_name_maxncpy_calc(nlayer->name)));
 }
 
 bool CustomData_verify_versions(CustomData *data, const int index)
@@ -4628,16 +4637,12 @@ void CustomData_data_transfer(const MeshPairRemap *me_remap, CustomDataTransferL
 
   cd_datatransfer_interp interp = nullptr;
 
-  size_t tmp_buff_size = 32;
-  const void **tmp_data_src = nullptr;
+  /* Pointers to the source elements of the current destination element. */
+  Vector<const void *, 32> tmp_data_src;
 
   /* NOTE: null data_src may happen and be valid (see vgroups...). */
   if (!data_dst) {
     return;
-  }
-
-  if (data_src) {
-    tmp_data_src = MEM_new_array_uninitialized<const void *>(tmp_buff_size, __func__);
   }
 
   if (int(data_type) & CD_FAKE) {
@@ -4666,13 +4671,8 @@ void CustomData_data_transfer(const MeshPairRemap *me_remap, CustomDataTransferL
       continue;
     }
 
-    if (tmp_data_src) {
-      if (sources_num > tmp_buff_size) [[unlikely]] {
-        tmp_buff_size = size_t(sources_num);
-        tmp_data_src = static_cast<const void **>(MEM_realloc_uninitialized(
-            (void *)tmp_data_src, sizeof(*tmp_data_src) * tmp_buff_size));
-      }
-
+    if (data_src) {
+      tmp_data_src.resize(sources_num);
       for (int j = 0; j < sources_num; j++) {
         const size_t src_idx = size_t(mapit->indices_src[j]);
         tmp_data_src[j] = POINTER_OFFSET(data_src, (data_step * src_idx) + data_offset);
@@ -4681,7 +4681,7 @@ void CustomData_data_transfer(const MeshPairRemap *me_remap, CustomDataTransferL
 
     interp(laymap,
            POINTER_OFFSET(data_dst, data_offset),
-           tmp_data_src,
+           data_src ? tmp_data_src.data() : nullptr,
            mapit->weights_src,
            sources_num,
            mix_factor);
@@ -4693,8 +4693,6 @@ void CustomData_data_transfer(const MeshPairRemap *me_remap, CustomDataTransferL
   if (std::holds_alternative<GMutableVArraySpan>(laymap->data_dst)) {
     std::get<GMutableVArraySpan>(laymap->data_dst).save();
   }
-
-  MEM_SAFE_DELETE(tmp_data_src);
 }
 
 /** \} */
@@ -4724,6 +4722,7 @@ void CustomData_blend_write_prepare(CustomData &data, Vector<CustomDataLayer, 16
      * runtime only). */
     BLI_assert((CD_TYPE_AS_MASK(eCustomDataType(layer.type)) & CD_MASK_PROP_ALL) == 0);
     layers_to_write.append(layer);
+    layers_to_write.last().flag &= ~CD_FLAG_RUNTIME_NOINTERP;
   }
   data.totlayer = layers_to_write.size();
   data.maxlayer = data.totlayer;
@@ -4976,6 +4975,7 @@ void CustomData_blend_read(BlendDataReader *reader, CustomData *data, const int 
     if (layer->flag & CD_FLAG_EXTERNAL) {
       layer->flag &= ~CD_FLAG_IN_MEMORY;
     }
+    layer->flag &= ~CD_FLAG_RUNTIME_NOINTERP;
     layer->sharing_info = nullptr;
 
     if (CustomData_verify_versions(data, i)) {

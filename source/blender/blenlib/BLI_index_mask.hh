@@ -9,6 +9,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <optional>
 #include <variant>
 
@@ -254,6 +255,14 @@ class IndexMask : private IndexMaskData {
   static IndexMask from_ranges(OffsetIndices<T> offsets,
                                const IndexMask &mask,
                                LinearAllocator<> &memory);
+  /**
+   * Construct a mask from grouped unique indices. The index groups must be sorted. The #group_mask
+   * is a mask of the groups rather than the indices.
+   */
+  template<typename T>
+  static IndexMask from_grouped_indices(GroupedSpan<T> indices,
+                                        const IndexMask &group_mask,
+                                        LinearAllocator<> &memory);
   /**
    * Constructs a mask by repeating the indices in the given mask with a stride.
    * For example, with an input mask containing `{3, 5}` and a stride of 10 the resulting mask
@@ -644,6 +653,17 @@ template<typename T> void build_reverse_map(const IndexMask &mask, MutableSpan<T
  */
 int64_t consolidate_index_mask_segments(MutableSpan<IndexMaskSegment> segments,
                                         LinearAllocator<> &memory);
+
+/**
+ * Build index mask segments from sorted ranges in the same way as #IndexMask::from_bits. Long
+ * ranges reference the static indices array, shorter ones are joined into new segments.
+ *
+ * \param offset: Is added to all indices in the ranges.
+ */
+void index_ranges_to_mask_segments(const IndexRangesBuilder<int16_t> &builder,
+                                   int64_t offset,
+                                   LinearAllocator<> &allocator,
+                                   Vector<IndexMaskSegment, 16> &r_segments);
 
 /**
  * Adds index mask segments to the vector for the given range. Ranges shorter than
