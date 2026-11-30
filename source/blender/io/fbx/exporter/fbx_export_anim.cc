@@ -17,6 +17,7 @@
 #include "BKE_camera.h"
 #include "BKE_key.hh"
 #include "BKE_lib_id.hh"
+#include "BKE_main.hh"
 #include "BKE_scene.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_listbase.hh"
@@ -33,6 +34,8 @@
 #include "DNA_key_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
+#include "RNA_access.hh"
+#include "RNA_path.hh"
 
 #include "fbx_export.hh"
 #include "fbx_export_scene.hh"
@@ -288,6 +291,58 @@ static void collect_strip_bindings(const ListBaseT<NlaStrip> &strips,
     }
     else if (strip.type == NLASTRIP_TYPE_META) {
       collect_strip_bindings(strip.strips, id, take_indices, takes);
+    }
+  }
+}
+
+/* Whether every F-Curve of the slot resolves to a property of the ID. */
+static bool slot_paths_resolve(const animrig::Action &action,
+                               const animrig::slot_handle_t slot,
+                               const ID &id)
+{
+  const Span<const FCurve *> fcurves = animrig::fcurves_for_action_slot(action, slot);
+  if (fcurves.is_empty()) {
+    return false;
+  }
+  PointerRNA id_ptr = RNA_id_pointer_create(const_cast<ID *>(&id));
+  for (const FCurve *fcurve : fcurves) {
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    const ParsedRNAPathRef path = fcurve->rna_path_parsed();
+    if (path.is_empty() || !RNA_path_resolve_property(&id_ptr, path, &ptr, &prop)) {
+      return false;
+    }
+    const int length = RNA_property_array_check(prop) ? RNA_property_array_length(&ptr, prop) : 1;
+    if (fcurve->array_index < 0 || fcurve->array_index >= length) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Unused Actions (typically with a fake user) are bound to every target with animation data
+ * that the action fits: a slot of a suitable ID type, with all F-Curve paths resolving on the
+ * target. */
+static void collect_unassigned_bindings(Main &bmain,
+                                        Span<const ID *> targets,
+                                        Map<bAction *, int64_t> &take_indices,
+                                        Vector<ActionTake> &takes)
+{
+  for (bAction &dna_action : bmain.actions) {
+    if (ID_REFCOUNTING_USERS(&dna_action.id) > 0 || take_indices.contains(&dna_action)) {
+      continue;
+    }
+    const animrig::Action &action = dna_action.wrap();
+    for (const ID *id : targets) {
+      if (!BKE_animdata_from_id(id)) {
+        continue;
+      }
+      for (const animrig::Slot *slot : action.slots()) {
+        if (slot->is_suitable_for(*id) && slot_paths_resolve(action, slot->handle, *id)) {
+          add_action_binding(&dna_action, slot->handle, *id, take_indices, takes);
+          break;
+        }
+      }
     }
   }
 }
@@ -636,8 +691,8 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   }
   Map<bAction *, int64_t> take_indices;
   Vector<ActionTake> takes;
-  /* Keep takes from active assignments ahead of takes found only in strips, and order each group
-   * by name. Importers often use the first take that animates an object. */
+  /* Keep takes from active assignments ahead of takes found only in strips or unassigned Actions,
+   * and order each group by name. Importers often use the first take that animates an object. */
   for (const ID *id : targets) {
     if (const AnimData *adt = BKE_animdata_from_id(id)) {
       const bool tweaking = (adt->flag & ADT_NLA_EDIT_ON) != 0;
@@ -657,6 +712,7 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
       }
     }
   }
+  collect_unassigned_bindings(*ctx.bmain, targets, take_indices, takes);
   const auto by_name = [](const ActionTake &a, const ActionTake &b) {
     return BLI_strcasecmp_natural(BKE_id_name(a.action->id), BKE_id_name(b.action->id)) < 0;
   };

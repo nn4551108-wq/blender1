@@ -208,6 +208,8 @@ class FBXExportTest(unittest.TestCase):
     def export(self, ascii=False, filepath=None, **kwargs):
         filepath = filepath or self.filepath
         kwargs.setdefault('add_leaf_bones', False)
+        # Most tests check baked scene animation; Actions mode is tested explicitly.
+        kwargs.setdefault('animation_mode', 'SCENE')
         self.assertEqual(
             bpy.ops.wm.fbx_export(filepath=str(filepath), ascii_format=ascii, **kwargs),
             {'FINISHED'},
@@ -477,6 +479,58 @@ class FBXExportTest(unittest.TestCase):
                 bpy.context.scene.frame_set(frame)
                 self.assertAlmostEqual(stashed.location.x, stashed_x)
                 self.assertAlmostEqual(stripped.location.x, stripped_x)
+
+    def test_action_takes_include_unassigned_actions(self):
+        rig = self.armature_object('Rig', [('Root', None, (0, 0, 0), (0, 0, 1)),
+                                           ('Head', 'Root', (0, 0, 1), (0, 0, 2))])
+        mover = self.empty('Mover')
+        self.empty('Static')
+
+        def clip(obj, name, keys, bone=None):
+            """Key location X into a new Action that is only kept by a fake user."""
+            adt = obj.animation_data_create()
+            previous = adt.action
+            adt.action = None
+            target = obj.pose.bones[bone] if bone else obj
+            for frame, x in keys:
+                target.location.x = x
+                target.keyframe_insert(data_path='location', index=0, frame=frame)
+            action = adt.action
+            action.name = name
+            action.use_fake_user = True
+            adt.action = previous
+            target.location.x = 0
+            return action
+
+        rig.animation_data_create().action = clip(rig, 'Active', ((1, 0), (5, 1)), bone='Root')
+        rig.animation_data.action_slot = rig.animation_data.action.slots[0]
+        rig.animation_data.action.use_fake_user = False
+        key_location_x(mover, ((1, 0), (3, 2)))
+        mover.animation_data.action.name = 'MoverAction'
+        clip(rig, 'Wag', ((1, 0), (9, 2)), bone='Head')
+        # Fits both animated objects, so it becomes a single take animating both. 'Static' has no
+        # animation data and is never bound.
+        clip(mover, 'Slide', ((1, 0), (4, 3)))
+        # Animates a bone that does not exist on any exported armature.
+        missing = clip(rig, 'Missing', ((1, 0), (2, 1)), bone='Head')
+        missing.layers[0].strips[0].channelbags[0].fcurves[0].data_path = 'pose.bones["Tail"].location'
+
+        # Actions mode is the default, so use the operator without the test helper defaults.
+        self.assertEqual(bpy.ops.wm.fbx_export(filepath=str(self.filepath), ascii_format=True,
+                                               add_leaf_bones=False), {'FINISHED'})
+        text = self.filepath.read_text(encoding='utf-8')
+        self.assertEqual(rig.animation_data.action.name, 'Active')
+        stacks = re.findall(r'AnimationStack: \d+, "AnimStack::([^"]*)"', text)
+        self.assertEqual(stacks, ['Active', 'MoverAction', 'Slide', 'Wag'])
+
+        self.import_exported(anim_offset=0)
+        actions = bpy.data.actions
+        self.assertEqual(set(actions.keys()), {'Active', 'MoverAction', 'Slide', 'Wag'})
+        self.assertEqual({slot.identifier for slot in actions['Slide'].slots}, {'OBRig', 'OBMover'})
+        self.assertEqual({slot.identifier for slot in actions['Wag'].slots}, {'OBRig'})
+        wag_fcurves = actions['Wag'].layers[0].strips[0].channelbags[0].fcurves
+        wag_paths = {fcurve.data_path for fcurve in wag_fcurves}
+        self.assertIn('pose.bones["Head"].location', wag_paths)
 
     def test_action_takes_keep_action_time(self):
         obj = self.empty('Animated')

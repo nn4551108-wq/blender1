@@ -112,7 +112,8 @@ static const EnumPropertyItem fbx_animation_mode[] = {
      "ACTIONS",
      0,
      "Actions",
-     "Export one take per Action assigned directly or through NLA strips"},
+     "Export one take per Action: assigned directly, through NLA strips, or unused Actions that "
+     "fit an exported object"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -580,7 +581,7 @@ void WM_OT_fbx_export(wmOperatorType *ot)
   RNA_def_enum(ot->srna,
                "animation_mode",
                fbx_animation_mode,
-               int(eFBXAnimationMode::Scene),
+               int(eFBXAnimationMode::Actions),
                "Mode",
                "How animation is grouped into FBX takes");
   RNA_def_boolean(ot->srna,

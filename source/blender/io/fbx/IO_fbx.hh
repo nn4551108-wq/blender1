@@ -103,7 +103,7 @@ struct FBXExportParams {
   bool bake_axis_conversion = false;
 
   bool export_animation = true;
-  eFBXAnimationMode animation_mode = eFBXAnimationMode::Scene;
+  eFBXAnimationMode animation_mode = eFBXAnimationMode::Actions;
   bool animation_slide_to_zero = true; /* Actions mode only. */
   float animation_frame_step = 1.0f;
 
