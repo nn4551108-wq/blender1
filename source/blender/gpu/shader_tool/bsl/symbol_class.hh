@@ -143,6 +143,7 @@ struct SymbolClass : SymbolScope {
   /* e.g. image2D, sampler2d, string_t ... */
   bool is_opaque = false;
   bool is_crtp = false;
+  bool is_default_initialized = false;
 
   SymbolClass(SymbolScope &parent, ast::ClassDecl decl, const string &suffix = "");
 
@@ -174,6 +175,11 @@ struct SymbolClass : SymbolScope {
   bool is_builtin() const
   {
     return builtin_class != builtin::ClassId::Invalid;
+  }
+
+  bool is_matrix() const
+  {
+    return is_builtin() && (uint16_t(builtin_class) & builtin::MATRIX_MASK) != 0;
   }
 
   /* Structure to hold the flattened member data */
