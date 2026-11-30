@@ -540,8 +540,7 @@ static bool brush_use_accumulate(const Paint &paint, const Brush &brush)
   if (brush.flag & BRUSH_ACCUMULATE) {
     return true;
   }
-  /* Same conditions as 2D and projection painting. */
-  return !paint_use_opacity_masking(&paint, &brush);
+  return false;
 }
 
 bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
@@ -753,9 +752,7 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   /* TODO: 'restore' support */
 
   const bke::PaintRuntime &paint_runtime = *this->paint->runtime;
-  /* Overlapping dabs only need compensation when they accumulate. */
-  const float overlap = mode_data.image_data->limit_stroke_opacity ? 1.0f :
-                                                                     paint_runtime.overlap_factor;
+  const float overlap = paint_runtime.overlap_factor;
   const float pressure = BKE_brush_use_alpha_pressure(brush) ?
                              BKE_curvemapping_evaluateF(brush->curve_strength, 0, cache.pressure) :
                              1.0f;

@@ -64,14 +64,14 @@ using namespace blender::bke::image;
 constexpr int STROKE_TILE_AREA = ED_IMAGE_UNDO_TILE_SIZE * ED_IMAGE_UNDO_TILE_SIZE;
 
 /**
- * Pre-stroke pixels and stroke opacity of one undo tile. Used for brushes that don't accumulate
+ * Pre-stroke pixels and stroke color of one undo tile. Used for brushes that don't accumulate
  * (see #BRUSH_ACCUMULATE).
  */
 struct StrokeTile {
   /** Pre-stroke pixels in scene linear space, zero outside the image. */
   std::array<float4, STROKE_TILE_AREA> orig_pixels;
-  /** Stroke opacity (painted so far). */
-  std::array<float, STROKE_TILE_AREA> mask = {};
+  /** Premultiplied color painted by the stroke so far, see #paint_blend_stroke_pixels. */
+  std::array<float4, STROKE_TILE_AREA> colors = {};
 };
 
 ImageData::~ImageData()
@@ -693,9 +693,9 @@ struct PaintLocalData {
   Vector<float3> pixel_positions;
   Vector<float> distances;
   Vector<float> factors;
-  Vector<float> falloffs;
-  /** Stroke opacity of pixels. For brushes that don't accumulate. */
-  Vector<float> stroke_masks;
+  /** Stroke opacity of pixels, separate from the flow factors.
+   * For brushes that don't accumulate. */
+  Vector<float> opacities;
   Vector<float> texture_alpha_values;
 
   Vector<float4> paint_blend_pixels;
@@ -960,7 +960,7 @@ struct PaintStepContext : NonCopyable, NonMovable {
   const ImageData *mask_data;
   bool is_mask_inverted;
 
-  /** Limit the opacity painted over the whole stroke, see #calc_stroke_masks. */
+  /** Limit the opacity painted over the whole stroke, see #paint_blend_stroke_pixels. */
   bool limit_stroke_opacity;
 
   const auto_mask::Cache *automasking;
@@ -1020,10 +1020,11 @@ struct PixelRun {
   int x;
   int y;
   int size;
+  /** For brushes that don't accumulate, this is only the flow, without the opacity factors. */
   Span<float> factors;
   Span<float3> positions;
   /** Only used by brushes that don't accumulate. */
-  Span<float> falloffs;
+  Span<float> opacities;
 };
 
 }  // namespace
@@ -1226,14 +1227,14 @@ static void foreach_run(const PaintStepContext &ctx,
         tls.pixel_positions.resize(run_size);
         tls.distances.resize(run_size);
         if (limit_stroke_opacity) {
-          tls.falloffs.resize(run_size);
+          tls.opacities.resize(run_size);
         }
         tls.texture_alpha_values.resize(run_size);
         const MutableSpan<float> factors = tls.factors;
         const MutableSpan<float3> positions = tls.pixel_positions;
         const MutableSpan<float> distances = tls.distances;
         const MutableSpan<float> texture_alpha_values = tls.texture_alpha_values;
-        const MutableSpan<float> falloffs = tls.falloffs;
+        const MutableSpan<float> opacities = tls.opacities;
 
         /* Tracking for active subset of run with nonzero factors. */
         int run_active_begin = -1;
@@ -1274,9 +1275,6 @@ static void foreach_run(const PaintStepContext &ctx,
                 filter_distances_with_radius(cache.radius, tri_distances, tri_factors);
                 apply_hardness_to_distances(cache, tri_distances);
                 calc_brush_strength_factors(cache, brush, tri_distances, tri_factors);
-                if (limit_stroke_opacity) {
-                  falloffs.slice(tri_row_offset, tri_row_size).copy_from(tri_factors);
-                }
                 if (use_mask_texture) {
                   calc_brush_texture_factors(PaintMode::Texture3D,
                                              ss,
@@ -1289,13 +1287,19 @@ static void foreach_run(const PaintStepContext &ctx,
                   scale_factors(tri_factors, tri_texture_alpha_values);
                 }
                 scale_factors(tri_factors, cache.bstrength);
+
+                MutableSpan<float> tri_opacities = tri_factors;
+                if (limit_stroke_opacity) {
+                  tri_opacities = opacities.slice(tri_row_offset, tri_row_size);
+                  tri_opacities.fill(1.0f);
+                }
                 if (std::holds_alternative<Span<float4>>(mask_buffer)) {
                   calc_stencil_mask_factors<float4>(
                       std::get<Span<float4>>(mask_buffer),
                       is_mask_inverted,
                       int2(mask_image_buffer->x, mask_image_buffer->y),
                       int2(image_buffer->x, image_buffer->y),
-                      tri_factors,
+                      tri_opacities,
                       tri_row_size,
                       tri_row_x,
                       run_y);
@@ -1306,7 +1310,7 @@ static void foreach_run(const PaintStepContext &ctx,
                       is_mask_inverted,
                       int2(mask_image_buffer->x, mask_image_buffer->y),
                       int2(image_buffer->x, image_buffer->y),
-                      tri_factors,
+                      tri_opacities,
                       tri_row_size,
                       tri_row_x,
                       run_y);
@@ -1322,7 +1326,15 @@ static void foreach_run(const PaintStepContext &ctx,
                                          tri_v1,
                                          tri_v2,
                                          tri_positions,
-                                         tri_factors);
+                                         tri_opacities);
+                }
+
+                if (limit_stroke_opacity) {
+                  for (const int i : tri_factors.index_range()) {
+                    if (tri_opacities[i] == 0.0f) {
+                      tri_factors[i] = 0.0f;
+                    }
+                  }
                 }
 
                 /* Track which subset of the run has non-zero factors. */
@@ -1381,7 +1393,7 @@ static void foreach_run(const PaintStepContext &ctx,
                     run_active_size,
                     factors.slice(run_active_begin, run_active_size),
                     positions.slice(run_active_begin, run_active_size),
-                    limit_stroke_opacity ? falloffs.slice(run_active_begin, run_active_size) :
+                    limit_stroke_opacity ? opacities.slice(run_active_begin, run_active_size) :
                                            Span<float>()},
            tls);
       }
@@ -1496,33 +1508,6 @@ static void scene_linear_to_buffer(const TileColorspaceProcessor &processors,
   }
 }
 
-/**
- * Limit the contribution of the brush to a pixel over the whole stroke, like 2D and projection
- * painting. Rather than a simple maximum, the opacity adds up but approaches the brush strength
- * slowly. Pixels with an increased stroke opacity get the new opacity, to be blended from their
- * pre-stroke value. Other pixels get a zero opacity and should be left unchanged.
- */
-static void calc_stroke_masks(const float brush_alpha,
-                              const Span<float> factors,
-                              const Span<float> falloffs,
-                              const MutableSpan<float> mask_accum,
-                              const MutableSpan<float> r_stroke_masks)
-{
-  for (const int i : factors.index_range()) {
-    r_stroke_masks[i] = 0.0f;
-    if (factors[i] == 0.0f) {
-      continue;
-    }
-    const float new_mask = std::min(
-        mask_accum[i] + brush_alpha * factors[i] - mask_accum[i] * falloffs[i], 1.0f);
-    if (new_mask <= mask_accum[i]) {
-      continue;
-    }
-    mask_accum[i] = new_mask;
-    r_stroke_masks[i] = new_mask;
-  }
-}
-
 template<typename PixelT, typename ColorsT>
 static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
                                       const ColorsT colors,
@@ -1532,14 +1517,12 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
                                       PaintLocalData &tls)
 {
   PRF_scope(ProfileCategory::Editor);
-  BLI_assert(run.falloffs.size() == run.size);
+  BLI_assert(run.opacities.size() == run.size);
 
+  const float brush_alpha = settings.brush_alpha;
   const bool is_mix = settings.blend_mode == IMB_BLEND_MIX;
   const IMB_BlendMode blend_mode = settings.blend_mode;
   const bool lock_alpha = settings.lock_alpha;
-
-  tls.stroke_masks.resize(run.size);
-  const MutableSpan<float> stroke_masks = tls.stroke_masks;
 
   /* Split the run at stroke tile boundaries. */
   int run_offset = 0;
@@ -1554,29 +1537,29 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
     StrokeTile &stroke_tile = stroke_tile_get(
         tile.stroke_tiles, tile.image_buffer.x, img_x, run.y);
     const Span<float4> orig_pixels = Span<float4>(stroke_tile.orig_pixels).slice(tile_index, size);
-    const MutableSpan<float> mask = MutableSpan<float>(stroke_tile.mask).slice(tile_index, size);
-    const MutableSpan<float> range_masks = stroke_masks.slice(range);
-    calc_stroke_masks(settings.brush_alpha,
-                      run.factors.slice(range),
-                      run.falloffs.slice(range),
-                      mask,
-                      range_masks);
+    const MutableSpan<float4> stroke_colors =
+        MutableSpan<float4>(stroke_tile.colors).slice(tile_index, size);
+    const Span<float> flows = run.factors.slice(range);
+    const Span<float> opacities = run.opacities.slice(range);
 
-    /* Only write pixels with an increased stroke opacity. The brush strength is already part of
-     * the stroke opacity. */
     const MutableSpan<PixelT> range_pixels = image_pixels.slice(range);
-    foreach_non_zero_span(range_masks, [&](const int start, const int span_size) {
+    foreach_non_zero_span(flows, [&](const int start, const int span_size) {
       tls.paint_blend_pixels.resize(span_size);
       const MutableSpan<float4> paint_pixels = tls.paint_blend_pixels;
       for (const int i : IndexRange(span_size)) {
-        float4 scene = orig_pixels[start + i];
-        paint_pixels[i] = paint_blend_pixel(colors[range.start() + start + i],
-                                            1.0f,
+        const int index = start + i;
+        /* Mix the dab into the stroke color. Its alpha approaches 1.0f. */
+        float4 &stroke_color = stroke_colors[index];
+        const float4 dab_color = colors[range.start() + index] * flows[index];
+        blend_color_mix_float(stroke_color, stroke_color, dab_color);
+        /* The brush strength limits the opacity of the whole stroke. */
+        paint_pixels[i] = paint_blend_pixel(stroke_color,
+                                            brush_alpha,
                                             is_mix,
                                             blend_mode,
                                             lock_alpha,
-                                            range_masks[start + i],
-                                            scene);
+                                            opacities[index],
+                                            orig_pixels[index]);
       }
       scene_linear_to_buffer<PixelT>(
           tile.processors, paint_pixels, range_pixels.slice(start, span_size));
@@ -1585,8 +1568,10 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
 }
 
 /**
- * Blend a run of pixels for brushes that don't accumulate, from their pre-stroke values with the
- * stroke opacity, see #calc_stroke_masks.
+ * Blend a run of pixels for brushes that don't accumulate, similar to sculpt mode color painting.
+ * Every dab mixes into a per-pixel stroke color with the flow factors. That color is blended over
+ * the pre-stroke pixels with the brush strength and opacity factors, so the strength limits the
+ * opacity of the whole stroke.
  */
 template<typename ColorsT>
 static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
