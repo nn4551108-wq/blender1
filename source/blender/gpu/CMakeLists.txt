@@ -104,6 +104,7 @@ set(SRC
   intern/gpu_texture_mipmap.cc
   intern/gpu_texture_pool.cc
   intern/gpu_uniform_buffer.cc
+  intern/gpu_validation.cc
   intern/gpu_vertex_buffer.cc
   intern/gpu_vertex_format.cc
   intern/gpu_vertex_format_normals.cc
@@ -210,6 +211,7 @@ set(SRC
   intern/gpu_texture_pool_private.hh
   intern/gpu_texture_private.hh
   intern/gpu_uniform_buffer_private.hh
+  intern/gpu_validation.hh
   intern/gpu_vertex_format_private.hh
 
   dummy/dummy_backend.hh
@@ -681,6 +683,7 @@ set(GLSL_SRC
   shaders/material/gpu_shader_material_normal.bsl.hh
   shaders/material/gpu_shader_material_normal_map.bsl.hh
   shaders/material/gpu_shader_material_object_info.bsl.hh
+  shaders/material/gpu_shader_material_open_pbr.bsl.hh
   shaders/material/gpu_shader_material_open_pbr_util.bsl.hh
   shaders/material/gpu_shader_material_output_aov.bsl.hh
   shaders/material/gpu_shader_material_output_material.bsl.hh

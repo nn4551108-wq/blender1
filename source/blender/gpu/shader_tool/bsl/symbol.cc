@@ -245,7 +245,7 @@ struct SymbolParser : NodeErrorHandler {
   void parse_function_return_type(SymbolScope &scope, ast::IdType return_type)
   {
     SymbolFunction &fn = *scope.as_function();
-    fn.return_type = &fn.lookup_class(table, return_type.identifier()).unwrap(this);
+    fn.return_type = &parse_id_type(scope, return_type);
 
     if (fn.is_entry_point() && fn.return_type != table.void_cls) {
       error(return_type, Diag::EntryPointVoidReturn);
@@ -445,7 +445,7 @@ struct SymbolParser : NodeErrorHandler {
   void parse_loop_arguments(SymbolScope &scope, ForLoop loop)
   {
     for (VarDecl var : loop.condition().descendants_of_type<VarDecl>()) {
-      const SymbolClass &type = scope.lookup_class(table, var.type().identifier()).unwrap(this);
+      const SymbolClass &type = parse_id_type(scope, var.type());
       for (Declarator decl : var.children_of_type<Declarator>()) {
         SymbolVariable &sym = table.var_arena.alloc(scope, type, decl, table);
         if (scope.variable_emplace(&sym)) {
@@ -573,7 +573,7 @@ struct SymbolParser : NodeErrorHandler {
       scope.classes.emplace(identifier, &type, name.front());
       return;
     }
-    error(aliased, Diag::UnknownTypeName);
+    error(aliased_id, Diag::UnknownTypeName);
   }
 
   void parse_enum_value(SymbolScope &scope,
@@ -707,6 +707,16 @@ struct SymbolParser : NodeErrorHandler {
           error(var.loc.tok, Diag::Redefinition, cls.original);
         }
         var.set_offset(parent_class.is_union(), offset);
+
+        if (parent_class.is_union() && cls.is_default_initialized) {
+          /* The union constructor only zero initializes its storage. */
+          error(decl, Diag::UnsupportedDefaultMemberInitializerInUnion);
+        }
+
+        SymbolClass *parent_cls = scope.as_class();
+        if (parent_cls && !parent_cls->is_union) {
+          parent_cls->is_default_initialized |= cls.is_default_initialized;
+        }
       }
     }
     return cls;
@@ -776,6 +786,7 @@ struct SymbolParser : NodeErrorHandler {
       else {
         cls.base_classes.emplace_back(parent_id, parent_cls);
         inherit_members(cls, *parent_cls);
+        cls.is_default_initialized |= parent_cls->is_default_initialized;
       }
       parent_id = parent_id.next();
     }
@@ -871,6 +882,9 @@ struct SymbolParser : NodeErrorHandler {
 
     const bool is_template = !suffix.empty();
 
+    /* Default arguments of the forward declaration, which the definition doesn't repeat. */
+    vector<Expr> fwd_arg_defaults;
+
     bool is_overload = false;
     SymbolScope &scope = ns ? *ns : def_scope;
     if (auto [fdecl, fn_ptr] = scope.lookup_function_forward_decl(func);
@@ -879,6 +893,10 @@ struct SymbolParser : NodeErrorHandler {
         !is_template && fdecl.is_valid())
     {
       fn = fn_ptr;
+      /* Save arg defaults from the forward declaration since they are not repeated in the
+       * definition. */
+      fwd_arg_defaults = std::move(fn->arg_defaults);
+
       /* Modify symbol location if it is forward declared. */
       fn->loc = fdecl.front();
       fn->is_defined = true;
@@ -948,6 +966,13 @@ struct SymbolParser : NodeErrorHandler {
     std::string fn_prefix = ns ? scope_prefix(*ns) : prefix;
 
     parse_scope(*fn, func.body(), fn_prefix + fn->identifier + ns_sep, temp_params);
+
+    /* Merge forward declaration default arguments with the one on the definition.  */
+    for (size_t i = 0; i < fn->arg_defaults.size() && i < fwd_arg_defaults.size(); ++i) {
+      if (!fn->arg_defaults[i].is_valid() && fwd_arg_defaults[i].is_valid()) {
+        fn->arg_defaults[i] = fwd_arg_defaults[i];
+      }
+    }
 
     if (is_overload) {
       check_overload_validity(func.identifier(), *fn, scope);
@@ -1090,9 +1115,15 @@ struct SymbolParser : NodeErrorHandler {
     else {
       SymbolClass &cls = table.cls_arena.alloc(scope, decl.decl());
       cls.template_data = &table.tmp_cls_arena.alloc(decl);
-      if (!scope.classes.emplace(&cls).second) {
-        ClassDecl cls_decl(decl.decl());
-        error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+      if (auto [cls_ptr, inserted] = scope.classes.emplace(&cls); !inserted) {
+        if (cls_ptr->parent == &scope) {
+          ClassDecl cls_decl(decl.decl());
+          error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+        }
+        else {
+          /* Inherited class subclass hiding. */
+          scope.classes.insert_override(&cls);
+        }
       }
     }
   }
@@ -1456,7 +1487,9 @@ struct SymbolParser : NodeErrorHandler {
       SymbolVariable &sym = table.var_arena.alloc(scope, type, decl, table);
       sym.res_type = attr.res_type;
       sym.is_static |= attr.res_type != ResourceType::NONE;
-      sym.default_value = decl.initial_value().expr();
+      if (!sym.is_static) {
+        sym.default_value = decl.initial_value().expr();
+      }
       if (scope.variable_emplace(&sym)) {
         /* Check if redefinition is simply hiding a base class member. */
         SymbolVariable *other = scope.variables.find(sym.identifier)->second.second;
@@ -1474,6 +1507,35 @@ struct SymbolParser : NodeErrorHandler {
 
       if (cls && sym.default_value.is_valid()) {
         cls->is_default_initialized = true;
+      }
+      else if (cls && !cls->is_union && !sym.is_static && type.is_default_initialized) {
+        /* Member type is default initialized, so the class also becomes default initialized.
+         * Unions only zero initialize their storage. */
+        cls->is_default_initialized = true;
+      }
+
+      if (cls && !sym.is_static) {
+        /* Non-empty initializer lists are not supported by the default constructor. Empty ones
+         * are equivalent to the default zero initialization. Both `T a = {...}` and `T a{...}`
+         * forms are checked. */
+        InitializerList list = decl.initial_value().initializer_list();
+        if (!list.is_valid()) {
+          list = decl.initializer_list();
+        }
+
+        if (list.is_valid() && !list.is_empty()) {
+          error(list, Diag::UnsupportedDefaultMemberInitializerNotExpression);
+        }
+        else if (list.is_valid()) {
+          cls->is_default_initialized = true;
+        }
+      }
+
+      if (cls && cls->is_union && !sym.is_static &&
+          (sym.default_value.is_valid() || type.is_default_initialized))
+      {
+        /* The union constructor only zero initializes its storage. */
+        error(decl, Diag::UnsupportedDefaultMemberInitializerInUnion);
       }
 
       if (sym.is_ptr) {
