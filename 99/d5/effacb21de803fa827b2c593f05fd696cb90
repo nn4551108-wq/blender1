@@ -7,3 +7,4 @@ Referenced by issue #154046, Select linked all in edit mode crash.
 Referenced by issue #154033, Undo related crashes
 Referenced by issue #154036, Crash Toggling Boolean Attribute on mesh created by Node Tools
 Referenced by issue #153734, materials properties preview tab not working
+Referenced by issue #167409, Crashes: Blender 5.1+ If none GP material in a GP brush is assigned
