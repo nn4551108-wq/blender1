@@ -37,8 +37,6 @@
 #include "BKE_pointcloud.hh"
 #include "BKE_report.hh"
 
-#include <fmt/format.h>
-
 namespace blender {
 
 using bke::AttrDomain;
@@ -129,8 +127,8 @@ std::optional<bke::MutableAttributeAccessor> AttributeOwner::get_accessor() cons
 {
   switch (type_) {
     case AttributeOwnerType::Mesh:
-      /* The attribute API isn't implemented for BMesh, so edit mode meshes are not supported. */
-      BLI_assert(this->get_mesh()->runtime->edit_mesh == nullptr);
+      /* The attribute API isn't implemented for BMesh. */
+      BLI_assert(BKE_editmesh_bmesh_get(this->get_mesh()) == nullptr);
       return this->get_mesh()->attributes_for_write();
     case AttributeOwnerType::PointCloud:
       return this->get_pointcloud()->attributes_for_write();
@@ -247,21 +245,21 @@ bool BKE_attribute_rename(AttributeOwner &owner,
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     Mesh *mesh = owner.get_mesh();
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
       /* NOTE: Checking if the new name matches the old name only makes sense when the name
        * is clamped to its maximum length, otherwise assigning an over-long name multiple times
        * will add `.001` suffix unnecessarily. */
       {
-        const int new_name_maxncpy = CustomData_name_maxncpy_calc(new_name);
         /* NOTE: A function that performs a clamped comparison without copying would be handy. */
         char new_name_clamped[MAX_CUSTOMDATA_LAYER_NAME];
-        new_name.copy_utf8_truncated(new_name_clamped, new_name_maxncpy);
+        new_name.copy_utf8_truncated(
+            MutableCStr(new_name_clamped, CustomData_name_maxncpy_calc(new_name)));
         if (old_name == new_name_clamped) {
           return false;
         }
       }
 
-      BMDataLayerLookup attr = BM_data_layer_lookup(*em->bm, old_name);
+      BMDataLayerLookup attr = BM_data_layer_lookup(*bm, old_name);
       if (!attr) {
         BKE_report(reports, RPT_ERROR, "Attribute is not part of this geometry");
         return false;
@@ -278,7 +276,7 @@ bool BKE_attribute_rename(AttributeOwner &owner,
         char buffer_src[MAX_CUSTOMDATA_LAYER_NAME];
         char buffer_dst[MAX_CUSTOMDATA_LAYER_NAME];
         bke_attribute_rename_if_exists(owner,
-                                       *em->bm,
+                                       *bm,
                                        BKE_uv_map_pin_name_get(old_name, buffer_src),
                                        BKE_uv_map_pin_name_get(result_name, buffer_dst),
                                        reports);
@@ -360,7 +358,7 @@ std::string BKE_attribute_calc_unique_name(const AttributeOwner &owner, const St
     const auto is_used_vertex_group = [&](const StringRef check_name) {
       return BKE_defgroup_name_index(&mesh.vertex_group_names, check_name) != -1;
     };
-    if (mesh.runtime->edit_mesh) {
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
       Set<StringRef, 8> names;
       const auto add_names = [&](const CustomData &data) {
         for (const CustomDataLayer &layer : Span(data.layers, data.totlayer)) {
@@ -369,18 +367,24 @@ std::string BKE_attribute_calc_unique_name(const AttributeOwner &owner, const St
           }
         }
       };
-      const BMesh &bm = *mesh.runtime->edit_mesh->bm;
-      add_names(bm.vdata);
-      add_names(bm.edata);
-      add_names(bm.pdata);
-      add_names(bm.ldata);
-      return BLI_uniquename_cb(
-          [&](const StringRef new_name) {
+      add_names(bm->vdata);
+      add_names(bm->edata);
+      add_names(bm->pdata);
+      add_names(bm->ldata);
+      const int name_maxncpy = CustomData_name_maxncpy_calc(name_final);
+      char name_buffer[MAX_CUSTOMDATA_LAYER_NAME];
+      name_final.copy_utf8_truncated(MutableCStr(name_buffer, name_maxncpy));
+      BLI_assert(!name_final.is_empty());
+      BLI_uniquename_cb(
+          [&](const StringRefNull new_name) {
             return names.contains(new_name) || BM_attribute_stored_in_bmesh_builtin(new_name) ||
                    is_used_vertex_group(new_name);
           },
+          /* Unused, `name_final` is never empty. */
+          "",
           '.',
-          name_final);
+          MutableCStr(name_buffer, name_maxncpy));
+      return name_buffer;
     }
     const bke::AttributeStorage &storage = *owner.get_storage();
     return BLI_uniquename_cb(
@@ -473,8 +477,8 @@ bool BKE_attribute_remove(AttributeOwner &owner, const StringRef name, ReportLis
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     Mesh *mesh = owner.get_mesh();
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(em->bm);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(bm);
       for (const int domain : IndexRange(ATTR_DOMAIN_NUM)) {
         if (CustomData *data = info[domain].customdata) {
           const std::string name_copy = name;
@@ -496,7 +500,7 @@ bool BKE_attribute_remove(AttributeOwner &owner, const StringRef name, ReportLis
           const int active_uv_index = uv_name_to_index(owner, mesh->active_uv_map_name());
           const int default_uv_index = uv_name_to_index(owner, mesh->default_uv_map_name());
 
-          if (!BM_data_layer_free_named(em->bm, data, name_copy.c_str())) {
+          if (!BM_data_layer_free_named(bm, data, name_copy.c_str())) {
             BLI_assert_unreachable();
           }
 
@@ -521,7 +525,7 @@ bool BKE_attribute_remove(AttributeOwner &owner, const StringRef name, ReportLis
 
           if (type == CD_PROP_FLOAT2 && domain == int(AttrDomain::Corner)) {
             char buffer[MAX_CUSTOMDATA_LAYER_NAME];
-            BM_data_layer_free_named(em->bm, data, BKE_uv_map_pin_name_get(name_copy, buffer));
+            BM_data_layer_free_named(bm, data, BKE_uv_map_pin_name_get(name_copy, buffer));
           }
           return true;
         }
@@ -589,8 +593,8 @@ int BKE_attributes_length(const AttributeOwner &owner,
 {
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh &mesh = *owner.get_mesh();
-    if (BMEditMesh *em = mesh.runtime->edit_mesh.get()) {
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(em->bm);
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(const_cast<BMesh *>(bm));
       int length = 0;
       for (const int domain : IndexRange(ATTR_DOMAIN_NUM)) {
         const CustomData *customdata = info[domain].customdata;
@@ -655,9 +659,8 @@ int BKE_attribute_domain_size(const AttributeOwner &owner, const int domain)
 {
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh &mesh = *owner.get_mesh();
-    if (BMEditMesh *em = mesh.runtime->edit_mesh.get()) {
-      const BMesh &bm = *em->bm;
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(&const_cast<BMesh &>(bm));
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(const_cast<BMesh *>(bm));
       return info[domain].length;
     }
   }
@@ -691,11 +694,11 @@ std::optional<StringRefNull> BKE_attributes_active_name_get(AttributeOwner &owne
   }
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh *mesh = owner.get_mesh();
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
       if (active_index > BKE_attributes_length(owner, ATTR_DOMAIN_MASK_ALL, CD_MASK_PROP_ALL)) {
         active_index = 0;
       }
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(em->bm);
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(const_cast<BMesh *>(bm));
       int index = 0;
       for (const int domain : IndexRange(ATTR_DOMAIN_NUM)) {
         CustomData *customdata = info[domain].customdata;
@@ -731,7 +734,7 @@ void BKE_attributes_active_set(AttributeOwner &owner, const StringRef name)
   BLI_assert(bke::allow_procedural_attribute_access(name));
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh *mesh = owner.get_mesh();
-    if (mesh->runtime->edit_mesh) {
+    if (BKE_editmesh_bmesh_get(mesh)) {
       const int index = BKE_attribute_to_index(
           owner, name, ATTR_DOMAIN_MASK_ALL, CD_MASK_PROP_ALL);
       *BKE_attributes_active_index_p(owner) = index;
@@ -828,9 +831,8 @@ std::optional<StringRef> BKE_attribute_from_index(AttributeOwner &owner,
 {
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh &mesh = *owner.get_mesh();
-    if (BMEditMesh *em = mesh.runtime->edit_mesh.get()) {
-      const BMesh &bm = *em->bm;
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(&const_cast<BMesh &>(bm));
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(const_cast<BMesh *>(bm));
 
       int index = 0;
       for (const int domain : IndexRange(ATTR_DOMAIN_NUM)) {
@@ -886,8 +888,8 @@ int BKE_attribute_to_index(const AttributeOwner &owner,
 {
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh &mesh = *owner.get_mesh();
-    if (BMEditMesh *em = mesh.runtime->edit_mesh.get()) {
-      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(em->bm);
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+      const std::array<DomainInfo, ATTR_DOMAIN_NUM> info = get_domains(const_cast<BMesh *>(bm));
       int index = 0;
       for (const int domain : IndexRange(ATTR_DOMAIN_NUM)) {
         const CustomData *customdata = info[domain].customdata;
@@ -1003,11 +1005,11 @@ bool BKE_id_attributes_color_find(const ID *id, const StringRef name)
 
 StringRef BKE_uv_map_pin_name_get(const StringRef uv_map_name, char *buffer)
 {
-  BLI_assert(strlen(UV_PINNED_NAME) == 2);
-  BLI_assert(uv_map_name.size() < MAX_CUSTOMDATA_LAYER_NAME - 4);
-  const auto result = fmt::format_to_n(
-      buffer, MAX_CUSTOMDATA_LAYER_NAME, ".{}.{}", UV_PINNED_NAME, uv_map_name);
-  return StringRef(buffer, result.size);
+  const StringRef prefix = "." UV_PINNED_NAME ".";
+  prefix.copy_unsafe(buffer);
+  uv_map_name.copy_utf8_truncated(
+      MutableCStr(buffer + prefix.size(), MAX_CUSTOMDATA_LAYER_NAME - prefix.size()));
+  return buffer;
 }
 
 }  // namespace blender

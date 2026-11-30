@@ -15,6 +15,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_listbase.hh"
+#include "BLI_simd.hh"
 #include "BLI_threads.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
@@ -34,8 +35,6 @@
 #ifdef WITH_TBB
 #  include <tbb/spin_mutex.h>
 #endif
-
-#include "atomic_ops.h"
 
 namespace blender {
 
@@ -98,7 +97,6 @@ static pthread_mutex_t _movieclip_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _fftw_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _view3d_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t mainid;
-static uint thread_levels = 0; /* threads can be invoked inside threads */
 static int threads_override_num = 0;
 
 /* just a max for security reasons */
@@ -140,8 +138,6 @@ void BLI_threadpool_init(ListBaseT<ThreadSlot> *threadbase, void *(*do_thread)(v
       tslot->avail = 1;
     }
   }
-
-  atomic_fetch_and_add_u(&thread_levels, 1);
 }
 
 int BLI_available_threads(ListBaseT<ThreadSlot> *threadbase)
@@ -173,6 +169,9 @@ int BLI_threadpool_available_thread_index(ListBaseT<ThreadSlot> *threadbase)
 
 static void *tslot_thread_start(void *tslot_p)
 {
+  /* Match the denormal handling of the task scheduler threads, see #BLI_task_scheduler_init. */
+  SIMD_SET_FLUSH_TO_ZERO;
+
   ThreadSlot *tslot = static_cast<ThreadSlot *>(tslot_p);
   return tslot->do_thread(tslot->callerdata);
 }
@@ -235,8 +234,7 @@ void BLI_threadpool_clear(ListBaseT<ThreadSlot> *threadbase)
 void BLI_threadpool_end(ListBaseT<ThreadSlot> *threadbase)
 {
 
-  /* Only needed if there's actually some stuff to end
-   * this way we don't end up decrementing thread_levels on an empty `threadbase`. */
+  /* Only needed if there's actually some stuff to end. */
   if (threadbase == nullptr || threadbase->is_empty()) {
     return;
   }

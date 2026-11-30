@@ -10,6 +10,7 @@
 #include "kernel/bvh/util.h"
 
 #include "kernel/geom/curve_intersect.h"
+#include "kernel/geom/gsplat_intersect.h"
 #include "kernel/geom/motion_triangle_intersect.h"
 #include "kernel/geom/object.h"
 #include "kernel/geom/point_intersect.h"
@@ -42,10 +43,10 @@
 static constexpr sycl::specialization_id<RTCFeatureFlags> oneapi_embree_features{
     RTC_FEATURE_FLAG_NONE};
 #  define IF_USING_EMBREE \
-    if (kernel_handler.get_specialization_constant<oneapi_embree_features>() != \
+    if (kg->kernel_handler.get_specialization_constant<oneapi_embree_features>() != \
         RTC_FEATURE_FLAG_NONE)
 #  define IF_NOT_USING_EMBREE \
-    if (kernel_handler.get_specialization_constant<oneapi_embree_features>() == \
+    if (kg->kernel_handler.get_specialization_constant<oneapi_embree_features>() == \
         RTC_FEATURE_FLAG_NONE)
 #else
 #  define IF_USING_EMBREE

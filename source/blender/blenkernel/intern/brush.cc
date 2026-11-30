@@ -108,6 +108,8 @@ static void brush_copy_data(Main * /*bmain*/,
   brush_dst->curve_auto_smooth = BKE_curvemapping_copy(brush_src->curve_auto_smooth);
   brush_dst->curve_spacing = BKE_curvemapping_copy(brush_src->curve_spacing);
 
+  brush_dst->gradient = BKE_colorband_copy_or_null(brush_src->gradient);
+
   if (brush_src->gpencil_settings != nullptr) {
     brush_dst->gpencil_settings = MEM_new<BrushGpencilSettings>(
         __func__, dna::shallow_copy(*(brush_src->gpencil_settings)));
@@ -608,7 +610,9 @@ IDTypeInfo IDType_ID_BR = {
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = brush_foreach_working_space_color,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = brush_blend_write,
     .blend_read_data = brush_blend_read_data,
@@ -708,7 +712,12 @@ Brush *BKE_brush_add(Main *bmain, const char *name, const eObjectMode ob_mode)
   {
     BKE_brush_init_gpencil_settings(brush);
   }
-  else if (ob_mode == OB_MODE_SCULPT) {
+  else if (ELEM(ob_mode,
+                OB_MODE_SCULPT,
+                OB_MODE_WEIGHT_PAINT,
+                OB_MODE_VERTEX_PAINT,
+                OB_MODE_TEXTURE_PAINT))
+  {
     BKE_brush_init_mesh_automasking_settings(brush);
   }
 
@@ -965,44 +974,40 @@ void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset)
   BKE_brush_tag_unsaved_changes(b);
 }
 
-const MTex *BKE_brush_mask_texture_get(const Brush *brush, const eObjectMode object_mode)
+const MTex *BKE_brush_mask_texture_get(const Brush *brush, const PaintMode paint_mode)
 {
-  if (object_mode == OB_MODE_SCULPT) {
+  if (ELEM(paint_mode, PaintMode::Sculpt)) {
     return &brush->mtex;
   }
   return &brush->mask_mtex;
 }
 
-const MTex *BKE_brush_color_texture_get(const Brush *brush, const eObjectMode object_mode)
+const MTex *BKE_brush_color_texture_get(const Brush *brush, const PaintMode paint_mode)
 {
-  if (object_mode == OB_MODE_SCULPT) {
+  if (ELEM(paint_mode, PaintMode::Sculpt)) {
     return &brush->mask_mtex;
   }
   return &brush->mtex;
 }
 
-float BKE_brush_sample_tex_3d(const Paint *paint,
+static float brush_sample_tex(const Paint *paint,
                               const Brush *br,
-                              const MTex *mtex,
+                              const MTex &mtex,
                               const float3 &point,
-                              float4 &rgba,
                               const int thread,
-                              ImagePool *pool)
+                              ImagePool *pool,
+                              bool &r_hasrgb,
+                              float4 &r_rgba)
 {
-  const bke::PaintRuntime *paint_runtime = paint->runtime;
-  float intensity = 1.0;
-  bool hasrgb = false;
-
-  if (mtex == nullptr || mtex->tex == nullptr) {
-    intensity = 1;
-  }
-  else if (mtex->brush_map_mode == MTEX_MAP_MODE_3D) {
+  float intensity = 1.0f;
+  const bke::PaintRuntime &paint_runtime = *paint->runtime;
+  if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     /* Get strength by feeding the vertex
      * location directly into a texture */
-    hasrgb = RE_texture_evaluate(mtex, point, thread, pool, false, false, &intensity, rgba);
+    r_hasrgb = RE_texture_evaluate(&mtex, point, thread, pool, false, false, &intensity, r_rgba);
   }
-  else if (mtex->brush_map_mode == MTEX_MAP_MODE_STENCIL) {
-    float rotation = -mtex->rot;
+  else if (mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
+    float rotation = -mtex.rot;
     const float2 point_2d = point.xy();
     float x, y;
 
@@ -1018,48 +1023,48 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
     }
 
     if (fabsf(x) > br->stencil_dimension[0] || fabsf(y) > br->stencil_dimension[1]) {
-      zero_v4(rgba);
+      zero_v4(r_rgba);
       return 0.0f;
     }
     x /= (br->stencil_dimension[0]);
     y /= (br->stencil_dimension[1]);
 
     float3 co(x, y, 0.0f);
-    hasrgb = RE_texture_evaluate(mtex, co, thread, pool, false, false, &intensity, rgba);
+    r_hasrgb = RE_texture_evaluate(&mtex, co, thread, pool, false, false, &intensity, r_rgba);
   }
   else {
-    float rotation = -mtex->rot;
+    float rotation = -mtex.rot;
     const float2 point_2d = point.xy();
     float x = 0.0f, y = 0.0f; /* Quite warnings */
     float invradius = 1.0f;   /* Quite warnings */
 
-    if (mtex->brush_map_mode == MTEX_MAP_MODE_VIEW) {
+    if (mtex.brush_map_mode == MTEX_MAP_MODE_VIEW) {
       /* keep coordinates relative to mouse */
 
-      rotation -= paint_runtime->brush_rotation;
+      rotation -= paint_runtime.brush_rotation;
 
-      x = point_2d[0] - paint_runtime->tex_mouse[0];
-      y = point_2d[1] - paint_runtime->tex_mouse[1];
+      x = point_2d[0] - paint_runtime.tex_mouse[0];
+      y = point_2d[1] - paint_runtime.tex_mouse[1];
 
       /* use pressure adjusted size for fixed mode */
-      invradius = 1.0f / paint_runtime->pixel_radius;
+      invradius = 1.0f / paint_runtime.pixel_radius;
     }
-    else if (mtex->brush_map_mode == MTEX_MAP_MODE_TILED) {
+    else if (mtex.brush_map_mode == MTEX_MAP_MODE_TILED) {
       /* leave the coordinates relative to the screen */
 
       /* use unadjusted size for tiled mode */
-      invradius = 1.0f / paint_runtime->start_pixel_radius;
+      invradius = 1.0f / paint_runtime.start_pixel_radius;
 
       x = point_2d[0];
       y = point_2d[1];
     }
-    else if (mtex->brush_map_mode == MTEX_MAP_MODE_RANDOM) {
-      rotation -= paint_runtime->brush_rotation;
+    else if (mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
+      rotation -= paint_runtime.brush_rotation;
       /* these contain a random coordinate */
-      x = point_2d[0] - paint_runtime->tex_mouse[0];
-      y = point_2d[1] - paint_runtime->tex_mouse[1];
+      x = point_2d[0] - paint_runtime.tex_mouse[0];
+      y = point_2d[1] - paint_runtime.tex_mouse[1];
 
-      invradius = 1.0f / paint_runtime->pixel_radius;
+      invradius = 1.0f / paint_runtime.pixel_radius;
     }
 
     x *= invradius;
@@ -1078,132 +1083,73 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
 
     float3 co(x, y, 0.0f);
 
-    hasrgb = RE_texture_evaluate(mtex, co, thread, pool, false, false, &intensity, rgba);
+    r_hasrgb = RE_texture_evaluate(&mtex, co, thread, pool, false, false, &intensity, r_rgba);
+  }
+  return intensity;
+}
+
+float BKE_brush_sample_tex_3d(const Paint *paint,
+                              const Brush *br,
+                              const MTex *mtex,
+                              const float3 &point,
+                              const int thread,
+                              ImagePool *pool,
+                              float4 &r_rgba)
+{
+  const bke::PaintRuntime *paint_runtime = paint->runtime;
+  float intensity = 1.0f;
+  bool hasrgb = false;
+
+  if (mtex == nullptr || mtex->tex == nullptr) {
+    intensity = 1.0f;
+  }
+  else {
+    intensity = brush_sample_tex(paint, br, *mtex, point, thread, pool, hasrgb, r_rgba);
   }
 
   intensity += br->texture_sample_bias;
 
   if (!hasrgb) {
-    rgba[0] = intensity;
-    rgba[1] = intensity;
-    rgba[2] = intensity;
-    rgba[3] = 1.0f;
+    r_rgba[0] = intensity;
+    r_rgba[1] = intensity;
+    r_rgba[2] = intensity;
+    r_rgba[3] = 1.0f;
   }
   /* For consistency, sampling always returns color in linear space */
   else if (paint_runtime->do_linear_conversion) {
-    IMB_colormanagement_colorspace_to_scene_linear_v3(rgba, paint_runtime->colorspace);
+    IMB_colormanagement_colorspace_to_scene_linear_v3(r_rgba, paint_runtime->colorspace);
   }
 
   return intensity;
 }
 
-float BKE_brush_sample_masktex(
-    const Paint *paint, Brush *br, const float2 &point, const int thread, ImagePool *pool)
+float BKE_brush_sample_masktex(const Paint *paint,
+                               Brush *br,
+                               const MTex *mtex,
+                               const float2 &point,
+                               const float pressure,
+                               const int thread,
+                               ImagePool *pool)
 {
-  const bke::PaintRuntime *paint_runtime = paint->runtime;
-  MTex *mtex = &br->mask_mtex;
-  float intensity;
-  float4 dummy_rgba;
-
-  if (!mtex->tex) {
+  if (!mtex || !mtex->tex) {
     return 1.0f;
   }
-  if (mtex->brush_map_mode == MTEX_MAP_MODE_STENCIL) {
-    float rotation = -mtex->rot;
-    const float2 point_2d = point;
-    float x, y;
-    float co[3];
 
-    x = point_2d[0] - br->mask_stencil_pos[0];
-    y = point_2d[1] - br->mask_stencil_pos[1];
-
-    if (rotation > 0.001f || rotation < -0.001f) {
-      const float angle = atan2f(y, x) + rotation;
-      const float flen = sqrtf(x * x + y * y);
-
-      x = flen * cosf(angle);
-      y = flen * sinf(angle);
-    }
-
-    if (fabsf(x) > br->mask_stencil_dimension[0] || fabsf(y) > br->mask_stencil_dimension[1]) {
-      zero_v4(dummy_rgba);
-      return 0.0f;
-    }
-    x /= (br->mask_stencil_dimension[0]);
-    y /= (br->mask_stencil_dimension[1]);
-
-    co[0] = x;
-    co[1] = y;
-    co[2] = 0.0f;
-
-    RE_texture_evaluate(mtex, co, thread, pool, false, false, &intensity, dummy_rgba);
-  }
-  else {
-    float rotation = -mtex->rot;
-    const float2 point_2d = point;
-    float x = 0.0f, y = 0.0f; /* Quite warnings */
-    float invradius = 1.0f;   /* Quite warnings */
-    float co[3];
-
-    if (mtex->brush_map_mode == MTEX_MAP_MODE_VIEW) {
-      /* keep coordinates relative to mouse */
-
-      rotation -= paint_runtime->brush_rotation_sec;
-
-      x = point_2d[0] - paint_runtime->mask_tex_mouse[0];
-      y = point_2d[1] - paint_runtime->mask_tex_mouse[1];
-
-      /* use pressure adjusted size for fixed mode */
-      invradius = 1.0f / paint_runtime->pixel_radius;
-    }
-    else if (mtex->brush_map_mode == MTEX_MAP_MODE_TILED) {
-      /* leave the coordinates relative to the screen */
-
-      /* use unadjusted size for tiled mode */
-      invradius = 1.0f / paint_runtime->start_pixel_radius;
-
-      x = point_2d[0];
-      y = point_2d[1];
-    }
-    else if (mtex->brush_map_mode == MTEX_MAP_MODE_RANDOM) {
-      rotation -= paint_runtime->brush_rotation_sec;
-      /* these contain a random coordinate */
-      x = point_2d[0] - paint_runtime->mask_tex_mouse[0];
-      y = point_2d[1] - paint_runtime->mask_tex_mouse[1];
-
-      invradius = 1.0f / paint_runtime->pixel_radius;
-    }
-
-    x *= invradius;
-    y *= invradius;
-
-    /* it is probably worth optimizing for those cases where
-     * the texture is not rotated by skipping the calls to
-     * atan2, sqrtf, sin, and cos. */
-    if (rotation > 0.001f || rotation < -0.001f) {
-      const float angle = atan2f(y, x) + rotation;
-      const float flen = sqrtf(x * x + y * y);
-
-      x = flen * cosf(angle);
-      y = flen * sinf(angle);
-    }
-
-    co[0] = x;
-    co[1] = y;
-    co[2] = 0.0f;
-
-    RE_texture_evaluate(mtex, co, thread, pool, false, false, &intensity, dummy_rgba);
-  }
+  /* TODO: This method needs to take in a `float3` rather than a `float2` to support 3D mapping */
+  BLI_assert(mtex->brush_map_mode != MTEX_MAP_MODE_3D);
+  bool dummy_hasrgb;
+  float4 dummy_rgba;
+  float intensity = brush_sample_tex(
+      paint, br, *mtex, float3(point.x, point.y, 0.0f), thread, pool, dummy_hasrgb, dummy_rgba);
 
   CLAMP(intensity, 0.0f, 1.0f);
 
   switch (br->mask_pressure) {
     case BRUSH_MASK_PRESSURE_CUTOFF:
-      intensity = ((1.0f - intensity) < paint_runtime->size_pressure_value) ? 1.0f : 0.0f;
+      intensity = ((1.0f - intensity) < pressure) ? 1.0f : 0.0f;
       break;
     case BRUSH_MASK_PRESSURE_RAMP:
-      intensity = paint_runtime->size_pressure_value +
-                  intensity * (1.0f - paint_runtime->size_pressure_value);
+      intensity = pressure + intensity * (1.0f - pressure);
       break;
     default:
       break;
@@ -1216,9 +1162,42 @@ float BKE_brush_sample_masktex(
 /** \name Unified Settings
  * \{ */
 
+bool BKE_brush_use_unified_size(const Paint * /*paint*/, const Brush *brush)
+{
+  /* In the case of having no active brush (e.g. for non-brush tools), default to the scene level
+   * settings */
+  if (!brush) {
+    return true;
+  }
+
+  return brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_SIZE;
+}
+
+bool BKE_brush_use_unified_strength(const Paint * /*paint*/, const Brush *brush)
+{
+  /* In the case of having no active brush (e.g. for non-brush tools), default to the scene level
+   * settings */
+  if (!brush) {
+    return true;
+  }
+
+  return brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_ALPHA;
+}
+
+bool BKE_brush_use_unified_color(const Paint * /*paint*/, const Brush *brush)
+{
+  /* In the case of having no active brush (e.g. for non-brush tools), default to the scene level
+   * settings */
+  if (!brush) {
+    return true;
+  }
+
+  return brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_COLOR;
+}
+
 float3 BKE_brush_color_get(const Paint *paint, const Brush *brush)
 {
-  if (BKE_paint_use_unified_color(paint)) {
+  if (BKE_brush_use_unified_color(paint, brush)) {
     return paint->unified_paint_settings.color;
   }
   return brush->color;
@@ -1228,7 +1207,7 @@ float3 BKE_brush_color_get(const Paint *paint, const Brush *brush)
 std::optional<BrushColorJitterSettings> BKE_brush_color_jitter_get_settings(const Paint *paint,
                                                                             const Brush *brush)
 {
-  if (BKE_paint_use_unified_color(paint)) {
+  if (BKE_brush_use_unified_color(paint, brush)) {
     if ((paint->unified_paint_settings.flag & UNIFIED_PAINT_COLOR_JITTER) == 0) {
       return std::nullopt;
     }
@@ -1262,7 +1241,7 @@ std::optional<BrushColorJitterSettings> BKE_brush_color_jitter_get_settings(cons
 
 float3 BKE_brush_secondary_color_get(const Paint *paint, const Brush *brush)
 {
-  if (BKE_paint_use_unified_color(paint)) {
+  if (BKE_brush_use_unified_color(paint, brush)) {
     return paint->unified_paint_settings.secondary_color;
   }
   return brush->secondary_color;
@@ -1270,7 +1249,7 @@ float3 BKE_brush_secondary_color_get(const Paint *paint, const Brush *brush)
 
 void BKE_brush_color_set(Paint *paint, Brush *brush, const float3 &color)
 {
-  if (BKE_paint_use_unified_color(paint)) {
+  if (BKE_brush_use_unified_color(paint, brush)) {
     UnifiedPaintSettings *ups = &paint->unified_paint_settings;
     copy_v3_v3(ups->color, color);
     BKE_brush_color_sync_legacy(ups);
@@ -1310,7 +1289,7 @@ void BKE_brush_size_set(Paint *paint, Brush *brush, int size)
   /* make sure range is sane */
   CLAMP(size, 1, MAX_BRUSH_PIXEL_DIAMETER);
 
-  if (BKE_paint_use_unified_size(paint)) {
+  if (BKE_brush_use_unified_size(paint, brush)) {
     ups->size = size;
   }
   else {
@@ -1323,7 +1302,7 @@ int BKE_brush_size_get(const Paint *paint, const Brush *brush)
 {
   const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (BKE_paint_use_unified_size(paint)) {
+  if (BKE_brush_use_unified_size(paint, brush)) {
     return ups->size;
   }
   return brush->size;
@@ -1338,8 +1317,9 @@ bool BKE_brush_use_locked_size(const Paint *paint, const Brush *brush)
 {
   const short us_flag = paint->unified_paint_settings.flag;
 
-  return (us_flag & UNIFIED_PAINT_SIZE) ? (us_flag & UNIFIED_PAINT_BRUSH_LOCK_SIZE) != 0 :
-                                          (brush->flag & BRUSH_LOCK_SIZE) != 0;
+  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_SIZE) ?
+             (us_flag & UNIFIED_PAINT_BRUSH_LOCK_SIZE) != 0 :
+             (brush->flag & BRUSH_LOCK_SIZE) != 0;
 }
 
 bool BKE_brush_use_size_pressure(const Brush *brush)
@@ -1356,7 +1336,7 @@ void BKE_brush_unprojected_size_set(Paint *paint, Brush *brush, float unprojecte
 {
   UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (BKE_paint_use_unified_size(paint)) {
+  if (BKE_brush_use_unified_size(paint, brush)) {
     ups->unprojected_size = unprojected_size;
   }
   else {
@@ -1368,7 +1348,7 @@ void BKE_brush_unprojected_size_set(Paint *paint, Brush *brush, float unprojecte
 float BKE_brush_unprojected_size_get(const Paint *paint, const Brush *brush)
 {
   const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
-  if (BKE_paint_use_unified_size(paint)) {
+  if (BKE_brush_use_unified_size(paint, brush)) {
     return ups->unprojected_size;
   }
   return brush->unprojected_size;
@@ -1407,7 +1387,7 @@ void BKE_brush_alpha_set(Paint *paint, Brush *brush, float alpha)
 {
   UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (BKE_paint_use_unified_strength(paint)) {
+  if (BKE_brush_use_unified_strength(paint, brush)) {
     ups->alpha = alpha;
   }
   else {
@@ -1420,7 +1400,7 @@ float BKE_brush_alpha_get(const Paint *paint, const Brush *brush)
 {
   const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (BKE_paint_use_unified_strength(paint)) {
+  if (BKE_brush_use_unified_strength(paint, brush)) {
     return ups->alpha;
   }
   return brush->alpha;
@@ -1430,14 +1410,15 @@ float BKE_brush_weight_get(const Paint *paint, const Brush *brush)
 {
   const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  return (ups->flag & UNIFIED_PAINT_WEIGHT) ? ups->weight : brush->weight;
+  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) ? ups->weight :
+                                                                         brush->weight;
 }
 
 void BKE_brush_weight_set(Paint *paint, Brush *brush, float value)
 {
   UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (ups->flag & UNIFIED_PAINT_WEIGHT) {
+  if (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) {
     ups->weight = value;
   }
   else {
@@ -1450,14 +1431,16 @@ int BKE_brush_input_samples_get(const Paint *paint, const Brush *brush)
 {
   const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  return (ups->flag & UNIFIED_PAINT_INPUT_SAMPLES) ? ups->input_samples : brush->input_samples;
+  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) ?
+             ups->input_samples :
+             brush->input_samples;
 }
 
 void BKE_brush_input_samples_set(Paint *paint, Brush *brush, int value)
 {
   UnifiedPaintSettings *ups = &paint->unified_paint_settings;
 
-  if (ups->flag & UNIFIED_PAINT_INPUT_SAMPLES) {
+  if (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) {
     ups->input_samples = value;
   }
   else {
@@ -1809,6 +1792,17 @@ float normal_weight_get(const Brush &brush, const bool invert)
 
   return brush.normal_weight == 0.0f;
 }
+bool implements_3d_texture_paint(const Brush &brush)
+{
+  switch (brush.image_brush_type) {
+    case IMAGE_PAINT_BRUSH_TYPE_DRAW:
+    case IMAGE_PAINT_BRUSH_TYPE_MASK:
+    case IMAGE_PAINT_BRUSH_TYPE_SMEAR:
+      return true;
+    default:
+      return false;
+  }
+}
 }  // namespace bke::brush
 
 /* -------------------------------------------------------------------- */
@@ -1906,7 +1900,27 @@ bool supports_normal_radius(const Brush &brush)
 }
 bool supports_tip_roundness(const Brush &brush)
 {
-  return ELEM(brush.sculpt_brush_type, SCULPT_BRUSH_TYPE_CLAY_STRIPS, SCULPT_BRUSH_TYPE_PAINT);
+  return ELEM(brush.sculpt_brush_type,
+              SCULPT_BRUSH_TYPE_BLOB,
+              SCULPT_BRUSH_TYPE_BLUR,
+              SCULPT_BRUSH_TYPE_CLAY,
+              SCULPT_BRUSH_TYPE_CLAY_STRIPS,
+              SCULPT_BRUSH_TYPE_CREASE,
+              SCULPT_BRUSH_TYPE_DRAW,
+              SCULPT_BRUSH_TYPE_DRAW_SHARP,
+              SCULPT_BRUSH_TYPE_GRAB,
+              SCULPT_BRUSH_TYPE_INFLATE,
+              SCULPT_BRUSH_TYPE_LAYER,
+              SCULPT_BRUSH_TYPE_NUDGE,
+              SCULPT_BRUSH_TYPE_PAINT,
+              SCULPT_BRUSH_TYPE_PINCH,
+              SCULPT_BRUSH_TYPE_PLANE,
+              SCULPT_BRUSH_TYPE_SCENE_PROJECT) ||
+         ELEM(brush.sculpt_brush_type,
+              SCULPT_BRUSH_TYPE_SLIDE_RELAX,
+              SCULPT_BRUSH_TYPE_SMEAR,
+              SCULPT_BRUSH_TYPE_SMOOTH,
+              SCULPT_BRUSH_TYPE_THUMB);
 }
 bool supports_hardness(const Brush &brush)
 {
@@ -1935,6 +1949,10 @@ bool supports_normal_weight(const Brush &brush)
               SCULPT_BRUSH_TYPE_GRAB,
               SCULPT_BRUSH_TYPE_SNAKE_HOOK,
               SCULPT_BRUSH_TYPE_ELASTIC_DEFORM);
+}
+bool supports_rake(const Brush &brush)
+{
+  return !is_grab_tool(brush);
 }
 bool supports_rake_factor(const Brush &brush)
 {
@@ -2059,6 +2077,10 @@ bool supports_tilt(const Brush &brush)
               SCULPT_BRUSH_TYPE_DRAW_SHARP,
               SCULPT_BRUSH_TYPE_PLANE,
               SCULPT_BRUSH_TYPE_CLAY_STRIPS);
+}
+float tip_rotation_get(const Paint &paint, const Brush &brush)
+{
+  return supports_rake(brush) ? paint.runtime->brush_rotation : 0.0f;
 }
 }  // namespace bke::brush
 

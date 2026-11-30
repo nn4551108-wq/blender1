@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "AS_asset_catalog.hh"
 #include "AS_asset_catalog_tree.hh"
 #include "AS_asset_library.hh"
@@ -105,6 +109,9 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Mesh/UV",
               "Point",
               "Volume",
+              "Volume/Read",
+              "Volume/Sample",
+              "Volume/Write",
               "Volume/Operations",
               "Volume/Primitives",
               "Simulation",
@@ -116,9 +123,11 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Utilities/Text",
               "Utilities/Vector",
               "Utilities/Field",
+              "Utilities/List",
               "Utilities/Math",
               "Utilities/Matrix",
               "Utilities/Rotation",
+              "Utilities/Sound",
               "Utilities/Deprecated",
               "Group",
               "Layout"};
@@ -138,19 +147,28 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Transform",
               "Texture",
               "Utilities",
+              "Utilities/Bundle",
+              "Utilities/Closure",
               "Utilities/Math",
+              "Utilities/Matrix",
+              "Utilities/Rotation",
+              "Utilities/Text",
               "Utilities/Vector",
               "Group",
               "Layout"};
     case NTREE_SHADER:
       return {"Input",
+              "Input/Constant",
               "Output",
               "Shader",
               "Displacement",
               "Color",
               "Texture",
               "Utilities",
+              "Utilities/Bundle",
+              "Utilities/Closure",
               "Utilities/Math",
+              "Utilities/Text",
               "Utilities/Vector",
               "Group",
               "Layout"};
@@ -200,7 +218,8 @@ static void node_catalog_assets_draw(const bContext *C, Menu *menu)
       layout->separator();
       add_separator = false;
     }
-    ed::asset::draw_asset_menu_item(asset, *operator_id, *layout);
+    ed::asset::draw_asset_menu_item(
+        asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *layout);
   }
 
   const Set<StringRef> all_builtin_menus = get_builtin_menus(edit_tree->type);
@@ -237,7 +256,8 @@ static void node_unassigned_assets_draw(const bContext *C, Menu *menu)
   }
   asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
-    asset::draw_asset_menu_item(asset, *operator_id, *menu->layout);
+    asset::draw_asset_menu_item(
+        asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *menu->layout);
   }
 }
 

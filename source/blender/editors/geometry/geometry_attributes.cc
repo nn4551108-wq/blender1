@@ -13,6 +13,8 @@
 #include "DNA_pointcloud_types.h"
 
 #include "BLI_color.hh"
+#include "BLI_generic_array.hh"
+#include "BLI_implicit_sharing.hh"
 #include "BLI_listbase.hh"
 
 #include "BKE_attribute.hh"
@@ -234,8 +236,8 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     const Mesh *mesh = owner.get_mesh();
-    if (mesh->runtime->edit_mesh) {
-      BMDataLayerLookup attr = BM_data_layer_lookup(*mesh->runtime->edit_mesh->bm, *name);
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
+      BMDataLayerLookup attr = BM_data_layer_lookup(*bm, *name);
       if (ELEM(attr.type,
                bke::AttrType::String,
                bke::AttrType::Float4x4,
@@ -372,16 +374,15 @@ static wmOperatorStatus geometry_attribute_add_exec(bContext *C, wmOperator *op)
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
-  const eCustomDataType cd_type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
+  const eCustomDataType cd_type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   const bke::AttrType type = *bke::custom_data_type_to_attr_type(cd_type);
-  const bke::AttrDomain domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
+  const bke::AttrDomain domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
   AttributeOwner owner = AttributeOwner::from_id(id);
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     Mesh &mesh = *id_cast<Mesh *>(id);
-    if (BMEditMesh *em = mesh.runtime->edit_mesh.get()) {
-      CustomDataLayer *layer = BKE_attribute_new(
-          mesh, *em->bm, name, cd_type, domain, op->reports);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(&mesh)) {
+      CustomDataLayer *layer = BKE_attribute_new(mesh, *bm, name, cd_type, domain, op->reports);
       if (layer == nullptr) {
         return OPERATOR_CANCELLED;
       }
@@ -406,11 +407,9 @@ static wmOperatorStatus geometry_attribute_add_exec(bContext *C, wmOperator *op)
   const int domain_size = accessor.domain_size(bke::AttrDomain(domain));
 
   const CPPType &cpp_type = bke::attribute_type_to_cpp_type(type);
-  bke::Attribute &attr = attributes.add(
-      BKE_attribute_calc_unique_name(owner, name),
-      bke::AttrDomain(domain),
-      type,
-      bke::Attribute::ArrayData::from_default_value(cpp_type, domain_size));
+  bke::Attribute &attr = attributes.add(BKE_attribute_calc_unique_name(owner, name),
+                                        bke::AttrDomain(domain),
+                                        bke::Attribute::default_array_data(cpp_type, domain_size));
 
   BKE_attributes_active_set(owner, attr.name());
 
@@ -539,8 +538,8 @@ static wmOperatorStatus geometry_color_attribute_add_exec(bContext *C, wmOperato
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
-  eCustomDataType type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
-  bke::AttrDomain domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
+  eCustomDataType type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
+  bke::AttrDomain domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
 
   float color[4];
   RNA_float_get_array(op->ptr, "color", color);
@@ -550,8 +549,8 @@ static wmOperatorStatus geometry_color_attribute_add_exec(bContext *C, wmOperato
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     Mesh *mesh = owner.get_mesh();
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
-      CustomDataLayer *layer = BKE_attribute_new(*mesh, *em->bm, name, type, domain, op->reports);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      CustomDataLayer *layer = BKE_attribute_new(*mesh, *bm, name, type, domain, op->reports);
       if (layer == nullptr) {
         return OPERATOR_CANCELLED;
       }
@@ -653,17 +652,17 @@ bool convert_attribute(AttributeOwner &owner,
   const std::string name_copy = name;
   const GVArray varray = *attributes.lookup_or_default(name_copy, dst_domain, dst_type);
 
-  const CPPType &cpp_type = varray.type();
-  void *new_data = MEM_new_uninitialized_aligned(
-      varray.size() * cpp_type.size, cpp_type.alignment, __func__);
-  varray.materialize_to_uninitialized(new_data);
+  GArray<> new_data(varray.type(), varray.size(), NoInitialization());
+  varray.materialize_to_uninitialized(new_data.data());
   if (!BKE_attribute_remove(owner, name_copy, reports)) {
-    MEM_delete_void(new_data);
     return false;
   }
-  if (!attributes.add(name_copy, dst_domain, dst_type, bke::AttributeInitMoveArray(new_data))) {
-    MEM_delete_void(new_data);
-  }
+  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(new_data));
+  attributes.add(name_copy,
+                 dst_domain,
+                 dst_type,
+                 bke::AttributeInitShared(sharing_info->data.data(), *sharing_info));
+  sharing_info->remove_user_and_delete_if_last();
 
   if (was_active) {
     /* The attribute active status is stored as an index. Changing the attribute's domain will
@@ -697,10 +696,10 @@ static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator 
   Object *ob = object::context_object(C);
   ID *ob_data = ob->data;
   AttributeOwner owner = AttributeOwner::from_id(ob_data);
-  const ConvertAttributeMode mode = ConvertAttributeMode(RNA_enum_get(op->ptr, "mode"));
-  const eCustomDataType cd_type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
+  const ConvertAttributeMode mode = RNA_enum_get<ConvertAttributeMode>(op->ptr, "mode");
+  const eCustomDataType cd_type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   const bke::AttrType type = *bke::custom_data_type_to_attr_type(cd_type);
-  const bke::AttrDomain domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
+  const bke::AttrDomain domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
   const std::string name = *BKE_attributes_active_name_get(owner);
 
   if (ob->type == OB_MESH) {
@@ -825,8 +824,8 @@ static wmOperatorStatus geometry_color_attribute_set_render_exec(bContext *C, wm
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
   Mesh *mesh = id_cast<Mesh *>(id);
-  if (mesh->runtime->edit_mesh) {
-    const BMDataLayerLookup attr = BM_data_layer_lookup(*mesh->runtime->edit_mesh->bm, name);
+  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+    const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
     if (!attr) {
       return OPERATOR_CANCELLED;
     }
@@ -998,7 +997,7 @@ static wmOperatorStatus geometry_attribute_convert_invoke(bContext *C,
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "domain");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_enum_set(op->ptr, prop, int(meta_data.domain));
+    RNA_property_enum_set(op->ptr, prop, meta_data.domain);
   }
   prop = RNA_struct_find_property(op->ptr, "data_type");
   if (!RNA_property_is_set(op->ptr, prop)) {
@@ -1021,7 +1020,7 @@ static void geometry_attribute_convert_ui(bContext *C, wmOperator *op)
   }
 
   const ConvertAttributeMode mode = ob->type == OB_MESH ?
-                                        ConvertAttributeMode(RNA_enum_get(op->ptr, "mode")) :
+                                        RNA_enum_get<ConvertAttributeMode>(op->ptr, "mode") :
                                         ConvertAttributeMode::Generic;
 
   if (mode == ConvertAttributeMode::Generic) {
@@ -1104,8 +1103,8 @@ static wmOperatorStatus geometry_color_attribute_convert_exec(bContext *C, wmOpe
       owner,
       mesh->attributes_for_write(),
       mesh->active_color_attribute,
-      bke::AttrDomain(RNA_enum_get(op->ptr, "domain")),
-      *bke::custom_data_type_to_attr_type(eCustomDataType(RNA_enum_get(op->ptr, "data_type"))),
+      RNA_enum_get<bke::AttrDomain>(op->ptr, "domain"),
+      *bke::custom_data_type_to_attr_type(RNA_enum_get<eCustomDataType>(op->ptr, "data_type")),
       op->reports);
   DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh->id);
@@ -1123,7 +1122,7 @@ static wmOperatorStatus geometry_color_attribute_convert_invoke(bContext *C,
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "domain");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_enum_set(op->ptr, prop, int(meta_data.domain));
+    RNA_property_enum_set(op->ptr, prop, meta_data.domain);
   }
   prop = RNA_struct_find_property(op->ptr, "data_type");
   if (!RNA_property_is_set(op->ptr, prop)) {

@@ -10,8 +10,10 @@
  * should remain. */
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 
+#include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 #include "IMB_partial_update.hh"
@@ -20,6 +22,7 @@
 #include "IMB_metadata.hh"
 
 #include "imbuf.hh"
+#include "pixel_pool.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -30,8 +33,6 @@
 #include "OCIO_colorspace.hh"
 
 #include "CLG_log.h"
-
-#include "atomic_ops.h"
 
 namespace blender {
 
@@ -45,14 +46,21 @@ bool imb_alloc_buffer(BufferType &buffer,
                       const uint y,
                       const uint channels,
                       const size_t type_size,
-                      bool initialize_pixels)
+                      bool initialize_pixels,
+                      bool use_pool = false,
+                      size_t alignment = 0)
 {
-  void *data = imb_alloc_pixels(x, y, channels, type_size, initialize_pixels, __func__);
-  if (!data) {
+  /* Keep the same overflow validation as imb_alloc_pixels. */
+  if (channels == 0 || !(uint64_t(x) * uint64_t(y) < (SIZE_MAX / (channels * type_size)))) {
     return false;
   }
-  buffer.data = static_cast<decltype(BufferType::data)>(data);
-  buffer.sharing_info = ImplicitSharingPtr<>(implicit_sharing::info_for_mem_free(data));
+  imbuf::PixelPoolAllocation allocation = imbuf::pixel_pool_allocate(
+      size_t(x) * y * channels * type_size, alignment, initialize_pixels, use_pool);
+  if (!allocation.data) {
+    return false;
+  }
+  buffer.data = static_cast<decltype(BufferType::data)>(allocation.data);
+  buffer.sharing_info = std::move(allocation.sharing_info);
   return true;
 }
 
@@ -66,11 +74,12 @@ uint8_t *ImBuf::byte_data_for_write()
   }
   else {
     const size_t size = size_t(this->x) * size_t(this->y) * 4;
-    uint8_t *new_data = MEM_new_array_uninitialized<uint8_t>(size, __func__);
+    imbuf::PixelPoolAllocation allocation = imbuf::pixel_pool_allocate(
+        size, 0, false, flag_is_set(this->flags, ImBufFlags::PoolPixels));
+    uint8_t *new_data = static_cast<uint8_t *>(allocation.data);
     std::copy_n(this->byte_buffer.data, size, new_data);
     this->byte_buffer.data = new_data;
-    this->byte_buffer.sharing_info = ImplicitSharingPtr<>(
-        implicit_sharing::info_for_mem_free(new_data));
+    this->byte_buffer.sharing_info = std::move(allocation.sharing_info);
   }
   return const_cast<uint8_t *>(this->byte_buffer.data);
 }
@@ -85,13 +94,34 @@ float *ImBuf::float_data_for_write()
   }
   else {
     const size_t size = size_t(this->x) * size_t(this->y) * this->channels;
-    float *new_data = MEM_new_array_uninitialized<float>(size, __func__);
+    imbuf::PixelPoolAllocation allocation = imbuf::pixel_pool_allocate(
+        size * sizeof(float), 0, false, flag_is_set(this->flags, ImBufFlags::PoolPixels));
+    float *new_data = static_cast<float *>(allocation.data);
     std::copy_n(this->float_buffer.data, size, new_data);
     this->float_buffer.data = new_data;
-    this->float_buffer.sharing_info = ImplicitSharingPtr<>(
-        implicit_sharing::info_for_mem_free(new_data));
+    this->float_buffer.sharing_info = std::move(allocation.sharing_info);
   }
   return const_cast<float *>(this->float_buffer.data);
+}
+
+const ColorSpace &ImBuf::byte_colorspace() const
+{
+  if (this->byte_buffer.colorspace) {
+    return *this->byte_buffer.colorspace;
+  }
+
+  return *IMB_colormanagement_space_get_named(
+      IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DEFAULT_BYTE));
+}
+
+const ColorSpace &ImBuf::float_colorspace() const
+{
+  if (this->float_buffer.colorspace) {
+    return *this->float_buffer.colorspace;
+  }
+
+  return *IMB_colormanagement_space_get_named(
+      IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
 }
 
 void IMB_free_float_pixels(ImBuf *ibuf)
@@ -99,7 +129,9 @@ void IMB_free_float_pixels(ImBuf *ibuf)
   if (ibuf == nullptr) {
     return;
   }
-  ibuf->float_buffer = {};
+  /* Keep the colorspace, it's used when new pixels are assigned. */
+  ibuf->float_buffer.data = nullptr;
+  ibuf->float_buffer.sharing_info.reset();
 }
 
 void IMB_free_byte_pixels(ImBuf *ibuf)
@@ -107,7 +139,9 @@ void IMB_free_byte_pixels(ImBuf *ibuf)
   if (ibuf == nullptr) {
     return;
   }
-  ibuf->byte_buffer = {};
+  /* Keep the colorspace, it's used when new pixels are assigned. */
+  ibuf->byte_buffer.data = nullptr;
+  ibuf->byte_buffer.sharing_info.reset();
 }
 
 void IMB_free_all_data(ImBuf *ibuf)
@@ -122,7 +156,7 @@ void IMB_freeImBuf(ImBuf *ibuf)
     return;
   }
 
-  bool needs_free = atomic_sub_and_fetch_int32(&ibuf->refcounter, 1) < 0;
+  const bool needs_free = --std::atomic_ref(ibuf->refcounter) < 0;
   if (needs_free) {
     /* Include this check here as the path may be manipulated after creation. */
     BLI_assert_msg(!(ibuf->filepath[0] == '/' && ibuf->filepath[1] == '/'),
@@ -137,7 +171,7 @@ void IMB_freeImBuf(ImBuf *ibuf)
 
 void IMB_refImBuf(ImBuf *ibuf)
 {
-  atomic_add_and_fetch_int32(&ibuf->refcounter, 1);
+  std::atomic_ref(ibuf->refcounter).fetch_add(1);
 }
 
 ImBuf *IMB_makeSingleUser(ImBuf *ibuf)
@@ -146,7 +180,7 @@ ImBuf *IMB_makeSingleUser(ImBuf *ibuf)
     return nullptr;
   }
 
-  const bool is_single = (atomic_load_int32(&ibuf->refcounter) == 0);
+  const bool is_single = (std::atomic_ref(ibuf->refcounter).load() == 0);
   if (is_single) {
     return ibuf;
   }
@@ -172,18 +206,25 @@ void *imb_alloc_pixels(
                              MEM_new_uninitialized(size, alloc_name);
 }
 
-bool IMB_alloc_float_pixels(ImBuf *ibuf, const uint channels, bool initialize_pixels)
+bool IMB_alloc_float_pixels(ImBuf *ibuf,
+                            const uint channels,
+                            bool initialize_pixels,
+                            size_t alignment)
 {
   if (ibuf == nullptr) {
     return false;
   }
 
-  if (ibuf->float_data()) {
-    IMB_free_float_pixels(ibuf);
-  }
+  IMB_free_float_pixels(ibuf);
 
-  if (!imb_alloc_buffer(
-          ibuf->float_buffer, ibuf->x, ibuf->y, channels, sizeof(float), initialize_pixels))
+  if (!imb_alloc_buffer(ibuf->float_buffer,
+                        ibuf->x,
+                        ibuf->y,
+                        channels,
+                        sizeof(float),
+                        initialize_pixels,
+                        flag_is_set(ibuf->flags, ImBufFlags::PoolPixels),
+                        alignment))
   {
     return false;
   }
@@ -193,7 +234,7 @@ bool IMB_alloc_float_pixels(ImBuf *ibuf, const uint channels, bool initialize_pi
   return true;
 }
 
-bool IMB_alloc_byte_pixels(ImBuf *ibuf, bool initialize_pixels)
+bool IMB_alloc_byte_pixels(ImBuf *ibuf, bool initialize_pixels, size_t alignment)
 {
   /* Question; why also add ZBUF (when `planes > 32`)? */
 
@@ -201,10 +242,16 @@ bool IMB_alloc_byte_pixels(ImBuf *ibuf, bool initialize_pixels)
     return false;
   }
 
-  ibuf->byte_buffer = {};
+  IMB_free_byte_pixels(ibuf);
 
-  if (!imb_alloc_buffer(
-          ibuf->byte_buffer, ibuf->x, ibuf->y, 4, sizeof(uint8_t), initialize_pixels))
+  if (!imb_alloc_buffer(ibuf->byte_buffer,
+                        ibuf->x,
+                        ibuf->y,
+                        4,
+                        sizeof(uint8_t),
+                        initialize_pixels,
+                        flag_is_set(ibuf->flags, ImBufFlags::PoolPixels),
+                        alignment))
   {
     return false;
   }
@@ -214,7 +261,7 @@ bool IMB_alloc_byte_pixels(ImBuf *ibuf, bool initialize_pixels)
 
 void ImBuf::assign_byte_data(uint8_t *data)
 {
-  this->byte_buffer = {};
+  IMB_free_byte_pixels(this);
   if (data) {
     this->byte_buffer.data = data;
     this->byte_buffer.sharing_info = ImplicitSharingPtr<>(
@@ -224,7 +271,7 @@ void ImBuf::assign_byte_data(uint8_t *data)
 
 void ImBuf::assign_float_data(float *data)
 {
-  this->float_buffer = {};
+  IMB_free_float_pixels(this);
   if (data) {
     this->float_buffer.data = data;
     this->float_buffer.sharing_info = ImplicitSharingPtr<>(
@@ -276,9 +323,7 @@ void IMB_ensure_host_buffer(ImBuf *ibuf)
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
   float *output_buffer = static_cast<float *>(
       GPU_texture_read(ibuf->gpu.texture, GPU_DATA_FLOAT, 0));
-  const ColorSpace *float_colorspace = ibuf->float_buffer.colorspace;
   ibuf->assign_float_data(output_buffer);
-  ibuf->float_buffer.colorspace = float_colorspace;
 
   if (need_secondary_context) {
     IMB_deactivate_gpu_context();
@@ -364,12 +409,14 @@ bool IMB_initImBuf(ImBuf *ibuf, uint x, uint y, ImBufFlags flags)
 
   ibuf->x = x;
   ibuf->y = y;
+  ibuf->flags |= flags & ImBufFlags::PoolPixels;
   ibuf->color_mode = ImColorMode::RGBA;
   ibuf->ftype = IMB_FTYPE_PNG;
   /* float option, is set to other values when buffers get assigned. */
   ibuf->channels = 4;
   /* IMB_DPI_DEFAULT -> pixels-per-meter. */
   ibuf->ppm[0] = ibuf->ppm[1] = IMB_DPI_DEFAULT / 0.0254;
+  ibuf->full_update_changeset_id = IMB_partial_update_changeset_id_next();
 
   const bool init_pixels = !flag_is_set(flags, ImBufFlags::UninitializedPixels);
 

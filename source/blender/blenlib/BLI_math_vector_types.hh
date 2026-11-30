@@ -16,6 +16,7 @@
 #include "BLI_hash.hh"
 #include "BLI_math_vector_swizzle.hh"
 #include "BLI_math_vector_unroll.hh"
+#include "BLI_structure_of_array.hh"
 #include "BLI_unique_hash.hh"
 #include "BLI_utildefines.hh"
 
@@ -746,6 +747,28 @@ struct VecBase : public vec_struct_base<T, Size, std::is_trivial_v<T>> {
     return stream;
   }
 };
+
+/**
+ * This is a specialization of #value_is_zero_memory for VecBase. It allows using calloc for
+ * container construction in some cases.
+ */
+template<typename T, int Size> constexpr bool value_is_zero_memory(const VecBase<T, Size> &v)
+{
+  for (int i = 0; i < Size; i++) {
+    if (!value_is_zero_memory(v[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* For compatibility with BLI_structure_of_array.hh tooling. */
+template<typename T, int Size> constexpr size_t soa_component_num<VecBase<T, Size>> = Size;
+template<size_t I, typename T, int Size>
+constexpr const T &fetch_soa_component(const VecBase<T, Size> &vec)
+{
+  return vec[I];
+}
 
 namespace math {
 

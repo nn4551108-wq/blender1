@@ -84,9 +84,7 @@ static void texture_copy_data(Main *bmain,
     texture_dst->ima = nullptr;
   }
 
-  if (texture_dst->coba) {
-    texture_dst->coba = MEM_dupalloc(texture_dst->coba);
-  }
+  texture_dst->coba = BKE_colorband_copy_or_null(texture_src->coba);
   if (texture_src->nodetree) {
     if (texture_src->nodetree->runtime->execdata) {
       ntreeTexEndExecTree(texture_src->nodetree->runtime->execdata);
@@ -147,7 +145,9 @@ static void texture_blend_write(BlendWriter *writer, ID *id, const void *id_addr
   Tex *tex = id_cast<Tex *>(id);
 
   /* write LibData */
-  writer->write_id_struct(id_address, tex);
+  writer->write_id_struct(id_address, tex, [](BlendStructWriter<Tex> &struct_writer) {
+    struct_writer.shallow_data.runtime = {};
+  });
   BKE_id_blend_write(writer, &tex->id);
 
   /* direct data */
@@ -158,9 +158,9 @@ static void texture_blend_write(BlendWriter *writer, ID *id, const void *id_addr
   /* nodetree is integral part of texture, no libdata */
   if (tex->nodetree) {
     BLO_Write_IDBuffer temp_embedded_id_buffer{tex->nodetree->id, writer};
-    writer->write_struct_at_address_cast<bNodeTree>(tex->nodetree, temp_embedded_id_buffer.get());
-    bke::node_tree_blend_write(writer,
-                               reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get()));
+    bNodeTree *temp_ntree = reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
+    writer->write_embedded_id_struct(tex->nodetree, temp_ntree);
+    bke::node_tree_blend_write(writer, temp_ntree);
   }
 
   BKE_previewimg_blend_write(writer, tex->preview);
@@ -200,7 +200,9 @@ IDTypeInfo IDType_ID_TE = {
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = bke::node_tree_foreach_embedded_id,
 
     .blend_write = texture_blend_write,
     .blend_read_data = texture_blend_read_data,

@@ -129,8 +129,8 @@ static bool eyedropper_grease_pencil_init(bContext *C, wmOperator *op)
   eye->display = IMB_colormanagement_display_get_named(display_device);
 
   eye->accum_start = true;
-  eye->mode = EyeMode(RNA_enum_get(op->ptr, "mode"));
-  eye->mat_mode = MaterialMode(RNA_enum_get(op->ptr, "material_mode"));
+  eye->mode = RNA_enum_get<EyeMode>(op->ptr, "mode");
+  eye->mat_mode = RNA_enum_get<MaterialMode>(op->ptr, "material_mode");
   return true;
 }
 
@@ -276,7 +276,7 @@ static void eyedropper_set_brush_color(bContext *C, const float3 &color)
     return;
   }
 
-  copy_v3_v3(brush->color, color);
+  BKE_brush_color_set(paint, brush, color);
   BKE_brush_color_sync_legacy(brush);
   BKE_brush_tag_unsaved_changes(brush);
 }

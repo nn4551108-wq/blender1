@@ -105,6 +105,7 @@ Shader::Shader() : Node(get_node_type())
   has_light_path_node = false;
   has_aov_output_node = false;
   has_time_dependency = false;
+  has_dispersion = false;
 
   emission_estimate = zero_float3();
   emission_sampling = EMISSION_SAMPLING_NONE;
@@ -308,7 +309,7 @@ void Shader::set_graph(unique_ptr<ShaderGraph> &&graph_)
 
   /* Store info here before graph optimization to make sure that
    * nodes that get optimized away still count. */
-  has_volume_connected = (graph->output()->input("Volume")->link != nullptr);
+  has_volume_connected = graph->has_volume_connected();
 }
 
 bool Shader::has_surface_shadow_transparency() const
@@ -355,12 +356,10 @@ void Shader::tag_update(Scene *scene)
    * e.g. surface attributes when there is only a volume shader. this could
    * be more fine grained but it's better than nothing */
   OutputNode *output = graph->output();
-  const bool prev_has_volume = has_volume;
   has_surface = has_surface || output->input("Surface")->link;
-  has_volume = has_volume || output->input("Volume")->link;
   has_displacement = has_displacement || output->input("Displacement")->link;
 
-  if (!has_surface && !has_volume) {
+  if (!has_surface && !has_volume_connected) {
     /* If we need to output surface AOVs, add a Transparent BSDF so that the
      * surface shader runs. */
     for (ShaderNode *node : graph->nodes) {
@@ -422,15 +421,11 @@ void Shader::tag_update(Scene *scene)
 
   need_update_shadow_transparency = prev_has_surface_shadow_transparency;
 
-  if (has_volume != prev_has_volume || volume_step_rate != prev_volume_step_rate) {
+  if (volume_step_rate != prev_volume_step_rate) {
     scene->geometry_manager->need_flags_update = true;
     scene->object_manager->need_flags_update = true;
     scene->volume_manager->need_update_step_size = true;
     prev_volume_step_rate = volume_step_rate;
-  }
-
-  if (has_volume || prev_has_volume) {
-    scene->volume_manager->tag_update(this);
   }
 }
 
@@ -539,6 +534,7 @@ void ShaderManager::device_update_pre(Device * /*device*/,
   assert(scene->default_light->reference_count() != 0);
   assert(scene->default_background->reference_count() != 0);
   assert(scene->default_empty->reference_count() != 0);
+  assert(scene->default_gsplat->reference_count() != 0);
 
   /* Preprocess shader graph. */
   bool has_volumes = false;
@@ -560,11 +556,25 @@ void ShaderManager::device_update_pre(Device * /*device*/,
       shader->has_surface_raytrace = false;
       shader->has_surface_bssrdf = false;
       shader->has_surface_spatial_varying = false;
+
+      /* Detect volume changes after finalize, which may remove the volume output. */
+      const bool prev_has_volume = shader->has_volume;
       shader->has_volume = output->input("Volume")->link != nullptr;
+
+      if (shader->has_volume != prev_has_volume) {
+        scene->geometry_manager->need_flags_update = true;
+        scene->object_manager->need_flags_update = true;
+        scene->volume_manager->need_update_step_size = true;
+      }
+      if (shader->has_volume || prev_has_volume) {
+        scene->volume_manager->tag_update(shader);
+      }
+
       shader->has_volume_spatial_varying = false;
       shader->has_volume_attribute_dependency = false;
       shader->has_displacement = output->input("Displacement")->link != nullptr;
       shader->has_bump_from_surface = false;
+      shader->has_dispersion = false;
 
       /* Determine both properties. */
       shader->has_light_path_node = false;
@@ -594,6 +604,7 @@ void ShaderManager::device_update_pre(Device * /*device*/,
   if (bool(kintegrator->use_volumes) != has_volumes) {
     scene->tag_has_volume_modified();
     kintegrator->use_volumes = has_volumes;
+    scene->camera->need_flags_update = true;
   }
 }
 
@@ -647,9 +658,8 @@ void ShaderManager::device_update_common(Device * /*device*/,
     }
     if (shader->has_volume) {
       flag |= SD_HAS_VOLUME;
-      /* todo: this could check more fine grained, to skip useless volumes
-       * enclosed inside an opaque bsdf.
-       */
+      /* TODO: this could check more fine grained, to skip useless volumes enclosed inside an
+       * opaque bsdf. */
       flag |= SD_HAS_TRANSPARENT_SHADOW;
     }
     /* in this case we can assume transparent surface */
@@ -694,6 +704,9 @@ void ShaderManager::device_update_common(Device * /*device*/,
 
     if (shader->has_light_path_node) {
       flag |= SD_HAS_LIGHT_PATH_NODE;
+    }
+    if (shader->has_dispersion) {
+      flag |= SD_REQUIRES_WAVELENGTH;
     }
 
     const uint32_t cryptomatte_id = util_murmur_hash3(
@@ -834,11 +847,30 @@ void ShaderManager::add_default(Scene *scene)
     scene->default_empty = shader;
     shader->tag_update(scene);
   }
+
+  /* Default Gaussian splat. */
+  {
+    unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+
+    AttributeNode *attribute = graph->create_node<AttributeNode>();
+    attribute->set_attribute(ustring("radiance"));
+    EmissionNode *emission = graph->create_node<EmissionNode>();
+    emission->set_strength(1.0f);
+    graph->connect(attribute->output("Color"), emission->input("Color"));
+    graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+
+    Shader *shader = scene->create_node<Shader>();
+    shader->name = "default_gsplat";
+    shader->set_graph(std::move(graph));
+    shader->reference();
+    scene->default_gsplat = shader;
+    shader->tag_update(scene);
+  }
 }
 
-uint ShaderManager::get_graph_kernel_features(ShaderGraph *graph)
+uint64_t ShaderManager::get_graph_kernel_features(ShaderGraph *graph)
 {
-  uint kernel_features = 0;
+  uint64_t kernel_features = 0;
 
   for (ShaderNode *node : graph->nodes) {
     kernel_features |= node->get_feature();
@@ -856,12 +888,17 @@ uint ShaderManager::get_graph_kernel_features(ShaderGraph *graph)
     }
   }
 
+  /* Graph might have generated volume nodes when expanding certain nodes, check again here. */
+  if (graph->has_volume_connected()) {
+    kernel_features |= KERNEL_FEATURE_VOLUME;
+  }
+
   return kernel_features;
 }
 
-uint ShaderManager::get_kernel_features(Scene *scene)
+uint64_t ShaderManager::get_kernel_features(Scene *scene)
 {
-  uint kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
+  uint64_t kernel_features = KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION;
   for (int i = 0; i < scene->shaders.size(); i++) {
     Shader *shader = scene->shaders[i];
     if (!shader->reference_count()) {

@@ -64,11 +64,13 @@ struct BlendFileData : NonCopyable, NonMovable {
 
   int fileflags = 0;
   int globalf = 0;
-  /** Typically the actual filepath of the read blend-file, except when recovering
+  /**
+   * Typically the actual filepath of the read blend-file, except when recovering
    * save-on-exit/autosave files. In the latter case, it will be the path of the file that
    * generated the auto-saved one being recovered.
    *
-   * NOTE: Currently expected to be the same path as #BlendFileData.filepath. */
+   * NOTE: Currently expected to be the same path as #BlendFileData.filepath.
+   */
   char filepath[/*FILE_MAX*/ 1024] = {};
 
   /** TODO: think this isn't needed anymore? */
@@ -241,8 +243,10 @@ struct BLODataBlockInfo {
   AssetMetaData *asset_data = nullptr;
   /** For Library IDs only: specific info, like the stored blendfile path, flags. */
   BLODataBlockInfo::Library library_data = {};
-  /** Ownership over #asset_data above can be "stolen out" of this struct, for more permanent
-   * storage. In that case, set this to false to avoid double freeing of the stolen data. */
+  /**
+   * Ownership over #asset_data above can be "stolen out" of this struct, for more permanent
+   * storage. In that case, set this to false to avoid double freeing of the stolen data.
+   */
   bool free_asset_data = false;
   /**
    * Optimization: Tag data-blocks for which we know there is no preview.
@@ -418,6 +422,16 @@ enum eBLOLibLinkFlags {
    * Pack the linked data-blocks to keep them working even if the source file is not available.
    */
   BLO_LIBLINK_PACK = 1 << 27,
+  /**
+   * Allow linked data to reference data from the current local blendfile.
+   *
+   * \warning Use with caution! Should always only be used in 'append' mode typically (currently
+   * asserts on this condition).
+   *
+   * \note Currently used to allow pasted data to also (directly) use data from the local
+   * blendfile.
+   */
+  BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES = 1 << 28,
 };
 
 /**
@@ -582,6 +596,15 @@ struct ID_Readfile_Data {
      * updated from the 'UID' values stored in `.blend` files to the new, actual pointers.
      */
     bool needs_linking : 1;
+
+    /**
+     * Mark ID expected to be in local Main.
+     *
+     * Exception handling allowing linked data to reference local ones, used e.g. in paste code to
+     * allow data copied from another file to be pasted back into a dependency library of that
+     * source blendfile. See also eBLOLibLinkFlags::BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES.
+     */
+    bool is_local_id : 1;
 
     /**
      * Memfile undo only: mark IDs used by 'no undo' IDs (e.g. brush dependencies).

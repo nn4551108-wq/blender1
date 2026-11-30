@@ -45,6 +45,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_modifier.hh"
 #include "BKE_node.hh"
+#include "BKE_node_runtime.hh"
 #include "BKE_object.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
@@ -67,6 +68,7 @@
 
 #include "ED_mesh.hh"
 #include "ED_object.hh"
+#include "ED_render.hh"
 #include "ED_screen.hh"
 #include "ED_uvedit.hh"
 
@@ -121,9 +123,11 @@ struct BakeAPIRender {
   float *progress;
   bool *do_update;
 
+  /* To check for job cancellation. */
+  bool *stop;
+
   /* Operator state. */
   ReportList *reports;
-  int result;
   ScrArea *area;
 };
 
@@ -145,7 +149,7 @@ static void bake_progress_update(void *bjv, float progress)
 static wmOperatorStatus bake_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* no running blender, remove handler and pass through */
-  if (0 == WM_jobs_test(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_BAKE)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_BAKE)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -162,22 +166,27 @@ static wmOperatorStatus bake_modal(bContext *C, wmOperator * /*op*/, const wmEve
   return OPERATOR_PASS_THROUGH;
 }
 
+/* This could be bake_break but we would be required to use const_cast. */
+static bool bake_has_been_canceled(const BakeAPIRender *bkr)
+{
+  /* bkr can be null when called via bake_exec. */
+  return G.is_break || (bkr != nullptr && (bkr->stop && *(bkr->stop)));
+}
+
 /**
  * for exec() when there is no render job
  * NOTE: this won't check for the escape key being pressed, but doing so isn't thread-safe.
  */
-static bool bake_break(void * /*rjv*/)
+static bool bake_break(void *rjv)
 {
-  if (G.is_break) {
-    return true;
-  }
-  return false;
+  const BakeAPIRender *bkr = static_cast<BakeAPIRender *>(rjv);
+  return bake_has_been_canceled(bkr);
 }
 
 static void bake_update_image(ScrArea *area, Image *image)
 {
   if (area && area->spacetype == SPACE_IMAGE) { /* in case the user changed while baking */
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     if (sima) {
       sima->image = image;
     }
@@ -327,7 +336,7 @@ static bool write_internal_bake_pixels(Image *image,
 /* force OpenGL reload */
 static void bake_targets_refresh(BakeTargets *targets)
 {
-  for (int i = 0; i < targets->images_num; i++) {
+  for (int i = 0; i < targets->images.size(); i++) {
     Image *ima = targets->images[i].image;
 
     if (ima) {
@@ -486,7 +495,7 @@ static bool bake_object_check(const Main &bmain,
       ED_object_get_active_image(ob, mat_nr, &image, nullptr, &node, &ntree);
 
       /* Don't bake to unselected images. */
-      if (node && !(node->flag & NODE_SELECT)) {
+      if (node && !node->is_selected()) {
         image = nullptr;
       }
 
@@ -726,7 +735,7 @@ static bool bake_targets_init_image_textures(const BakeAPIRender *bkr,
   /* Error handling and tag (in case multiple materials share the same image). */
   BKE_main_id_tag_idcode(bkr->main, ID_IM, ID_TAG_DOIT, false);
 
-  targets->images = nullptr;
+  targets->images.clear();
 
   for (int i = 0; i < materials_num; i++) {
     Image *image;
@@ -734,7 +743,7 @@ static bool bake_targets_init_image_textures(const BakeAPIRender *bkr,
     ED_object_get_active_image(ob, i + 1, &image, nullptr, &node, nullptr);
 
     /* Don't bake to unselected images. */
-    if (node && !(node->flag & NODE_SELECT)) {
+    if (node && !node->is_selected()) {
       image = nullptr;
     }
 
@@ -745,11 +754,10 @@ static bool bake_targets_init_image_textures(const BakeAPIRender *bkr,
     if (image && !(image->id.tag & ID_TAG_DOIT)) {
       for (ImageTile &tile : image->tiles) {
         /* Add bake image. */
-        targets->images = static_cast<BakeImage *>(
-            MEM_realloc_zeroed(targets->images, sizeof(BakeImage) * (targets->images_num + 1)));
-        targets->images[targets->images_num].image = image;
-        targets->images[targets->images_num].tile_number = tile.tile_number;
-        targets->images_num++;
+        BakeImage bk_image{};
+        bk_image.image = image;
+        bk_image.tile_number = tile.tile_number;
+        targets->images.append(bk_image);
       }
 
       image->id.tag |= ID_TAG_DOIT;
@@ -769,7 +777,7 @@ static bool bake_targets_init_internal(const BakeAPIRender *bkr,
   }
 
   /* Saving to image datablocks. */
-  for (int i = 0; i < targets->images_num; i++) {
+  for (int i = 0; i < targets->images.size(); i++) {
     BakeImage *bk_image = &targets->images[i];
 
     ImageUser iuser;
@@ -809,7 +817,7 @@ static bool bake_targets_output_internal(const BakeAPIRender *bkr,
   const bool is_tangent_normal = (bkr->pass_type == SCE_PASS_NORMAL) &&
                                  (bkr->normal_space == R_BAKE_SPACE_TANGENT);
 
-  for (int i = 0; i < targets->images_num; i++) {
+  for (int i = 0; i < targets->images.size(); i++) {
     BakeImage *bk_image = &targets->images[i];
     const bool ok = write_internal_bake_pixels(bk_image->image,
                                                bk_image->tile_number,
@@ -856,7 +864,7 @@ static bool bake_targets_init_external(const BakeAPIRender *bkr,
   }
 
   /* Saving to disk. */
-  for (int i = 0; i < targets->images_num; i++) {
+  for (int i = 0; i < targets->images.size(); i++) {
     BakeImage *bk_image = &targets->images[i];
 
     bk_image->width = bkr->width;
@@ -892,7 +900,7 @@ static bool bake_targets_output_external(const BakeAPIRender *bkr,
   const bool is_tangent_normal = (bkr->pass_type == SCE_PASS_NORMAL) &&
                                  (bkr->normal_space == R_BAKE_SPACE_TANGENT);
 
-  for (int i = 0; i < targets->images_num; i++) {
+  for (int i = 0; i < targets->images.size(); i++) {
     BakeImage *bk_image = &targets->images[i];
 
     BakeData *bake = &bkr->scene->r.bake;
@@ -913,29 +921,29 @@ static bool bake_targets_output_external(const BakeAPIRender *bkr,
     UNUSED_VARS_NDEBUG(errors);
 
     if (bkr->is_automatic_name) {
-      BLI_path_suffix(filepath, FILE_MAX, ob->id.name + 2, "_");
-      BLI_path_suffix(filepath, FILE_MAX, bkr->identifier, "_");
+      BLI_path_suffix(filepath, ob->id.name + 2, "_");
+      BLI_path_suffix(filepath, bkr->identifier, "_");
     }
 
     if (bkr->is_split_materials) {
       if (ob_eval->mat[i]) {
-        BLI_path_suffix(filepath, FILE_MAX, ob_eval->mat[i]->id.name + 2, "_");
+        BLI_path_suffix(filepath, ob_eval->mat[i]->id.name + 2, "_");
       }
       else if (mesh_eval->mat[i]) {
-        BLI_path_suffix(filepath, FILE_MAX, mesh_eval->mat[i]->id.name + 2, "_");
+        BLI_path_suffix(filepath, mesh_eval->mat[i]->id.name + 2, "_");
       }
       else {
         /* if everything else fails, use the material index */
         char tmp[5];
         SNPRINTF_UTF8(tmp, "%d", i % 1000);
-        BLI_path_suffix(filepath, FILE_MAX, tmp, "_");
+        BLI_path_suffix(filepath, tmp, "_");
       }
     }
 
     if (bk_image->tile_number) {
       char tmp[12];
       SNPRINTF_UTF8(tmp, "%d", bk_image->tile_number);
-      BLI_path_suffix(filepath, FILE_MAX, tmp, "_");
+      BLI_path_suffix(filepath, tmp, "_");
     }
 
     /* save it externally */
@@ -991,8 +999,7 @@ static bool bake_targets_init_vertex_colors(Main *bmain,
   /* Ensure mesh and editmesh topology are in sync. */
   editmode_load(bmain, ob);
 
-  targets->images = MEM_new_zeroed<BakeImage>(__func__);
-  targets->images_num = 1;
+  targets->images.append(BakeImage{});
 
   targets->material_to_image = MEM_new_array_zeroed<Image *>(ob->totcol, __func__);
   targets->materials_num = ob->totcol;
@@ -1057,6 +1064,7 @@ static void bake_targets_populate_pixels_color_attributes(BakeTargets *targets,
     pixel->dv_dy = 0.0f;
     pixel->uv[0] = 0.0f;
     pixel->uv[1] = 0.0f;
+    pixel->is_margin = false;
   }
 
   /* Populate through adjacent triangles, first triangle wins. */
@@ -1166,8 +1174,8 @@ static bool bake_targets_output_vertex_colors(BakeTargets *targets, Object *ob)
   Mesh *mesh = id_cast<Mesh *>(ob->data);
   const StringRef attr_name = mesh->active_color_attribute;
   const bke::AttrDomain domain = [&]() {
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
-      return BM_data_layer_lookup(*em->bm, attr_name).domain;
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
+      return BM_data_layer_lookup(*bm, attr_name).domain;
     }
     bke::AttributeAccessor attributes = mesh->attributes();
     return attributes.lookup_meta_data(attr_name)->domain;
@@ -1200,12 +1208,12 @@ static bool bake_targets_output_vertex_colors(BakeTargets *targets, Object *ob)
       }
     }
 
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
-      const BMDataLayerLookup attr = BM_data_layer_lookup(*em->bm, attr_name);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, attr_name);
       BMVert *v;
       BMIter viter;
       int i = 0;
-      BM_ITER_MESH (v, &viter, em->bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
         void *data = BM_ELEM_CD_GET_VOID_P(v, attr.offset);
         if (attr.type == bke::AttrType::ColorFloat) {
           memcpy(data, &mcol[i], sizeof(MPropCol));
@@ -1235,12 +1243,12 @@ static bool bake_targets_output_vertex_colors(BakeTargets *targets, Object *ob)
     MEM_SAFE_DELETE(num_loops_for_vertex);
   }
   else if (domain == bke::AttrDomain::Corner) {
-    if (BMEditMesh *em = mesh->runtime->edit_mesh.get()) {
-      const BMDataLayerLookup attr = BM_data_layer_lookup(*em->bm, attr_name);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, attr_name);
       BMFace *f;
       BMIter fiter;
       int i = 0;
-      BM_ITER_MESH (f, &fiter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
         BMLoop *l;
         BMIter liter;
         BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
@@ -1336,7 +1344,8 @@ static void bake_targets_populate_pixels(const BakeAPIRender *bkr,
     bake_targets_populate_pixels_color_attributes(targets, ob, mesh_eval, pixel_array);
   }
   else {
-    RE_bake_pixels_populate(mesh_eval, pixel_array, targets->pixels_num, targets, bkr->uv_layer);
+    RE_bake_pixels_populate(
+        mesh_eval, pixel_array, targets->pixels_num, targets, bkr->uv_layer, bkr->margin);
   }
 }
 
@@ -1366,17 +1375,17 @@ static bool bake_targets_output(const BakeAPIRender *bkr,
 
 static void bake_targets_free(BakeTargets *targets)
 {
-  MEM_SAFE_DELETE(targets->images);
+  targets->images.clear_and_shrink();
   MEM_SAFE_DELETE(targets->material_to_image);
   MEM_SAFE_DELETE(targets->result);
 }
 
 /* Main Bake Logic */
 
-static wmOperatorStatus bake(const BakeAPIRender *bkr,
-                             Object *ob_low,
-                             const Span<PointerRNA> selected_objects,
-                             ReportList *reports)
+static bool bake(const BakeAPIRender *bkr,
+                 Object *ob_low,
+                 const Span<PointerRNA> selected_objects,
+                 ReportList *reports)
 {
   Render *re = bkr->render;
   Main *bmain = bkr->main;
@@ -1392,7 +1401,6 @@ static wmOperatorStatus bake(const BakeAPIRender *bkr,
 
   DEG_graph_build_from_view_layer(depsgraph);
 
-  wmOperatorStatus op_result = OPERATOR_CANCELLED;
   bool ok = false;
 
   Object *ob_cage = nullptr;
@@ -1411,7 +1419,7 @@ static wmOperatorStatus bake(const BakeAPIRender *bkr,
   BakePixel *pixel_array_low = nullptr;
   BakePixel *pixel_array_high = nullptr;
 
-  BakeTargets targets = {nullptr};
+  BakeTargets targets;
 
   const bool preserve_origindex = (bkr->target == R_BAKE_TARGET_VERTEX_COLORS);
   const bool check_valid_uv_map = (bkr->target == R_BAKE_TARGET_IMAGE_TEXTURES);
@@ -1535,7 +1543,7 @@ static wmOperatorStatus bake(const BakeAPIRender *bkr,
     else if (bkr->is_cage) {
       bool is_changed = false;
 
-      ModifierData *md = static_cast<ModifierData *>(ob_low_eval->modifiers.first);
+      ModifierData *md = ob_low_eval->modifiers.first();
       while (md) {
         ModifierData *md_next = md->next;
 
@@ -1760,6 +1768,7 @@ static wmOperatorStatus bake(const BakeAPIRender *bkr,
                           "No UV map found in the evaluated object \"%s\"",
                           ob_low->id.name + 2);
               BKE_id_free(nullptr, &me_nores->id);
+              ok = false;
               goto cleanup;
             }
             bake_targets_populate_pixels(bkr, &targets, ob_low, me_nores, pixel_array_low);
@@ -1787,18 +1796,14 @@ static wmOperatorStatus bake(const BakeAPIRender *bkr,
 
   if (!ok) {
     BKE_reportf(reports, RPT_ERROR, "Problem baking object \"%s\"", ob_low->id.name + 2);
-    op_result = OPERATOR_CANCELLED;
+  }
+  else if (bake_has_been_canceled(bkr)) {
+    ok = false;
   }
   else {
     /* save the results */
-    if (bake_targets_output(
-            bkr, &targets, ob_low, ob_low_eval, me_low_eval, pixel_array_low, reports))
-    {
-      op_result = OPERATOR_FINISHED;
-    }
-    else {
-      op_result = OPERATOR_CANCELLED;
-    }
+    ok = bake_targets_output(
+        bkr, &targets, ob_low, ob_low_eval, me_low_eval, pixel_array_low, reports);
   }
 
   bake_targets_refresh(&targets);
@@ -1838,7 +1843,7 @@ cleanup:
 
   DEG_graph_free(depsgraph);
 
-  return op_result;
+  return ok;
 }
 
 /* Bake Operator */
@@ -1847,19 +1852,20 @@ static void bake_init_api_data(wmOperator *op, bContext *C, BakeAPIRender *bkr)
 {
   bScreen *screen = CTX_wm_screen(C);
 
-  bkr->ob = CTX_data_active_object(C);
+  bkr->ob = context_active_object(C);
   bkr->main = CTX_data_main(C);
   bkr->view_layer = CTX_data_view_layer(C);
   bkr->scene = CTX_data_scene(C);
   bkr->area = screen ? BKE_screen_find_big_area(screen, SPACE_IMAGE, 10) : nullptr;
+  bkr->stop = nullptr;
 
-  bkr->pass_type = eScenePassType(RNA_enum_get(op->ptr, "type"));
+  bkr->pass_type = RNA_enum_get<eScenePassType>(op->ptr, "type");
   bkr->pass_filter = RNA_enum_get(op->ptr, "pass_filter");
   bkr->margin = RNA_int_get(op->ptr, "margin");
-  bkr->margin_type = eBakeMarginType(RNA_enum_get(op->ptr, "margin_type"));
+  bkr->margin_type = RNA_enum_get<eBakeMarginType>(op->ptr, "margin_type");
 
-  bkr->save_mode = eBakeSaveMode(RNA_enum_get(op->ptr, "save_mode"));
-  bkr->target = eBakeTarget(RNA_enum_get(op->ptr, "target"));
+  bkr->save_mode = RNA_enum_get<eBakeSaveMode>(op->ptr, "save_mode");
+  bkr->target = RNA_enum_get<eBakeTarget>(op->ptr, "target");
 
   bkr->is_clear = RNA_boolean_get(op->ptr, "use_clear");
   bkr->is_split_materials = (bkr->target == R_BAKE_TARGET_IMAGE_TEXTURES &&
@@ -1872,9 +1878,9 @@ static void bake_init_api_data(wmOperator *op, bContext *C, BakeAPIRender *bkr)
   bkr->max_ray_distance = RNA_float_get(op->ptr, "max_ray_distance");
 
   bkr->normal_space = RNA_enum_get(op->ptr, "normal_space");
-  bkr->normal_swizzle[0] = eBakeNormalSwizzle(RNA_enum_get(op->ptr, "normal_r"));
-  bkr->normal_swizzle[1] = eBakeNormalSwizzle(RNA_enum_get(op->ptr, "normal_g"));
-  bkr->normal_swizzle[2] = eBakeNormalSwizzle(RNA_enum_get(op->ptr, "normal_b"));
+  bkr->normal_swizzle[0] = RNA_enum_get<eBakeNormalSwizzle>(op->ptr, "normal_r");
+  bkr->normal_swizzle[1] = RNA_enum_get<eBakeNormalSwizzle>(op->ptr, "normal_g");
+  bkr->normal_swizzle[2] = RNA_enum_get<eBakeNormalSwizzle>(op->ptr, "normal_b");
 
   bkr->width = RNA_int_get(op->ptr, "width");
   bkr->height = RNA_int_get(op->ptr, "height");
@@ -1892,8 +1898,6 @@ static void bake_init_api_data(wmOperator *op, bContext *C, BakeAPIRender *bkr)
   CTX_data_selected_objects(C, &bkr->selected_objects);
 
   bkr->reports = op->reports;
-
-  bkr->result = OPERATOR_CANCELLED;
 
   bkr->render = RE_NewSceneRender(bkr->scene);
 
@@ -1946,6 +1950,8 @@ static wmOperatorStatus bake_exec(bContext *C, wmOperator *op)
     return result;
   }
 
+  ED_render_view3d_auto_pause(CTX_data_main(C), true);
+
   if (bkr.is_clear) {
     const bool is_tangent = ((bkr.pass_type == SCE_PASS_NORMAL) &&
                              (bkr.normal_space == R_BAKE_SPACE_TANGENT));
@@ -1955,19 +1961,27 @@ static wmOperatorStatus bake_exec(bContext *C, wmOperator *op)
   RE_SetReports(re, bkr.reports);
 
   if (bkr.is_selected_to_active) {
-    result = bake(&bkr, bkr.ob, bkr.selected_objects, bkr.reports);
+    if (bake(&bkr, bkr.ob, bkr.selected_objects, bkr.reports)) {
+      result = OPERATOR_FINISHED;
+    }
   }
   else {
     bkr.is_clear = bkr.is_clear && bkr.selected_objects.size() == 1;
     for (const PointerRNA &ptr : bkr.selected_objects) {
       Object *ob_iter = static_cast<Object *>(ptr.data);
-      result = bake(&bkr, ob_iter, {}, bkr.reports);
+      if (bake(&bkr, ob_iter, {}, bkr.reports)) {
+        result = OPERATOR_FINISHED;
+      }
+      if (bake_has_been_canceled(&bkr)) {
+        break;
+      }
     }
   }
 
   RE_SetReports(re, nullptr);
 
   G.is_rendering = false;
+  ED_render_view3d_auto_pause(CTX_data_main(C), false);
   return result;
 }
 
@@ -1978,11 +1992,11 @@ static void bake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
   /* setup new render */
   bkr->do_update = &worker_status->do_update;
   bkr->progress = &worker_status->progress;
+  bkr->stop = &worker_status->stop;
 
   RE_SetReports(bkr->render, bkr->reports);
 
   if (!bake_pass_filter_check(bkr->pass_type, bkr->pass_filter, bkr->reports)) {
-    bkr->result = OPERATOR_CANCELLED;
     return;
   }
 
@@ -1995,7 +2009,6 @@ static void bake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
                           bkr->is_selected_to_active,
                           bkr->target))
   {
-    bkr->result = OPERATOR_CANCELLED;
     return;
   }
 
@@ -2006,16 +2019,16 @@ static void bake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
   }
 
   if (bkr->is_selected_to_active) {
-    bkr->result = bake(bkr, bkr->ob, bkr->selected_objects, bkr->reports);
+    bake(bkr, bkr->ob, bkr->selected_objects, bkr->reports);
   }
   else {
     bkr->is_clear = bkr->is_clear && bkr->selected_objects.size() == 1;
     for (const PointerRNA &ptr : bkr->selected_objects) {
       Object *ob_iter = static_cast<Object *>(ptr.data);
-      bkr->result = bake(bkr, ob_iter, {}, bkr->reports);
+      bake(bkr, ob_iter, {}, bkr->reports);
 
-      if (bkr->result == OPERATOR_CANCELLED) {
-        return;
+      if (bake_has_been_canceled(bkr)) {
+        break;
       }
     }
   }
@@ -2041,6 +2054,8 @@ static void bake_freejob(void *bkv)
   MEM_delete(bkr);
 
   G.is_rendering = false;
+
+  ED_render_view3d_auto_pause(G_MAIN, false);
 }
 
 static void bake_set_props(wmOperator *op, Scene *scene)
@@ -2159,7 +2174,7 @@ static wmOperatorStatus bake_invoke(bContext *C, wmOperator *op, const wmEvent *
   bake_set_props(op, scene);
 
   /* only one render job at a time */
-  if (WM_jobs_test(CTX_wm_manager(C), scene, WM_JOB_TYPE_OBJECT_BAKE)) {
+  if (WM_jobs_has_running(CTX_wm_manager(C), scene, WM_JOB_TYPE_OBJECT_BAKE)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2171,7 +2186,7 @@ static wmOperatorStatus bake_invoke(bContext *C, wmOperator *op, const wmEvent *
   re = bkr->render;
 
   /* setup new render */
-  RE_test_break_cb(re, nullptr, bake_break);
+  RE_test_break_cb(re, bkr, bake_break);
   RE_progress_cb(re, bkr, bake_progress_update);
 
   /* setup job */
@@ -2190,6 +2205,8 @@ static wmOperatorStatus bake_invoke(bContext *C, wmOperator *op, const wmEvent *
 
   G.is_break = false;
   G.is_rendering = true;
+
+  ED_render_view3d_auto_pause(CTX_data_main(C), true);
 
   WM_jobs_start(CTX_wm_manager(C), wm_job);
 

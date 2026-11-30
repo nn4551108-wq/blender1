@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -15,7 +17,7 @@ namespace blender::eevee {
 #endif
 
 /** These are just to make more sense of G.debug_value's values. Reserved range is 1-30. */
-enum [[host_shared]] eDebugMode : uint32_t {
+enum eDebugMode : uint32_t {
   DEBUG_NONE = 0u,
   /**
    * Gradient showing light evaluation hot-spots.

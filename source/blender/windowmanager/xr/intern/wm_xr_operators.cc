@@ -94,7 +94,7 @@ static void wm_xr_session_update_screen(Main *bmain, const wmXrData *xr_data)
 {
   const bool session_exists = WM_xr_session_exists(xr_data);
 
-  for (bScreen *screen = static_cast<bScreen *>(bmain->screens.first); screen;
+  for (bScreen *screen = bmain->screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
     for (ScrArea &area : screen->areabase) {
@@ -107,7 +107,7 @@ static void wm_xr_session_update_screen(Main *bmain, const wmXrData *xr_data)
           }
 
           if (session_exists) {
-            wmWindowManager *wm = static_cast<wmWindowManager *>(bmain->wm.first);
+            wmWindowManager *wm = bmain->wm.first();
             const Scene *scene = WM_windows_scene_get_from_screen(wm, screen);
 
             ED_view3d_xr_shading_update(wm, v3d, scene);
@@ -795,7 +795,7 @@ static wmOperatorStatus wm_xr_navigation_fly_invoke(bContext *C,
 
   if (wm_xr_viewfinder_operator_event_match_hand(C, event)) {
     const bool swap_hands = xr->runtime->session_state.swap_hands;
-    const eXrFlyMode mode = eXrFlyMode(RNA_enum_get(op->ptr, swap_hands ? "alt_mode" : "mode"));
+    const eXrFlyMode mode = RNA_enum_get<eXrFlyMode>(op->ptr, swap_hands ? "alt_mode" : "mode");
     const eXrViewfinderHand viewfinder_hand = eXrViewfinderHand(
         xr->session_settings.viewfinder_hand);
 
@@ -854,7 +854,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
   data->time_prev = time_now;
 
   swap_hands = xr->runtime->session_state.swap_hands;
-  mode = eXrFlyMode(RNA_enum_get(op->ptr, swap_hands ? "alt_mode" : "mode"));
+  mode = RNA_enum_get<eXrFlyMode>(op->ptr, swap_hands ? "alt_mode" : "mode");
   turn = ELEM(mode, XR_FLY_TURNLEFT, XR_FLY_TURNRIGHT);
   snap_turn = U.xr_navigation.flag & USER_XR_NAV_SNAP_TURN;
   invert_rotation = U.xr_navigation.flag & USER_XR_NAV_INVERT_ROTATION;

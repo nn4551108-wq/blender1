@@ -233,7 +233,7 @@ static void curve_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, Nurb, &(cu->nurb));
   }
   else {
-    cu->nurb.first = cu->nurb.last = nullptr;
+    cu->nurb.first_ = cu->nurb.last_ = nullptr;
 
     if (cu->str == nullptr) [[unlikely]] {
       cu->len_char32 = 0;
@@ -317,7 +317,9 @@ IDTypeInfo IDType_ID_CU_LEGACY = {
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = curve_blend_write,
     .blend_read_data = curve_blend_read_data,
@@ -884,8 +886,11 @@ float BKE_nurb_calc_length(const Nurb *nu, int resolution)
 
 void BKE_nurb_points_add(Nurb *nu, int number)
 {
-  nu->bp = static_cast<BPoint *>(
-      MEM_realloc_zeroed(nu->bp, (nu->pntsu + number) * sizeof(BPoint)));
+  BPoint *points = MEM_new_array_uninitialized<BPoint>(nu->pntsu + number, __func__);
+  std::copy_n(nu->bp, nu->pntsu, points);
+  std::fill_n(points + nu->pntsu, number, BPoint{});
+  MEM_delete(nu->bp);
+  nu->bp = points;
 
   BPoint *bp;
   int i;
@@ -901,8 +906,11 @@ void BKE_nurb_bezierPoints_add(Nurb *nu, int number)
   BezTriple *bezt;
   int i;
 
-  nu->bezt = static_cast<BezTriple *>(
-      MEM_realloc_zeroed(nu->bezt, (nu->pntsu + number) * sizeof(BezTriple)));
+  BezTriple *points = MEM_new_array_uninitialized<BezTriple>(nu->pntsu + number, __func__);
+  std::copy_n(nu->bezt, nu->pntsu, points);
+  std::fill_n(points + nu->pntsu, number, BezTriple{});
+  MEM_delete(nu->bezt);
+  nu->bezt = points;
 
   for (i = 0, bezt = &nu->bezt[nu->pntsu]; i < number; i++, bezt++) {
     bezt->radius = 1.0f;
@@ -3114,7 +3122,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
   }
 
   if (prev == nullptr && next == nullptr) {
-    /* Single point, no need to calculat handles. */
+    /* Single point, no need to calculate handles. */
     return;
   }
 
@@ -4758,8 +4766,7 @@ bool BKE_nurb_valid_message(const int pnts,
                             const short type,
                             const bool is_surf,
                             const int dir,
-                            char *message_dst,
-                            const size_t maxncpy)
+                            MutableCStr message_dst)
 {
   int points_needed;
   NURBSValidationStatus status = nurb_check_valid(
@@ -4775,21 +4782,19 @@ bool BKE_nurb_valid_message(const int pnts,
         message_dst[0] = 0;
         return false;
       }
-      BLI_strncpy(message_dst, RPT_("At least two points required"), maxncpy);
+      STRNCPY(message_dst, RPT_("At least two points required"));
       break;
     case NURBSValidationStatus::MorePointsThanOrderRequired:
-      BLI_strncpy(message_dst, RPT_("Must have more control points than Order"), maxncpy);
+      STRNCPY(message_dst, RPT_("Must have more control points than Order"));
       break;
     case NURBSValidationStatus::MoreRowsForBezierRequired:
-      BLI_snprintf(message_dst,
-                   maxncpy,
-                   RPT_("%d more %s row(s) needed for Bézier"),
-                   points_needed,
-                   dir == 0 ? "U" : "V");
+      SNPRINTF(message_dst,
+               RPT_("%d more %s row(s) needed for Bézier"),
+               points_needed,
+               dir == 0 ? "U" : "V");
       break;
     case NURBSValidationStatus::MorePointsForBezierRequired:
-      BLI_snprintf(
-          message_dst, maxncpy, RPT_("%d more point(s) needed for Bézier"), points_needed);
+      SNPRINTF(message_dst, RPT_("%d more point(s) needed for Bézier"), points_needed);
       break;
   }
 

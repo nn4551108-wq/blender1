@@ -54,6 +54,7 @@ void ED_operatortypes_mesh()
   WM_operatortype_append(MESH_OT_primitive_monkey_add);
   WM_operatortype_append(MESH_OT_primitive_uv_sphere_add);
   WM_operatortype_append(MESH_OT_primitive_ico_sphere_add);
+  WM_operatortype_append(MESH_OT_primitive_quad_sphere_add);
 
   WM_operatortype_append(MESH_OT_primitive_cube_add_gizmo);
 
@@ -198,6 +199,8 @@ void ED_operatortypes_mesh()
   WM_operatortype_append(MESH_OT_flatten);
   WM_operatortype_append(MESH_OT_space_edge_loops_evenly);
   WM_operatortype_append(MESH_OT_relax_edge_loops);
+  WM_operatortype_append(MESH_OT_curve_edge_loops_between_selected);
+  WM_operatortype_append(MESH_OT_fit_edge_loops_to_annotation);
 }
 
 #if 0 /* UNUSED, remove? */
@@ -205,7 +208,7 @@ static int operator_editmesh_face_select(bContext *C)
 {
   Object *obedit = CTX_data_edit_object(C);
   if (obedit && obedit->type == OB_MESH) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
     if (em && em->selectmode & SCE_SELECT_FACE) {
       return 1;
     }

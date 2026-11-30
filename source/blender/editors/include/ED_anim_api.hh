@@ -86,12 +86,10 @@ struct MPathTarget {
   bPoseChannel *pchan = nullptr; /* Source pose-channel (if applicable). */
 };
 
-/* ************************************************ */
-/* ANIMATION CHANNEL FILTERING */
-/* `anim_filter.cc` */
-
 /* -------------------------------------------------------------------- */
 /** \name Context
+ *
+ * Animation channel filtering, implemented in `anim_filter.cc`.
  * \{ */
 
 /** Main Data container types. */
@@ -118,6 +116,8 @@ enum eAnimCont_Types {
   ANIMCONT_MASK = 9,
   /** "timeline" editor (#bDopeSheet). */
   ANIMCONT_TIMELINE = 10,
+  /** Cache file (#bDopeSheet). */
+  ANIMCONT_CACHEFILE = 11,
 };
 
 /**
@@ -649,14 +649,12 @@ bAction *ANIM_active_action_from_area(const Main &bmain,
                                       const ScrArea *area,
                                       ID **r_action_user = nullptr);
 
-/* ************************************************ */
-/* ANIMATION CHANNELS LIST */
-/* anim_channels_*.cc */
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Drawing TypeInfo
+ *
+ * Animation channels list, implemented in `anim_channels_*.cc`.
  * \{ */
 
 /** Role or level of anim-channel in the hierarchy. */
@@ -878,16 +876,14 @@ bool ANIM_is_active_channel(bAnimListElem *ale);
  */
 void ANIM_deselect_keys_in_animation_editors(bContext *C);
 
-/* ************************************************ */
-/* DRAWING API */
-/* `anim_draw.cc` */
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Current Frame Drawing
  *
  * Main call to draw current-frame indicator in an Animation Editor.
+ *
+ * Implemented in `anim_draw.cc`.
  * \{ */
 
 /* flags for Current Frame Drawing */
@@ -943,13 +939,12 @@ void ANIM_draw_framerange(Scene *scene, View2D *v2d);
 void ANIM_draw_action_framerange(
     AnimData *adt, bAction *action, View2D *v2d, float ymin, float ymax);
 
-/* ************************************************* */
-/* F-MODIFIER TOOLS */
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name UI Panel Drawing
+ *
+ * F-Modifier tools.
  * \{ */
 
 bool ANIM_nla_context_track_ptr(const bContext *C, PointerRNA *r_ptr);
@@ -1003,13 +998,12 @@ bool ANIM_fmodifiers_copy_to_buf(ListBaseT<FModifier> *modifiers, bool active);
  */
 bool ANIM_fmodifiers_paste_from_buf(ListBaseT<FModifier> *modifiers, bool replace, FCurve *curve);
 
-/* ************************************************* */
-/* ASSORTED TOOLS */
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Animation F-Curves <-> Icons/Names Mapping
+ *
+ * Assorted tools.
  * \{ */
 
 /* `anim_ipo_utils.cc` */
@@ -1093,7 +1087,10 @@ float ANIM_nla_tweakedit_remap(bAnimListElem *ale, float cframe, eNlaTime_Conver
 void ANIM_nla_mapping_apply_fcurve(AnimData *adt, FCurve *fcu, bool restore, bool only_keys);
 
 /**
- * Same as above, but only if `ANIM_nla_mapping_allowed(ale)` returns `true`.
+ * This modifies the FCurve such that the FCurves are in Scene time according to their NLA strip.
+ *
+ * \deprecated Use `ANIM_nla_time_mapping_get` instead. That can also convert to/from Scene time,
+ * but doesn't require modifying the FCurve.
  */
 void ANIM_nla_mapping_apply_if_needed_fcurve(bAnimListElem *ale,
                                              FCurve *fcu,
@@ -1138,13 +1135,85 @@ enum eAnimUnitConv_Flags {
 };
 
 /**
- * Get flags used for normalization in ANIM_unit_mapping_get_factor.
+ * Get flags used for normalization in `ANIM_unit_mapping_get`.
  */
 short ANIM_get_normalization_flags(SpaceLink *space_link);
+
+/**
+ * Represents a linear polynomial function for the use in mapping data units to View2D units.
+ * For example, in case of angles, the data is always in radians, while the View2D may be showing
+ * the data in degrees.
+ */
+struct UnitMapping {
+  float offset = 0.0f;
+  float scale = 1.0f;
+
+  /**
+   * Convert the given data value to View2D space.
+   */
+  float map(const float v) const
+  {
+    return (v + offset) * scale;
+  }
+
+  /**
+   * Convert the given View2D value back to data space.
+   */
+  float unmap(const float v) const
+  {
+    BLI_assert(scale != 0.0f);
+    return v / scale - offset;
+  }
+};
+
+/**
+ * Maps from FCurve to Scene time.
+ * This assumes that the mapping is linear, no curve time remapping allowed.
+ * `UnitMapping` is a subset of this and the structs can probably be merged.
+ * The function this represents comes from the NLA system.
+ */
+struct TimeMapping {
+  float offset = 0.0f;
+  float scale = 1.0f;
+  /* Used for the NLA where the scale is not done at 0, but at the start of the action. */
+  float scale_offset = 0.0f;
+
+  /**
+   * Solves the linear equation that this struct represents for y.
+   * E.g. if this represents a mapping from FCurve to Scene time, the passed value is expected to
+   * be in FCurve time and the result will be Scene time.
+   */
+  float map(const float x) const
+  {
+    /* y = (x-a) * b + c */
+    return (x - this->scale_offset) * this->scale + this->offset;
+  }
+
+  /**
+   * Solves the linear equation for x.
+   * E.g. if this represents a mapping from FCurve to Scene time, the passed value should be Scene
+   * time and the result will be FCurve time.
+   */
+  float unmap(const float y) const
+  {
+    /* x = (y-c) / b + a */
+    if (this->scale == 0.0f) {
+      return y;
+    }
+    return (y - this->offset) / this->scale + this->scale_offset;
+  }
+};
+
 /**
  * Get unit conversion factor for given ID + F-Curve.
  */
-float ANIM_unit_mapping_get_factor(Scene *scene, ID *id, FCurve *fcu, short flag, float *r_offset);
+UnitMapping ANIM_unit_mapping_get(Scene *scene, ID *id, FCurve *fcu, short flag);
+
+/**
+ * Returns the strip mapping for the given animfilter element.
+ * This should not be used for evaluation since it ignores the animated strip time.
+ */
+TimeMapping ANIM_nla_time_mapping_get(bAnimListElem &ale);
 
 /** \} */
 
@@ -1194,10 +1263,10 @@ float ANIM_unit_mapping_get_factor(Scene *scene, ID *id, FCurve *fcu, short flag
 
 /** \} */
 
-/* `anim_deps.cc` */
-
 /* -------------------------------------------------------------------- */
 /** \name Animation Updates
+ *
+ * Implemented in `anim_deps.cc`.
  * \{ */
 
 /**
@@ -1279,15 +1348,19 @@ void ED_drivers_editor_init(bContext *C, ScrArea *area);
  */
 void ED_anim_ale_fcurve_delete(bAnimContext &ac, bAnimListElem &ale);
 
-/* ************************************************ */
+/** \} */
 
-enum eAnimvizCalcRange : uint8_t {
-  /** Try to limit updates to a close neighborhood of the current frame. */
-  ANIMVIZ_CALC_RANGE_CHANGED,
+/* -------------------------------------------------------------------- */
+/** \name Motion Paths
+ * \{ */
 
-  /** Update an entire range of the motion paths. */
-  ANIMVIZ_CALC_RANGE_FULL,
-};
+namespace ed::motionpath {
+/**
+ * Tag the motion path for a complete re-evaluation on the next call to `animviz_calc_motionpaths`.
+ * This is cheap to call since it only sets a flag.
+ */
+void tag_for_recalc(bMotionPath &motion_path);
+}  // namespace ed::motionpath
 
 /**
  * Build a partial depsgraph with only the IDs of the given `targets`.
@@ -1298,15 +1371,27 @@ Depsgraph *animviz_depsgraph_build(Main *bmain,
                                    Span<MPathTarget> targets);
 
 /**
+ * Sets the preview location to be the evaluated world space position on each target.
+ * See motionpath::Runtime::preview_location for more info on the preview location.
+ */
+void animviz_update_motionpath_preview(Depsgraph &depsgraph, Span<MPathTarget> targets);
+/**
+ * Clears the preview location on all targets.
+ * See motionpath::Runtime::preview_location for more info on the preview location.
+ */
+void animviz_clear_motionpath_preview(Span<MPathTarget> targets);
+
+/**
  * Evaluated the given `depsgraph` for all targets.
  *
- * \param range: determines which frames the Depsgraph is evaluated for.
- * This can have big performance implications.
+ * \param modified_frame: Determines around which the calculation should be run. It will stop
+ * automatically if it hits an area where the evaluation returns the same result as is already
+ * stored in the motion path. This is to minimize the calculations done.
  */
 void animviz_calc_motionpaths(Depsgraph *depsgraph,
                               Scene *scene,
                               MutableSpan<MPathTarget> targets,
-                              eAnimvizCalcRange range);
+                              int modified_frame);
 namespace motionpath {
 
 void register_motionpath_async(Main &bmain,
@@ -1335,6 +1420,10 @@ void animviz_motionpath_compute_range(Object *ob, Scene *scene);
 void animviz_build_motionpath_targets(Object *ob, Vector<MPathTarget> &r_targets);
 
 /** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name F-Curve Buffers & Rotation Conversion
+ * \{ */
 
 /**
  * A non owning storage buffer for FCurves where they are sorted by `FCurve.array_index`.
@@ -1390,5 +1479,7 @@ void convert_to_rotation_mode(bContext &C,
                               ed::AnimTransformable &transformable,
                               eRotationModes to_mode,
                               bool bake);
+
+/** \} */
 
 }  // namespace blender

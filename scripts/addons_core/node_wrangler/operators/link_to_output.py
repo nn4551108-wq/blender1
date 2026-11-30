@@ -11,9 +11,9 @@ from ..utils.nodes import (
     nw_check_active,
     nw_check_visible_outputs,
     nw_check_space_type,
-    get_nodes_links,
     is_visible_socket,
     force_update,
+    get_width,
 )
 
 
@@ -35,7 +35,8 @@ class NODE_OT_link_to_output(Operator):
                 and nw_check_visible_outputs(cls, context))
 
     def execute(self, context):
-        nodes, links = get_nodes_links(context)
+        tree = context.space_data.edit_tree
+        nodes = tree.nodes
         active = nodes.active
         output_index = None
         tree_type = context.space_data.tree_type
@@ -59,7 +60,7 @@ class NODE_OT_link_to_output(Operator):
         else:  # No output node exists
             bpy.ops.node.select_all(action="DESELECT")
             output_node = nodes.new(output_type)
-            output_node.location.x = active.location.x + active.dimensions.x + 80
+            output_node.location.x = active.location.x + get_width(active) + 80
             output_node.location.y = active.location.y
 
         if active.outputs:

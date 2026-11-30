@@ -19,6 +19,11 @@
  *   All references to the previous destination name can be removed since they're
  *   never written to disk.
  *
+ * - A new name must not be the old name of another struct, or of another member in the same
+ *   struct. `makesdna` reports an error in this case, as the name would refer to different
+ *   data in C and in blend-files.
+ *   Some exceptions exist (see #rename_collisions_known), don't add to them.
+ *
  * - Old names aren't sanity checked (since this file is the only place that knows about them)
  *   typos in the old names will break both backwards & forwards compatibility **TAKE CARE**.
  *
@@ -70,6 +75,7 @@ DNA_STRUCT_RENAME_MEMBER(Bone, scale_out_y, scale_out_z)
 DNA_STRUCT_RENAME_MEMBER(Brush, curve, curve_distance_falloff)
 DNA_STRUCT_RENAME_MEMBER(Brush, curve_preset, curve_distance_falloff_preset)
 DNA_STRUCT_RENAME_MEMBER(Brush, curves_sculpt_tool, curves_sculpt_brush_type)
+DNA_STRUCT_RENAME_MEMBER(Brush, falloff_angle, falloff_angle_legacy)
 DNA_STRUCT_RENAME_MEMBER(Brush, gpencil_sculpt_tool, gpencil_sculpt_brush_type)
 DNA_STRUCT_RENAME_MEMBER(Brush, gpencil_tool, gpencil_brush_type)
 DNA_STRUCT_RENAME_MEMBER(Brush, gpencil_vertex_tool, gpencil_vertex_brush_type)
@@ -104,6 +110,7 @@ DNA_STRUCT_RENAME_MEMBER(Editing, over_border, overlay_frame_rect)
 DNA_STRUCT_RENAME_MEMBER(Editing, over_cfra, overlay_frame_abs)
 DNA_STRUCT_RENAME_MEMBER(Editing, over_flag, overlay_frame_flag)
 DNA_STRUCT_RENAME_MEMBER(Editing, over_ofs, overlay_frame_ofs)
+DNA_STRUCT_RENAME_MEMBER(FCurve, rna_path, rna_path_ptr)
 DNA_STRUCT_RENAME_MEMBER(FileAssetSelectParams, import_type, import_method)
 DNA_STRUCT_RENAME_MEMBER(FileGlobal, filename, filepath)
 DNA_STRUCT_RENAME_MEMBER(FluidDomainSettings, cache_frame_pause_guiding, cache_frame_pause_guide)
@@ -251,6 +258,7 @@ DNA_STRUCT_RENAME_MEMBER(UserDef, max_shader_compilation_subprocesses, gpu_shade
 DNA_STRUCT_RENAME_MEMBER(UserDef, ndof_orbit_sensitivity, ndof_rotation_sensitivity)
 DNA_STRUCT_RENAME_MEMBER(UserDef, ndof_sensitivity, ndof_translation_sensitivity)
 DNA_STRUCT_RENAME_MEMBER(UserDef, pythondir, pythondir_legacy)
+DNA_STRUCT_RENAME_MEMBER(UserDef_Experimental, use_sculpt_texture_paint, use_3d_texture_paint)
 DNA_STRUCT_RENAME_MEMBER(UvSculpt, curve_preset, curve_distance_falloff_preset)
 DNA_STRUCT_RENAME_MEMBER(UvSculpt, strength_curve, curve_distance_falloff)
 DNA_STRUCT_RENAME_MEMBER(VFont, name, filepath)
@@ -304,6 +312,17 @@ DNA_STRUCT_RENAME_MEMBER(bTheme, ttopbar, space_topbar)
 DNA_STRUCT_RENAME_MEMBER(bTheme, tuserpref, space_preferences)
 DNA_STRUCT_RENAME_MEMBER(bTheme, tv3d, space_view3d)
 DNA_STRUCT_RENAME_MEMBER(bUserAssetLibrary, path, dirpath)
+DNA_STRUCT_RENAME_MEMBER(uiFontStyle, shadow, shadow_legacy)
+DNA_STRUCT_RENAME_MEMBER(uiFontStyle, shadowalpha, shadowalpha_legacy)
+DNA_STRUCT_RENAME_MEMBER(uiFontStyle, shadowcolor, shadowcolor_legacy)
+DNA_STRUCT_RENAME_MEMBER(uiFontStyle, shadx, shadx_legacy)
+DNA_STRUCT_RENAME_MEMBER(uiFontStyle, shady, shady_legacy)
+DNA_STRUCT_RENAME_MEMBER(bNodeTreeInterfaceSocket, name, name_)
+DNA_STRUCT_RENAME_MEMBER(bNodeTreeInterfaceSocket, description, description_)
+DNA_STRUCT_RENAME_MEMBER(bNodeTreeInterfacePanel, name, name_)
+DNA_STRUCT_RENAME_MEMBER(bNodeTreeInterfacePanel, description, description_)
+DNA_STRUCT_RENAME_MEMBER(ListBase, first, first_)
+DNA_STRUCT_RENAME_MEMBER(ListBase, last, last_)
 
 /* NOTE: Keep sorted! */
 

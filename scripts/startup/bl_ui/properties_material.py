@@ -20,6 +20,8 @@ class MATERIAL_MT_context_menu(Menu):
         layout.operator("material.copy", icon='COPYDOWN')
         layout.operator("object.material_slot_copy")
         layout.operator("material.paste", icon='PASTEDOWN')
+
+        layout.separator()
         layout.operator("object.material_slot_remove_unused")
         layout.operator("object.material_slot_remove_all")
 
@@ -254,7 +256,9 @@ def draw_material_surface_settings(layout, mat, is_eevee=True):
         col.prop(mat, "displacement_method", text="Displacement")
         col = col.column(align=True)
 
-    col.enabled = mat.displacement_method != 'BUMP'
+    # NOTE: "max_vertex_displacement" also drives the max offset when using Shadow Ray-cast with a custom Position.
+    col.enabled = mat.displacement_method != 'BUMP' or is_eevee
+
     # Clarify that this is for displacement if the displacement method setting is not above.
     max_diplacement_text = "Max Distance" if is_eevee else "Max Displacement"
     col.prop(mat, "max_vertex_displacement", text=max_diplacement_text)

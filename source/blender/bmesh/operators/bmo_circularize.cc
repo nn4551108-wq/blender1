@@ -50,6 +50,13 @@ struct VertChain {
   Vector<BMVert *> verts;
   /** This is true if the path forms a closed chain, for open chains it's false. */
   bool is_closed;
+  /** True if the chain is formed entirely from wire edges. */
+  bool is_wire;
+  /**
+   * Measures how far an edge loop is from the outer boundary edge loop. It's 0 for
+   * the outer boundary and +1 for every subsequent interior edge loop.
+   */
+  int interior_depth = 0;
 };
 
 /**
@@ -57,16 +64,19 @@ struct VertChain {
  * edge for circularization.
  * Valid boundary edges are edges that are selected, not hidden
  * and are not interior. They lie on the boundary between a selected
- * face and an unselected face and do not lie on the mirror plane.
+ * face and an unselected face, or they are only wire edges.
+ * Valid boundary edges also must not lie on the mirror plane.
  */
-static bool is_valid_boundary_edge(BMEdge *e, const char hflag, const bool check_axis[3])
+static bool is_valid_boundary_edge(BMEdge *e,
+                                   const char hflag,
+                                   const bool check_axis[3],
+                                   bool extract_wire_edges)
 {
   if (!BM_elem_flag_test(e, hflag) || BM_elem_flag_test(e, BM_ELEM_HIDDEN)) {
     return false;
   }
 
-  /* Wire edges are not valid boundary edges. */
-  if (!e->l) {
+  if (extract_wire_edges ? e->l != nullptr : e->l == nullptr) {
     return false;
   }
 
@@ -104,7 +114,8 @@ static bool is_valid_boundary_edge(BMEdge *e, const char hflag, const bool check
 static void bm_vert_chain_extract_from_boundary_edges(BMesh *bm,
                                                       Vector<VertChain> &r_chains,
                                                       const char hflag,
-                                                      const bool check_axis[3])
+                                                      const bool check_axis[3],
+                                                      bool extract_wire_edges)
 {
   ListBaseT<BMEdgeLoopStore> eloops = {nullptr};
   const BMEdgeLoopFind_Params params = {
@@ -114,15 +125,39 @@ static void bm_vert_chain_extract_from_boundary_edges(BMesh *bm,
   BM_mesh_edgeloops_find(
       bm,
       &eloops,
-      [&](BMEdge *e) { return is_valid_boundary_edge(e, hflag, check_axis); },
+      [&](BMEdge *e) { return is_valid_boundary_edge(e, hflag, check_axis, extract_wire_edges); },
       &params);
 
   for (BMEdgeLoopStore &el_store : eloops) {
     VertChain chain;
     chain.is_closed = BM_edgeloop_is_closed(&el_store);
+    chain.is_wire = extract_wire_edges;
     for (LinkData &node : *BM_edgeloop_verts_get(&el_store)) {
       chain.verts.append(static_cast<BMVert *>(node.data));
     }
+
+    /* Reject wire edge chains that touch a face region. Wire edges are only circularized if they
+     * are completely isolated. */
+    if (extract_wire_edges) {
+      bool touches_face_region = false;
+      for (BMVert *v : chain.verts) {
+        BMIter eiter;
+        BMEdge *e_other;
+        BM_ITER_ELEM (e_other, &eiter, v, BM_EDGES_OF_VERT) {
+          if (BM_elem_flag_test(e_other, hflag) && e_other->l != nullptr) {
+            touches_face_region = true;
+            break;
+          }
+        }
+        if (touches_face_region) {
+          break;
+        }
+      }
+      if (touches_face_region) {
+        continue;
+      }
+    }
+
     if (chain.verts.size() >= 3) {
       r_chains.append(std::move(chain));
     }
@@ -158,20 +193,7 @@ static bool bm_vert_chain_orientation_matrix_calc(Span<BMVert *> chain,
   }
 
   normal = math::normalize(normal);
-  float3 guess = float3(1.0f, 0.0f, 0.0f);
-
-  /* If normal is parallel to (1,0,0),the cross product would be zero.
-   * In that case, we switch the guess to the y axis to allow a valid
-   * perpendicular vector to be found. */
-  if (std::abs(math::dot(normal, guess)) > 0.99f) {
-    guess = float3(0.0f, 1.0f, 0.0f);
-  }
-
-  float3 p = math::normalize(math::cross(normal, guess));
-  float3 q = math::cross(normal, p);
-  r_mat.x_axis() = p;
-  r_mat.y_axis() = q;
-  r_mat.z_axis() = normal;
+  r_mat = math::from_up_axis<float3x3>(normal);
   return true;
 }
 
@@ -527,6 +549,8 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
   const int fit_method = BMO_slot_int_get(op->slots_in, "fit_method");
   const float flatten = BMO_slot_float_get(op->slots_in, "flatten");
   const bool regular = BMO_slot_bool_get(op->slots_in, "regular");
+  const float inner_strength = BMO_slot_float_get(op->slots_in, "inner_strength");
+  const float inner_falloff = BMO_slot_float_get(op->slots_in, "inner_falloff");
 
   const bool check_axis[3] = {
       BMO_slot_bool_get(op->slots_in, "mirror_x"),
@@ -543,7 +567,63 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
       bm, op->slots_in, "geom", BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
   Vector<VertChain> chains;
-  bm_vert_chain_extract_from_boundary_edges(bm, chains, BM_ELEM_TAG, check_axis);
+  /* The maximum count of outer plus inner edge loops across all selected regions. */
+  int interior_depth_count = 0;
+
+  /* Uses two passes to detect if edges are wire edges or they have face regions.
+   * Wire edges are rejected in the first pass but included in the second pass. */
+  for (const bool extract_wire_edges : {false, true}) {
+    if (!extract_wire_edges && bm->totface == 0) {
+      continue;
+    }
+    /* On dense meshes, when the corners of the boundary edge loop are pulled inwards to form a
+     * circle, they intersect with the inner faces of the selection. In that case, this is a second
+     * option to also circularize the internal edge loops. */
+    if (!extract_wire_edges && inner_strength > 0.0f && inner_falloff > 0.0f) {
+      while (true) {
+        const int prev_chains_num = chains.size();
+        bm_vert_chain_extract_from_boundary_edges(
+            bm, chains, BM_ELEM_TAG, check_axis, extract_wire_edges);
+
+        Vector<BMFace *> boundary_faces;
+        for (const int i : chains.index_range().drop_front(prev_chains_num)) {
+          chains[i].interior_depth = interior_depth_count;
+          for (BMVert *v : chains[i].verts) {
+            BMIter fiter;
+            BMFace *f;
+            BM_ITER_ELEM (f, &fiter, v, BM_FACES_OF_VERT) {
+              if (BM_elem_flag_test(f, BM_ELEM_TAG)) {
+                BM_elem_flag_disable(f, BM_ELEM_TAG);
+                boundary_faces.append(f);
+              }
+            }
+          }
+        }
+
+        if (chains.size() > prev_chains_num) {
+          interior_depth_count++;
+        }
+
+        if (boundary_faces.is_empty()) {
+          break;
+        }
+
+        for (BMFace *f : boundary_faces) {
+          BMIter eiter;
+          BMEdge *e;
+          BM_ITER_ELEM (e, &eiter, f, BM_EDGES_OF_FACE) {
+            if (!BM_edge_is_any_face_flag_test(e, BM_ELEM_TAG)) {
+              BM_elem_flag_disable(e, BM_ELEM_TAG);
+            }
+          }
+        }
+      }
+    }
+    else {
+      bm_vert_chain_extract_from_boundary_edges(
+          bm, chains, BM_ELEM_TAG, check_axis, extract_wire_edges);
+    }
+  }
 
   /* Builds a BVH tree when flatten is disabled. Without this we would have to iterate
    * over every face in the mesh for every vertex which is too slow.
@@ -556,7 +636,7 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
   NearestTriUserData bvh_data = {};
   FaceTessellationCache tess_cache;
 
-  if (flatten < 1.0f) {
+  if ((flatten < 1.0f) && (bm->totface > 0)) {
     const int tot_tri = poly_to_tri_count(bm->totface, bm->totloop);
     looptris.reinitialize(tot_tri);
     BM_mesh_calc_tessellation(bm, looptris);
@@ -644,7 +724,20 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
       calculate_circle_best_fit(circle_verts, fixed_center, circle_center_2d, &radius);
     }
 
-    if (custom_radius > 0.0f) {
+    float chain_factor = factor;
+    if (chain_data.interior_depth > 0) {
+      /* A factor between 0 to 1 measuring how far an edge loop is from the outer boundary of the
+       * selection. Edge loops closer to the outer boundary are closer to one and those farther
+       * away are closer to zero. */
+      const float radial_factor = 1.0f -
+                                  (float(chain_data.interior_depth) / float(interior_depth_count));
+      if (custom_radius > 0.0f) {
+        radius = custom_radius * radial_factor;
+      }
+      const float falloff_weight = std::pow(radial_factor, (1.0f - inner_falloff) / inner_falloff);
+      chain_factor = factor * inner_strength * falloff_weight;
+    }
+    else if (custom_radius > 0.0f) {
       radius = custom_radius;
     }
 
@@ -655,7 +748,9 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
       const float3 target_local(cv.target_2d.x, cv.target_2d.y, 0.0f);
       float3 final_pos = center_3d + mat * target_local;
 
-      if (flatten < 1.0f) {
+      /* Projecting the circle onto the mesh only makes sense for edge chains
+       * that have faces attached. */
+      if (flatten < 1.0f && !chain_data.is_wire) {
         float3 projected_pos;
         project_on_mesh(
             bvh_tree, &bvh_data, cv.v, final_pos, mat.z_axis(), projected_pos, tess_cache);
@@ -687,7 +782,7 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
         }
       }
 
-      interp_v3_v3v3(cv.v->co, cv.v->co, final_pos, factor);
+      interp_v3_v3v3(cv.v->co, cv.v->co, final_pos, chain_factor);
     }
   }
 

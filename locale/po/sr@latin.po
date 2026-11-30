@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'bf67fb078da0')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-27 09:52+0000\n"
+"POT-Creation-Date: 2026-11-23 08:41+0000\n"
 "PO-Revision-Date: 2025-07-23 14:56+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: Serbian (Latin script) <https://translate.blender.org/projects/blender-ui/ui/sr_Latn/>\n"
@@ -1035,10 +1035,6 @@ msgid "Particles"
 msgstr "Čestice"
 
 
-msgid "Project"
-msgstr "Projekcija"
-
-
 msgid "Screens"
 msgstr "Ekrani"
 
@@ -1057,6 +1053,10 @@ msgstr "Upravljači prozorima"
 
 msgid "Dirty"
 msgstr "Prljavo"
+
+
+msgid "Path"
+msgstr "Putanja"
 
 
 msgid "Blender RNA"
@@ -1550,16 +1550,8 @@ msgid "Active Layer"
 msgstr "Aktivni sloj"
 
 
-msgid "Stroke"
-msgstr "Potez"
-
-
-msgid "Fill"
-msgstr "Ispuna"
-
-
-msgid "Both"
-msgstr "Obe"
+msgid "Cyclic"
+msgstr "Kružno"
 
 
 msgid "Background Image"
@@ -1966,14 +1958,6 @@ msgid "Kill collided particles"
 msgstr "Ubi čestice pri sudaru"
 
 
-msgid "Display"
-msgstr "Prikaz"
-
-
-msgid "Input Color Space"
-msgstr "Prostor boja ulaza"
-
-
 msgid "Curve"
 msgstr "Kriva"
 
@@ -1986,16 +1970,8 @@ msgid "Gamma"
 msgstr "Gama"
 
 
-msgid "Look"
-msgstr "Izgled"
-
-
 msgid "Use Curves"
 msgstr "Koristi krive"
-
-
-msgid "View"
-msgstr "Pogled"
 
 
 msgid "Temperature"
@@ -2092,6 +2068,10 @@ msgstr "Alfa"
 
 msgid "Position"
 msgstr "Pozicija"
+
+
+msgid "Identifier"
+msgstr "Identifikator"
 
 
 msgid "Console Input"
@@ -2459,10 +2439,6 @@ msgid "Z"
 msgstr "Z"
 
 
-msgid "Cyclic"
-msgstr "Kružno"
-
-
 msgid "Head/Tail"
 msgstr "Glava/rep"
 
@@ -2772,6 +2748,10 @@ msgid "Nearest Surface Point"
 msgstr "Najbliža tačka na površi"
 
 
+msgid "Project"
+msgstr "Projekcija"
+
+
 msgid "Nearest Vertex"
 msgstr "Najbliže teme"
 
@@ -2990,6 +2970,10 @@ msgstr "Metoda"
 
 msgid "Plane"
 msgstr "Ploča"
+
+
+msgid "View"
+msgstr "Pogled"
 
 
 msgid "Radius"
@@ -3790,10 +3774,6 @@ msgstr "Jačina uticaja vetra"
 
 msgid "Description of the item's purpose"
 msgstr "Opis svrhe stavke"
-
-
-msgid "Identifier"
-msgstr "Identifikator"
 
 
 msgid "Unique name used in the code and scripting"
@@ -4641,6 +4621,10 @@ msgid "Sound"
 msgstr "Zvuk"
 
 
+msgid "Dynamic"
+msgstr "Dinamičko"
+
+
 msgid "Freestyle Line Set"
 msgstr "Zbirka slobodoručnih linija"
 
@@ -4763,10 +4747,6 @@ msgstr "Radijalno"
 
 msgid "Grid"
 msgstr "Mreža"
-
-
-msgid "Dynamic"
-msgstr "Dinamičko"
 
 
 msgid "Items"
@@ -5159,6 +5139,14 @@ msgid "Use Texture Overlay"
 msgstr "Koristi dodatnu providnost"
 
 
+msgid "Use Unified Strength"
+msgstr "Jedinstvena jačina"
+
+
+msgid "Use Unified Weight"
+msgstr "Koristi jedinstvenu težinu"
+
+
 msgid "Forward"
 msgstr "Napred"
 
@@ -5433,10 +5421,6 @@ msgstr "Mala slova"
 
 msgid "Fill caps for beveled curves"
 msgstr "Popuni krajeve iskošene krive"
-
-
-msgid "Path"
-msgstr "Putanja"
 
 
 msgid "Follow"
@@ -5941,10 +5925,6 @@ msgstr "Grupa temena pod uticajem kaveza"
 
 msgid "External .blend file from which data is linked"
 msgstr "Eksterna .blend datoteka iz poje su povezani podaci"
-
-
-msgid "Path to the library .blend file"
-msgstr "Putanja do .blend datoteke zbirke"
 
 
 msgid "Light color"
@@ -6673,6 +6653,10 @@ msgstr "Vlaženje"
 
 msgid "Amount of damping"
 msgstr "Vrednost vlaženja"
+
+
+msgid "Display"
+msgstr "Prikaz"
 
 
 msgid "Percentage of particles to display in 3D view"
@@ -8017,22 +8001,6 @@ msgid "Type of event"
 msgstr "Vrsta događaja"
 
 
-msgid "Press"
-msgstr "Pritisak"
-
-
-msgid "Release"
-msgstr "Otpuštanje"
-
-
-msgid "Click"
-msgstr "Klik"
-
-
-msgid "Double Click"
-msgstr "Dupli klik"
-
-
 msgid "Left Handle"
 msgstr "Leva ručka"
 
@@ -8155,6 +8123,10 @@ msgstr "Aktivan objekat"
 
 msgid "Selected Objects"
 msgstr "Prikaži sve izabrane objekte"
+
+
+msgid "Path to the library .blend file"
+msgstr "Putanja do .blend datoteke zbirke"
 
 
 msgid "Modifier Name"
@@ -8498,60 +8470,52 @@ msgid "Material slot name"
 msgstr "Naziv slota materijala"
 
 
-msgid "Names"
-msgstr "Imena"
+msgid "Merge"
+msgstr "Sjedini"
+
+
+msgid "Import"
+msgstr "Uvoz"
 
 
 msgid "Show/Hide"
 msgstr "Prikaži/sakrij"
 
 
-msgid "Apply"
-msgstr "Primeni"
-
-
-msgid "Toggle Bone Options"
-msgstr "Manje/više informacija"
-
-
-msgid "Enable Bone Options"
-msgstr "Omogući opcije kostiju"
-
-
-msgid "Disable Bone Options"
-msgstr "Onemogući opcije kostiju"
-
-
-msgid "Mesh Select Mode"
-msgstr "Mod izbora mreže"
-
-
-msgid "Merge"
-msgstr "Sjedini"
-
-
 msgid "Special Characters"
 msgstr "Specijalni znaci"
-
-
-msgid "Math"
-msgstr "Matematika"
 
 
 msgid "Metaball"
 msgstr "Meta lopta"
 
 
+msgid "Math"
+msgstr "Matematika"
+
+
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Names"
+msgstr "Imena"
+
+
 msgid "Bone Roll"
 msgstr "Rolna kostiju"
+
+
+msgid "Stroke"
+msgstr "Potez"
 
 
 msgid "Snap"
 msgstr "Lepljenje"
 
 
-msgid "Import"
-msgstr "Uvoz"
+msgid "Linked"
+msgstr "Povezano"
 
 
 msgid "Mirror"
@@ -8574,12 +8538,16 @@ msgid "Align View"
 msgstr "Poravnaj pogled"
 
 
-msgid "UV"
-msgstr "UV"
+msgid "Keying"
+msgstr "Zbirka tastera"
 
 
 msgid "Select Linked"
 msgstr "Izaberi povezano"
+
+
+msgid "Tracking"
+msgstr "Praćenje"
 
 
 msgid "Light"
@@ -8594,12 +8562,12 @@ msgid "Rigid Body"
 msgstr "Kruto telo"
 
 
+msgid "Apply"
+msgstr "Primeni"
+
+
 msgid "Track"
 msgstr "Staza"
-
-
-msgid "Linked"
-msgstr "Povezano"
 
 
 msgid "Quick Effects"
@@ -8608,14 +8576,6 @@ msgstr "Brzi efekti"
 
 msgid "Hooks"
 msgstr "Udice"
-
-
-msgid "Keying"
-msgstr "Zbirka tastera"
-
-
-msgid "Tracking"
-msgstr "Praćenje"
 
 
 msgid "Clear Transform"
@@ -8628,6 +8588,22 @@ msgstr "U međuvremenu"
 
 msgid "Propagate"
 msgstr "Prenesi"
+
+
+msgid "Toggle Bone Options"
+msgstr "Manje/više informacija"
+
+
+msgid "Enable Bone Options"
+msgstr "Omogući opcije kostiju"
+
+
+msgid "Disable Bone Options"
+msgstr "Onemogući opcije kostiju"
+
+
+msgid "Mesh Select Mode"
+msgstr "Mod izbora mreže"
 
 
 msgid "Basic"
@@ -9495,6 +9471,10 @@ msgid "Grow"
 msgstr "Rast"
 
 
+msgid "Fill"
+msgstr "Ispuna"
+
+
 msgid "Hook Modifier"
 msgstr "Modifikator udice"
 
@@ -10354,14 +10334,6 @@ msgid "Distance between two bundles used for object scaling"
 msgstr "Rastojanje između dva objekta ili kosti"
 
 
-msgid "Fastest"
-msgstr "Najbrže"
-
-
-msgid "Double"
-msgstr "Duplo"
-
-
 msgid "Use Blue Channel"
 msgstr "Koristi plavi kanal"
 
@@ -10560,10 +10532,6 @@ msgstr "YCbCr (ITU 601)"
 
 msgid "ITU 709"
 msgstr "YCbCr (ITU 709)"
-
-
-msgid "To"
-msgstr "Ka"
 
 
 msgid "Corner Pin"
@@ -10790,12 +10758,12 @@ msgid "Object Info"
 msgstr "Informacije o objektu"
 
 
+msgid "Both"
+msgstr "Obe"
+
+
 msgid "Tangent Space"
 msgstr "Ciljni prostor"
-
-
-msgid "Unknown"
-msgstr "Nepoznato"
 
 
 msgid "Selection"
@@ -11052,6 +11020,10 @@ msgstr "Izlaz čvora"
 
 msgid "Value to Normal"
 msgstr "Vrednost u normalu"
+
+
+msgid "Scalar"
+msgstr "Skalar"
 
 
 msgid "Name of the socket"
@@ -11593,11 +11565,6 @@ msgstr "Nervozno"
 
 msgid "Generated"
 msgstr "Generisano"
-
-
-msgctxt "Operator"
-msgid "Make Markers Local"
-msgstr "Stvori veze..."
 
 
 msgctxt "Operator"
@@ -12242,10 +12209,6 @@ msgid "Remove Boid State"
 msgstr "Izaberite sliku za pozadinu"
 
 
-msgid "Scalar"
-msgstr "Skalar"
-
-
 msgid "Factor to scale brush size by"
 msgstr "Faktor uvećanja veličine četkice"
 
@@ -12264,8 +12227,8 @@ msgstr "Poništi trensformacije"
 
 
 msgctxt "Operator"
-msgid "Accept"
-msgstr "Prihvati"
+msgid "Select Directory"
+msgstr "Izaberi direktorijum"
 
 
 msgid "Select the file relative to the blend file"
@@ -12692,6 +12655,10 @@ msgstr "Vrednost uvećanja, 1.0 je 1:1, više je približeno, a manje udaljeno"
 msgctxt "Operator"
 msgid "Export"
 msgstr "Izvoz"
+
+
+msgid "Filepath"
+msgstr "Putanje datoteke"
 
 
 msgid "Clear text by type"
@@ -13574,11 +13541,6 @@ msgstr "Izaberi sve datoteke"
 
 msgid "Select or deselect all files"
 msgstr "Bira ili poništava izbor svih datoteka"
-
-
-msgctxt "Operator"
-msgid "Select Directory"
-msgstr "Izaberi direktorijum"
 
 
 msgid "Previous"
@@ -17237,6 +17199,10 @@ msgid "Add a new screen"
 msgstr "Dodaje novi Senzor"
 
 
+msgid "Active Section"
+msgstr "Aktivni odeljak"
+
+
 msgctxt "Operator"
 msgid "Region Alpha"
 msgstr "Providnost ikonica"
@@ -17798,10 +17764,6 @@ msgstr "Prebacuje kursor na liniju"
 
 msgid "Line number to jump to"
 msgstr "Broj linije za prebacivanje"
-
-
-msgid "Filepath"
-msgstr "Putanje datoteke"
 
 
 msgctxt "Operator"
@@ -18722,6 +18684,14 @@ msgid "Debug Menu"
 msgstr "Meni za pronalaženje grešaka"
 
 
+msgid "Trusted Source"
+msgstr "Izvor od povrenja"
+
+
+msgid "Allow .blend file to execute scripts automatically, default available from system preferences"
+msgstr "Omogući .blend datotekama automatsko pokretanje skripti, trenutno dostupno kroz podešavanja sistema"
+
+
 msgctxt "Operator"
 msgid "Memory Statistics"
 msgstr "Statistika memorije"
@@ -18733,14 +18703,6 @@ msgstr "Ispiši statistiku memorije u konzoli"
 
 msgid "Load UI"
 msgstr "Učitaj korisnički interfejs"
-
-
-msgid "Trusted Source"
-msgstr "Izvor od povrenja"
-
-
-msgid "Allow .blend file to execute scripts automatically, default available from system preferences"
-msgstr "Omogući .blend datotekama automatsko pokretanje skripti, trenutno dostupno kroz podešavanja sistema"
 
 
 msgid "Set the active operator to its default values"
@@ -19270,12 +19232,12 @@ msgid "Development"
 msgstr "Razvoj"
 
 
+msgid "Font Style"
+msgstr "Stil fonta"
+
+
 msgid "Walk"
 msgstr "Šetnja"
-
-
-msgid "Auto Run Python Scripts"
-msgstr "Auto-pokretajuće Python skripte"
 
 
 msgid "Theme Space"
@@ -19729,10 +19691,6 @@ msgid "IK Z Limit"
 msgstr "IK Z granica"
 
 
-msgid "Active Section"
-msgstr "Aktivni odeljak"
-
-
 msgid "Edit Methods"
 msgstr "Metode uređivanja"
 
@@ -19919,6 +19877,10 @@ msgstr "Kompresuj datoteku"
 
 msgid "Enable file compression when saving .blend files"
 msgstr "Koristi kompresovanje prilikom čuvanja .blend datoteka"
+
+
+msgid "Auto Run Python Scripts"
+msgstr "Auto-pokretajuće Python skripte"
 
 
 msgid "Allow any .blend file to run scripts automatically (unsafe with blend files from an untrusted source)"
@@ -21731,34 +21693,6 @@ msgid "Color of summary channel"
 msgstr "Boja kanala rezimea"
 
 
-msgid "Font Style"
-msgstr "Stil fonta"
-
-
-msgid "Shadow Size"
-msgstr "Veličina senke"
-
-
-msgid "Shadow Alpha"
-msgstr "Providnost senke"
-
-
-msgid "Shadow X Offset"
-msgstr "X odstojanje senke"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Odstojanje senke u pikselima"
-
-
-msgid "Shadow Y Offset"
-msgstr "Y odstojanje senke"
-
-
-msgid "Shadow Brightness"
-msgstr "Svetlina senke"
-
-
 msgid "Theme Background Color"
 msgstr "Boja pozadine teme"
 
@@ -21921,6 +21855,10 @@ msgstr "Tema korisničkog okruženja"
 
 msgid "Icon Alpha"
 msgstr "Providnost ikonica"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Odstojanje senke u pikselima"
 
 
 msgid "Menu Item Colors"
@@ -22111,14 +22049,6 @@ msgid "Sort items by their name"
 msgstr "Sortiraj stavke po njihovim imenima"
 
 
-msgid "Use Unified Strength"
-msgstr "Jedinstvena jačina"
-
-
-msgid "Use Unified Weight"
-msgstr "Koristi jedinstvenu težinu"
-
-
 msgid "Unit Scale"
 msgstr "Razmera"
 
@@ -22303,6 +22233,14 @@ msgid "Use Mist"
 msgstr "Koristi maglu"
 
 
+msgid "Press"
+msgstr "Pritisak"
+
+
+msgid "Release"
+msgstr "Otpuštanje"
+
+
 msgid "Operator Properties"
 msgstr "Osobine operatora"
 
@@ -22442,11 +22380,6 @@ msgstr "UV Uređivač"
 
 
 msgctxt "WindowManager"
-msgid "UV Sculpt"
-msgstr "UV Vajanje"
-
-
-msgctxt "WindowManager"
 msgid "Image Generic"
 msgstr "Početna slika"
 
@@ -22531,11 +22464,6 @@ msgid "All"
 msgstr "Sve"
 
 
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Prijava greške"
-
-
 msgid "Object Index"
 msgstr "Indeks objekta"
 
@@ -22576,6 +22504,11 @@ msgstr "Verzija:"
 
 msgid "Warning:"
 msgstr "Upozorenje:"
+
+
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Prijava greške"
 
 
 msgid "File:"
@@ -22652,6 +22585,10 @@ msgstr "Lokacija"
 msgctxt "Operator"
 msgid "Rotation"
 msgstr "Okretanje"
+
+
+msgid "Unknown"
+msgstr "Nepoznato"
 
 
 msgid "Frame Numbers"
@@ -23362,11 +23299,6 @@ msgstr "Izaberi mustru ..."
 
 
 msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Predmet ograničenja"
-
-
-msgctxt "Operator"
 msgid "Roots"
 msgstr "Korenje"
 
@@ -23737,11 +23669,6 @@ msgstr "Višestruko bojenje"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Brza izmena"
-
-
-msgctxt "Operator"
 msgid "Apply"
 msgstr "Primeni"
 
@@ -24043,6 +23970,10 @@ msgid "Menu \"%s\" not found"
 msgstr "Nije pronađen meni \"%s\""
 
 
+msgid "Look"
+msgstr "Izgled"
+
+
 msgid "Pos"
 msgstr "Poz"
 
@@ -24061,14 +23992,6 @@ msgstr "Proširi vodoravno"
 
 msgid "Reset Curve"
 msgstr "Resetuj krivu"
-
-
-msgid "H"
-msgstr "T"
-
-
-msgid "S"
-msgstr "Z"
 
 
 msgid "Zoom in"
@@ -24376,10 +24299,6 @@ msgstr "Objekat (zadrži transformaciju)"
 
 msgid "No active bone"
 msgstr "Bez aktivne kosti"
-
-
-msgid "Editmode lattice is not supported yet"
-msgstr "Format nije podržan u datoteci: \"%s\"."
 
 
 msgid "Vertex group is locked"
@@ -24838,10 +24757,6 @@ msgid "Object as Camera"
 msgstr "Objekat kao kamera"
 
 
-msgid "Cannot fly an object with constraints"
-msgstr "Ograničenja objekta"
-
-
 msgid "No active camera"
 msgstr "Bez aktivne kamere"
 
@@ -24953,10 +24868,6 @@ msgstr "Prepiši %s"
 
 msgid "UV Vertex"
 msgstr "UV teme"
-
-
-msgid "Error writing frame"
-msgstr "Greška pri upisu kadra"
 
 
 msgid "No valid formats found"
@@ -25091,6 +25002,10 @@ msgid "Val"
 msgstr "Vr."
 
 
+msgid "S"
+msgstr "Z"
+
+
 msgid "Old"
 msgstr "Staro"
 
@@ -25107,12 +25022,12 @@ msgid "BSDF"
 msgstr "BSDF"
 
 
-msgid "IOR"
-msgstr "IOR"
-
-
 msgid "Anisotropy"
 msgstr "Anizotropno"
+
+
+msgid "IOR"
+msgstr "IOR"
 
 
 msgid "RoughnessU"
@@ -25253,6 +25168,10 @@ msgstr "W3"
 
 msgid "W4"
 msgstr "W4"
+
+
+msgid "H"
+msgstr "T"
 
 
 msgid "Image too small"

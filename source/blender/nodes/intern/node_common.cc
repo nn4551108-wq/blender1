@@ -28,6 +28,8 @@
 
 #include "BLT_translation.hh"
 
+#include "BLO_read_write.hh"
+
 #include "BKE_context.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
@@ -90,13 +92,9 @@ bNodeSocket *node_group_find_output_socket(bNode *groupnode, const StringRef ide
   return find_matching_socket(groupnode->outputs, identifier);
 }
 
-void node_group_label(const bNodeTree * /*ntree*/,
-                      const bNode *node,
-                      char *label,
-                      int label_maxncpy)
+void node_group_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
 {
-  BLI_strncpy(
-      label, (node->id) ? node->id->name + 2 : IFACE_("Missing Data-Block"), label_maxncpy);
+  STRNCPY(label, (node->id) ? node->id->name + 2 : IFACE_("Missing Data-Block"));
 }
 
 int node_group_ui_class(const bNode *node)
@@ -258,9 +256,9 @@ get_init_socket_fn(const bNodeTreeInterface &tree_interface,
     }
     const bNodeTreeInterfaceSocket &io_socket =
         node_interface::get_item_as<bNodeTreeInterfaceSocket>(*io_item);
-    bke::bNodeSocketType *typeinfo = io_socket.socket_typeinfo();
-    if (typeinfo && typeinfo->interface_init_socket) {
-      typeinfo->interface_init_socket(&ntree.id, &io_socket, &node, &socket, data_path);
+    const bke::bNodeSocketType &typeinfo = io_socket.socket_typeinfo();
+    if (typeinfo.interface_init_socket) {
+      typeinfo.interface_init_socket(&ntree.id, &io_socket, &node, &socket, data_path);
     }
   };
 }
@@ -275,7 +273,7 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
   bke::bNodeSocketType *base_typeinfo = bke::node_socket_type_find(io_socket.socket_type);
   eNodeSocketDatatype datatype = SOCK_CUSTOM;
 
-  const UString name(io_socket.name);
+  const UString name(io_socket.name());
   const UString identifier(io_socket.identifier);
 
   BaseSocketDeclarationBuilder *decl = nullptr;
@@ -288,7 +286,9 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
                     .subtype(PropertySubType(value.subtype))
                     .default_value(value.value)
                     .min(value.min)
-                    .max(value.max);
+                    .max(value.max)
+                    .step(value.step)
+                    .precision(value.precision);
         break;
       }
       case SOCK_VECTOR: {
@@ -424,18 +424,22 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
       }
       case SOCK_CUSTOM: {
         decl = &b.add_socket<decl::Custom>(name, identifier, in_out)
-                    .idname(io_socket.socket_type)
+                    .idname(UString(io_socket.socket_type))
                     .init_socket_fn(get_init_socket_fn(tree.tree_interface, io_socket));
+        break;
+      }
+      case SOCK_DYNAMIC: {
+        decl = &b.add_socket<decl::Dynamic>(name, identifier, in_out);
         break;
       }
     }
   }
   else {
     decl = &b.add_socket<decl::Custom>(name, identifier, in_out)
-                .idname(io_socket.socket_type)
+                .idname(UString(io_socket.socket_type))
                 .init_socket_fn(get_init_socket_fn(tree.tree_interface, io_socket));
   }
-  decl->description(io_socket.description ? io_socket.description : "");
+  decl->description(io_socket.description());
   decl->hide_value(io_socket.flag & NODE_INTERFACE_SOCKET_HIDE_VALUE);
   decl->compact(io_socket.flag & NODE_INTERFACE_SOCKET_COMPACT);
   decl->panel_toggle(io_socket.flag & NODE_INTERFACE_SOCKET_PANEL_TOGGLE);
@@ -482,8 +486,8 @@ static void node_group_declare_panel_recursive(
       case NodeTreeInterfaceItemType::Panel: {
         add_layout_if_needed();
         const auto &io_panel = node_interface::get_item_as<bNodeTreeInterfacePanel>(*item);
-        auto &panel_b = b.add_panel(UString(io_panel.name), io_panel.identifier)
-                            .description(StringRef(io_panel.description))
+        auto &panel_b = b.add_panel(UString(io_panel.name()), io_panel.identifier)
+                            .description(io_panel.description())
                             .default_closed(io_panel.flag & NODE_INTERFACE_PANEL_DEFAULT_CLOSED);
         node_group_declare_panel_recursive(
             panel_b, node, group, structure_type_by_socket, io_panel, false);
@@ -586,7 +590,6 @@ void register_node_type_frame()
   ntype->default_width = bke::NodeWidth::_160;
   ntype->minwidth = 100;
   ntype->maxwidth = FLT_MAX;
-  ntype->flag |= NODE_BACKGROUND;
 
   bke::node_register_type(*ntype);
 }
@@ -604,12 +607,12 @@ static void node_reroute_declare(nodes::NodeDeclarationBuilder &b)
     return;
   }
 
-  const StringRefNull socket_idname(static_cast<const NodeReroute *>(node->storage)->type_idname);
+  const UString socket_idname(static_cast<const NodeReroute *>(node->storage)->type_idname);
   b.add_input<nodes::decl::Custom>("Input"_ustr)
-      .idname(socket_idname.c_str())
+      .idname(socket_idname)
       .structure_type(nodes::StructureType::Dynamic);
   b.add_output<nodes::decl::Custom>("Output"_ustr)
-      .idname(socket_idname.c_str())
+      .idname(socket_idname)
       .structure_type(nodes::StructureType::Dynamic);
 }
 
@@ -783,7 +786,7 @@ void ntree_update_reroute_nodes(bNodeTree *ntree)
     if (reroute_type == nullptr) {
       const int root_node_index = reroute_nodes[reroute_root_i];
       const bNode &root_reroute = *all_nodes[root_node_index];
-      const bNodeSocket *root_socket = static_cast<const bNodeSocket *>(root_reroute.inputs.first);
+      const bNodeSocket *root_socket = root_reroute.inputs.first();
       reroute_type = root_socket->typeinfo;
     }
 
@@ -836,17 +839,17 @@ static void node_implicit_conversion_declare(nodes::NodeDeclarationBuilder &b)
     return;
   }
 
-  const StringRefNull socket_idname(
+  const UString socket_idname(
       static_cast<const NodeImplicitConversion *>(node->storage)->type_idname);
   b.use_custom_socket_order();
   b.allow_any_socket_order();
   b.add_default_layout();
   b.add_input<nodes::decl::Custom>("Value"_ustr)
-      .idname(socket_idname.c_str())
+      .idname(socket_idname)
       .structure_type(nodes::StructureType::Dynamic)
       .optional_label();
   b.add_output<nodes::decl::Custom>("Value"_ustr)
-      .idname(socket_idname.c_str())
+      .idname(socket_idname)
       .structure_type(nodes::StructureType::Dynamic)
       .propagate_all()
       .align_with_previous();
@@ -854,24 +857,23 @@ static void node_implicit_conversion_declare(nodes::NodeDeclarationBuilder &b)
 
 static void node_implicit_conversion_label(const bNodeTree * /*ntree*/,
                                            const bNode *node,
-                                           char *label,
-                                           int label_maxncpy)
+                                           MutableCStr label)
 {
   const auto &data = *static_cast<NodeImplicitConversion *>(node->storage);
   const bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
   if (!socket_type) {
-    BLI_strncpy(label, IFACE_(node->typeinfo->ui_name.c_str()), label_maxncpy);
+    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
     return;
   }
 
   const char *name;
   bool enum_label = RNA_enum_name(rna_enum_node_socket_data_type_items, socket_type->type, &name);
   if (!enum_label) {
-    BLI_strncpy(label, IFACE_(node->typeinfo->ui_name.c_str()), label_maxncpy);
+    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
     return;
   }
 
-  BLI_snprintf_utf8(label, label_maxncpy, IFACE_("To %s"), IFACE_(name));
+  SNPRINTF_UTF8(label, IFACE_("To %s"), IFACE_(name));
 }
 
 static void node_implicit_conversion_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -926,6 +928,11 @@ class ImplicitConversionOperation : public compositor::NodeOperation {
     const Result &input = this->get_input("Value");
     Result &output = this->get_result("Value");
     output.share_data(input);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -1144,11 +1151,6 @@ static void get_compositor_group_output_extra_info(blender::nodes::NodeExtraInfo
 
   blender::Span<const bNodeSocket *> group_outputs = parameters.node.input_sockets().drop_back(1);
   if (group_outputs.is_empty()) {
-    blender::nodes::NodeExtraInfoRow row;
-    row.text = IFACE_("No Output");
-    row.icon = ICON_STATUS_ERROR;
-    row.tooltip = TIP_("Node group must have a Color output socket");
-    parameters.rows.append(std::move(row));
     return;
   }
 
@@ -1207,6 +1209,69 @@ void register_node_type_group_output()
   ntype->no_muting = true;
 
   bke::node_register_type(*ntype);
+}
+
+static void node_comment_init(bNodeTree * /*tree*/, bNode *node)
+{
+  NodeComment *data = MEM_new<NodeComment>(__func__);
+  data->text = BLI_strdup("## Comment");
+  data->textbox_state_node.visible_lines = 5;
+  data->textbox_state_panel.visible_lines = 5;
+  node->storage = data;
+}
+
+static void node_comment_free(bNode *node)
+{
+  NodeComment *storage = static_cast<NodeComment *>(node->storage);
+  MEM_delete(storage->text);
+  MEM_delete(storage);
+}
+
+static void node_comment_copy(bNodeTree * /*dest_ntree*/, bNode *dst_node, const bNode *src_node)
+{
+  const NodeComment &src_data = *static_cast<NodeComment *>(src_node->storage);
+  NodeComment *dst_data = MEM_new<NodeComment>(__func__, src_data);
+  dst_data->text = BLI_strdup_null(src_data.text);
+  dst_node->storage = dst_data;
+}
+
+static void node_comment_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
+{
+  bNode &node = *ptr->data_as<bNode>();
+  NodeComment &storage = *static_cast<NodeComment *>(node.storage);
+  layout.textbox_with_state(ptr, "text", &storage.textbox_state_panel, "");
+}
+
+static void node_comment_blend_write(const bNodeTree & /*ntree*/,
+                                     const bNode &node,
+                                     BlendWriter &writer)
+{
+  const NodeComment &data = *static_cast<NodeComment *>(node.storage);
+  writer.write_string(data.text);
+}
+
+static void node_comment_blend_read(bNodeTree & /*ntree*/, bNode &node, BlendDataReader &reader)
+{
+  NodeComment *data = static_cast<NodeComment *>(node.storage);
+  BLO_read_string(&reader, &data->text);
+}
+
+void register_node_type_comment()
+{
+  static bke::bNodeType ntype;
+  bke::node_type_base(ntype, "NodeComment"_ustr);
+  ntype.ui_name = "Comment";
+  ntype.ui_description = "Add explanations to the node group";
+  ntype.nclass = NODE_CLASS_INTERFACE;
+  ntype.draw_buttons_ex = node_comment_layout_ex;
+  ntype.initfunc = node_comment_init;
+  ntype.maxwidth = FLT_MAX;
+  ntype.no_muting = true;
+  ntype.default_width = bke::NodeWidth::_200;
+  ntype.blend_write_storage_content = node_comment_blend_write;
+  ntype.blend_data_read_storage_content = node_comment_blend_read;
+  bke::node_type_storage(ntype, "NodeComment", node_comment_free, node_comment_copy);
+  bke::node_register_type(ntype);
 }
 
 /** \} */

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup openimageio
+ */
+
 #include "openimageio_support.hh"
 #include <OpenImageIO/image_span.h>
 #include <OpenImageIO/imagebuf.h>
@@ -122,7 +126,7 @@ static ImBuf *load_pixels(
       color_mode = ImColorMode::RGB;
     }
   }
-  ImBuf *ibuf = IMB_allocImBuf(width, height, ibuf_flags);
+  ImBuf *ibuf = IMB_allocImBuf(width, height, ibuf_flags | (flags & ImBufFlags::PoolPixels));
   if (!ibuf) {
     return nullptr;
   }
@@ -537,11 +541,15 @@ ImageSpec imb_create_write_spec(const WriteContext &ctx, int file_channels, Type
                                      ctx.ibuf->float_buffer.colorspace :
                                      ctx.ibuf->byte_buffer.colorspace;
   if (colorspace) {
-    Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
-    if (!icc_profile.is_empty()) {
-      file_spec.attribute("ICCProfile",
-                          OIIO::TypeDesc(OIIO::TypeDesc::UINT8, icc_profile.size()),
-                          icc_profile.data());
+    /* Our ICC profiles are only valid for RGB channels, using them for grayscale
+     * is considered invalid by some software. */
+    if (file_channels >= 3) {
+      Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
+      if (!icc_profile.is_empty()) {
+        file_spec.attribute("ICCProfile",
+                            OIIO::TypeDesc(OIIO::TypeDesc::UINT8, icc_profile.size()),
+                            icc_profile.data());
+      }
     }
 
     /* PNG only supports RGB matrix. For AVIF and HEIF we want to use a YUV matrix

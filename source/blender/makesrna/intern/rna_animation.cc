@@ -205,7 +205,7 @@ static PointerRNA rna_AnimData_action_get(PointerRNA *ptr)
   ID &animated_id = *ptr->owner_id;
   animrig::Action *action = animrig::get_action(animated_id);
   if (!action) {
-    return PointerRNA_NULL;
+    return {};
   };
   return RNA_id_pointer_create(&action->id);
 }
@@ -330,13 +330,13 @@ PointerRNA rna_generic_action_slot_get(bAction *dna_action,
   using namespace animrig;
 
   if (!dna_action || slot_handle == Slot::unassigned) {
-    return PointerRNA_NULL;
+    return {};
   }
 
   Action &action = dna_action->wrap();
   Slot *slot = action.slot_for_handle(slot_handle);
   if (!slot) {
-    return PointerRNA_NULL;
+    return {};
   }
   return RNA_pointer_create_discrete(&action.id, RNA_ActionSlot, slot);
 }
@@ -725,7 +725,7 @@ static void rna_KeyingSet_name_set(PointerRNA *ptr, const char *value)
   if (!STREQ(ks->name, value)) {
     KS_Path *ksp;
 
-    for (ksp = static_cast<KS_Path *>(ks->paths.first); ksp; ksp = ksp->next) {
+    for (ksp = ks->paths.first(); ksp; ksp = ksp->next) {
       if ((ksp->groupmode == KSP_GROUP_KSNAME) && (ksp->id)) {
         AnimData *adt = BKE_animdata_from_id(ksp->id);
 
@@ -867,7 +867,7 @@ static void rna_KeyingSet_paths_clear(KeyingSet *keyingset, ReportList *reports)
     KS_Path *ksp, *kspn;
 
     /* free each path as we go to avoid looping twice */
-    for (ksp = static_cast<KS_Path *>(keyingset->paths.first); ksp; ksp = kspn) {
+    for (ksp = keyingset->paths.first(); ksp; ksp = kspn) {
       kspn = ksp->next;
       BKE_keyingset_free_path(keyingset, ksp);
     }
@@ -1028,13 +1028,17 @@ bool rna_AnimaData_override_apply(Main *bmain, RNAPropertyOverrideApplyContext &
   if (adt_dst == nullptr && adt_src != nullptr) {
     /* Copy anim data from reference into final local ID. */
     BKE_animdata_copy_id(nullptr, ptr_dst->owner_id, ptr_src->owner_id, 0);
-    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+    if (bmain) {
+      RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+    }
     return true;
   }
   else if (adt_dst != nullptr && adt_src == nullptr) {
     /* Override has cleared/removed anim data from its reference. */
     BKE_animdata_free(ptr_dst->owner_id, true);
-    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+    if (bmain) {
+      RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+    }
     return true;
   }
   else if (adt_dst != nullptr && adt_src != nullptr) {
@@ -1068,8 +1072,10 @@ bool rna_AnimaData_override_apply(Main *bmain, RNAPropertyOverrideApplyContext &
     adt_dst->act_track = adt_src->act_track;
     adt_dst->actstrip = adt_src->actstrip;
 
-    DEG_relations_tag_update(bmain);
-    ANIM_id_update(bmain, ptr_dst->owner_id);
+    if (bmain) {
+      DEG_relations_tag_update(bmain);
+      ANIM_id_update(bmain, ptr_dst->owner_id);
+    }
   }
 
   return false;
@@ -1104,7 +1110,7 @@ bool rna_NLA_tracks_override_apply(Main *bmain, RNAPropertyOverrideApplyContext 
   }
   /* Otherwise we just insert in first position. */
 #  else
-  nla_track_anchor = static_cast<NlaTrack *>(anim_data_dst->nla_tracks.last);
+  nla_track_anchor = anim_data_dst->nla_tracks.last();
 #  endif
 
   NlaTrack *nla_track_src = nullptr;
@@ -1125,7 +1131,9 @@ bool rna_NLA_tracks_override_apply(Main *bmain, RNAPropertyOverrideApplyContext 
 
   // printf("%s: We inserted a NLA Track...\n", __func__);
 
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
@@ -1434,6 +1442,7 @@ static void rna_def_keyingset_paths(BlenderRNA *brna, PropertyRNA *cprop)
                                  nullptr);
   RNA_def_property_ui_text(
       prop, "Active Keying Set", "Active Keying Set used to insert/delete keyframes");
+  RNA_def_property_update(prop, NC_SCENE | ND_KEYINGSET, nullptr);
 
   prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "active_path");
@@ -1528,6 +1537,7 @@ static void rna_api_animdata_nla_tracks(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_pointer(func, "prev", "NlaTrack", "", "NLA Track to add the new one after");
   /* return type */
   parm = RNA_def_pointer(func, "track", "NlaTrack", "", "New NLA Track");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_NlaTrack_remove");
@@ -1572,6 +1582,7 @@ static void rna_api_animdata_drivers(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_int(func, "index", 0, 0, INT_MAX, "Index", "Array index", 0, INT_MAX);
   /* return type */
   parm = RNA_def_pointer(func, "driver", "FCurve", "", "Newly Driver F-Curve");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   /* AnimData.drivers.remove(...) */

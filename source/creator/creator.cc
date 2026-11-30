@@ -35,6 +35,7 @@
 #include "BLI_fftw.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_system.hh"
 #include "BLI_task_c.hh"
 #include "BLI_threads.hh"
@@ -48,6 +49,7 @@
 #include "BKE_context.hh"
 #include "BKE_cpp_types.hh"
 #include "BKE_global.hh"
+#include "BKE_idprop.hh"
 #include "BKE_idtype.hh"
 #include "BKE_material.hh"
 #include "BKE_modifier.hh"
@@ -74,6 +76,8 @@
 #include "ED_datafiles.h"
 
 #include "SEQ_modifier.hh"
+
+#include "COM_init.hh"
 
 #include "WM_api.hh"
 
@@ -360,6 +364,11 @@ int main(int argc,
 
   restore_ld_preload();
 
+  /* Use the v2 Level Zero adapter of the SYCL unified runtime. As a fix for #159584, the v1 Level
+   * Zero adapter is not included. While the Cycles oneAPI device sets this as well, we also need
+   * the environment variable for the use of Open Image Denoise in the compositor. */
+  BLI_setenv_if_new("SYCL_UR_USE_LEVEL_ZERO_V2", "1");
+
 #ifdef WIN32
 #  ifdef USE_WIN32_UNICODE_ARGS
   /* Win32 Unicode Arguments. */
@@ -422,8 +431,8 @@ int main(int argc,
     }
     else {
       const char *unknown = "date-unknown";
-      STRNCPY(build_commit_date, unknown);
-      STRNCPY(build_commit_time, unknown);
+      STRNCPY_UTF8(build_commit_date, unknown);
+      STRNCPY_UTF8(build_commit_time, unknown);
     }
   }
 #endif
@@ -490,7 +499,9 @@ int main(int argc,
 
   BKE_cpp_types_init();
   fn::multi_function::register_common_functions();
+  compositor::init();
   BKE_idtype_init();
+  IDP_struct_type_init();
   BKE_modifier_init();
   seq::modifiers_init();
   BKE_shaderfx_init();
@@ -520,8 +531,16 @@ int main(int argc,
    * since they impact `BKE_appdir` behavior. */
   BKE_appdir_init();
 
-  /* After parsing number of threads argument. */
-  BLI_task_scheduler_init();
+  /* After parsing number of threads argument.
+   *
+   * Denormal handling is not enabled for the Python module because just writing `import bpy`
+   * should not change the result of unrelated computations. */
+#ifdef WITH_PYTHON_MODULE
+  const bool use_flush_denormals_to_zero = false;
+#else
+  const bool use_flush_denormals_to_zero = true;
+#endif
+  BLI_task_scheduler_init(use_flush_denormals_to_zero);
 
   /* Initialize FFTW threading support. */
   fftw::initialize_float();

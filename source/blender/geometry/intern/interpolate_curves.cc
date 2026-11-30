@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #include "BLI_math_quaternion.hh"
 
 #include "BKE_anonymous_attribute_id.hh"
@@ -306,9 +310,8 @@ static AttributesForInterpolation retrieve_attribute_spans(const Span<StringRef>
       result.src_to.append(src_to_attribute);
     }
 
-    bke::GSpanAttributeWriter dst_attribute = dst_attributes.lookup_or_add_for_write_span(
-        names[i], domain, data_type);
-    result.dst.append(std::move(dst_attribute));
+    /* Append even on failure, writers must stay aligned with the source arrays. */
+    result.dst.append(dst_attributes.lookup_or_add_for_write_span(names[i], domain, data_type));
   }
 
   return result;

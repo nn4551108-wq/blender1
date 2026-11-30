@@ -25,6 +25,7 @@
 #include "BLI_compiler_attrs.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_index_range.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_set.hh"
 #include "BLI_sys_types.hh"
@@ -46,6 +47,7 @@ struct Main;
 struct MenuType;
 struct PointerRNA;
 struct PropertyRNA;
+struct ARegionIMECursor;
 struct ScrArea;
 struct View3D;
 struct ViewLayer;
@@ -64,11 +66,12 @@ struct wmEventHandler_Op;
 struct wmEventHandler_UI;
 struct wmGenericUserData;
 struct wmGesture;
+struct wmIMEData;
 struct wmJob;
 struct wmJobWorkerStatus;
 struct wmOperator;
 struct wmOperatorType;
-struct wmPaintCursor;
+struct wmCursorOverlay;
 struct wmTabletData;
 
 #ifdef WITH_INPUT_NDOF
@@ -80,6 +83,10 @@ struct wmXrRuntimeData;
 struct wmXrSessionState;
 struct wmXrViewfinderState;
 #endif
+
+namespace bke {
+enum class wmIMEOwnerType : int8_t;
+}
 
 namespace bke::id {
 class IDRemapper;
@@ -168,6 +175,17 @@ void WM_init_splash_on_startup(bContext *C);
  * Show the splash screen.
  */
 void WM_init_splash(bContext *C);
+/**
+ * Absolute file path of the active project splash image, or empty if there is none.
+ */
+std::string WM_project_splash_image_filepath(const Main *bmain);
+/**
+ * Load the splash image from the given filepath, scaled to the specified width
+ * and with the Blender logo optionally composited in.
+ */
+ImBuf *WM_project_splash_image_load(StringRefNull filepath,
+                                    int width = 1000,
+                                    bool add_logo = false);
 
 /**
  * Initialization for GPU backend,
@@ -209,6 +227,8 @@ enum eWM_CapabilitiesFlag {
   WM_CAPABILITY_CLIPBOARD_PRIMARY = (1 << 2),
   /**
    * Reading from the back-buffer is supported.
+   *
+   * \note The GPU may not support this, also check #GPU_frontbuffer_read_workaround.
    */
   WM_CAPABILITY_GPU_FRONT_BUFFER_READ = (1 << 3),
   /** Ability to copy/paste system clipboard images. */
@@ -333,6 +353,11 @@ int2 WM_window_native_pixel_size(const wmWindow *win);
 
 void WM_window_native_pixel_coords(const wmWindow *win, int *x, int *y);
 /**
+ * Return true when this session draws its own window decorations, whether or not any particular
+ * window currently shows them (see #WM_window_is_csd).
+ */
+bool WM_window_csd_is_active();
+/**
  * Return non-nil if the CSD is used.
  */
 bool WM_window_is_csd(const wmWindow *win);
@@ -355,9 +380,17 @@ bool WM_window_is_maximized(const wmWindow *win);
 
 #ifdef WITH_INPUT_IME
 /**
- * Start and end an IME composition session for a window.
+ * Start an IME session, placing the candidate window a `x`, `y` (window coordinates).
+ * A zero size is fine when only the corner is meaningful.
+ *
+ * \param owner: Stored as #bke::WindowRuntime::ime_owner.
  */
-void WM_window_IME_begin(wmWindow *win, int x, int y, int w, int h, bool complete);
+void WM_window_IME_begin(wmWindow *win, int x, int y, int w, int h, bke::wmIMEOwnerType owner);
+/**
+ * Move the candidate window, keeping the session, its owner and any composition.
+ * Callers must only use this on a session they know exists.
+ */
+void WM_window_IME_reposition(wmWindow *win, int x, int y, int w, int h);
 void WM_window_IME_end(wmWindow *win);
 
 /**
@@ -365,8 +398,32 @@ void WM_window_IME_end(wmWindow *win);
  * Ensures:
  * - IME is enabled for regions that accept it.
  * - IME is disabled if the region no longer accepts it.
+ *
+ * \param keep_composing: Reposition instead of restarting the session, as restarting cancels
+ * the composition. Only true for the draw-time refresh of the region which owns it,
+ * elsewhere canceling is intended, e.g. when the active region changes.
+ * \return The cursor evaluated here when a position was reported,
+ * so a caller which needs it too doesn't run `cursor_ime` twice.
  */
-void WM_window_IME_region_refresh(wmWindow *win, const ScrArea *area, const ARegion *region);
+std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
+                                                             const ScrArea *area,
+                                                             const ARegion *region,
+                                                             bool keep_composing = false);
+
+/**
+ * Return the IME data `region` should preview, null when there is nothing to draw:
+ * - Nothing is being composed (or the composite string is empty).
+ * - A text button owns the session, which may be in a popup over this region.
+ * - `region` isn't active, else every editor showing the same data would draw a preview.
+ */
+const wmIMEData *WM_window_IME_data_get(const wmWindow *win, const ARegion *region);
+
+/**
+ * Return #wmIMEData::sel_start to #wmIMEData::sel_end as a byte range in the composite string,
+ * clamped to it, drawn with a thick underline. None when the input method doesn't report a
+ * selection, in practice only Windows does.
+ */
+std::optional<IndexRange> WM_window_IME_composite_select_range(const wmIMEData *ime_data);
 #endif
 
 /**
@@ -528,6 +585,7 @@ bool WM_file_read(bContext *C,
                   const char *filepath,
                   const bool use_scripts_autoexec_check,
                   ReportList *reports);
+bool WM_file_read_project(bContext *C, const char *filepath, ReportList *reports);
 void WM_file_autosave_init(wmWindowManager *wm);
 bool WM_file_recover_last_session(bContext *C,
                                   const bool use_scripts_autoexec_check,
@@ -607,17 +665,17 @@ void WM_cursor_time(wmWindow *win, int nr);
  */
 void WM_cursor_progress(wmWindow *win, float progress_factor);
 
-wmPaintCursor *WM_paint_cursor_activate(short space_type,
-                                        short region_type,
-                                        wmPaintCursorPoll poll,
-                                        wmPaintCursorDraw draw,
-                                        void *customdata);
+wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+                                            short region_type,
+                                            wmCursorOverlayPoll poll,
+                                            wmCursorOverlayDraw draw,
+                                            void *customdata);
 
-bool WM_paint_cursor_end(wmPaintCursor *handle);
-void WM_paint_cursor_remove_by_type(wmWindowManager *wm,
-                                    wmPaintCursorDraw draw_fn,
-                                    void (*free)(void *));
-void WM_paint_cursor_tag_redraw(wmWindow *win, ARegion *region);
+bool WM_cursor_overlay_end(wmCursorOverlay *handle);
+void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+                                      wmCursorOverlayDraw draw_fn,
+                                      void (*free)(void *));
+void WM_cursor_overlay_tag_redraw(wmWindow *win, ARegion *region);
 
 /**
  * Set the cursor location in window coordinates (compatible with #wmEvent.xy).
@@ -854,6 +912,7 @@ void WM_event_add_notifier_ex(wmWindowManager *wm,
                               void *reference);
 void WM_event_add_notifier(const bContext *C, unsigned int type, void *reference);
 void WM_main_add_notifier(unsigned int type, void *reference);
+void WM_main_add_notifier(Main *bmain, unsigned int type, void *reference);
 /**
  * Clear notifiers by reference, Used so listeners don't act on freed data.
  */
@@ -994,6 +1053,9 @@ wmOperatorStatus WM_operator_confirm_or_exec(bContext *C, wmOperator *op, const 
  *   (set as the operators string property \a prop_id).
  * - #OPERATOR_CANCELLED for other IME events while composing,
  *   see #bke::WindowRuntime::ime_data_is_composing for details.
+ *
+ * The region is tagged for redraw on every IME event so the editor's composition preview
+ * stays current (including erasing it when composition ends).
  */
 std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
                                                              wmOperator *op,
@@ -1067,7 +1129,10 @@ wmOperatorStatus WM_operator_props_dialog_popup(
     bool show_icon = false);
 
 wmOperatorStatus WM_operator_redo_popup(bContext *C, wmOperator *op);
-wmOperatorStatus WM_operator_ui_popup(bContext *C, wmOperator *op, int width);
+/**
+ * \param auto_keymap: Assign accelerator keys to buttons.
+ */
+wmOperatorStatus WM_operator_ui_popup(bContext *C, wmOperator *op, int width, bool auto_keymap);
 
 /**
  * Can't be used as an invoke directly, needs message arg (can be NULL).
@@ -1152,23 +1217,35 @@ bool WM_operator_name_poll(bContext *C, const char *opstring);
 /**
  * Invokes operator in context.
  *
+ * \param reports: If not null, use the given ReportList to be used by the called operator,
+ * instead of creating a new one. Code will then assume that the reports are managed by the caller.
+ * Useful for operators called from within another operator e.g.
+ *
  * \param event: Optionally pass in an event to use when context uses one of the
  * `WM_OP_INVOKE_*` values. When left unset the #wmWindow.eventstate will be used,
  * this can cause problems for operators that read the events type - for example,
  * storing the key that was pressed so as to be able to detect its release.
  * In these cases it's necessary to forward the current event being handled.
  */
+wmOperatorStatus WM_operator_type_call_ptr_with_reports(bContext *C,
+                                                        wmOperatorType *ot,
+                                                        wm::OpCallContext context,
+                                                        PointerRNA *properties,
+                                                        ReportList *reports,
+                                                        const wmEvent *event);
+/** See #WM_operator_type_call_ptr_with_reports. */
 wmOperatorStatus WM_operator_name_call_ptr(bContext *C,
                                            wmOperatorType *ot,
                                            wm::OpCallContext context,
                                            PointerRNA *properties,
                                            const wmEvent *event);
-/** See #WM_operator_name_call_ptr. */
+/** See #WM_operator_type_call_ptr_with_reports. */
 wmOperatorStatus WM_operator_name_call(bContext *C,
                                        const char *opstring,
                                        wm::OpCallContext context,
                                        PointerRNA *properties,
                                        const wmEvent *event);
+/** See #WM_operator_type_call_ptr_with_reports. */
 wmOperatorStatus WM_operator_name_call_with_properties(bContext *C,
                                                        const char *opstring,
                                                        wm::OpCallContext context,
@@ -1575,6 +1652,13 @@ void WM_uilisttype_to_full_list_id(const uiListType *ult,
                                    const char *list_id,
                                    char r_full_list_id[]);
 /**
+ * A version of #WM_uilisttype_to_full_list_id taking the type's identifier,
+ * for callers that only have the name (scripts refer to the list type by name).
+ */
+void WM_uilisttype_to_full_list_id(const char *type_idname,
+                                   const char *list_id,
+                                   char r_full_list_id[]);
+/**
  * Get the "non-full" list-ID, see #WM_uilisttype_to_full_list_id() for details.
  *
  * \note Assumes `uiList.list_id` was set using #WM_uilisttype_to_full_list_id()!
@@ -1915,14 +1999,17 @@ enum eWM_JobFlag {
    * wait on previous ones to finish then.
    */
   WM_JOB_EXCL_RENDER = (1 << 1),
+  /* The job reports a progress. */
   WM_JOB_PROGRESS = (1 << 2),
+  /* The job runs in the background and does not block operators undo/redo. */
+  WM_JOB_BACKGROUND = (1 << 3),
 };
 ENUM_OPERATORS(eWM_JobFlag);
 
 /**
  * Identifying jobs by owner alone is unreliable, this isn't saved, order can change.
  */
-enum eWM_JobType {
+enum eWM_JobType : uint8_t {
   /** Not a real type, use for querying any type. */
   WM_JOB_TYPE_ANY = 0,
 
@@ -1937,10 +2024,12 @@ enum eWM_JobType {
   WM_JOB_TYPE_OBJECT_BAKE,
   WM_JOB_TYPE_FILESEL_READDIR,
   WM_JOB_TYPE_ASSET_LIBRARY_LOAD,
-  /** For the global asset list storage (#ED_asset_list.hh). Use a different job type from
+  /**
+   * For the global asset list storage (#ED_asset_list.hh). Use a different job type from
    * #WM_JOB_TYPE_ASSET_LIBRARY_LOAD (used by the asset browser) so the global storage loading can
    * happen independently of the asset browser loading. They would block each other if the type was
-   * the same. */
+   * the same.
+   */
   WM_JOB_TYPE_ASSET_LIBRARY_GLOBAL_LISTING_LOAD,
   WM_JOB_TYPE_CLIP_BUILD_PROXY,
   WM_JOB_TYPE_CLIP_TRACK_MARKERS,
@@ -1989,7 +2078,7 @@ wmJob *WM_jobs_get(wmWindowManager *wm,
 /**
  * Returns true if job runs, for UI (progress) indicators.
  */
-bool WM_jobs_test(const wmWindowManager *wm, const void *owner, int job_type);
+bool WM_jobs_progress_test(const wmWindowManager *wm, const void *owner, int job_type);
 float WM_jobs_progress(const wmWindowManager *wm, const void *owner);
 const char *WM_jobs_name(const wmWindowManager *wm, const void *owner);
 /**
@@ -2075,8 +2164,15 @@ void WM_jobs_kill_type(wmWindowManager *wm, const void *owner, int job_type);
  */
 void WM_jobs_kill_all_from_owner(wmWindowManager *wm, const void *owner) ATTR_NONNULL();
 
-bool WM_jobs_has_running(const wmWindowManager *wm);
-bool WM_jobs_has_running_type(const wmWindowManager *wm, int job_type);
+/**
+ * Checks if the given window manager has any running or suspended jobs of the given type and
+ * owner. If the given owner is nullptr, any owner can be matched. Additionally, jobs with a flag
+ * in the given exclude_flags will be ignored.
+ */
+bool WM_jobs_has_running(const wmWindowManager *window_manager,
+                         const void *owner,
+                         const eWM_JobType type,
+                         const eWM_JobFlag exclude_flags = {});
 
 void WM_job_main_thread_lock_acquire(wmJob *wm_job);
 void WM_job_main_thread_lock_release(wmJob *wm_job);
@@ -2313,7 +2409,8 @@ double WM_tooltip_time_closed();
 
 /* `wm_utils.cc` */
 
-wmGenericCallback *WM_generic_callback_steal(wmGenericCallback *callback);
+[[nodiscard]] wmGenericCallback *WM_generic_callback_steal(wmGenericCallback *callback)
+    ATTR_MALLOC;
 void WM_generic_callback_free(wmGenericCallback *callback);
 
 void WM_generic_user_data_free(wmGenericUserData *wm_userdata);
@@ -2339,6 +2436,10 @@ bool WM_xr_session_exists(const wmXrData *xr);
  * Check if the session is running, according to the OpenXR definition.
  */
 bool WM_xr_session_is_ready(const wmXrData *xr);
+/**
+ * Get the OpenXR runtime name of a running session.
+ */
+void WM_xr_session_runtime_name_get(const wmXrData *xr, char *r_runtime_name);
 
 wmXrSessionState *WM_xr_session_state_handle_get(const wmXrData *xr);
 wmXrViewfinderState *WM_xr_session_state_viewfinder_handle_get(const wmXrData *xr);
@@ -2451,9 +2552,9 @@ bool WM_xr_action_binding_create(wmXrData *xr,
                                  const char *profile_path,
                                  const ListBaseT<XrUserPath> *user_paths,
                                  const ListBaseT<XrComponentPath> *component_paths,
-                                 const float *float_thresholds,
-                                 const eXrAxisFlag *axis_flags,
-                                 const wmXrPose *poses);
+                                 const float float_threshold,
+                                 const eXrAxisFlag axis_flag,
+                                 const wmXrPose pose);
 void WM_xr_action_binding_destroy(wmXrData *xr,
                                   const char *action_set_name,
                                   const char *action_name,

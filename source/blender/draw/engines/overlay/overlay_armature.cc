@@ -406,9 +406,9 @@ static void drw_shgroup_bone_custom_solid_mesh(const Armatures::DrawContext *ctx
    * to assure batch cache is valid. */
   DRW_mesh_batch_cache_validate(mesh);
 
-  gpu::Batch *surf = DRW_mesh_batch_cache_get_surface(mesh);
-  gpu::Batch *edges = DRW_mesh_batch_cache_get_edge_detection(mesh, nullptr);
-  gpu::Batch *loose_edges = DRW_mesh_batch_cache_get_loose_edges(mesh);
+  draw::Batch *surf = DRW_mesh_batch_cache_get_surface(mesh);
+  draw::Batch *edges = DRW_mesh_batch_cache_get_edge_detection(mesh, nullptr);
+  draw::Batch *loose_edges = DRW_mesh_batch_cache_get_loose_edges(mesh);
   draw::overlay::BoneInstanceData inst_data;
 
   if (surf || edges || loose_edges) {
@@ -451,7 +451,7 @@ static void drw_shgroup_bone_custom_mesh_wire(const Armatures::DrawContext *ctx,
    * to assure batch cache is valid. */
   DRW_mesh_batch_cache_validate(mesh);
 
-  gpu::Batch *geom = DRW_mesh_batch_cache_get_all_edges(mesh);
+  draw::Batch *geom = DRW_mesh_batch_cache_get_all_edges(mesh);
   if (geom) {
     draw::overlay::BoneInstanceData inst_data;
     inst_data.mat44 = ctx->ob->object_to_world() * float4x4(bone_mat);
@@ -480,7 +480,7 @@ static void drw_shgroup_custom_bone_curve(const Armatures::DrawContext *ctx,
 
   /* This only handles curves without any surface. The other curve types should have been converted
    * to meshes and rendered in the mesh drawing function. */
-  gpu::Batch *loose_edges = nullptr;
+  draw::Batch *loose_edges = nullptr;
   if (custom->type == OB_FONT) {
     loose_edges = DRW_cache_text_edge_wire_get(custom);
   }
@@ -574,7 +574,7 @@ static void drw_shgroup_bone_custom_empty(const Armatures::DrawContext *ctx,
 {
   using namespace blender::draw;
 
-  gpu::Batch *geom = nullptr;
+  draw::Batch *geom = nullptr;
   switch (custom->empty_drawtype) {
     case OB_PLAINAXES:
       geom = ctx->res->shapes.plain_axes.get();
@@ -1817,9 +1817,9 @@ static void pchan_draw_ik_lines(const Armatures::DrawContext *ctx,
         /* Find the chain's root */
         while (parchan->parent) {
           segcount++;
-          /* FIXME: revise the breaking conditions */
-          if (segcount == data->chainlen || segcount > 255) {
-            break; /* 255 is weak */
+
+          if (segcount == data->chainlen) {
+            break;
           }
           parchan = parchan->parent;
         }
@@ -1957,7 +1957,7 @@ void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
 
   const eArmature_Drawtype arm_drawtype = eArmature_Drawtype(arm.drawtype);
 
-  for (eBone = static_cast<EditBone *>(arm.edbo->first),
+  for (eBone = arm.edbo->first(),
       /* Note: Selection Next handles the object id merging later. */
        index = ctx->bone_buf ? 0x0 : ob_orig->runtime->select_id;
        eBone;
@@ -2085,7 +2085,7 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
 
   const eArmature_Drawtype arm_drawtype = eArmature_Drawtype(arm.drawtype);
 
-  for (bPoseChannel *pchan = static_cast<bPoseChannel *>(ob->pose->chanbase.first); pchan;
+  for (bPoseChannel *pchan = ob->pose->chanbase.first(); pchan;
        pchan = pchan->next, index += 0x10000)
   {
     if (!animrig::bone_is_visible(&arm, {pchan, pchan->bone_get(*ob)})) {
@@ -2093,7 +2093,7 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
     }
 
     Bone *bone = pchan->bone_get(arm);
-    const bool draw_dofs = !is_pose_select && ctx->show_relations &&
+    const bool draw_dofs = !is_pose_select && ctx->do_relations &&
                            (ctx->draw_mode == ARM_DRAW_MODE_POSE) &&
                            (pchan->flag & POSE_SELECTED) &&
                            ((ob->base_flag & BASE_FROM_DUPLI) == 0) &&

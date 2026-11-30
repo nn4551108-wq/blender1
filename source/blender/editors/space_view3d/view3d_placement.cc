@@ -64,6 +64,7 @@ enum ePlace_PrimType {
   PLACE_PRIMITIVE_TYPE_CONE = 3,
   PLACE_PRIMITIVE_TYPE_SPHERE_UV = 4,
   PLACE_PRIMITIVE_TYPE_SPHERE_ICO = 5,
+  PLACE_PRIMITIVE_TYPE_SPHERE_QUAD = 6,
 };
 
 enum ePlace_Origin {
@@ -613,7 +614,8 @@ static void draw_primitive_view_impl(const bContext *C,
   }
   else if (ELEM(ipd->primitive_type,
                 PLACE_PRIMITIVE_TYPE_SPHERE_UV,
-                PLACE_PRIMITIVE_TYPE_SPHERE_ICO))
+                PLACE_PRIMITIVE_TYPE_SPHERE_ICO,
+                PLACE_PRIMITIVE_TYPE_SPHERE_QUAD))
   {
     /* See bound-box diagram for reference. */
 
@@ -721,12 +723,12 @@ static void view3d_interactive_add_begin(bContext *C, wmOperator *op, const wmEv
   const int plane_axis = tool_settings->plane_axis;
 
   const enum ePlace_Origin plane_origin[2] = {
-      ePlace_Origin(RNA_enum_get(op->ptr, "plane_origin_base")),
-      ePlace_Origin(RNA_enum_get(op->ptr, "plane_origin_depth")),
+      RNA_enum_get<ePlace_Origin>(op->ptr, "plane_origin_base"),
+      RNA_enum_get<ePlace_Origin>(op->ptr, "plane_origin_depth"),
   };
   const enum ePlace_Aspect plane_aspect[2] = {
-      ePlace_Aspect(RNA_enum_get(op->ptr, "plane_aspect_base")),
-      ePlace_Aspect(RNA_enum_get(op->ptr, "plane_aspect_depth")),
+      RNA_enum_get<ePlace_Aspect>(op->ptr, "plane_aspect_base"),
+      RNA_enum_get<ePlace_Aspect>(op->ptr, "plane_aspect_depth"),
   };
 
   InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(op->customdata);
@@ -853,7 +855,7 @@ static void view3d_interactive_add_begin(bContext *C, wmOperator *op, const wmEv
   {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "primitive_type");
     if (RNA_property_is_set(op->ptr, prop)) {
-      ipd->primitive_type = ePlace_PrimType(RNA_property_enum_get(op->ptr, prop));
+      ipd->primitive_type = RNA_property_enum_get<ePlace_PrimType>(op->ptr, prop);
       ipd->use_tool = false;
     }
     else {
@@ -875,6 +877,9 @@ static void view3d_interactive_add_begin(bContext *C, wmOperator *op, const wmEv
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_ico_sphere_add")) {
         ipd->primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_ICO;
+      }
+      else if (tref && STREQ(tref->idname, "builtin.primitive_quad_sphere_add")) {
+        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_QUAD;
       }
       else {
         /* If the user runs this as an operator they should set the 'primitive_type',
@@ -1173,7 +1178,9 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_ICO) {
           ot = WM_operatortype_find("MESH_OT_primitive_ico_sphere_add", false);
         }
-
+        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_QUAD) {
+          ot = WM_operatortype_find("MESH_OT_primitive_quad_sphere_add", false);
+        }
         if (ot != nullptr) {
           PointerRNA op_props = WM_operator_properties_create_ptr(ot);
 
@@ -1197,7 +1204,8 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
           if (ELEM(ipd->primitive_type,
                    PLACE_PRIMITIVE_TYPE_CYLINDER,
                    PLACE_PRIMITIVE_TYPE_SPHERE_UV,
-                   PLACE_PRIMITIVE_TYPE_SPHERE_ICO))
+                   PLACE_PRIMITIVE_TYPE_SPHERE_ICO,
+                   PLACE_PRIMITIVE_TYPE_SPHERE_QUAD))
           {
             RNA_float_set(&op_props, "radius", 1.0f);
           }
@@ -1343,6 +1351,7 @@ void VIEW3D_OT_interactive_add(wmOperatorType *ot)
       {PLACE_PRIMITIVE_TYPE_CONE, "CONE", 0, "Cone", ""},
       {PLACE_PRIMITIVE_TYPE_SPHERE_UV, "SPHERE_UV", 0, "UV Sphere", ""},
       {PLACE_PRIMITIVE_TYPE_SPHERE_ICO, "SPHERE_ICO", 0, "ICO Sphere", ""},
+      {PLACE_PRIMITIVE_TYPE_SPHERE_QUAD, "SPHERE_QUAD", 0, "Quad Sphere", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
 

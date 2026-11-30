@@ -185,6 +185,10 @@ class ShaderNode : public Node {
   {
     return false;
   }
+  virtual bool has_dispersion()
+  {
+    return false;
+  }
   virtual bool has_bump()
   {
     return false;
@@ -248,7 +252,7 @@ class ShaderNode : public Node {
    * so it's possible to disable huge nodes inside of the required
    * nodes group.
    */
-  virtual uint get_feature()
+  virtual uint64_t get_feature()
   {
     return bump == SHADER_BUMP_NONE ? 0 : KERNEL_FEATURE_NODE_BUMP;
   }
@@ -338,6 +342,9 @@ class ShaderGraph : public NodeOwner {
   size_t num_node_ids;
   bool finalized;
   bool simplified;
+  /* If shader nodes has volume node created from a surface BSDF, and the surface output is already
+   * connected to the volume input. */
+  bool interior_medium_connected;
   string displacement_hash;
 
   ShaderGraph();
@@ -356,10 +363,11 @@ class ShaderGraph : public NodeOwner {
   void compute_displacement_hash();
   void simplify(Scene *scene);
   void finalize(Scene *scene, bool do_bump = false, bool bump_in_object_space = false);
+  bool has_volume_connected();
 
   int get_num_closures();
 
-  void dump_graph(const char *filename);
+  void dump_graph(const char *filename, const bool verbose = false);
 
   /* Create node from class and add it to the shader graph. */
   template<typename T, typename... Args> T *create_node(Args &&...args)

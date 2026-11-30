@@ -12,6 +12,7 @@
 #include "BLI_compiler_attrs.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_mutex.hh"
+#include "BLI_span.hh"
 #include "BLI_string_ref.hh"
 
 #include "IMB_imbuf_enums.h"
@@ -31,6 +32,7 @@ class ColorSpace;
 using ColorSpace = ocio::ColorSpace;
 
 struct rcti;
+struct ColorManagedColorspaceSettings;
 struct Depsgraph;
 struct ID;
 struct ImBuf;
@@ -95,10 +97,7 @@ void BKE_image_free_buffers_ex(Image *image, bool do_lock);
  */
 void BKE_image_free_data(Image *image);
 
-typedef void(StampCallback)(void *data,
-                            const char *propname,
-                            char *propvalue,
-                            int propvalue_maxncpy);
+typedef void(StampCallback)(void *data, const char *propname, MutableCStr propvalue);
 
 void BKE_render_result_stamp_info(Scene *scene,
                                   Object *camera,
@@ -156,12 +155,12 @@ MovieReader *openanim(const char *filepath,
                       ImBufFlags ibuf_flags,
                       int streamindex,
                       bool keep_original_colorspace,
-                      char colorspace[IMA_MAX_SPACE]);
+                      ColorManagedColorspaceSettings *colorspace_settings);
 MovieReader *openanim_noload(const char *filepath,
                              ImBufFlags flags,
                              int streamindex,
                              bool keep_original_colorspace,
-                             char colorspace[IMA_MAX_SPACE]);
+                             ColorManagedColorspaceSettings *colorspace_settings);
 
 /* ********************************** NEW IMAGE API *********************** */
 
@@ -203,11 +202,14 @@ ImBuf *BKE_image_acquire_ibuf(Image *ima, ImageUser *iuser, void **r_lock);
  *
  * If #r_load_failed is provided, it is set to true when the image is known to have failed
  * loading when the #ImBuf is null, as opposed to not having been loaded yet.
+ *
+ * If #cached_only is true, image buffers are not loaded from files.
  */
 ImBuf *BKE_image_acquire_ibuf_gpu(Image *ima,
                                   ImageUser *iuser,
                                   void **r_lock,
-                                  bool *r_load_failed = nullptr);
+                                  bool *r_load_failed = nullptr,
+                                  bool cached_only = false);
 
 /**
  * Return image buffer for given image, user, pass, and view.
@@ -249,28 +251,41 @@ void BKE_image_alpha_mode_from_extension(Image *image);
 /**
  * Returns a new image or NULL if it can't load.
  *
+ * \param check_open: Whether to check if the file can be opened. If false, the function will
+ * not attempt to open the file specified by the filepath.
+ *
  * \note: The `_in_lib` version allows to add a new image in a given library. It also affects the
  * root path used for relative filepaths. See also #BKE_id_new and #BKE_id_new_in_lib
  * documentation for more details.
  */
-Image *BKE_image_load(Main *bmain, const char *filepath);
+Image *BKE_image_load(Main *bmain, const char *filepath, bool check_open = true);
 Image *BKE_image_load_in_lib(Main *bmain,
                              std::optional<Library *> owner_library,
-                             const char *filepath);
+                             const char *filepath,
+                             bool check_open = true);
 /**
  * Returns existing Image when filename/type is same.
  *
  * Checks if image was already loaded, then returns same image otherwise creates new
  * (does not load ibuf itself).
  *
+ * \param check_open: Whether to check if the file can be opened. If false, the function will
+ * not attempt to open the file specified by the filepath.
+ * \param r_exists: Optional output parameter that will be set to true if an image data-block
+ * already exists for this filepath.
+ *
  * \note: The `_in_lib` version allows to find an existing (or add a new) image in a given library.
  * It also affects the root path used for relative filepaths. See also #BKE_id_new and
  * #BKE_id_new_in_lib documentation for more details.
  */
-Image *BKE_image_load_exists(Main *bmain, const char *filepath, bool *r_exists = nullptr);
+Image *BKE_image_load_exists(Main *bmain,
+                             const char *filepath,
+                             bool check_open = true,
+                             bool *r_exists = nullptr);
 Image *BKE_image_load_exists_in_lib(Main *bmain,
                                     std::optional<Library *> owner_library,
                                     const char *filepath,
+                                    bool check_open = true,
                                     bool *r_exists = nullptr);
 
 /**
@@ -458,13 +473,15 @@ bool BKE_image_scale(Image *image, int width, int height, ImageUser *iuser);
 bool BKE_image_has_alpha(Image *image);
 
 /**
+ * Check if image float buffers are initialized.
+ */
+bool BKE_image_is_float(Image *image);
+
+/**
  * Get tile index for tiled images.
  * \return The string length.
  */
-int BKE_image_get_tile_label(const Image *ima,
-                             const ImageTile *tile,
-                             char *label,
-                             int label_maxncpy);
+int BKE_image_get_tile_label(const Image *ima, const ImageTile *tile, MutableCStr label);
 
 /**
  * Checks whether the given filepath refers to a UDIM tiled texture.
@@ -500,8 +517,8 @@ bool BKE_image_is_filename_tokenized(char *filepath);
  * Ensures that `filename` contains a UDIM token if we find a supported format pattern.
  * \note This must only be the name component (without slashes).
  */
-void BKE_image_ensure_tile_token(char *filepath, size_t filepath_maxncpy);
-void BKE_image_ensure_tile_token_filename_only(char *filename, size_t filename_maxncpy);
+void BKE_image_ensure_tile_token(MutableCStr filepath);
+void BKE_image_ensure_tile_token_filename_only(MutableCStr filename);
 
 /**
  * When provided with an absolute virtual `filepath`, check to see if at least
@@ -516,7 +533,8 @@ bool BKE_image_tile_filepath_exists(const char *filepath);
  * The returned pattern is typically passed to either #BKE_image_get_tile_number_from_filepath or
  * #BKE_image_set_filepath_from_tile_number.
  */
-char *BKE_image_get_tile_strformat(const char *filepath, eUDIM_TILE_FORMAT *r_tile_format);
+[[nodiscard]] char *BKE_image_get_tile_strformat(const char *filepath,
+                                                 eUDIM_TILE_FORMAT *r_tile_format) ATTR_MALLOC;
 bool BKE_image_get_tile_number_from_filepath(const char *filepath,
                                              const char *pattern,
                                              eUDIM_TILE_FORMAT tile_format,
@@ -566,8 +584,12 @@ void BKE_image_buf_fill_checker_color(unsigned char *rect,
 
 /* Cycles hookup */
 
-unsigned char *BKE_image_get_pixels_for_frame(Image *image, int frame, int tile);
-float *BKE_image_get_float_pixels_for_frame(Image *image, int frame, int tile);
+[[nodiscard]] unsigned char *BKE_image_get_pixels_for_frame(Image *image,
+                                                            int frame,
+                                                            int tile) ATTR_MALLOC;
+[[nodiscard]] float *BKE_image_get_float_pixels_for_frame(Image *image,
+                                                          int frame,
+                                                          int tile) ATTR_MALLOC;
 
 /* Image modifications */
 
@@ -583,6 +605,10 @@ int BKE_image_sequence_guess_offset(Image *image);
 bool BKE_image_has_anim(Image *image);
 bool BKE_image_has_packedfile(const Image *image);
 bool BKE_image_has_filepath(const Image *ima);
+/**
+ * Checks if the image is loaded from a file, on disk or packed.
+ */
+bool BKE_image_source_is_file(const Image *ima);
 /**
  * Checks the image buffer changes with time (not keyframed values).
  */

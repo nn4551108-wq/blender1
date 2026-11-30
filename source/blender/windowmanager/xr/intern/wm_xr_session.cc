@@ -21,6 +21,7 @@
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_time.hh"
 
 #include "DEG_depsgraph.hh"
@@ -64,7 +65,7 @@ static CLG_LogRef LOG = {"wm.xr"};
 static void wm_xr_session_create_cb()
 {
   Main *bmain = G_MAIN;
-  wmWindowManager *wm = static_cast<wmWindowManager *>(bmain->wm.first);
+  wmWindowManager *wm = bmain->wm.first();
   wmXrData *xr_data = &wm->xr;
   wmXrSessionState *state = &xr_data->runtime->session_state;
   XrSessionSettings *settings = &xr_data->session_settings;
@@ -193,6 +194,16 @@ bool WM_xr_session_is_ready(const wmXrData *xr)
   return WM_xr_session_exists(xr) && GHOST_XrSessionIsRunning(xr->runtime->ghost_context);
 }
 
+void WM_xr_session_runtime_name_get(const wmXrData *xr, char *r_runtime_name)
+{
+  if (!WM_xr_session_exists(xr)) {
+    r_runtime_name[0] = '\0';
+    return;
+  }
+
+  GHOST_XrSessionGetRuntimeName(xr->runtime->ghost_context, r_runtime_name);
+}
+
 static void wm_xr_session_base_pose_calc(const Scene *scene,
                                          const XrSessionSettings *settings,
                                          GHOST_XrPose *r_base_pose,
@@ -253,7 +264,7 @@ wmWindow *wm_xr_session_root_window_or_fallback_get(const wmWindowManager *wm,
     return xr_win;
   }
   /* Otherwise, fall back. */
-  return static_cast<wmWindow *>(wm->windows.first);
+  return wm->windows.first();
 }
 
 enum wmXrSessionStateEvent {
@@ -418,7 +429,8 @@ void wm_xr_session_state_update(const XrSessionSettings *settings,
 
   /* Apply base pose and navigation. */
   wm_xr_pose_scale_to_mat(&draw_data->base_pose, draw_data->base_scale, base_mat);
-  wm_xr_pose_scale_to_mat(&state->nav_pose_last_actions_sync, state->viewer_scale, nav_mat);
+  wm_xr_pose_scale_to_mat(
+      &state->nav_pose_last_actions_sync, state->viewer_scale_last_actions_sync, nav_mat);
   mul_m4_m4m4(state->viewer_mat_base, base_mat, viewer_mat);
   mul_m4_m4m4(viewer_mat, nav_mat, state->viewer_mat_base);
 
@@ -471,6 +483,12 @@ bContext *WM_xr_session_context_ensure(wmXrData *xr, const wmWindowManager *wm)
   /* XR session root window. Also sets the context scene. */
   wmWindow *xr_win = wm_xr_session_root_window_or_fallback_get(wm, xr->runtime);
   CTX_wm_window_set(xr->runtime->b_context, xr_win);
+
+  /* `Main` may have been replaced while the session is running (global undo),
+   * in which case only the calling context is updated and this XR context is left dangling.
+   *
+   * This is the inverse of the main-context sync in #wm_event_handle_xrevent(). */
+  CTX_data_main_set(xr->runtime->b_context, G_MAIN);
 
   /* Unique offscreen XR area. */
   CTX_wm_area_set(xr->runtime->b_context, xr->runtime->offscreen_area);
@@ -1441,11 +1459,11 @@ static wmXrActionData *wm_xr_session_event_create(const char *action_set_name,
                                                   bool bimanual)
 {
   wmXrActionData *data = MEM_new_zeroed<wmXrActionData>(__func__);
-  STRNCPY(data->action_set, action_set_name);
-  STRNCPY(data->action, action->name);
-  STRNCPY(data->user_path, action->subaction_paths[subaction_idx]);
+  STRNCPY_UTF8(data->action_set, action_set_name);
+  STRNCPY_UTF8(data->action, action->name);
+  STRNCPY_UTF8(data->user_path, action->subaction_paths[subaction_idx]);
   if (bimanual) {
-    STRNCPY(data->user_path_other, action->subaction_paths[subaction_idx_other]);
+    STRNCPY_UTF8(data->user_path_other, action->subaction_paths[subaction_idx_other]);
   }
   data->type = action->type;
 
@@ -1640,7 +1658,7 @@ void wm_xr_session_actions_update(wmWindowManager *wm)
     bContext *xr_context = WM_xr_session_context_ensure(xr, wm);
     ScrArea *xr_offscreen_area = CTX_wm_area(xr_context);
 
-    View3D *v3d = static_cast<View3D *>(xr_offscreen_area->spacedata.first);
+    View3D *v3d = static_cast<View3D *>(xr_offscreen_area->spacedata.first_);
     v3d->object_type_exclude_viewport = settings->object_type_exclude_viewport;
     v3d->object_type_exclude_select = settings->object_type_exclude_select;
 
@@ -1667,7 +1685,7 @@ void wm_xr_session_controller_data_populate(const wmXrAction *grip_action,
     wmXrController *controller = MEM_new_zeroed<wmXrController>(__func__);
 
     BLI_assert(STREQ(grip_action->subaction_paths[i], aim_action->subaction_paths[i]));
-    STRNCPY(controller->subaction_path, grip_action->subaction_paths[i]);
+    STRNCPY_UTF8(controller->subaction_path, grip_action->subaction_paths[i]);
 
     BLI_addtail(controllers, controller);
   }

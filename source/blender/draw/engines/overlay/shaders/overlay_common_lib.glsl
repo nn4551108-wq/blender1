@@ -5,8 +5,8 @@
 #pragma once
 
 #include "draw_view_lib.glsl"
-#include "gpu_shader_math_base_lib.glsl"
-#include "gpu_shader_math_constants_lib.glsl"
+#include "gpu_shader_math_base.bsl.hh"
+#include "gpu_shader_math_constants.bsl.hh"
 
 /* Wire Color Types, matching eV3DShadingColorType. */
 #define V3D_SHADING_SINGLE_COLOR 2
@@ -39,7 +39,7 @@ float4 pack_line_data(float2 frag_co, float2 edge_start, float2 edge_pos)
   if (len > 0.0f) {
     edge /= len;
 
-    /* Get perpendicular in direction of upper hemicircle. */
+    /* Get perpendicular in direction of upper semicircle. */
     float2 perp = float2(-edge.y, edge.x);
     if (perp.y < 0.0) {
       perp = -perp;
@@ -102,6 +102,7 @@ float get_homogenous_z_offset(float4x4 winmat, float vs_z, float hs_w, float vs_
   }
 }
 
+#if defined(DRAW_VIEW_CREATE_INFO)
 float mul_project_m4_v3_zfac(float pixel_fac, float3 co)
 {
   float3 vP = drw_point_world_to_view(co).xyz;
@@ -109,3 +110,4 @@ float mul_project_m4_v3_zfac(float pixel_fac, float3 co)
   return pixel_fac *
          (winmat[0][3] * vP.x + winmat[1][3] * vP.y + winmat[2][3] * vP.z + winmat[3][3]);
 }
+#endif

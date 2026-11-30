@@ -9,6 +9,7 @@ set(INC
   ../compositor/algorithms
   ../compositor/cached_resources
   ../compositor/derived_resources
+  ../functions
   ../editors/include
   ../animrig
   ../makesrna
@@ -37,6 +38,7 @@ set(SRC
   SEQ_relations.hh
   SEQ_render.hh
   SEQ_retiming.hh
+  SEQ_scene_strip.hh
   SEQ_select.hh
   SEQ_sequencer.hh
   SEQ_sound.hh
@@ -52,6 +54,8 @@ set(SRC
   intern/cache/final_image_cache.hh
   intern/cache/intra_frame_cache.cc
   intern/cache/intra_frame_cache.hh
+  intern/cache/movie_reader_cache.cc
+  intern/cache/movie_reader_cache.hh
   intern/cache/preview_cache.cc
   intern/cache/source_image_cache.cc
   intern/cache/source_image_cache.hh
@@ -98,6 +102,7 @@ set(SRC
   intern/proxy_job.cc
   intern/render.cc
   intern/render.hh
+  intern/scene_strip.cc
   intern/sequencer.cc
   intern/sequencer.hh
   intern/sound.cc
@@ -128,7 +133,6 @@ set(LIB
   PRIVATE bf::gpu
   PRIVATE bf::imbuf
   PRIVATE bf::imbuf::movie
-  PRIVATE bf::intern::atomic
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc
   PRIVATE bf::intern::profile

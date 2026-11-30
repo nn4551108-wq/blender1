@@ -31,8 +31,11 @@ namespace blender {
 
 static void textview_font_begin(const int font_id, const int line_height)
 {
-  /* Font size in relation to line height. */
-  BLF_size(font_id, 0.8f * line_height);
+  /* Font size in relation to line height.
+   * Use whole numbers to avoid loading fractional sizes into memory,
+   * when the input font size isn't fractional. */
+  const int line_height_px = 0.8f * line_height;
+  BLF_size(font_id, line_height_px);
 }
 
 struct TextViewDrawState {
@@ -95,11 +98,7 @@ static void textview_draw_sel(const char *str,
   }
 }
 
-/**
- * \warning Allocated memory for 'r_offsets' must be freed by caller.
- * \return The length in bytes.
- */
-static int textview_wrap_offsets(
+int textview_wrap_offsets(
     const char *str, const int str_len, const int width, int *r_lines, int **r_offsets)
 {
   int i, end; /* Offset as unicode code-point. */

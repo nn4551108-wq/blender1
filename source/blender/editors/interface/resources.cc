@@ -64,13 +64,6 @@ void resources_free()
 
 /** \} */
 
-void style_init_default()
-{
-  U.uistyles.free_no_destruct();
-  /* gets automatically re-allocated */
-  style_init();
-}
-
 namespace theme {
 
 /* -------------------------------------------------------------------- */
@@ -673,9 +666,6 @@ const uchar *get_color_ptr(const bTheme *btheme, int spacetype, int colorid)
         case TH_NODE_DISTORT:
           cp = ts->syntaxd;
           break;
-        case TH_NODE_CURVING:
-          cp = &ts->noodle_curving;
-          break;
         case TH_NODE_GRID_LEVELS:
           cp = &ts->grid_levels;
           break;
@@ -1122,19 +1112,19 @@ void theme_set(int spacetype, int regionid)
 {
   if (spacetype) {
     /* later on, a local theme can be found too */
-    g_theme_state.theme = static_cast<bTheme *>(U.themes.first);
+    g_theme_state.theme = U.themes.first();
     g_theme_state.spacetype = spacetype;
     g_theme_state.regionid = regionid;
   }
   else if (regionid) {
     /* popups */
-    g_theme_state.theme = static_cast<bTheme *>(U.themes.first);
+    g_theme_state.theme = U.themes.first();
     g_theme_state.spacetype = SPACE_PROPERTIES;
     g_theme_state.regionid = regionid;
   }
   else {
     /* for safety, when theme was deleted */
-    g_theme_state.theme = static_cast<bTheme *>(U.themes.first);
+    g_theme_state.theme = U.themes.first();
     g_theme_state.spacetype = SPACE_VIEW3D;
     g_theme_state.regionid = RGN_TYPE_WINDOW;
   }
@@ -1142,7 +1132,7 @@ void theme_set(int spacetype, int regionid)
 
 const bTheme *theme_get()
 {
-  return static_cast<bTheme *>(U.themes.first);
+  return U.themes.first();
 }
 
 void theme_store(bThemeState *theme_state)
@@ -1171,6 +1161,17 @@ void get_color_shade_alpha_4ubv(int colorid, int coloffset, int alphaoffset, uch
   col[1] = g;
   col[2] = b;
   col[3] = a;
+}
+
+void color_blend_3ubv_3ubv(unsigned char col[3], const unsigned char col_state[3], float fac)
+{
+  CLAMP(fac, 0.0f, 1.0f);
+
+  if (fac != 0.0f) {
+    col[0] = int((1.0f - fac) * col[0] + fac * col_state[0]);
+    col[1] = int((1.0f - fac) * col[1] + fac * col_state[1]);
+    col[2] = int((1.0f - fac) * col[2] + fac * col_state[2]);
+  }
 }
 
 void get_color_blend_3ubv(int colorid1, int colorid2, float fac, uchar col[3])

@@ -74,6 +74,14 @@ endfunction()
 
 if(WITH_UI_TESTS)
   set(_blender_headless_env_vars "BLENDER_BIN=${TEST_BLENDER_EXE}")
+  if(UNIX AND NOT APPLE)
+    if(WITH_GHOST_DBUS)
+      # Don't use the desktop session bus, system preferences shouldn't influence test behavior.
+      list(APPEND _blender_headless_env_vars
+        "DBUS_SESSION_BUS_ADDRESS=/dev/null"
+      )
+    endif()
+  endif()
   if(WITH_UI_TESTS_HEADLESS)
 
     # Currently only WAYLAND is supported, support for others may be added later.
@@ -250,6 +258,21 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_disk_file_hash_service_test.py
 )
 
+# Blender is launched by the script so each test controls the command-line arguments & preferences
+# `add_blender_test` hard-codes these arguments which isn't compatible with the tests,
+# see `TEST_BLENDER_EXE_PARAMS`.
+add_python_test(
+  script_blend_autoexec_cli
+  ${CMAKE_CURRENT_LIST_DIR}/bl_blend_autoexec_cli.py
+  --blender "${TEST_BLENDER_EXE}"
+)
+
+# OpenColorIO config of projects found when opening blend files.
+add_blender_test(
+  script_ocio_config
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_ocio_config_tests.py
+)
+
 # test running operators doesn't segfault under various conditions
 if(WITH_TESTS_EXPERIMENTAL)
   add_blender_test(
@@ -329,6 +352,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_idprop_struct
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_idprop_struct.py
+)
+
+add_blender_test(
   script_pyapi_prop
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_prop.py
 )
@@ -373,34 +401,39 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_annotations.py
 )
 
-add_blender_test(
-  script_pyapi_blf_buffer
-  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
-  --
-  --mode=BUFFER
-)
-
-# TODO: investigate if this can be supported, as the GPU can be used for rendering.
-# Requires `gpu.init()`, not available for the build-bots for the default environment.
-if(FALSE)
+if(TEST_OPENIMAGEIO_TOOL_EXISTS)
   add_blender_test(
-    script_pyapi_blf_gpu
+    script_pyapi_blf_buffer
     --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
     --
-    --mode=GPU
+    --mode=BUFFER
+    --oiiotool "${OPENIMAGEIO_TOOL}"
+  )
+
+  # TODO: investigate if this can be supported, as the GPU can be used for rendering.
+  # Requires `gpu.init()`, not available for the build-bots for the default environment.
+  if(FALSE)
+    add_blender_test(
+      script_pyapi_blf_gpu
+      --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
+      --
+      --mode=GPU
+      --oiiotool "${OPENIMAGEIO_TOOL}"
+    )
+  endif()
+
+  add_blender_test(
+    script_pyapi_blf_vfont
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
+    --
+    --mode=VFONT
+    --oiiotool "${OPENIMAGEIO_TOOL}"
+    # Use Workbench render instead of simple GPU rasterization.
+    # Most build-bots systems fail with `gpu.init()` otherwise this could be avoided.
+    # Ideally it could be removed eventually as it's slower.
+    --use-vfont-render
   )
 endif()
-
-add_blender_test(
-  script_pyapi_blf_vfont
-  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
-  --
-  --mode=VFONT
-  # Use Workbench render instead of simple GPU rasterization.
-  # Most build-bots systems fail with `gpu.init()` otherwise this could be avoided.
-  # Ideally it could be removed eventually as it's slower.
-  --use-vfont-render
-)
 
 
 # Build RST documentation & PYI stubs (without building the full HTML docs).
@@ -630,6 +663,12 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    modifiers_skin
+    ${TEST_SRC_DIR}/modeling/modifiers/skin_modifier.blend
+    --python ${TEST_PYTHON_DIR}/modeling/modifiers/skin_modifier.py
+  )
+
+  add_blender_test(
     physics_cloth
     ${TEST_SRC_DIR}/physics/cloth_test.blend
     --python ${TEST_PYTHON_DIR}/physics_cloth.py
@@ -737,6 +776,18 @@ add_blender_test(
 add_blender_test(
   bl_animation_bake
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_bake.py
+)
+
+add_blender_test(
+  bl_animation_context_markers
+  --python ${TEST_PYTHON_DIR}/bl_animation_context_markers.py
+)
+
+add_blender_test(
+  bl_animation_copy_paste
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_copy_paste.py
+  --
+  --testdir "${TEST_SRC_DIR}/animation"
 )
 
 add_blender_test(
@@ -911,10 +962,12 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     camera
     colorspace
     bsdf
+    gsplat
     hair
     image_colorspace
     image_data_types
     image_mapping
+    image_mipmap
     image_texture_limit
     integrator
     light
@@ -932,6 +985,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     sss
     texture
     transparency
+    openpbr
   )
 
   set(workbench_tests
@@ -985,7 +1039,16 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     list(APPEND workbench_tests grease_pencil)
   endif()
 
+  set(gpu_render_tests ${render_tests})
+  # Remove cycles specific tests.
+  list(FILTER gpu_render_tests EXCLUDE REGEX light_group|shadow_catcher|denoise|guiding|reports)
+
+  # Add EEVEE specific tests.
+  set(eevee_tests ${gpu_render_tests};lighting_nodes)
+
   list(SORT render_tests)
+  list(SORT gpu_render_tests)
+  list(SORT eevee_tests)
   list(SORT workbench_tests)
 
   # Cycles
@@ -998,7 +1061,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
             "Supported devices are: ${_cycles_all_test_devices}")
       endif()
       string(TOLOWER "${_cycles_device}" _cycles_device_lower)
-      set(_cycles_render_tests bake;bake_raytrace;${render_tests};osl;image_mipmap;updates)
+      set(_cycles_render_tests bake;bake_raytrace;${render_tests};osl;updates)
 
       set(_cycles_osl_test_type none)
       if(WITH_CYCLES_OSL)
@@ -1052,9 +1115,6 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
   endif()
 
   if(WITH_GPU_RENDER_TESTS)
-    list(APPEND gpu_render_tests ${render_tests})
-    list(FILTER gpu_render_tests EXCLUDE REGEX light_group|shadow_catcher|denoise|guiding|reports)
-
     function(add_gpu_render_tests name script render_tests)
       if(WITH_OPENGL_BACKEND)
         foreach(render_test ${render_tests})
@@ -1097,7 +1157,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
       endif()
     endfunction()
 
-    add_gpu_render_tests(eevee "eevee_render_tests.py" "${gpu_render_tests}")
+    add_gpu_render_tests(eevee "eevee_render_tests.py" "${eevee_tests}")
     add_gpu_render_tests(workbench "workbench_render_tests.py" "${workbench_tests}")
     if(WITH_GPU_RENDER_TESTS_HEADED)
       add_gpu_render_tests(overlay "overlay_render_tests.py" "overlay")
@@ -1263,6 +1323,7 @@ if(TEST_SRC_DIR_EXISTS)
     essentials
     foreach_geometry_element_zone
     geometry
+    geometry/delaunay_triangulation
     grease_pencil
     import
     instance
@@ -1280,6 +1341,10 @@ if(TEST_SRC_DIR_EXISTS)
     utilities
     vector
   )
+
+  if(WITH_AUDASPACE AND WITH_FFTW3)
+    list(APPEND geo_node_tests sound)
+  endif()
 
   if(WITH_GMP)
     list(APPEND geo_node_tests mesh/boolean)
@@ -1377,6 +1442,14 @@ if(WITH_USD AND TEST_SRC_DIR_EXISTS)
     --testdir "${TEST_SRC_DIR}/usd"
     --outdir "${TEST_OUT_DIR}/io_usd"
   )
+
+  # The collection IO tests need USD
+  add_blender_test(
+    io_collections
+    --python ${CMAKE_CURRENT_LIST_DIR}/io_collections_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/io_tests/io_collections"
+  )
 endif()
 
 if(TEST_SRC_DIR_EXISTS)
@@ -1446,6 +1519,16 @@ if(WITH_IO_STL AND TEST_SRC_DIR_EXISTS)
     --
     --testdir "${TEST_SRC_DIR}/io_tests/stl"
     --outdir "${TEST_OUT_DIR}/io_stl"
+  )
+endif()
+
+if(WITH_IO_GREASE_PENCIL AND TEST_SRC_DIR_EXISTS)
+  add_blender_test(
+    io_grease_pencil_svg_import
+    --python ${CMAKE_CURRENT_LIST_DIR}/io_grease_pencil_svg_import_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/io_tests/svg"
+    --outdir "${TEST_OUT_DIR}/io_grease_pencil_svg"
   )
 endif()
 
@@ -1667,6 +1750,25 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    bl_texture_paint_mask
+    --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_mask_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/mesh_paint"
+  )
+
+  add_blender_test(
+    bl_texture_paint_undo
+    --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_undo_test.py
+  )
+
+  add_blender_test(
+    bl_grease_pencil_paint_tests
+    --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/grease_pencil_paint_tests.py
+    --
+    --testdir "${TEST_SRC_DIR}/grease_pencil"
+  )
+
+  add_blender_test(
     bl_sculpt_brush_curve_presets
     --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/brush_strength_curves_test.py
     --
@@ -1699,11 +1801,14 @@ if(WITH_UI_TESTS)
   # `"${TEST_PYTHON_EXE}" "${CMAKE_CURRENT_LIST_DIR}/ui_simulate/run.py" --list-tests`
   # list explicitly so changes bisecting/updated are sure to re-run CMake.
   set(_ui_tests
+    test_editor_types.test_open_editor_types
     test_search_in_editors.test_properties_search
     test_search_in_editors.test_outliner_search
     test_search_in_editors.test_dopesheet_search
     test_search_in_editors.test_graph_editor_search
     test_search_in_editors.test_file_browser_search
+    test_operator_poll.test_operator_search_poll_gating
+    test_operator_poll.test_operator_poll_sweep
     test_sculpt.asset_shelf_brush_selection
     test_sculpt.face_set_expand
     test_sculpt.face_set_gestures
@@ -1712,14 +1817,41 @@ if(WITH_UI_TESTS)
     test_sculpt.mask_gestures
     test_sculpt.trim_gestures
     test_sculpt.primitive_tool_add
+    test_brush_stroke.spacing_on_press
+    # Disabled until #163212 lands, this test currently fails.
+    # test_brush_stroke.spacing_on_small_drag
+    test_brush_stroke.anchored
+    test_brush_stroke.dots
+    test_brush_stroke.drag_dot
+    test_brush_stroke.move_onto_mesh
+    test_brush_stroke.line
+    test_brush_stroke.airbrush
+    test_brush_stroke.smooth_stroke
     test_tools.sculpt_mode_toolbar
+    test_mesh_edit_draw.view3d_mesh_edit_draw_modifiers
+    test_edit_mesh_select.view3d_mesh_edit_box_select_vertex_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_occlusion
+    test_edit_mesh_select.view3d_mesh_edit_box_select_extend
+    test_edit_mesh_select.view3d_mesh_edit_box_select_face_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_mixed_mode
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_extend
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_flushes
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_active_element
+    test_transform.view3d_mesh_edit_snap_to_self
+    test_transform.view3d_mesh_edit_snap_to_self_shape_key
+    test_transform.view3d_mesh_edit_snap_skips_hidden
+    test_transform.view3d_mesh_edit_snap_skips_selection
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
     test_undo.text_editor_simple
     test_undo.view3d_edit_mode_multi_window
+    test_undo.view3d_font_edit_mode_object_mix
     test_undo.view3d_font_edit_mode_simple
+    test_undo.view3d_mesh_edit_mode_object_mix
+    test_undo.view3d_mesh_edit_shape_key
     test_undo.view3d_mesh_edit_separate
     test_undo.view3d_mesh_particle_edit_mode_simple
+    test_undo.view3d_multi_mode_undo_history
     test_undo.view3d_multi_mode_multi_window
     test_undo.view3d_multi_mode_select
     test_undo.view3d_particle_edit_undo_from_texture_paint
@@ -1730,7 +1862,6 @@ if(WITH_UI_TESTS)
     test_undo.view3d_sculpt_with_empty_memfile_step
     test_undo.view3d_sculpt_trim
     test_undo.view3d_simple
-    test_undo.view3d_texture_paint_complex
     test_undo.view3d_texture_paint_simple
     test_workspace.sanity_check_general
     test_workspace.sanity_check_2d_animation
@@ -1749,6 +1880,32 @@ if(WITH_UI_TESTS)
     test_render.interactive_rendering_eevee
     test_render.animation_rendering_and_player
     test_bpy_types.unregister_referenced_type
+    test_drag_interactions.view3d_object_drag
+    test_drag_interactions.viewport_navigation_drags
+    test_drag_interactions.node_single_drag
+    test_drag_interactions.node_multiple_drag
+    test_drag_interactions.dopesheet_keyframe_drag
+    test_drag_interactions.graph_editor_drag
+    test_drag_interactions.uv_editor_drag
+    test_drag_interactions.image_editor_pan
+    test_drop_interactions.view3d_drop_world
+    test_drop_interactions.view3d_drop_world_session_uid
+    test_drop_interactions.view3d_drop_world_cancel
+    test_drop_interactions.ui_drop_material_slot
+    test_drop_interactions.scene_drop_scene_asset
+    test_drop_interactions.scene_drop_scene_asset_cancel
+    test_drop_interactions.scene_drop_scene_asset_child_window
+    test_drop_interactions.file_browser_drop_folder
+    test_sequencer.compositor_modifier_mask_with_single_input
+    test_menu_search_and_exec.view3d_add
+    test_menu_search_and_exec.modifier_add
+    test_menu_search_and_exec.sequencer_add
+    test_menu_search_and_exec.sequencer_modifier_add
+    test_menu_search_and_exec.shader_node_add
+    test_menu_search_and_exec.compositor_node_add
+    test_menu_search_and_exec.geometry_node_add
+    test_menu_search_and_exec.node_swap_search
+    test_menu_search_and_exec.grease_pencil_layer_search
     test_pie_menus.test_object_mode_pie_edit
     test_pie_menus.test_snap_pie_cursor_to_world_origin
     test_pie_menus.test_pivot_pie_cursor
@@ -1775,6 +1932,30 @@ if(WITH_UI_TESTS)
     test_pie_menus.test_clip_view_pie_view_all
     test_pie_menus.test_anim_keyframe_insert_pie_location
     test_pie_menus.test_weight_paint_vgroup_lock_pie
+    test_button_input.test_string_buttons_interactions
+    test_tool_activation.view3d
+    test_tool_activation.image_editor
+    test_tool_activation.node_editor
+    test_tool_activation.sequencer
+    test_modifiers_constraints_draw.modifiers_constraints_draw
+    test_preferences_draw_all.test_preferences_draw_all
+    test_info_reports.test_info_report_selection_modes
+    test_info_reports.test_info_report_delete
+    test_info_reports.test_info_report_operator_poll
+    test_object_type_visibility.visibility_by_own_type
+    test_object_type_visibility.selectability_by_instancer_type
+    test_object_type_visibility.pose_bone_select_with_armature_unselectable
+    test_object_type_visibility.edit_mode_element_select_with_type_unselectable
+    test_object_type_visibility.generated_geometry_by_object_type
+    test_object_type_visibility.instanced_light_by_own_type
+    test_object_type_visibility.nested_instances_by_own_type
+    test_blend_autoexec.pref_enabled_drop_blend_file_untrusted
+    test_blend_autoexec.pref_enabled_drop_blend_file_trusted
+    test_blend_autoexec.pref_enabled_open_file_selector_trusted
+    test_blend_autoexec.pref_enabled_open_file_selector_untrusted
+    test_blend_autoexec.pref_disabled_open_file_selector
+    test_blend_autoexec.pref_disabled_drop_blend_file
+    test_blend_autoexec.pref_disabled_drop_blend_file_trusted_source
   )
   foreach(ui_test ${_ui_tests})
     add_blender_test_ui(
@@ -1786,6 +1967,55 @@ if(WITH_UI_TESTS)
     )
   endforeach()
   unset(_ui_tests)
+
+  # The command line overriding the preference can't be set from within a test.
+  set(_ui_tests_enable_autoexec
+    test_blend_autoexec.pref_disabled_drop_blend_file_enable_autoexec
+    test_blend_autoexec.pref_enabled_drop_blend_file_untrusted_enable_autoexec
+    test_blend_autoexec.pref_disabled_drop_blend_file_trusted_source_enable_autoexec
+    test_blend_autoexec.pref_disabled_open_file_selector_enable_autoexec
+    test_blend_autoexec.pref_enabled_open_file_selector_untrusted_enable_autoexec
+    test_blend_autoexec.pref_disabled_drop_blend_file_trusted_source_next_enable_autoexec
+  )
+  foreach(ui_test ${_ui_tests_enable_autoexec})
+    add_blender_test_ui(
+      "${ui_test}"
+      --enable-autoexec
+      --enable-event-simulate
+      --python "${CMAKE_CURRENT_LIST_DIR}/ui_simulate/run_blender_setup.py"
+      --
+      --tests "${ui_test}"
+    )
+  endforeach()
+  unset(_ui_tests_enable_autoexec)
+
+  set(_ui_tests_disable_autoexec
+    test_blend_autoexec.pref_enabled_drop_blend_file_disable_autoexec
+    test_blend_autoexec.pref_enabled_drop_blend_file_trusted_source_disable_autoexec
+    test_blend_autoexec.pref_enabled_drop_blend_file_untrusted_trusted_source_disable_autoexec
+    test_blend_autoexec.pref_enabled_open_file_selector_disable_autoexec
+    test_blend_autoexec.pref_enabled_drop_blend_file_trusted_source_next_disable_autoexec
+  )
+  foreach(ui_test ${_ui_tests_disable_autoexec})
+    add_blender_test_ui(
+      "${ui_test}"
+      --disable-autoexec
+      --enable-event-simulate
+      --python "${CMAKE_CURRENT_LIST_DIR}/ui_simulate/run_blender_setup.py"
+      --
+      --tests "${ui_test}"
+    )
+  endforeach()
+  unset(_ui_tests_disable_autoexec)
+
+  # test_open_editor_types opens many areas, each needing its own GLContext.
+  # The number of available context is limit by driver and not queryable.
+  if(WITH_OPENGL_BACKEND)
+    set_tests_properties(
+      ui_opengl_test_editor_types.test_open_editor_types
+      PROPERTIES DISABLED TRUE
+    )
+  endif()
 endif()
 
 

@@ -9,6 +9,7 @@ set(INC
   ../compositor
   ../compositor/cached_resources
   ../compositor/derived_resources
+  ../functions
   ../draw/intern
   ../gpu/intern
   ../makesrna
@@ -64,7 +65,6 @@ set(LIB
   PRIVATE bf::intern::guardedalloc
   bf_compositor
   bf_imbuf_openexr
-  PRIVATE bf::intern::atomic
   PRIVATE bf::intern::clog
   PRIVATE bf::nodes
   PRIVATE bf::sequencer

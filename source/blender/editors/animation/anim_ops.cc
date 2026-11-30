@@ -31,6 +31,7 @@
 #include "BKE_node.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_context.hh"
 
 #include "BLT_translation.hh"
 
@@ -50,6 +51,7 @@
 #include "ED_anim_transformable.hh"
 #include "ED_keyframes_keylist.hh"
 #include "ED_markers.hh"
+#include "ED_scene.hh"
 #include "ED_screen.hh"
 #include "ED_sequencer.hh"
 #include "ED_space_graph.hh"
@@ -85,6 +87,8 @@ class FrameChangeModalData {
   AnimKeylist *keylist;
   /** Playback state to restore when scrubbing ends. */
   std::optional<PreScrubbingState> pre_scrubbing;
+  /** Frame to restore when scrubbing is cancelled. */
+  float initial_frame = 0.0f;
 
   FrameChangeModalData()
   {
@@ -139,7 +143,7 @@ static bool change_frame_poll(bContext *C)
       }
     }
     if (area->spacetype == SPACE_GRAPH) {
-      const SpaceGraph *sipo = static_cast<const SpaceGraph *>(area->spacedata.first);
+      const SpaceGraph *sipo = area->spacedata.first_as<SpaceGraph>();
       /* Driver Editor's X axis is not time. */
       if (sipo->mode != SIPO_MODE_DRIVERS) {
         return true;
@@ -498,8 +502,7 @@ static float apply_frame_snap(bContext *C, FrameChangeModalData &op_data, const 
   ScrArea *area = CTX_wm_area(C);
 
   Vector<SnapTarget> targets;
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return frame;
   }
@@ -557,8 +560,7 @@ static float apply_frame_snap(bContext *C, FrameChangeModalData &op_data, const 
 /* Set the new frame number */
 static void change_frame_apply(bContext *C, wmOperator *op, const bool always_update)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return;
   }
@@ -589,7 +591,7 @@ static void change_frame_apply(bContext *C, wmOperator *op, const bool always_up
     if (screen->animtimer) {
       wmTimer *wt = screen->animtimer;
       ScreenAnimData *sad = static_cast<ScreenAnimData *>(wt->customdata);
-      BKE_scene_frame_clamp_for_playback(scene, (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0);
+      ED_scene_frame_clamp_for_playback(*C, scene, (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0);
     }
   }
   FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
@@ -620,8 +622,7 @@ static wmOperatorStatus change_frame_exec(bContext *C, wmOperator *op)
 static float frame_from_event(bContext *C, const wmEvent *event)
 {
   ARegion *region = CTX_wm_region(C);
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   float frame;
 
   /* convert from region coordinates to View2D 'tot' space */
@@ -629,7 +630,7 @@ static float frame_from_event(bContext *C, const wmEvent *event)
 
   /* respect preview range restrictions (if only allowed to move around within that range) */
   if ((scene->r.flag & SCER_LOCK_FRAME_SELECTION) || (region->regiontype == RGN_TYPE_SCRUBBING)) {
-    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
     CLAMP(frame, playback_range.start_frame, playback_range.end_frame);
   }
 
@@ -656,8 +657,7 @@ static void change_frame_seq_preview_end(SpaceSeq *sseq)
 
 static bool use_playhead_snapping(bContext *C)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return false;
   }
@@ -665,7 +665,7 @@ static bool use_playhead_snapping(bContext *C)
   ScrArea *area = CTX_wm_area(C);
 
   if (area->spacetype == SPACE_GRAPH) {
-    SpaceGraph *graph_editor = static_cast<SpaceGraph *>(area->spacedata.first);
+    SpaceGraph *graph_editor = area->spacedata.first_as<SpaceGraph>();
     /* Snapping is disabled for driver mode. Need to evaluate if it makes sense there and what form
      * it should take. */
     if (graph_editor->mode == SIPO_MODE_DRIVERS) {
@@ -699,6 +699,15 @@ static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const w
   bScreen *screen = CTX_wm_screen(C);
   FrameChangeModalData *op_data = MEM_new<FrameChangeModalData>(__func__);
   op->customdata = op_data;
+
+  {
+    const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
+    const Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+
+    if (scene) {
+      op_data->initial_frame = BKE_scene_frame_get(scene);
+    }
+  }
 
   /* This check is done in case scrubbing and strip tweaking in the sequencer are bound to the same
    * event (e.g. RCS keymap where both are activated on left mouse press). Tweaking should take
@@ -771,6 +780,13 @@ static void change_frame_cancel(bContext *C, wmOperator *op)
   }
 }
 
+static void change_frame_restore_initial(bContext *C, wmOperator *op)
+{
+  FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
+  RNA_float_set(op->ptr, "frame", op_data->initial_frame);
+  change_frame_apply(C, op, true);
+}
+
 /* Modal event handling of frame changing */
 static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
@@ -778,7 +794,8 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
   /* execute the events */
   switch (event->type) {
     case EVT_ESCKEY:
-      ret = OPERATOR_FINISHED;
+      change_frame_restore_initial(C, op);
+      ret = OPERATOR_CANCELLED;
       break;
 
     case MOUSEMOVE:
@@ -787,10 +804,19 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
       break;
 
     case LEFTMOUSE:
-    case RIGHTMOUSE:
     case MIDDLEMOUSE:
       /* We check for either mouse-button to end, to work with all user keymaps. */
       if (event->val == KM_RELEASE) {
+        ret = OPERATOR_FINISHED;
+      }
+      break;
+
+    case RIGHTMOUSE:
+      if (event->val == KM_PRESS) {
+        change_frame_restore_initial(C, op);
+        ret = OPERATOR_CANCELLED;
+      }
+      else if (event->val == KM_RELEASE) {
         ret = OPERATOR_FINISHED;
       }
       break;
@@ -828,7 +854,10 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
     bScreen *screen = CTX_wm_screen(C);
     FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
     if (screen) {
-      ED_screen_scrubbing_disable(*C, *screen, op_data->pre_scrubbing);
+      const std::optional<PreScrubbingState> resume = (ret == OPERATOR_CANCELLED) ?
+                                                          std::nullopt :
+                                                          op_data->pre_scrubbing;
+      ED_screen_scrubbing_disable(*C, *screen, resume);
     }
     MEM_delete(op_data);
     op->customdata = nullptr;
@@ -922,8 +951,7 @@ static bool anim_set_end_frames_poll(bContext *C)
 
 static wmOperatorStatus anim_set_sfra_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   int frame;
 
   if (scene == nullptr) {
@@ -978,8 +1006,7 @@ static void ANIM_OT_start_frame_set(wmOperatorType *ot)
 
 static wmOperatorStatus anim_set_efra_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   int frame;
 
   if (scene == nullptr) {
@@ -1040,8 +1067,7 @@ static void ANIM_OT_end_frame_set(wmOperatorType *ot)
 
 static wmOperatorStatus previewrange_define_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -1108,8 +1134,7 @@ static void ANIM_OT_previewrange_set(wmOperatorType *ot)
 
 static wmOperatorStatus previewrange_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   ScrArea *curarea = CTX_wm_area(C);
 
   /* sanity checks */
@@ -1204,14 +1229,13 @@ static void ANIM_OT_debug_channel_list(wmOperatorType *ot)
 
 static wmOperatorStatus scene_range_frame_exec(bContext *C, wmOperator * /*op*/)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  const Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  const Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
   ARegion *region = CTX_wm_region(C);
   View2D &v2d = region->v2d;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
   v2d.cur.xmin = playback_range.start_frame;
   v2d.cur.xmax = playback_range.end_frame;
 
@@ -1430,12 +1454,19 @@ static wmOperatorStatus replace_action_exec(bContext *C, wmOperator *op)
   bAction *new_action = reinterpret_cast<bAction *>(
       BKE_libblock_find_session_uid(bmain, ID_AC, new_session_uid));
 
-  if (!old_action || !new_action || old_action == new_action) {
+  if (!old_action || !new_action) {
     BKE_reportf(op->reports,
                 RPT_ERROR_INVALID_INPUT,
                 "Invalid old/new Action pair ('%s' / '%s')",
-                old_action ? old_action->id.name : "Invalid UID",
-                new_action ? new_action->id.name : "Invalid UID");
+                old_action ? old_action->id.name + 2 : "Invalid UID",
+                new_action ? new_action->id.name + 2 : "Invalid UID");
+    return OPERATOR_CANCELLED;
+  }
+  if (old_action == new_action) {
+    BKE_reportf(op->reports,
+                RPT_ERROR_INVALID_INPUT,
+                "Cannot replace Action with itself ('%s')",
+                old_action->id.name + 2);
     return OPERATOR_CANCELLED;
   }
 
@@ -1650,33 +1681,6 @@ static void ANIM_OT_replace_action_new(wmOperatorType *ot)
 /** \name Convert
  * \{ */
 
-static Vector<ed::AnimTransformable> selected_transformables_from_context(bContext *C)
-{
-  Vector<ed::AnimTransformable> transformables;
-  Vector<PointerRNA> pointers;
-  switch (CTX_data_mode_enum(C)) {
-    case CTX_MODE_OBJECT: {
-      CTX_data_selected_objects(C, &pointers);
-      for (PointerRNA &ptr : pointers) {
-        transformables.append(ed::AnimTransformable(*id_cast<Object *>(ptr.owner_id)));
-      }
-      break;
-    }
-    case CTX_MODE_POSE: {
-      CTX_data_selected_pose_bones(C, &pointers);
-      for (PointerRNA &ptr : pointers) {
-        transformables.append(
-            {*id_cast<Object *>(ptr.owner_id), *static_cast<bPoseChannel *>(ptr.data)});
-      }
-      break;
-    }
-
-    default:
-      break;
-  }
-  return transformables;
-}
-
 /* Uniquely identifies an AnimTransformable for a Slot. The StringRefNull is the `rna_path()` of
  * the AnimTransformable.  */
 using SlotTransformableID = std::pair<const animrig::Slot *, StringRefNull>;
@@ -1714,7 +1718,7 @@ static std::string visited_slot_users_to_message(
 static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
 {
 
-  const eRotationModes mode = eRotationModes(RNA_enum_get(op->ptr, "mode"));
+  const eRotationModes mode = RNA_enum_get<eRotationModes>(op->ptr, "mode");
   const bool bake = RNA_boolean_get(op->ptr, "bake");
   ID *prev_id = nullptr;
 
@@ -1732,7 +1736,8 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
 
   Main *bmain = CTX_data_main(C);
 
-  Vector<ed::AnimTransformable> selected_transformables = selected_transformables_from_context(C);
+  Vector<ed::AnimTransformable> selected_transformables = ed::selected_transformables_from_context(
+      *C);
   for (ed::AnimTransformable &transformable : selected_transformables) {
     /* We cannot skip transformables based on their current rotation mode since that may be
      * animated. So `transformable.get_rotation_mode() == mode -> continue` won't work.*/
@@ -1910,6 +1915,9 @@ void ED_operatortypes_anim()
   WM_operatortype_append(ed::animrig::POSELIB_OT_create_pose_asset);
   WM_operatortype_append(ed::animrig::POSELIB_OT_asset_modify);
   WM_operatortype_append(ed::animrig::POSELIB_OT_asset_delete);
+
+  WM_operatortype_append(ed::animrig::ANIM_OT_world_space_copy);
+  WM_operatortype_append(ed::animrig::ANIM_OT_world_space_paste);
 }
 
 void ED_keymap_anim(wmKeyConfig *keyconf)

@@ -99,6 +99,17 @@ class TreeViewItemContainer {
    */
   AbstractTreeViewItem &add_tree_item(std::unique_ptr<AbstractTreeViewItem> item);
 
+  /**
+   * Whether the items in this container should be considered as sortable.
+   *
+   * Returning `false` will prevent sorting the immediate children of the container. it will not
+   * prevent sorting the content of these children, if they are themselves sortable.
+   */
+  virtual bool is_content_sortable() const
+  {
+    return true;
+  }
+
  protected:
   void foreach_item_recursive(ItemIterFn iter_fn, IterOptions options = IterOptions::None) const;
   void foreach_parent(ItemIterFn iter_fn) const;
@@ -206,8 +217,7 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
   bool supports_scrolling() const override;
 
   void draw_hierarchy_lines(const ARegion &region, const Block &block) const;
-  void get_hierarchy_lines(const ARegion &region,
-                           const TreeViewOrItem &parent,
+  void get_hierarchy_lines(const TreeViewOrItem &parent,
                            const float aspect,
                            Vector<std::pair<int2, int2>> &lines,
                            int &visible_item_index) const;
@@ -336,7 +346,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
    */
   void toggle_collapsed_from_view(bContext &C);
 
-  void change_state_delayed() override;
+  void change_state_delayed(const bContext &C) override;
 
   /** See #AbstractViewItem::matches(). */
   /* virtual */ bool matches(const AbstractViewItem &other) const override;
@@ -371,7 +381,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
   void add_treerow_button(Block &block);
   int indent_width() const;
   void add_indent(Layout &row) const;
-  void add_collapse_chevron(Block &block) const;
+  void add_collapse_chevron(Block &block);
   void add_rename_button(Layout &row);
 
   bool has_active_child() const;

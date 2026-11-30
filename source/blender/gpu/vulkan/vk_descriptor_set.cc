@@ -221,6 +221,7 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_input_attachmen
   const VKDevice &device = VKBackend::get().device;
   VKTexture *texture = nullptr;
   if (device.extensions_get().dynamic_rendering_local_read) {
+    /* Bound by #VKFrameBuffer::subpass_transition_impl, so it is in #images_. */
     texture = state_manager.images_.get(resource_binding.binding);
   }
   else {
@@ -331,12 +332,14 @@ void VKDescriptorSetUpdator::bind_image_resource(const VKStateManager &state_man
                                                  const VKResourceBinding &resource_binding)
 {
   VKTexture &texture = *state_manager.images_.get(resource_binding.binding);
-  bind_image(
-      VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-      VK_NULL_HANDLE,
-      texture.image_view_get(resource_binding.arrayed, VKImageViewFlags::NO_SWIZZLING).vk_handle(),
-      VK_IMAGE_LAYOUT_GENERAL,
-      resource_binding.location);
+  const VKImageView &view = texture.image_view_get(resource_binding.arrayed,
+                                                   VKImageViewFlags::NO_SWIZZLING |
+                                                       VKImageViewFlags::FOR_STORAGE_IMAGE);
+  bind_image(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+             VK_NULL_HANDLE,
+             view.vk_handle(),
+             VK_IMAGE_LAYOUT_GENERAL,
+             resource_binding.location);
 }
 
 void VKDescriptorSetUpdator::bind_texture_resource(const VKDevice &device,
@@ -388,6 +391,7 @@ void VKDescriptorSetUpdator::bind_input_attachment_resource(
 {
   const bool supports_local_read = device.extensions_get().dynamic_rendering_local_read;
   if (supports_local_read) {
+    /* Bound by #VKFrameBuffer::subpass_transition_impl. */
     VKTexture *texture = state_manager.images_.get(resource_binding.binding);
     BLI_assert(texture);
     bind_image(VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,
@@ -554,14 +558,14 @@ void VKDescriptorSetUpdator::bind_shader_resources(const VKDevice &device,
  * \{ */
 
 void VKDescriptorSetPoolUpdator::allocate_new_descriptor_set(
-    VKDevice & /*device*/,
+    VKDevice &device,
     VKContext &context,
     VKShader &shader,
     VkDescriptorSetLayout vk_descriptor_set_layout,
     render_graph::VKPipelineData &r_pipeline_data)
 {
   /* Use descriptor pools/sets. */
-  vk_descriptor_set = context.descriptor_pools_get().allocate(vk_descriptor_set_layout);
+  vk_descriptor_set = device.descriptor_pools.allocate(context, vk_descriptor_set_layout);
   BLI_assert(vk_descriptor_set != VK_NULL_HANDLE);
   debug::object_label(vk_descriptor_set, shader.name_get());
   r_pipeline_data.vk_descriptor_set = vk_descriptor_set;
@@ -643,7 +647,7 @@ void VKDescriptorSetPoolUpdator::bind_acceleration_structure(
                                     nullptr,
                                     nullptr,
                                     nullptr});
-  vk_write_descrtiptor_sets_acceleration_structures_.append(
+  vk_write_descriptor_sets_acceleration_structures_.append(
       {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, nullptr, 1, nullptr});
   vk_acceleration_structures_.append(vk_acceleration_structure);
 }
@@ -677,10 +681,10 @@ void VKDescriptorSetPoolUpdator::upload_descriptor_sets()
         break;
 
       case VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR:
-        vk_write_descrtiptor_sets_acceleration_structures_[acceleration_structure_index]
+        vk_write_descriptor_sets_acceleration_structures_[acceleration_structure_index]
             .pAccelerationStructures = &vk_acceleration_structures_[acceleration_structure_index];
         vk_write_descriptor_set.pNext =
-            &vk_write_descrtiptor_sets_acceleration_structures_[acceleration_structure_index++];
+            &vk_write_descriptor_sets_acceleration_structures_[acceleration_structure_index++];
         break;
 
       default:
@@ -748,7 +752,7 @@ void VKDescriptorSetPoolUpdator::upload_descriptor_sets()
   vk_descriptor_buffer_infos_.clear();
   vk_buffer_views_.clear();
   vk_acceleration_structures_.clear();
-  vk_write_descrtiptor_sets_acceleration_structures_.clear();
+  vk_write_descriptor_sets_acceleration_structures_.clear();
   vk_write_descriptor_sets_.clear();
 }
 

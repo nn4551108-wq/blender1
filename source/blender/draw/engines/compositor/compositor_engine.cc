@@ -14,9 +14,11 @@
 #include "DNA_vec_types.h"
 #include "DNA_view3d_types.h"
 
+#include "BKE_camera.h"
 #include "BKE_compositor.hh"
+#include "BKE_compute_context_cache.hh"
 #include "BKE_node.hh"
-#include "BKE_node_runtime.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph_query.hh"
 
@@ -30,8 +32,10 @@
 #include "COM_node_group_operation.hh"
 #include "COM_realize_on_domain_operation.hh"
 #include "COM_result.hh"
-#include "COM_scheduler.hh"
+#include "COM_scene_compositor_effects_operation.hh"
 #include "COM_utilities.hh"
+
+#include "NOD_eval_log.hh"
 
 #include "GPU_context.hh"
 #include "GPU_state.hh"
@@ -47,25 +51,20 @@ class Context : public compositor::Context {
  private:
   const Main *main_;
   const Scene *scene_;
-  /* A pointer to the info message of the compositor engine. This is a char array of size
-   * GPU_INFO_SIZE. The message is cleared prior to updating or evaluating the compositor. */
-  char *info_message_;
-  /* The hash of the active compute context. */
-  const ComputeContextHash active_compute_context_hash_;
+  /* The compute context of the active viewer if one exists. */
+  const ComputeContext *active_compute_context_;
 
  public:
   Context(compositor::StaticCacheManager &cache_manager,
+          bke::ComputeContextCache &compute_context_cache,
           const Main *main,
-          const Scene *scene,
-          char *info_message)
-      : compositor::Context(cache_manager),
+          const Scene *scene)
+      : compositor::Context(cache_manager, compute_context_cache),
         main_(main),
         scene_(scene),
-        info_message_(info_message),
-        active_compute_context_hash_(bke::compositor::compute_active_compute_context_hash(
-            *scene, *scene->compositing_node_group))
+        active_compute_context_(
+            bke::compositor::compute_viewer_compute_context(*scene, compute_context_cache))
   {
-    this->set_info_message("");
   }
 
   const Main &get_main() const override
@@ -83,9 +82,28 @@ class Context : public compositor::Context {
     return true;
   }
 
-  const ComputeContextHash &get_active_compute_context_hash() const override
+  bool is_viewport() const override
   {
-    return active_compute_context_hash_;
+    return true;
+  }
+
+  nodes::eval_log::NodesEvalLog *nodes_evaluation_log() const override
+  {
+    /* Logging not supported during rendering. */
+    if (DRW_context_get()->is_viewport_image_render()) {
+      return nullptr;
+    }
+    return DRW_context_get()->rv3d->runtime->nodes_evaluation_log.get();
+  }
+
+  compositor::SideEffectOutputTypes needed_side_effect_output_types() const override
+  {
+    return compositor::SideEffectOutputTypes::ViewerNode;
+  }
+
+  const ComputeContext *viewer_compute_context() const override
+  {
+    return active_compute_context_;
   }
 
   /* In case the viewport has no camera region or is an image render, the domain covers the entire
@@ -96,21 +114,32 @@ class Context : public compositor::Context {
   {
     const DRWContext *draw_ctx = DRW_context_get();
 
-    /* No camera region or is a viewport render, the domain is the entire viewport. */
-    if (draw_ctx->rv3d->persp != RV3D_CAMOB || draw_ctx->is_viewport_image_render()) {
+    /* A viewport render, the domain is the entire viewport, but we adapt the pixel size to the
+     * render size. */
+    if (draw_ctx->is_viewport_image_render()) {
+      compositor::Domain domain = compositor::Domain(int2(draw_ctx->viewport_size_get()));
+      if (flag_is_set(this->get_render_data().compositor_proxy_flags,
+                      CompositorProxyFlags::AdaptToRenderScale))
+      {
+        domain.pixel_size = float2(this->get_render_data().size / 100.0f);
+      }
+      return domain;
+    }
+
+    /* No camera region, the domain is the entire viewport. */
+    if (draw_ctx->rv3d->persp != RV3D_CAMOB) {
       return compositor::Domain(int2(draw_ctx->viewport_size_get()));
     }
 
-    rctf camera_border;
-    ED_view3d_calc_camera_border(draw_ctx->scene,
-                                 draw_ctx->depsgraph,
-                                 draw_ctx->region,
-                                 draw_ctx->v3d,
-                                 draw_ctx->rv3d,
-                                 false,
-                                 true,
-                                 &camera_border);
-
+    const rctf camera_border = BKE_camera_view_border(draw_ctx->scene,
+                                                      draw_ctx->depsgraph,
+                                                      draw_ctx->v3d,
+                                                      draw_ctx->rv3d,
+                                                      draw_ctx->region->winx,
+                                                      draw_ctx->region->winy,
+                                                      false,
+                                                      false,
+                                                      true);
     const Bounds<int2> camera_region = Bounds<int2>(
         int2(int(camera_border.xmin), int(camera_border.ymin)),
         int2(int(camera_border.xmax), int(camera_border.ymax)));
@@ -121,6 +150,15 @@ class Context : public compositor::Context {
     compositor::Domain domain = compositor::Domain(camera_region.size());
     domain.data_size = border_region.size();
     domain.data_offset = border_region.min - camera_region.min;
+
+    if (flag_is_set(this->get_render_data().compositor_proxy_flags,
+                    CompositorProxyFlags::AdaptToRenderScale))
+    {
+      const int2 full_render_size = int2(this->get_render_data().xsch,
+                                         this->get_render_data().ysch);
+      domain.pixel_size = float2(domain.display_size) / float2(full_render_size);
+    }
+
     return domain;
   }
 
@@ -137,16 +175,15 @@ class Context : public compositor::Context {
       return render_region;
     }
 
-    rctf camera_border;
-    ED_view3d_calc_camera_border(draw_ctx->scene,
-                                 draw_ctx->depsgraph,
-                                 draw_ctx->region,
-                                 draw_ctx->v3d,
-                                 draw_ctx->rv3d,
-                                 false,
-                                 true,
-                                 &camera_border);
-
+    const rctf camera_border = BKE_camera_view_border(draw_ctx->scene,
+                                                      draw_ctx->depsgraph,
+                                                      draw_ctx->v3d,
+                                                      draw_ctx->rv3d,
+                                                      draw_ctx->region->winx,
+                                                      draw_ctx->region->winy,
+                                                      false,
+                                                      false,
+                                                      true);
     const Bounds<int2> camera_region = Bounds<int2>(
         int2(int(camera_border.xmin), int(camera_border.ymin)),
         int2(int(camera_border.xmax), int(camera_border.ymax)));
@@ -281,7 +318,7 @@ class Context : public compositor::Context {
 
     ViewLayer *view_layer = static_cast<ViewLayer *>(
         BLI_findlink(&original_scene->view_layers, view_layer_index));
-    if (StringRef(view_layer->name) != DRW_context_get()->view_layer->name) {
+    if (!view_layer || StringRef(view_layer->name) != DRW_context_get()->view_layer->name) {
       return this->get_invalid_pass();
     }
 
@@ -323,84 +360,33 @@ class Context : public compositor::Context {
     return compositor::ResultPrecision::Half;
   }
 
-  void set_info_message(StringRef message) const override
-  {
-    message.copy_utf8_truncated(info_message_, GPU_INFO_SIZE);
-  }
-
-  compositor::NodeGroupOutputTypes needed_outputs() const
-  {
-    return compositor::NodeGroupOutputTypes::ViewerNode;
-  }
-
   void evaluate()
   {
-    using namespace compositor;
-    const NodeGroupOutputTypes needed_outputs = this->needed_outputs();
-    const bNodeTree &node_group = *DRW_context_get()->scene->compositing_node_group;
-    const bke::DataBlockComputeContext base_compute_context(nullptr, this->get_scene().id);
-    NodeGroupOperation node_group_operation(
-        *this, node_group, needed_outputs, base_compute_context);
+    compositor::SceneCompositorEffectsOperation operation =
+        compositor::SceneCompositorEffectsOperation(*this);
 
-    /* If the node group has no viewer node in the active context or the base context, and the
-     * context requires a viewer output, we use the group output as a viewer. */
-    const bool has_viewer =
-        has_viewer_node(node_group, base_compute_context, base_compute_context.hash()) ||
-        has_viewer_node(node_group, base_compute_context, this->get_active_compute_context_hash());
-    const bool needs_viewer_output = flag_is_set(needed_outputs, NodeGroupOutputTypes::ViewerNode);
-    const bool use_group_output_as_viewer = (!has_viewer && needs_viewer_output);
+    /* Use original scene since it contains view layers that get_pass() relies on.*/
+    const Scene *original_scene = DEG_get_original(scene_);
+    const int active_view_layer_index = BLI_findstringindex(&original_scene->view_layers,
+                                                            DRW_context_get()->view_layer->name,
+                                                            offsetof(ViewLayer, name));
+    compositor::Result combined_pass = this->get_pass(
+        scene_, active_view_layer_index, RE_PASSNAME_COMBINED);
+    operation.map_input_to_result(&combined_pass);
+    operation.evaluate();
 
-    const bool is_group_output_needed = use_group_output_as_viewer;
-
-    /* Set the reference count for the outputs, only the first color output is actually needed,
-     * while the rest are ignored. */
-    node_group.ensure_interface_cache();
-    for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
-      const bool is_first_output = output_socket == node_group.interface_outputs().first();
-      Result &output_result = node_group_operation.get_result(output_socket->identifier);
-      const bool is_color = output_result.type() == ResultType::Color;
-      const bool is_needed = is_group_output_needed && is_first_output && is_color;
-      output_result.set_reference_count(is_needed ? 1 : 0);
+    if (!operation.has_output()) {
+      operation.free_results();
+      return;
     }
 
-    /* Map the inputs to the operation. */
-    Vector<std::unique_ptr<Result>> inputs;
-    for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
-      Result *input_result = new Result(
-          this->create_result(ResultType::Color, ResultPrecision::Half));
-      if (input_socket == node_group.interface_inputs()[0]) {
-        /* First socket is the viewport combined pass. */
-        const int active_view_layer_index = BLI_findstringindex(
-            &scene_->view_layers, DRW_context_get()->view_layer->name, offsetof(ViewLayer, name));
-        Result combined_pass = this->get_pass(
-            scene_, active_view_layer_index, RE_PASSNAME_COMBINED);
-        input_result->share_data(combined_pass);
-        combined_pass.release();
-      }
-      else {
-        /* The rest of the sockets are not supported. */
-        input_result->allocate_invalid();
-      }
-
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
-      inputs.append(std::unique_ptr<Result>(input_result));
+    /* If the no viewer output exist, write the output as a viewer. */
+    compositor::Result &output_result = operation.get_result();
+    if (!this->viewer_compute_context()) {
+      this->write_viewer(output_result);
     }
 
-    node_group_operation.evaluate();
-
-    /* Write the outputs of the operation. */
-    for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
-      Result &output_result = node_group_operation.get_result(output_socket->identifier);
-      if (!output_result.should_compute()) {
-        continue;
-      }
-
-      if (use_group_output_as_viewer) {
-        this->write_viewer(output_result);
-      }
-
-      output_result.release();
-    }
+    output_result.release();
   }
 };
 
@@ -421,10 +407,17 @@ class Instance : public DrawEngine {
 
   void draw(Manager & /*manager*/) final
   {
+    /* Reset log before evaluation, but not for rendering since we do not log in those cases. */
+    if (!DRW_context_get()->is_viewport_image_render()) {
+      DRW_context_get()->rv3d->runtime->nodes_evaluation_log =
+          std::make_unique<nodes::eval_log::NodesEvalLog>();
+    }
+
+    bke::ComputeContextCache compute_context_cache;
     Context context(cache_manager_,
+                    compute_context_cache,
                     DEG_get_bmain(DRW_context_get()->depsgraph),
-                    DRW_context_get()->scene,
-                    this->info);
+                    DRW_context_get()->scene);
     if (context.get_camera_region().is_empty()) {
       return;
     }

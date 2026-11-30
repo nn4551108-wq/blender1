@@ -233,10 +233,13 @@ class STRIP_PT_effect(StripButtonsPanel, Panel):
             row.prop(strip, "input_1")
 
             if strip.input_count > 1:
-                row.operator("sequencer.swap_inputs", text="", icon='SORT_ASC')
+                is_transition = strip_type in {'CROSS', 'GAMMA_CROSS', 'WIPE', 'COMPOSITOR'}
+                if not is_transition:
+                    row.operator("sequencer.swap_inputs", text="", icon='SORT_ASC')
                 row = col.row()
                 row.prop(strip, "input_2")
-                row.operator("sequencer.swap_inputs", text="", icon='SORT_DESC')
+                if not is_transition:
+                    row.operator("sequencer.swap_inputs", text="", icon='SORT_DESC')
 
         if strip_type == 'COLOR':
             layout.template_color_picker(strip, "color", value_slider=True, cubic=True)
@@ -313,7 +316,7 @@ class STRIP_PT_effect(StripButtonsPanel, Panel):
         elif strip_type == 'TEXT':
             layout = self.layout
             col = layout.column()
-            col.textbox_with_state(strip, "text", textbox_state=strip.textbox_state)
+            col.textbox_with_state(strip, "text", text="", textbox_state=strip.textbox_state)
             layout.prop(strip, "wrap_width", text="Wrap Width")
 
         col = layout.column(align=True)
@@ -329,6 +332,9 @@ class STRIP_PT_effect(StripButtonsPanel, Panel):
             layout.prop(strip, "blend_effect", text="Blend Mode")
             row = layout.row(align=True)
             row.prop(strip, "factor", slider=True)
+
+        if strip_type == 'COMPOSITOR':
+            layout.template_compositor_strip_inputs(strip)
 
 
 class STRIP_PT_effect_text_layout(StripButtonsPanel, Panel):
@@ -501,7 +507,7 @@ class STRIP_PT_source(StripButtonsPanel, Panel):
 
                 col.alignment = 'RIGHT'
                 sub = col.column(align=True)
-                split = sub.split(factor=0.5, align=True)
+                split = sub.split(factor=col.property_split_factor, align=True)
                 split.alignment = 'RIGHT'
                 if sound.packed_file:
                     split.label(text="Unpack")
@@ -510,11 +516,12 @@ class STRIP_PT_source(StripButtonsPanel, Panel):
                     split.label(text="Pack")
                     split.operator("sound.pack", icon='UGLYPACKAGE', text="")
 
+                layout.prop(sound, "track_index")
                 layout.prop(sound, "use_memory_cache")
 
                 col = layout.box()
                 col = col.column(align=True)
-                split = col.split(factor=0.5, align=False)
+                split = col.split(factor=col.property_split_factor, align=False)
                 split.alignment = 'RIGHT'
                 split.label(text="Sample Rate")
                 split.alignment = 'LEFT'
@@ -523,7 +530,7 @@ class STRIP_PT_source(StripButtonsPanel, Panel):
                 else:
                     split.label(text="{:d} Hz".format(sound.samplerate), translate=False)
 
-                split = col.split(factor=0.5, align=False)
+                split = col.split(factor=col.property_split_factor, align=False)
                 split.alignment = 'RIGHT'
                 split.label(text="Channels")
                 split.alignment = 'LEFT'
@@ -579,7 +586,7 @@ class STRIP_PT_source(StripButtonsPanel, Panel):
             # Resolution.
             col = layout.box()
             col = col.column(align=True)
-            split = col.split(factor=0.5, align=False)
+            split = col.split(factor=col.property_split_factor, align=False)
             split.alignment = 'RIGHT'
             split.label(text="Resolution")
             size = (elem.orig_width, elem.orig_height) if elem else (0, 0)
@@ -590,7 +597,7 @@ class STRIP_PT_source(StripButtonsPanel, Panel):
                 split.label(text="None")
             # FPS
             if elem.orig_fps:
-                split = col.split(factor=0.5, align=False)
+                split = col.split(factor=col.property_split_factor, align=False)
                 split.alignment = 'RIGHT'
                 split.label(text="FPS")
                 split.alignment = 'LEFT'
@@ -696,7 +703,7 @@ class STRIP_PT_scene_sound(StripButtonsPanel, Panel):
         col = layout.column()
 
         col.use_property_decorate = True
-        split = col.split(factor=0.4)
+        split = col.split(factor=col.property_split_factor)
         split.alignment = 'RIGHT'
         split.label(text="Strip Volume", text_ctxt=i18n_contexts.id_sound)
         split.prop(strip, "volume", text="")
@@ -916,7 +923,7 @@ class STRIP_PT_adjust_sound(StripButtonsPanel, Panel):
             layout.use_property_split = True
             col = layout.column()
 
-            split = col.split(factor=0.4)
+            split = col.split(factor=col.property_split_factor)
             split.alignment = 'RIGHT'
             split.label(text="Volume", text_ctxt=i18n_contexts.id_sound)
             split.prop(strip, "volume", text="")
@@ -925,7 +932,7 @@ class STRIP_PT_adjust_sound(StripButtonsPanel, Panel):
             layout.use_property_split = False
             col = layout.column()
 
-            split = col.split(factor=0.4)
+            split = col.split(factor=col.property_split_factor)
             split.label(text="")
             split.prop(sound, "use_mono")
 
@@ -936,14 +943,14 @@ class STRIP_PT_adjust_sound(StripButtonsPanel, Panel):
             pan_enabled = sound.use_mono and audio_channels != 'MONO'
             pan_text = "{:.2f}°".format(strip.pan * 90.0)
 
-            split = col.split(factor=0.4)
+            split = col.split(factor=col.property_split_factor)
             split.alignment = 'RIGHT'
             split.label(text="Pan", text_ctxt=i18n_contexts.id_sound)
             split.prop(strip, "pan", text="")
             split.enabled = pan_enabled
 
             if audio_channels not in {'MONO', 'STEREO'}:
-                split = col.split(factor=0.4)
+                split = col.split(factor=col.property_split_factor)
                 split.alignment = 'RIGHT'
                 split.label(text="Pan Angle")
                 split.enabled = pan_enabled
@@ -956,11 +963,11 @@ class STRIP_PT_adjust_sound(StripButtonsPanel, Panel):
             layout.use_property_split = False
             col = layout.column()
 
-            split = col.split(factor=0.4)
+            split = col.split(factor=col.property_split_factor)
             split.label(text="")
             split.prop(strip, "pitch_correction")
 
-            split = col.split(factor=0.4)
+            split = col.split(factor=col.property_split_factor)
             split.label(text="")
             split.prop(strip, "show_waveform")
 

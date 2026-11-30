@@ -38,6 +38,8 @@ set(SRC
   intern/metadata.cc
   intern/module.cc
   intern/partial_update.cc
+  intern/pixel_pool.cc
+  intern/pixel_pool.hh
   intern/readimage.cc
   intern/rectop.cc
   intern/rotate.cc
@@ -76,7 +78,6 @@ set(LIB
   PRIVATE bf::gpu
   bf_imbuf_openimageio
   bf_imbuf_openexr
-  PRIVATE bf::intern::atomic
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc
   bf_intern_memutil
@@ -134,7 +135,9 @@ add_library(bf::imbuf ALIAS bf_imbuf)
 
 if(WITH_GTESTS)
   set(TEST_SRC
+    tests/IMB_colormanagement_test.cc
     tests/IMB_partial_update_test.cc
+    tests/IMB_pixel_pool_test.cc
     tests/IMB_scaling_test.cc
     tests/IMB_transform_test.cc
   )

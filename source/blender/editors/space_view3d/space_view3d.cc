@@ -9,6 +9,7 @@
 /* Allow using deprecated functionality for .blend file I/O. */
 #define DNA_DEPRECATED_ALLOW
 
+#include <array>
 #include <cstring>
 
 #include "DNA_collection_types.h"
@@ -28,10 +29,11 @@
 #include "BLI_string_utf8.hh"
 #include "BLI_utildefines.hh"
 
+#include "BKE_annotations.h"
 #include "BKE_asset.hh"
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_idprop.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
@@ -43,6 +45,7 @@
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 #include "BKE_vfont.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_viewer_path.hh"
 
 #include "ED_asset_shelf.hh"
@@ -90,8 +93,8 @@ bool ED_view3d_area_user_region(const ScrArea *area, const View3D *v3d, ARegion 
   RegionView3D *rv3d = nullptr;
   ARegion *region_unlock_user = nullptr;
   ARegion *region_unlock = nullptr;
-  const ListBaseT<ARegion> *region_list = (v3d == area->spacedata.first) ? &area->regionbase :
-                                                                           &v3d->regionbase;
+  const ListBaseT<ARegion> *region_list = (v3d == area->spacedata.first_) ? &area->regionbase :
+                                                                            &v3d->regionbase;
 
   BLI_assert(v3d->spacetype == SPACE_VIEW3D);
 
@@ -126,8 +129,8 @@ bool ED_view3d_area_user_region(const ScrArea *area, const View3D *v3d, ARegion 
 void ED_view3d_init_mats_rv3d(const Object *ob, RegionView3D *rv3d)
 {
   /* local viewmat and persmat, to calculate projections */
-  mul_m4_m4m4(rv3d->viewmatob, rv3d->viewmat, ob->object_to_world().ptr());
-  mul_m4_m4m4(rv3d->persmatob, rv3d->persmat, ob->object_to_world().ptr());
+  mul_m4_m4m4(rv3d->runtime->viewmatob, rv3d->viewmat, ob->object_to_world().ptr());
+  mul_m4_m4m4(rv3d->runtime->persmatob, rv3d->persmat, ob->object_to_world().ptr());
 
   /* initializes object space clipping, speeds up clip tests */
   ED_view3d_clipping_local(rv3d, ob->object_to_world().ptr());
@@ -146,14 +149,14 @@ void ED_view3d_init_mats_rv3d_gl(const Object *ob, RegionView3D *rv3d)
 #ifndef NDEBUG
 void ED_view3d_clear_mats_rv3d(RegionView3D *rv3d)
 {
-  zero_m4(rv3d->viewmatob);
-  zero_m4(rv3d->persmatob);
+  zero_m4(rv3d->runtime->viewmatob);
+  zero_m4(rv3d->runtime->persmatob);
 }
 
 void ED_view3d_check_mats_rv3d(RegionView3D *rv3d)
 {
-  BLI_ASSERT_ZERO_M4(rv3d->viewmatob);
-  BLI_ASSERT_ZERO_M4(rv3d->persmatob);
+  BLI_ASSERT_ZERO_M4(rv3d->runtime->viewmatob);
+  BLI_ASSERT_ZERO_M4(rv3d->runtime->persmatob);
 }
 #endif
 
@@ -161,7 +164,7 @@ void ED_view3d_stop_render_preview(wmWindowManager *wm, ARegion *region)
 {
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
 
-  if (rv3d->view_render) {
+  if (rv3d->runtime->view_render) {
 #ifdef WITH_PYTHON
     BPy_BEGIN_ALLOW_THREADS;
 #endif
@@ -181,7 +184,7 @@ void ED_view3d_stop_render_preview(wmWindowManager *wm, ARegion *region)
 
 void ED_view3d_shade_update(Main *bmain, View3D *v3d, ScrArea *area)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(bmain->wm.first);
+  wmWindowManager *wm = bmain->wm.first();
 
   if (v3d->shading.type != OB_RENDER) {
     for (ARegion &region : area->regionbase) {
@@ -258,6 +261,7 @@ static SpaceLink *view3d_create(const ScrArea * /*area*/, const Scene *scene)
   rv3d->persp = RV3D_PERSP;
   rv3d->view = RV3D_VIEW_USER;
   rv3d->dist = 10.0;
+  rv3d->runtime = MEM_new<bke::RegionView3DRuntime>(__func__);
   region->regiondata = rv3d;
 
   return reinterpret_cast<SpaceLink *>(v3d);
@@ -293,7 +297,7 @@ static void view3d_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
 static void view3d_exit(wmWindowManager * /*wm*/, ScrArea *area)
 {
   BLI_assert(area->spacetype == SPACE_VIEW3D);
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   ED_view3d_local_stats_free(v3d);
 }
 
@@ -520,14 +524,15 @@ static void view3d_main_region_free(ARegion *region)
       MEM_delete(rv3d->clipbb);
     }
 
-    if (rv3d->view_render) {
+    if (rv3d->runtime->view_render) {
       DRW_engine_external_free(rv3d);
     }
 
-    if (rv3d->sms) {
+    if (rv3d->runtime->sms) {
       view3d_smooth_free(rv3d);
     }
 
+    MEM_delete(rv3d->runtime);
     MEM_delete(rv3d);
     region->regiondata = nullptr;
   }
@@ -548,9 +553,7 @@ static void *view3d_main_region_duplicate(void *poin)
       new_rv3d->clipbb = MEM_dupalloc(rv3d->clipbb);
     }
 
-    new_rv3d->view_render = nullptr;
-    new_rv3d->sms = nullptr;
-    new_rv3d->smooth_timer = nullptr;
+    new_rv3d->runtime = MEM_new<bke::RegionView3DRuntime>(__func__);
 
     return new_rv3d;
   }
@@ -558,14 +561,13 @@ static void *view3d_main_region_duplicate(void *poin)
 }
 
 #ifdef WITH_INPUT_IME
-static std::optional<rcti> view3d_main_region_cursor_ime(wmWindow *win,
-                                                         const ScrArea * /*area*/,
-                                                         const ARegion *region)
+static std::optional<ARegionIMECursorState> view3d_main_region_cursor_ime(
+    wmWindow *win, const ScrArea * /*area*/, const ARegion *region, ARegionIMECursor *r_cursor)
 {
-  /* Defer during viewport navigation (orbit, pan, zoom, fly, walk). */
+  /* The position is pending during viewport navigation (orbit, pan, zoom, fly, walk). */
   const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (rv3d->rflag & RV3D_NAVIGATING) {
-    return std::nullopt;
+  if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
+    return ARegionIMECursorState::PositionPending;
   }
 
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
@@ -584,8 +586,8 @@ static std::optional<rcti> view3d_main_region_cursor_ime(wmWindow *win,
     return std::nullopt;
   }
 
-  /* Lower-left corner of the caret; returned as a zero-size rectangle since the caret may be
-   * rotated by the object transform, where an axis-aligned size would not represent it well. */
+  /* Use the lower-left corner of the cursor with a zero width, since the object transform may
+   * rotate it, where an axis-aligned width wouldn't represent it. */
   const float3 cursor_local = {ef->textcurs[0].x, ef->textcurs[0].y, 0.0f};
   /* Transform to world space, then project to region coordinates. */
   const float3 cursor_world = math::transform_point(ob->object_to_world(), cursor_local);
@@ -593,13 +595,20 @@ static std::optional<rcti> view3d_main_region_cursor_ime(wmWindow *win,
   if (ED_view3d_project_float_global(
           region, cursor_world, cursor_screen, V3D_PROJ_TEST_CLIP_NEAR) != V3D_PROJ_RET_OK)
   {
-    /* Cursor is behind the view (near-plane clipped), no usable position. */
-    return std::nullopt;
+    /* Behind the view, so pending since editing is still active and the view may move back. */
+    return ARegionIMECursorState::PositionPending;
   }
 
   const int x = int(cursor_screen[0]);
   const int y = int(cursor_screen[1]);
-  return rcti{x, x, y, y};
+  r_cursor->rect = {
+      .xmin = x,
+      .xmax = x,
+      .ymin = y,
+      .ymax = y + int(UI_UNIT_Y),
+  };
+  r_cursor->font_size = UI_UNIT_Y;
+  return ARegionIMECursorState::PositionSet;
 }
 
 #endif
@@ -611,7 +620,7 @@ static void view3d_main_region_listener(const wmRegionListenerParams *params)
   ARegion *region = params->region;
   const wmNotifier *wmn = params->notifier;
   const Scene *scene = params->scene;
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
   wmGizmoMap *gzmap = region->runtime->gizmo_map;
 
@@ -677,6 +686,8 @@ static void view3d_main_region_listener(const wmRegionListenerParams *params)
           ED_region_tag_redraw(region);
           WM_gizmomap_tag_refresh(gzmap);
           break;
+        case ND_KEYINGSET:
+          ED_region_tag_redraw(region);
         case ND_WORLD:
           /* handled by space_view3d_listener() for v3d access */
           break;
@@ -688,6 +699,11 @@ static void view3d_main_region_listener(const wmRegionListenerParams *params)
           }
           break;
         }
+        case ND_COMPO_RESULT:
+          if (bke::compositor::is_viewport_compositor_enabled(*v3d, *rv3d)) {
+            ED_region_tag_redraw(region);
+          }
+          break;
       }
       if (wmn->action == NA_EDITED) {
         ED_region_tag_redraw(region);
@@ -840,12 +856,11 @@ static void view3d_main_region_listener(const wmRegionListenerParams *params)
     case NC_SPACE:
       if (wmn->data == ND_SPACE_VIEW3D) {
         if (wmn->subtype == NS_VIEW3D_GPU) {
-          rv3d->rflag |= RV3D_GPULIGHT_UPDATE;
+          rv3d->runtime->tags |= bke::RV3D_TAG_GPULIGHT_UPDATE;
         }
         else if (wmn->subtype == NS_VIEW3D_SHADING) {
 #ifdef WITH_XR_OPENXR
-          ED_view3d_xr_shading_update(
-              static_cast<wmWindowManager *>(G_MAIN->wm.first), v3d, scene);
+          ED_view3d_xr_shading_update(G_MAIN->wm.first(), v3d, scene);
 #endif
 
           ViewLayer *view_layer = WM_window_get_active_view_layer(window);
@@ -1015,9 +1030,7 @@ static void view3d_main_region_cursor(wmWindow *win, ScrArea *area, ARegion *reg
 
   Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  /* FIXME: Probably need to pass Main to this callback? For now though, using G_MAIN should be
-   * fine here.*/
-  BKE_view_layer_synced_ensure(*G_MAIN, scene, view_layer);
+  BKE_view_layer_synced_ensure(*scene->id.owner_bmain(), scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit) {
     WM_cursor_set(win, WM_CURSOR_EDIT);
@@ -1185,13 +1198,11 @@ static void view3d_buttons_region_init(wmWindowManager *wm, ARegion *region)
   WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
 }
 
-void ED_view3d_buttons_region_layout_ex(const bContext *C,
-                                        ARegion *region,
-                                        const char *category_override)
+std::array<const char *, 4> ED_view3d_buttons_contexts(const bContext *C)
 {
   const enum eContextObjectMode mode = CTX_data_mode_enum(C);
 
-  const char *contexts_base[4] = {nullptr};
+  std::array<const char *, 4> contexts_base = {nullptr};
   contexts_base[0] = CTX_data_mode_string(C);
 
   const char **contexts = &contexts_base[1];
@@ -1228,7 +1239,7 @@ void ED_view3d_buttons_region_layout_ex(const bContext *C,
       ARRAY_SET_ITEMS(contexts, ".grease_pencil_paint");
       break;
     case CTX_MODE_SCULPT_GREASE_PENCIL:
-      ARRAY_SET_ITEMS(contexts, ".paint_common", ".grease_pencil_sculpt");
+      ARRAY_SET_ITEMS(contexts, ".grease_pencil_sculpt");
       break;
     case CTX_MODE_WEIGHT_GREASE_PENCIL:
       ARRAY_SET_ITEMS(contexts, ".greasepencil_weight");
@@ -1299,6 +1310,15 @@ void ED_view3d_buttons_region_layout_ex(const bContext *C,
       break;
   }
 
+  return contexts_base;
+}
+
+void ED_view3d_buttons_region_layout_ex(const bContext *C,
+                                        ARegion *region,
+                                        const char *category_override)
+{
+  std::array<const char *, 4> contexts = ED_view3d_buttons_contexts(C);
+
   ListBaseT<PanelType> *paneltypes = &region->runtime->type->paneltypes;
 
   /* Allow drawing 3D view toolbar from non 3D view space type. */
@@ -1308,8 +1328,12 @@ void ED_view3d_buttons_region_layout_ex(const bContext *C,
     paneltypes = &art->paneltypes;
   }
 
-  ED_region_panels_layout_ex(
-      C, region, paneltypes, wm::OpCallContext::InvokeRegionWin, contexts_base, category_override);
+  ED_region_panels_layout_ex(C,
+                             region,
+                             paneltypes,
+                             wm::OpCallContext::InvokeRegionWin,
+                             contexts.data(),
+                             category_override);
 }
 
 static void view3d_buttons_region_layout(const bContext *C, ARegion *region)
@@ -1471,7 +1495,7 @@ static void space_view3d_listener(const wmSpaceTypeListenerParams *params)
 {
   ScrArea *area = params->area;
   const wmNotifier *wmn = params->notifier;
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
 
   /* context changes */
   switch (wmn->category) {
@@ -1510,7 +1534,7 @@ static void space_view3d_listener(const wmSpaceTypeListenerParams *params)
 
 static void space_view3d_refresh(const bContext *C, ScrArea *area)
 {
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   ED_view3d_local_stats_free(v3d);
 
   if (v3d->localvd && v3d->localvd->runtime.flag & V3D_RUNTIME_LOCAL_MAYBE_EMPTY) {
@@ -1547,8 +1571,8 @@ static void view3d_id_remap_v3d(ScrArea *area,
       ID_REMAP_RESULT_SOURCE_UNASSIGNED)
   {
     /* 3D view might be inactive, in that case needs to use slink->regionbase */
-    ListBaseT<ARegion> *regionbase = (slink == area->spacedata.first) ? &area->regionbase :
-                                                                        &slink->regionbase;
+    ListBaseT<ARegion> *regionbase = (slink == area->spacedata.first_) ? &area->regionbase :
+                                                                         &slink->regionbase;
     for (ARegion &region : *regionbase) {
       if (region.regiontype == RGN_TYPE_WINDOW) {
         RegionView3D *rv3d = is_local ? (static_cast<RegionView3D *>(region.regiondata))->localvd :
@@ -1608,7 +1632,7 @@ static void view3d_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   v3d->runtime = View3D_Runtime{};
 
   if (BLO_read_struct_nonnull(reader, bGPdata, &v3d->gpd)) {
-    BKE_gpencil_blend_read_data(reader, v3d->gpd);
+    BKE_annotations_blend_read_data(reader, v3d->gpd);
   }
   BLO_read_struct(reader, RegionView3D, &v3d->localvd);
 
@@ -1625,13 +1649,19 @@ static void view3d_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   BKE_viewer_path_blend_read_data(reader, &v3d->viewer_path);
 }
 
-static void view3d_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void view3d_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   View3D *v3d = reinterpret_cast<View3D *>(sl);
-  writer->write_struct(v3d);
+  writer->write_struct(v3d, [](BlendStructWriter<View3D> &struct_writer) {
+    struct_writer.shallow_data.runtime = {};
+  });
 
   if (v3d->localvd) {
-    writer->write_struct(v3d->localvd);
+    writer->write_struct(v3d->localvd, [](BlendStructWriter<View3D> &struct_writer) {
+      View3D &shallow_v3d = struct_writer.shallow_data;
+      memset((void *)&shallow_v3d.runtime, 0, sizeof(shallow_v3d.runtime));
+    });
   }
 
   BKE_screen_view3d_shading_blend_write(writer, &v3d->shading);
@@ -1647,6 +1677,7 @@ void ED_spacetype_view3d()
 
   st->spaceid = SPACE_VIEW3D;
   STRNCPY_UTF8(st->name, "View3D");
+  st->struct_size = sizeof(View3D);
 
   st->create = view3d_create;
   st->free = view3d_free;
@@ -1687,6 +1718,7 @@ void ED_spacetype_view3d()
   /* regions: list-view/buttons */
   art = MEM_new_zeroed<ARegionType>("spacetype view3d buttons region");
   art->regionid = RGN_TYPE_UI;
+  art->flag = ARegionTypeFlag::UsePanelCategoriesSearch;
   art->prefsizex = UI_SIDEBAR_PANEL_WIDTH;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = view3d_buttons_region_listener;

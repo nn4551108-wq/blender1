@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup fn
+ */
+
 #include "BLI_math_base_safe.hh"
 #include "BLI_math_vector.hh"
 
@@ -174,6 +178,7 @@ class DivideFunction : public MultiFunction {
 static void register_common_functions_impl()
 {
   static constexpr auto exec_fast = build::exec_presets::AllSpanOrSingle();
+  static constexpr auto exec_unroll8 = build::exec_presets::MaterializedUnroll<8>();
 
   registry::add_new_cb([]() {
     return build::SI1_SO<float, float>(
@@ -231,31 +236,40 @@ static void register_common_functions_impl()
         "trunc(float)", [](const float a) { return a >= 0.0f ? floorf(a) : ceilf(a); }, exec_fast);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("sin(float)", [](const float a) { return sinf(a); });
+    return build::SI1_SO<float, float>(
+        "sin(float)", [](const float a) { return sinf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("cos(float)", [](const float a) { return cosf(a); });
+    return build::SI1_SO<float, float>(
+        "cos(float)", [](const float a) { return cosf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("tan(float)", [](const float a) { return tanf(a); });
+    return build::SI1_SO<float, float>(
+        "tan(float)", [](const float a) { return tanf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("sinh(float)", [](const float a) { return sinhf(a); });
+    return build::SI1_SO<float, float>(
+        "sinh(float)", [](const float a) { return sinhf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("cosh(float)", [](const float a) { return coshf(a); });
+    return build::SI1_SO<float, float>(
+        "cosh(float)", [](const float a) { return coshf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("tanh(float)", [](const float a) { return tanhf(a); });
+    return build::SI1_SO<float, float>(
+        "tanh(float)", [](const float a) { return tanhf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("asin(float)", [](const float a) { return safe_asinf(a); });
+    return build::SI1_SO<float, float>(
+        "asin(float)", [](const float a) { return safe_asinf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("acos(float)", [](const float a) { return safe_acosf(a); });
+    return build::SI1_SO<float, float>(
+        "acos(float)", [](const float a) { return safe_acosf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
-    return build::SI1_SO<float, float>("atan(float)", [](const float a) { return atanf(a); });
+    return build::SI1_SO<float, float>(
+        "atan(float)", [](const float a) { return atanf(a); }, exec_unroll8);
   });
   registry::add_new_cb([] {
     return build::SI2_SO<float, float, float>(
@@ -500,15 +514,21 @@ static void register_common_functions_impl()
   });
   registry::add_new_cb([] {
     return build::SI1_SO<float3, float3>(
-        "sin(float3)", [](const float3 &a) { return float3(sinf(a.x), sinf(a.y), sinf(a.z)); });
+        "sin(float3)",
+        [](const float3 &a) { return float3(sinf(a.x), sinf(a.y), sinf(a.z)); },
+        exec_unroll8);
   });
   registry::add_new_cb([] {
     return build::SI1_SO<float3, float3>(
-        "cos(float3)", [](const float3 &a) { return float3(cosf(a.x), cosf(a.y), cosf(a.z)); });
+        "cos(float3)",
+        [](const float3 &a) { return float3(cosf(a.x), cosf(a.y), cosf(a.z)); },
+        exec_unroll8);
   });
   registry::add_new_cb([] {
     return build::SI1_SO<float3, float3>(
-        "tan(float3)", [](const float3 &a) { return float3(tanf(a.x), tanf(a.y), tanf(a.z)); });
+        "tan(float3)",
+        [](const float3 &a) { return float3(tanf(a.x), tanf(a.y), tanf(a.z)); },
+        exec_unroll8);
   });
   registry::add_new_cb([] {
     return mf::build::SI2_SO<int, int, int>(
@@ -551,7 +571,17 @@ static void register_common_functions_impl()
   });
   registry::add_new_cb([] {
     return mf::build::SI2_SO<int, int, int>(
-        "int ** int", [](int a, int b) { return math::pow(a, b); }, exec_fast);
+        "int ** int",
+        [](int base, int exponent) {
+          if (exponent < 0) {
+            if (base == 1 || base == -1) {
+              return (base < 0 && (exponent & 1) != 0) ? -1 : 1;
+            }
+            return 0;
+          }
+          return pow_i(base, exponent);
+        },
+        exec_fast);
   });
   registry::add_new_cb([] {
     return mf::build::SI3_SO<int, int, int, int>(
@@ -661,6 +691,17 @@ static void register_common_functions_impl()
           const uint64_t wide_value = uint64_t(value) | (uint64_t(value) << 32);
           const uint64_t double_result = (wide_value << shift);
           return uint32_t((double_result | (double_result >> 32)) & ((uint64_t(1) << 33) - 1));
+        },
+        exec_fast);
+  });
+  registry::add_new_cb([] {
+    return mf::build::SI2_SO<float3, int, float>(
+        "float3[int]",
+        [](const float3 &vec, const int index) {
+          if (index >= 0 && index <= 2) {
+            return vec[index];
+          }
+          return 0.0f;
         },
         exec_fast);
   });

@@ -92,6 +92,8 @@ void ED_spacetypes_init()
   ED_operatortypes_userpref();
   ED_operatortypes_workspace();
   ED_operatortypes_scene();
+  ED_operatortypes_scene_compositor();
+  ED_menutypes_scene_compositor();
   ED_operatortypes_screen();
   ED_operatortypes_anim();
   ED_operatortypes_animchannels();
@@ -121,6 +123,7 @@ void ED_spacetypes_init()
 
   ui::ED_operatortypes_view2d();
   ui::operatortypes_ui();
+  ui::menutypes_ui();
 
   ED_screen_user_menu_register();
 
@@ -219,15 +222,6 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
 }
 
 /* ********************** Custom Draw Call API ***************** */
-
-struct RegionDrawCB {
-  RegionDrawCB *next, *prev;
-
-  void (*draw)(const bContext *, ARegion *, void *);
-  void *customdata;
-
-  int type;
-};
 
 void *ED_region_draw_cb_activate(ARegionType *art,
                                  void (*draw)(const bContext *, ARegion *, void *),

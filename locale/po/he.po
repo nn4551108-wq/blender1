@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'bf67fb078da0')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-27 09:52+0000\n"
+"POT-Creation-Date: 2026-11-23 08:41+0000\n"
 "PO-Revision-Date: 2026-01-20 15:20+0000\n"
 "Last-Translator: golden dragon <trmhtk2@gmail.com>\n"
 "Language-Team: Hebrew <https://translate.blender.org/projects/blender-ui/ui/he/>\n"
@@ -1046,6 +1046,14 @@ msgid "Collection of worlds"
 msgstr "תומלוע ףסוא"
 
 
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "Path"
+msgstr "ביתנ"
+
+
 msgid "Separate"
 msgstr "הדרפה"
 
@@ -1122,10 +1130,6 @@ msgstr "המצוע"
 
 msgid "Saturation"
 msgstr "היוור"
-
-
-msgid "Both"
-msgstr "םהינש"
 
 
 msgctxt "File browser"
@@ -1230,20 +1234,12 @@ msgid "Input color space settings"
 msgstr "טלק יעבצ בחרמ תורדגה"
 
 
-msgid "Input Color Space"
-msgstr "טלק יעבצ בחרמ"
-
-
 msgid "Color space in the image file, to convert to and from when saving and loading the image"
 msgstr "הנומת תניעטו תרימשב וילאו ונממ הרמהל ,הנומתה ץבוקב םיעבצ בחרמ"
 
 
 msgid "Gamma"
 msgstr "אמג"
-
-
-msgid "View"
-msgstr "הגוצת"
 
 
 msgid "Adjust the brightness of the texture"
@@ -1386,6 +1382,10 @@ msgstr "חטש-ינפ"
 
 msgid "Plane"
 msgstr "חטשמ"
+
+
+msgid "View"
+msgstr "הגוצת"
 
 
 msgid "Scene"
@@ -1766,10 +1766,6 @@ msgstr "ילאוטריווה לילגה לש סוידר"
 
 msgid "Twist Method"
 msgstr "לותיפ תטיש"
-
-
-msgid "Path"
-msgstr "ביתנ"
 
 
 msgid "Mean"
@@ -2237,24 +2233,24 @@ msgid "Grease Pencil Color"
 msgstr "Grease Pencil יאבצ"
 
 
-msgid "Apply"
-msgstr "לחה"
-
-
-msgid "Face Data"
-msgstr "האפ ינותנ"
+msgid "Layout"
+msgstr "הסירפ"
 
 
 msgid "Mirror"
 msgstr "הארמ"
 
 
-msgid "Layout"
-msgstr "הסירפ"
+msgid "Apply"
+msgstr "לחה"
 
 
 msgid "Convert"
 msgstr "רמה"
+
+
+msgid "Face Data"
+msgstr "האפ ינותנ"
 
 
 msgid "Proxy"
@@ -2291,10 +2287,6 @@ msgstr "תוינבת"
 
 msgid "Python"
 msgstr "Python"
-
-
-msgid "Blender"
-msgstr "Blender"
 
 
 msgid "System"
@@ -2423,6 +2415,10 @@ msgstr "לילג תרוצ רוצ"
 
 msgid "UV Sphere"
 msgstr "UV רודכ"
+
+
+msgid "Both"
+msgstr "םהינש"
 
 
 msgid "Set Position"
@@ -2561,6 +2557,11 @@ msgid "Eraser"
 msgstr "קחמ"
 
 
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "תרשוקמ הריחב רחב"
+
+
 msgid "Image Name"
 msgstr "הנומת םש"
 
@@ -2679,11 +2680,6 @@ msgstr "םש הנש"
 
 msgid "Reset"
 msgstr "לוחתא"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "תרשוקמ הריחב רחב"
 
 
 msgid "Affect only faces facing towards the view"
@@ -2904,10 +2900,6 @@ msgstr "םיקיקלח בצמב הכרענ םיקיקלח תכרעמ"
 
 msgid "Particle system name"
 msgstr "םיקיקלח תכרעמ םש"
-
-
-msgid "Use texture painting in Sculpt Mode"
-msgstr "לוסיפ בצמב םקרמ תעיבצב שמתשה"
 
 
 msgid "Show Recent Locations"
@@ -3189,6 +3181,10 @@ msgid "Stop this job"
 msgstr "וז הדובע רוצע"
 
 
+msgid "Warnings"
+msgstr "תורהזא"
+
+
 msgctxt "Mesh"
 msgid "Plane"
 msgstr "חטשמ"
@@ -3354,10 +3350,6 @@ msgstr "תשר"
 
 msgid "Volume to convert to a mesh"
 msgstr "תשרל רמויש חפנ"
-
-
-msgid "Warnings"
-msgstr "תורהזא"
 
 
 msgid "Bake Path"

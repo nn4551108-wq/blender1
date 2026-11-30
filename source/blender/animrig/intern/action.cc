@@ -49,6 +49,7 @@
 
 #include "action_runtime.hh"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -385,7 +386,7 @@ static void slot_identifier_ensure_unique(Action &action, Slot &slot)
     return false;
   };
 
-  BLI_uniquename_cb(check_name_is_used, "", '.', slot.identifier, sizeof(slot.identifier));
+  BLI_uniquename_cb(check_name_is_used, "", '.', slot.identifier);
 }
 
 void Action::slot_display_name_set(Main &bmain, Slot &slot, StringRefNull new_display_name)
@@ -530,7 +531,7 @@ Slot &Action::slot_add_for_id_type(const ID_Type idtype)
 Slot &Action::slot_add_for_id(const ID &animated_id)
 {
   Slot &slot = this->slot_add();
-  slot.idtype = GS(animated_id.name);
+  slot.idtype = animated_id.id_type();
 
   /* Determine the identifier for this slot, prioritizing transparent
    * auto-selection when toggling between Actions. That's why the last-used slot
@@ -717,7 +718,7 @@ void Action::slot_setup_for_id(Slot &slot, const ID &animated_id)
     return;
   }
 
-  slot.idtype = GS(animated_id.name);
+  slot.idtype = animated_id.id_type();
   this->slot_identifier_ensure_prefix(slot);
 }
 
@@ -831,8 +832,8 @@ static float2 get_frame_range_of_fcurves(Span<const FCurve *> fcurves,
     /* if include_modifiers is enabled, need to consider modifiers too
      * - only really care about the last modifier
      */
-    if ((include_modifiers) && (fcu->modifiers.last)) {
-      FModifier *fcm = static_cast<FModifier *>(fcu->modifiers.last);
+    if ((include_modifiers) && (fcu->modifiers.last())) {
+      FModifier *fcm = fcu->modifiers.last();
 
       /* only use the maximum sensible limits of the modifiers if they are more extreme */
       switch (fcm->type) {
@@ -1010,7 +1011,7 @@ bool Slot::is_suitable_for(const ID &animated_id) const
   }
 
   /* Check that the ID type is compatible with this slot. */
-  const int animated_idtype = GS(animated_id.name);
+  const int animated_idtype = animated_id.id_type();
   return this->idtype == animated_idtype;
 }
 
@@ -1080,22 +1081,62 @@ Vector<ID *> Slot::runtime_users()
   return this->runtime->users;
 }
 
+Vector<ID *> Slot::runtime_owners()
+{
+  BLI_assert_msg(this->runtime, "Slot::runtime should always be allocated");
+  return this->runtime->owners;
+}
+
 void Slot::users_add(ID &animated_id)
 {
   BLI_assert(this->runtime);
-  this->runtime->users.append_non_duplicates(&animated_id);
+  BLI_assert(this->runtime->users.size() == this->runtime->owners.size());
+
+  if (this->runtime->users.contains(&animated_id)) {
+    /* Already tracked, so don't bother adding again. */
+    return;
+  }
+  this->runtime->users.append(&animated_id);
+
+  ID *owner_id = (animated_id.flag & ID_FLAG_EMBEDDED_DATA) ? BKE_id_owner_get(&animated_id) :
+                                                              &animated_id;
+  BLI_assert(owner_id);
+  this->runtime->owners.append(owner_id);
+  BLI_assert(this->runtime->users.size() == this->runtime->owners.size());
 }
 
 void Slot::users_remove(ID &animated_id)
 {
   BLI_assert(this->runtime);
   Vector<ID *> &users = this->runtime->users;
+  Vector<ID *> &owners = this->runtime->owners;
+  BLI_assert(users.size() == owners.size());
 
   /* Even though users_add() ensures that there are no duplicates, there's still things like
    * pointer swapping etc. that can happen via the foreach-id looping code. That means that the
    * entries in the user map are not 100% under control of the user_add() and user_remove()
    * function, and thus we cannot assume that there are no duplicates. */
-  users.remove_if([&](const ID *user) { return user == &animated_id; });
+
+  while (true) {
+    const int index = users.first_index_of_try(&animated_id);
+    if (index < 0) {
+      break;
+    }
+    users.remove_and_reorder(index);
+    owners.remove_and_reorder(index);
+  }
+
+  /* When an owner ID is removed, its embedded IDs should also be removed. */
+  while (true) {
+    const int index = owners.first_index_of_try(&animated_id);
+    if (index < 0) {
+      break;
+    }
+    users.remove_and_reorder(index);
+    owners.remove_and_reorder(index);
+  }
+
+  BLI_assert(users.size() == owners.size());
 }
 
 void Slot::users_invalidate(Main &bmain)
@@ -1857,7 +1898,7 @@ Vector<FCurve *> Channelbag::fcurve_create_many(Main *bmain,
   unique_curves.reserve(prev_fcurve_num);
   for (FCurve *fcurve : this->fcurves()) {
     CurvePathIndex path_index;
-    path_index.rna_path = StringRefNull(fcurve->rna_path ? fcurve->rna_path : "");
+    path_index.rna_path = fcurve->rna_path();
     path_index.array_index = fcurve->array_index;
     unique_curves.add(path_index);
   }
@@ -1943,8 +1984,7 @@ FCurve &Channelbag::fcurve_clone(const FCurve &old_fcurve,
   }
   else {
     new_fcurve = BKE_fcurve_copy(&old_fcurve);
-    MEM_delete(new_fcurve->rna_path);
-    new_fcurve->rna_path = BLI_strdup(new_path.data());
+    new_fcurve->rna_path_set(new_path);
     new_fcurve->array_index = new_array_index;
     this->fcurve_append(*new_fcurve);
   }
@@ -2101,9 +2141,11 @@ static void cyclic_keying_ensure_cycle_range_exists(FCurve &fcurve, const float2
   fcurve.bezt[0].vec[2][0] -= fix;
 
   /* Reallocate the array to make space for the 2nd point. */
+  BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>(fcurve.totvert + 1, __func__);
+  std::copy_n(fcurve.bezt, fcurve.totvert, new_bezt);
+  MEM_delete(fcurve.bezt);
+  fcurve.bezt = new_bezt;
   fcurve.totvert++;
-  fcurve.bezt = static_cast<BezTriple *>(
-      MEM_realloc_uninitialized(fcurve.bezt, sizeof(BezTriple) * fcurve.totvert));
 
   /* Duplicate and offset the keyframe. */
   fcurve.bezt[1] = fcurve.bezt[0];
@@ -2621,12 +2663,14 @@ bool fcurve_matches_collection_path(const FCurve &fcurve,
   const size_t quoted_name_size = data_name.size() + 1;
   char *quoted_name = static_cast<char *>(alloca(quoted_name_size));
 
-  if (!fcurve.rna_path) {
+  const StringRefNull rna_path = fcurve.rna_path();
+  if (rna_path.is_empty()) {
     return false;
   }
   /* Skipping names longer than `quoted_name_size` is OK since we're after an exact match. */
-  if (!BLI_str_quoted_substr(
-          fcurve.rna_path, collection_rna_path.c_str(), quoted_name, quoted_name_size))
+  if (!BLI_str_quoted_substr(rna_path.c_str(),
+                             collection_rna_path.c_str(),
+                             MutableCStr(quoted_name, quoted_name_size)))
   {
     return false;
   }
@@ -2783,7 +2827,7 @@ void action_fcurve_attach(Action &action,
     printf("Cannot find slot handle %d on Action %s, unable to attach F-Curve %s[%d] to it!\n",
            action_slot,
            action.id.name + 2,
-           fcurve_to_attach.rna_path,
+           fcurve_to_attach.rna_path().c_str(),
            fcurve_to_attach.array_index);
     return;
   }

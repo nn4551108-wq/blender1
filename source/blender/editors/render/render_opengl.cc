@@ -44,6 +44,7 @@
 #include "BKE_main.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_sound.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -55,6 +56,7 @@
 
 #include "ED_gpencil_legacy.hh"
 #include "ED_screen.hh"
+#include "ED_util.hh"
 #include "ED_view3d.hh"
 #include "ED_view3d_offscreen.hh"
 
@@ -146,6 +148,8 @@ struct OGLRender : public RenderJobBase {
   TaskPool *task_pool = nullptr;
   bool pool_ok = true;
   bool is_animation = false;
+  /* Recording of the evaluated audio of each frame for the movie's audio. */
+  std::shared_ptr<bke::SoundRecording> audio_recording;
 
   eImageFormatDepth color_depth = R_IMF_CHAN_DEPTH_32;
   uint num_scheduled_frames = 0;
@@ -188,7 +192,7 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
 
   if (!is_multiview) {
     /* we only have one view when multiview is off */
-    rv = static_cast<RenderView *>(rr->views.first);
+    rv = rr->views.first();
 
     if (rv == nullptr) {
       rv = MEM_new<RenderView>("new opengl render view");
@@ -210,7 +214,7 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
     }
 
     /* remove all the views that are not needed */
-    rv = static_cast<RenderView *>(rr->views.last);
+    rv = rr->views.last();
     while (rv) {
       srv = static_cast<SceneRenderView *>(
           BLI_findstring(&rd->views, rv->name, offsetof(SceneRenderView, name)));
@@ -504,8 +508,7 @@ static void screen_opengl_render_apply(const bke::BlenderProject *project, OGLRe
   }
 
   rr = RE_AcquireResultRead(oglrender->re);
-  for (rv = static_cast<RenderView *>(rr->views.first), view_id = 0; rv; rv = rv->next, view_id++)
-  {
+  for (rv = rr->views.first(), view_id = 0; rv; rv = rv->next, view_id++) {
     BLI_assert(view_id < oglrender->views_len);
     RE_SetActiveRenderView(oglrender->re, rv->name);
     oglrender->view_id = view_id;
@@ -595,7 +598,7 @@ static int gather_frames_to_render_for_id(LibraryIDLinkCallbackData *cb_data)
   OGLRender *oglrender = static_cast<OGLRender *>(cb_data->user_data);
 
   /* Whitelist of datablocks to follow pointers into. */
-  const ID_Type id_type = GS(id->name);
+  const ID_Type id_type = id->id_type();
   switch (id_type) {
     /* Whitelist: */
     case ID_ME:        /* Mesh */
@@ -727,7 +730,7 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   }
 
   /* only one render job at a time */
-  if (WM_jobs_test(wm, scene, WM_JOB_TYPE_RENDER)) {
+  if (WM_jobs_has_running(wm, scene, WM_JOB_TYPE_RENDER)) {
     return false;
   }
 
@@ -777,6 +780,9 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
     return false;
   }
 
+  Main *bmain = CTX_data_main(C);
+  ED_editors_flush_edits(bmain);
+
   /* allocate opengl render */
   oglrender = MEM_new<OGLRender>("OGLRender");
   op->customdata = oglrender;
@@ -785,7 +791,7 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   oglrender->sizex = sizex;
   oglrender->sizey = sizey;
   oglrender->viewport = GPU_viewport_create();
-  oglrender->bmain = CTX_data_main(C);
+  oglrender->bmain = bmain;
   oglrender->scene = scene;
   oglrender->current_scene = scene;
   oglrender->workspace = workspace;
@@ -926,6 +932,11 @@ static void screen_opengl_render_end(OGLRender *oglrender)
 
   oglrender->scene->customdata_mask_modal = CustomData_MeshMasks{};
 
+  if (oglrender->audio_recording) {
+    BKE_sound_end_scene_audio_recording(oglrender->depsgraph);
+    oglrender->audio_recording.reset();
+  }
+
   if (oglrender->wm_job) { /* exec will not have a job */
     Depsgraph *depsgraph = oglrender->depsgraph;
     oglrender->scene->r.cfra = oglrender->cfrao;
@@ -972,6 +983,11 @@ static bool screen_opengl_render_anim_init(wmOperator *op)
   oglrender->reports = op->reports;
 
   if (BKE_imtype_is_movie(image_format.imtype)) {
+    if (scene->r.ffcodecdata.audio_codec_id_get() != FFMPEG_CODEC_ID_NONE) {
+      oglrender->audio_recording = BKE_sound_recording_ensure(
+          DEG_get_evaluated_scene(oglrender->depsgraph));
+    }
+
     size_t width, height;
     int i;
 
@@ -1099,12 +1115,10 @@ static void write_result(const bke::BlenderProject *project,
       BKE_reportf(&reports, RPT_ERROR, "Write error: cannot save %s", filepath);
     }
   }
-  if (reports.list.first != nullptr) {
+  if (reports.list.first() != nullptr) {
     /* TODO: Should rather use new #BKE_reports_move_to_reports ? */
     std::unique_lock lock(oglrender->reports_mutex);
-    for (Report *report = static_cast<Report *>(reports.list.first); report != nullptr;
-         report = report->next)
-    {
+    for (Report *report = reports.list.first(); report != nullptr; report = report->next) {
       BKE_report(oglrender->reports, static_cast<eReportType>(report->type), report->message);
     }
   }
@@ -1156,6 +1170,19 @@ static bool schedule_write_result(OGLRender *oglrender, RenderResult *rr)
   return true;
 }
 
+static void screen_opengl_render_update_for_frame(OGLRender *oglrender, Depsgraph *depsgraph)
+{
+  if (!oglrender->audio_recording) {
+    BKE_scene_graph_update_for_newframe(depsgraph);
+    return;
+  }
+  /* The movie writer applies recorded audio state and reads audio on another thread. Evaluating
+   * and recording the frame writes framed audio values that it reads. */
+  std::unique_lock lock = BKE_sound_recording_lock(*oglrender->audio_recording);
+  BKE_scene_graph_update_for_newframe(depsgraph);
+  BKE_sound_record_scene_audio_animation(depsgraph);
+}
+
 static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
                                            OGLRender *oglrender)
 {
@@ -1172,7 +1199,7 @@ static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
     scene->r.cfra++;
   }
   while (scene->r.cfra < oglrender->nfra) {
-    BKE_scene_graph_update_for_newframe(depsgraph);
+    screen_opengl_render_update_for_frame(oglrender, depsgraph);
     scene->r.cfra++;
   }
 
@@ -1216,7 +1243,7 @@ static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
     WM_cursor_time(oglrender->win, scene->r.cfra);
   }
 
-  BKE_scene_graph_update_for_newframe(depsgraph);
+  screen_opengl_render_update_for_frame(oglrender, depsgraph);
 
   if (view_context) {
     if (oglrender->rv3d->persp == RV3D_CAMOB && oglrender->v3d->camera &&
@@ -1280,7 +1307,7 @@ static wmOperatorStatus screen_opengl_render_modal(bContext *C,
   }
 
   /* no running blender, remove handler and pass through */
-  if (0 == WM_jobs_test(CTX_wm_manager(C), oglrender->scene, WM_JOB_TYPE_RENDER)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), oglrender->scene, WM_JOB_TYPE_RENDER)) {
     screen_opengl_render_end(oglrender);
     MEM_delete(oglrender);
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;

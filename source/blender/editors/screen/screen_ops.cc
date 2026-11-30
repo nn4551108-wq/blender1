@@ -9,13 +9,16 @@
 #include <cmath>
 #include <cstring>
 #include <fmt/format.h>
+#include <optional>
 
+#include "DNA_space_types.h"
 #include "MEM_guardedalloc.h"
 
 #include "BLI_build_config.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_threads.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
 
@@ -49,8 +52,10 @@
 #include "BKE_object.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_context.hh"
 #include "BKE_screen.hh"
 #include "BKE_sound.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_workspace.hh"
 
 #include "WM_api.hh"
@@ -65,6 +70,7 @@
 #include "ED_fileselect.hh"
 #include "ED_image.hh"
 #include "ED_keyframes_keylist.hh"
+#include "ED_markers.hh"
 #include "ED_mesh.hh"
 #include "ED_object.hh"
 #include "ED_scene.hh"
@@ -792,17 +798,21 @@ bool ED_operator_uvedit_space_image(bContext *C)
 bool ED_operator_uvmap(bContext *C)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = nullptr;
-
-  if (obedit && obedit->type == OB_MESH) {
-    em = BKE_editmesh_from_object(obedit);
+  if (!obedit) {
+    return false;
   }
-
-  if (em && (em->bm->totface)) {
-    return true;
+  if (obedit->type != OB_MESH) {
+    return false;
   }
-
-  return false;
+  EditMesh *em = BKE_editmesh_from_object(obedit);
+  if (!em) {
+    return false;
+  }
+  const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+  if (bm->totface == 0) {
+    return false;
+  }
+  return true;
 }
 
 bool ED_operator_editsurfcurve(bContext *C)
@@ -1065,7 +1075,7 @@ static AZone *area_actionzone_refresh_xy(ScrArea *area, const int xy[2], const b
 {
   AZone *az = nullptr;
 
-  for (az = static_cast<AZone *>(area->actionzones.first); az; az = az->next) {
+  for (az = area->actionzones.first(); az; az = az->next) {
     rcti az_rect;
     area_actionzone_get_rect(az, &az_rect);
     if (BLI_rcti_isect_pt_v(&az_rect, xy)) {
@@ -2258,12 +2268,12 @@ static int area_snap_calc_location(sAreaMoveData *md, const int delta)
 
         if (md->area2 && md->area2->spacetype == SPACE_CONSOLE) {
           /* Minimal snap for Console below. */
-          SpaceConsole *console = static_cast<SpaceConsole *>(md->area2->spacedata.first);
+          SpaceConsole *console = md->area2->spacedata.first_as<SpaceConsole>();
           snaps.append(m_min + int(float(console->line_height) * UI_SCALE_FAC * 1.5f));
         }
         if (md->area1 && md->area1->spacetype == SPACE_CONSOLE) {
           /* Maximal snap for Console above. */
-          SpaceConsole *console = static_cast<SpaceConsole *>(md->area1->spacedata.first);
+          SpaceConsole *console = md->area1->spacedata.first_as<SpaceConsole>();
           snaps.append(md->origval + md->bigger -
                        int(float(console->line_height) * UI_SCALE_FAC * 1.5f));
         }
@@ -2747,7 +2757,7 @@ static void area_split_draw_cb(const wmWindow * /*win*/, void *userdata)
   const wmOperator *op = static_cast<const wmOperator *>(userdata);
 
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (area_split_allowed(sd->sarea, dir_axis)) {
     float fac = RNA_float_get(op->ptr, "factor");
@@ -2778,7 +2788,7 @@ static bool area_split_init(bContext *C, wmOperator *op)
   }
 
   /* required properties */
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   /* custom data */
   sAreaSplitData *sd = MEM_new_zeroed<sAreaSplitData>("op_area_split");
@@ -2834,7 +2844,7 @@ static bool area_split_apply(bContext *C, wmOperator *op)
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
 
   float fac = RNA_float_get(op->ptr, "factor");
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (!area_split_allowed(sd->sarea, dir_axis)) {
     return false;
@@ -2908,7 +2918,7 @@ static void area_split_exit(bContext *C, wmOperator *op)
 static void area_split_preview_update_cursor(bContext *C, wmOperator *op)
 {
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
   if (area_split_allowed(sd->sarea, dir_axis)) {
     WM_cursor_set(CTX_wm_window(C),
                   (dir_axis == SCREEN_AXIS_H) ? WM_CURSOR_H_SPLIT : WM_CURSOR_V_SPLIT);
@@ -2986,7 +2996,7 @@ static wmOperatorStatus area_split_invoke(bContext *C, wmOperator *op, const wmE
     if (area == nullptr) {
       return OPERATOR_CANCELLED;
     }
-    dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
     if (dir_axis == SCREEN_AXIS_H) {
       RNA_property_float_set(
           op->ptr, prop_factor, float(event->xy[0] - area->v1->vec.x) / float(area->winx));
@@ -3157,7 +3167,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
     case EVT_TABKEY:
       if (event->val == KM_PRESS) {
         if (sd->sarea) {
-          const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+          const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
           RNA_property_enum_set(
               op->ptr, prop_dir, (dir_axis == SCREEN_AXIS_V) ? SCREEN_AXIS_H : SCREEN_AXIS_V);
           area_split_preview_update_cursor(C, op);
@@ -3182,7 +3192,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
   }
 
   if (update_factor) {
-    const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
 
     sd->delta = (dir_axis == SCREEN_AXIS_V) ? event->xy[0] - sd->origval :
                                               event->xy[1] - sd->origval;
@@ -3414,7 +3424,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
     ui::view2d_curRect_validate(&rmd->region->v2d);
   }
 
-  region_toggle_hidden(C, rmd->region, do_fade);
+  region_toggle_hidden(C, rmd->area, rmd->region, do_fade);
   region_scale_validate_size(rmd);
 
   if ((rmd->region->flag & RGN_FLAG_HIDDEN) == 0) {
@@ -3424,7 +3434,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
         if ((region_tool_header->flag & RGN_FLAG_HIDDEN_BY_USER) == 0 &&
             (region_tool_header->flag & RGN_FLAG_HIDDEN) != 0)
         {
-          region_toggle_hidden(C, region_tool_header, do_fade);
+          region_toggle_hidden(C, rmd->area, region_tool_header, do_fade);
         }
       }
     }
@@ -3860,11 +3870,30 @@ void ED_areas_do_frame_follow(bContext *C, bool center_view)
   }
 }
 
+/** Wrap a frame value within the playback range using modulo arithmetic.
+ *
+ * If the frame is already within the range, it is returned unchanged. Otherwise,
+ * the frame wraps around (e.g., going past the end jumps to the start).
+ */
+static int wrap_frame_in_range(const int frame, const ScenePlaybackRange &range)
+{
+  if (range.contains(frame)) {
+    return frame;
+  }
+
+  const int range_size = range.end_frame - range.start_frame + 1;
+  const int frames_since_start = frame - range.start_frame;
+  int offset = frames_since_start % range_size;
+  if (offset < 0) {
+    offset += range_size;
+  }
+  return range.start_frame + offset;
+}
+
 /* function to be called outside UI context, or for redo */
 static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -3877,7 +3906,15 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
     delta += 1;
   }
   scene->r.cfra += delta;
-  FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
+
+  const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
+  if (wrap_timeline_navigation) {
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+    scene->r.cfra = wrap_frame_in_range(scene->r.cfra, playback_range);
+  }
+  else {
+    FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
+  }
   scene->r.subframe = 0.0f;
 
   ED_areas_do_frame_follow(C, false);
@@ -3916,13 +3953,12 @@ static void SCREEN_OT_frame_offset(wmOperatorType *ot)
 /* function to be called outside UI context, or for redo */
 static wmOperatorStatus frame_jump_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
   wmTimer *animtimer = CTX_wm_screen(C)->animtimer;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
 
   /* Don't change scene->r.cfra directly if animtimer is running as this can cause
    * first/last frame not to be actually shown (bad since for example physics
@@ -4024,7 +4060,14 @@ static wmOperatorStatus frame_jump_delta_exec(bContext *C, wmOperator *op)
     scene->r.subframe -= subframe_offset;
   }
 
-  FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
+  const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
+  if (wrap_timeline_navigation) {
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+    scene->r.cfra = wrap_frame_in_range(scene->r.cfra, playback_range);
+  }
+  else {
+    FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
+  }
 
   ED_areas_do_frame_follow(C, true);
   ed::vse::sync_active_scene_and_time_with_scene_strip(*C);
@@ -4132,6 +4175,20 @@ static void keylist_fallback_for_keyframe_jump(bContext &C, Scene *scene, AnimKe
   }
 }
 
+template<typename KeyColumnIterator>
+static bool scene_to_first_key_column_in_range(Scene *scene,
+                                               const ScenePlaybackRange playback_range,
+                                               KeyColumnIterator key_columns)
+{
+  for (const ActKeyColumn &ak_wrap : key_columns) {
+    if (playback_range.contains(ak_wrap.cfra)) {
+      BKE_scene_frame_set(scene, ak_wrap.cfra);
+      return true;
+    }
+  }
+  return false;
+}
+
 /* function to be called outside UI context, or for redo */
 static wmOperatorStatus keyframe_jump_exec(bContext *C, wmOperator *op)
 {
@@ -4166,12 +4223,28 @@ static wmOperatorStatus keyframe_jump_exec(bContext *C, wmOperator *op)
   ED_keylist_prepare_for_direct_access(keylist);
 
   const float cfra = BKE_scene_frame_get(scene);
-  /* find matching keyframe in the right direction */
+
+  const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+
+  /* Find matching keyframe in the right direction. */
   const ActKeyColumn *ak;
 
   if (next) {
     ak = ED_keylist_find_next(keylist, cfra);
     while ((ak != nullptr) && (done == false)) {
+      if (wrap_timeline_navigation) {
+        /* Ignore keyframes before playback_range. */
+        if (ak->cfra < playback_range.start_frame) {
+          ak = ak->next;
+          continue;
+        }
+        /* No more keyframes within playback_range. */
+        if (ak->cfra > playback_range.end_frame) {
+          break;
+        }
+      }
+
       if (cfra < ak->cfra) {
         BKE_scene_frame_set(scene, ak->cfra);
         done = true;
@@ -4180,11 +4253,29 @@ static wmOperatorStatus keyframe_jump_exec(bContext *C, wmOperator *op)
         ak = ak->next;
       }
     }
+
+    /* Wrap around to the beginning of the frame range. */
+    if (!done && wrap_timeline_navigation) {
+      done = scene_to_first_key_column_in_range(
+          scene, playback_range, *ED_keylist_listbase(keylist));
+    }
   }
 
   else {
     ak = ED_keylist_find_prev(keylist, cfra);
     while ((ak != nullptr) && (done == false)) {
+      if (wrap_timeline_navigation) {
+        /* Ignore keyframes after playback_range. */
+        if (ak->cfra > playback_range.end_frame) {
+          ak = ak->prev;
+          continue;
+        }
+        /* No more keyframes within playback_range. */
+        if (ak->cfra < playback_range.start_frame) {
+          break;
+        }
+      }
+
       if (cfra > ak->cfra) {
         BKE_scene_frame_set(scene, ak->cfra);
         done = true;
@@ -4192,6 +4283,12 @@ static wmOperatorStatus keyframe_jump_exec(bContext *C, wmOperator *op)
       else {
         ak = ak->prev;
       }
+    }
+
+    /* Wrap around to the end of the frame range. */
+    if (!done && wrap_timeline_navigation) {
+      done = scene_to_first_key_column_in_range(
+          scene, playback_range, ED_keylist_listbase(keylist)->items_reversed());
     }
   }
 
@@ -4242,42 +4339,90 @@ static void SCREEN_OT_keyframe_jump(wmOperatorType *ot)
 /** \name Jump to Marker Operator
  * \{ */
 
+enum class SearchDirection {
+  BACKWARDS,
+  FORWARDS,
+};
+
+static std::optional<int> find_marker_in_direction(
+    const ListBaseT<TimeMarker> &markers,
+    const int from_frame,
+    const SearchDirection direction,
+    const std::optional<ScenePlaybackRange> playback_range)
+{
+  std::optional<int> closest;
+  for (const TimeMarker &marker : markers) {
+    /* Ignore markers outside the playback range, when one is provided. */
+    if (playback_range && !playback_range->contains(marker.frame)) {
+      continue;
+    }
+
+    if (direction == SearchDirection::FORWARDS) {
+      /* Ignore frames at or before from_frame. */
+      if (marker.frame <= from_frame) {
+        continue;
+      }
+      /* Keep the earliest marker's frame. */
+      closest = std::min(closest.value_or(marker.frame), marker.frame);
+    }
+    else {
+      /* Ignore frames at or after from_frame. */
+      if (marker.frame >= from_frame) {
+        continue;
+      }
+      /* Keep the latest marker's frame. */
+      closest = std::max(closest.value_or(marker.frame), marker.frame);
+    }
+  }
+
+  return closest;
+}
+
 /* function to be called outside UI context, or for redo */
 static wmOperatorStatus marker_jump_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
-  int closest = scene->r.cfra;
-  const bool next = RNA_boolean_get(op->ptr, "next");
-  bool found = false;
 
-  /* find matching marker in the right direction */
-  for (TimeMarker &marker : scene->markers) {
-    if (next) {
-      if ((marker.frame > scene->r.cfra) && (!found || closest > marker.frame)) {
-        closest = marker.frame;
-        found = true;
-      }
-    }
-    else {
-      if ((marker.frame < scene->r.cfra) && (!found || closest < marker.frame)) {
-        closest = marker.frame;
-        found = true;
-      }
-    }
+  std::optional<ScenePlaybackRange> playback_range;
+  if (scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION) {
+    playback_range = ED_scene_get_effective_playback_range(*C, scene);
+  }
+
+  const bool next = RNA_boolean_get(op->ptr, "next");
+  const SearchDirection direction = next ? SearchDirection::FORWARDS : SearchDirection::BACKWARDS;
+
+  ListBaseT<TimeMarker> *markers = ED_scene_markers_get(C, scene);
+  if (!markers) {
+    BKE_report(op->reports, RPT_INFO, "No markers to jump to");
+    return OPERATOR_CANCELLED;
+  }
+
+  /* Find matching marker in the right direction. */
+  std::optional<int> frame_to_jump_to = find_marker_in_direction(
+      *markers, scene->r.cfra, direction, playback_range);
+
+  /* Wrap around playback range and try to look for markers again.
+   * Anchor just outside the range, so a marker sitting on the boundary still passes the
+   * strict comparison in the scan. */
+  if (!frame_to_jump_to && playback_range) {
+    const int from_frame = direction == SearchDirection::FORWARDS ?
+                               (playback_range->start_frame - 1) :
+                               (playback_range->end_frame + 1);
+    frame_to_jump_to = find_marker_in_direction(*markers, from_frame, direction, playback_range);
   }
 
   /* any success? */
-  if (!found) {
+  if (!frame_to_jump_to) {
     BKE_report(op->reports, RPT_INFO, "No more markers to jump to in this direction");
 
     return OPERATOR_CANCELLED;
   }
 
-  scene->r.cfra = closest;
+  scene->r.cfra = *frame_to_jump_to;
+  scene->r.subframe = 0.0f;
 
   ED_areas_do_frame_follow(C, true);
 
@@ -4768,10 +4913,6 @@ void static area_docking_apply(bContext *C, wmOperator *op)
         jd->win1->global_areas.areabase.is_empty())
     {
       jd->close_win = true;
-      /* Clear the active region in each screen, otherwise they are pointing
-       * at incorrect regions and will cause errors in uiTemplateInputStatus. */
-      WM_window_get_active_screen(jd->win1)->active_region = nullptr;
-      WM_window_get_active_screen(jd->win2)->active_region = nullptr;
     }
     else {
       float inner[4] = {0.0f, 0.0f, 0.0f, 0.7f};
@@ -5548,8 +5689,8 @@ static wmOperatorStatus spacedata_cleanup_exec(bContext *C, wmOperator *op)
 
   for (bScreen &screen : bmain->screens) {
     for (ScrArea &area : screen.areabase) {
-      if (area.spacedata.first != area.spacedata.last) {
-        SpaceLink *sl = static_cast<SpaceLink *>(area.spacedata.first);
+      if (area.spacedata.first() != area.spacedata.last()) {
+        SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
 
         BLI_remlink(&area.spacedata, sl);
         tot += area.spacedata.count();
@@ -5593,7 +5734,7 @@ static bool repeat_history_poll(bContext *C)
 static wmOperatorStatus repeat_last_exec(bContext *C, wmOperator * /*op*/)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
-  wmOperator *lastop = static_cast<wmOperator *>(wm->runtime->operators.last);
+  wmOperator *lastop = wm->runtime->operators.last();
 
   /* Seek last registered operator */
   while (lastop) {
@@ -5648,9 +5789,7 @@ static wmOperatorStatus repeat_history_invoke(bContext *C,
 
   wmOperator *lastop;
   int i;
-  for (i = items - 1, lastop = static_cast<wmOperator *>(wm->runtime->operators.last); lastop;
-       lastop = lastop->prev, i--)
-  {
+  for (i = items - 1, lastop = wm->runtime->operators.last(); lastop; lastop = lastop->prev, i--) {
     if ((lastop->type->flag & OPTYPE_REGISTER) && WM_operator_repeat_check(C, lastop)) {
       PointerRNA op_ptr = layout.op(
           op->type, WM_operatortype_name(lastop->type, lastop->ptr), ICON_NONE);
@@ -5756,7 +5895,7 @@ static void region_quadview_init_rv3d(ScrArea *area,
   }
 
   rv3d->viewlock = viewlock;
-  rv3d->runtime_viewlock = eRegionView3D_ViewLock{};
+  rv3d->runtime->viewlock = eRegionView3D_ViewLock{};
   rv3d->view = view;
   rv3d->view_axis_roll = RV3D_VIEW_AXIS_ROLL_0;
   rv3d->persp = persp;
@@ -5779,7 +5918,6 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
   }
   else if (region->alignment == RGN_ALIGN_QSPLIT) {
     /* Exit quad-view */
-    bScreen *screen = CTX_wm_screen(C);
     ScrArea *area = CTX_wm_area(C);
 
     /* keep current region */
@@ -5806,7 +5944,7 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
 
       /* FIXME: This fixes missing update to workbench TAA. (see #76216)
        * However, it would be nice if the tagging should be done in a more conventional way. */
-      rv3d->rflag |= RV3D_GPULIGHT_UPDATE;
+      rv3d->runtime->tags |= bke::RV3D_TAG_GPULIGHT_UPDATE;
 
       /* Accumulate locks, in case they're mixed. */
       for (ARegion &region_iter : area->regionbase) {
@@ -5820,9 +5958,6 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
     for (ARegion &region_iter : area->regionbase.items_mutable()) {
       if (region_iter.alignment == RGN_ALIGN_QSPLIT) {
         ED_region_remove(C, area, &region_iter);
-        if (&region_iter == screen->active_region) {
-          screen->active_region = nullptr;
-        }
       }
     }
     ED_area_tag_redraw(area);
@@ -5844,7 +5979,7 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
 
     /* lock views and set them */
     if (area->spacetype == SPACE_VIEW3D) {
-      View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+      View3D *v3d = area->spacedata.first_as<View3D>();
       int index_qsplit = 0;
 
       /* run ED_view3d_lock() so the correct 'rv3d->viewquat' is set,
@@ -5913,16 +6048,17 @@ static wmOperatorStatus region_toggle_exec(bContext *C, wmOperator *op)
 {
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "region_type");
 
+  ScrArea *area = CTX_wm_area(C);
   ARegion *region;
   if (RNA_property_is_set(op->ptr, prop)) {
-    region = BKE_area_find_region_type(CTX_wm_area(C), RNA_property_enum_get(op->ptr, prop));
+    region = BKE_area_find_region_type(area, RNA_property_enum_get(op->ptr, prop));
   }
   else {
     region = CTX_wm_region(C);
   }
 
-  if (region && (region->alignment != RGN_ALIGN_NONE)) {
-    ED_region_toggle_hidden(C, region);
+  if (region && (region->alignment != RGN_ALIGN_NONE) && area != nullptr) {
+    ED_region_toggle_hidden(C, area, region);
   }
   ED_region_tag_redraw(region);
 
@@ -6098,7 +6234,7 @@ void ED_screens_header_tools_menu_create(bContext *C, ui::Layout *layout, void *
   ScrArea *area = CTX_wm_area(C);
   {
     PointerRNA ptr = RNA_pointer_create_discrete(
-        id_cast<ID *>(CTX_wm_screen(C)), RNA_Space, area->spacedata.first);
+        id_cast<ID *>(CTX_wm_screen(C)), RNA_Space, area->spacedata.first());
     if (!ELEM(area->spacetype, SPACE_TOPBAR)) {
       layout->prop(&ptr, "show_region_header", UI_ITEM_NONE, IFACE_("Show Header"), ICON_NONE);
     }
@@ -6131,7 +6267,7 @@ void ED_screens_footer_tools_menu_create(bContext *C, ui::Layout *layout, void *
 
   {
     PointerRNA ptr = RNA_pointer_create_discrete(
-        id_cast<ID *>(CTX_wm_screen(C)), RNA_Space, area->spacedata.first);
+        id_cast<ID *>(CTX_wm_screen(C)), RNA_Space, area->spacedata.first());
     layout->prop(&ptr, "show_region_footer", UI_ITEM_NONE, IFACE_("Show Footer"), ICON_NONE);
   }
 
@@ -6314,7 +6450,7 @@ static bool match_region_with_redraws(const ScrArea *area,
   else if (regiontype == RGN_TYPE_HEADER) {
     /* The Timeline mode of the Dope Sheet shows playback controls in the header. */
     if (spacetype == SPACE_ACTION) {
-      SpaceAction *saction = static_cast<SpaceAction *>(area->spacedata.first);
+      SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
       return saction->mode == SACTCONT_TIMELINE;
     }
   }
@@ -6392,7 +6528,7 @@ static void screen_animation_region_tag_redraw(
      * which has significant overhead which needs to be avoided in the overlay which is redrawn on
      * every UI interaction. */
     if (area->spacetype == SPACE_GRAPH) {
-      const SpaceGraph *sipo = static_cast<const SpaceGraph *>(area->spacedata.first);
+      const SpaceGraph *sipo = area->spacedata.first_as<SpaceGraph>();
       if (sipo->mode != SIPO_MODE_DRIVERS) {
         return;
       }
@@ -6420,6 +6556,12 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
                                                      wmOperator * /*op*/,
                                                      const wmEvent *event)
 {
+  /* This function touches a lot of things that only the main thread should touch.
+   * For example cfra and the animation timer.
+   * If this is not called by the main thread we will run into a lot of race conditions.
+   */
+  BLI_assert(BLI_thread_is_main());
+
   bScreen *screen = CTX_wm_screen(C);
   wmTimer *wt = screen->animtimer;
 
@@ -6463,7 +6605,17 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
   else if ((scene->audio.flag & AUDIO_SYNC) && (sad->flag & ANIMPLAY_FLAG_REVERSE) == false &&
            isfinite(time = BKE_sound_sync_scene(scene_eval)))
   {
+    /* Go to the closest frame according to the audio backend. */
     scene->r.cfra = round(time * scene->frames_per_second());
+
+    /* Calculate how much offset there is between the audio backend and the blender frame timer.
+     * As we can't know how long each frame will take to render, we just try to make sure
+     * that the audio clock and Blender's frame pacing clock is aligned.
+     */
+    double seconds_per_frame = 1.0 / scene->frames_per_second();
+    double audio_delay = remainder(time, seconds_per_frame);
+    double time_to_next_refresh = wt->time_next - BLI_time_now_seconds();
+    double time_offset = audio_delay + time_to_next_refresh - seconds_per_frame;
 
 #ifdef PROFILE_AUDIO_SYNC
     newfra_int = scene->r.cfra;
@@ -6473,9 +6625,34 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
     else if (newfra_int > old_frame + 1) {
       printf("forward +%d jump detected, frame %d!\n", newfra_int - old_frame, old_frame);
     }
+    printf("frame: %f\n", time * scene->frames_per_second());
+    printf("delta time: %f ms, audio delay: %f ms, time offset %f ms\n",
+           wt->time_delta * 1000.0,
+           audio_delay * 1000.0,
+           time_offset * 1000.0);
+
     fflush(stdout);
     old_frame = newfra_int;
 #endif
+
+    double abs_time_offset = abs(time_offset);
+    if (abs_time_offset > 0.02) {
+      /* The desync is larger than 20 ms, do quick adjustment to try to get us back on time as
+       * quick as possible.
+       */
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
+    else if (abs_time_offset > 0.001) {
+      /* The desync is between 1ms and 20 ms. Try to slowly nudge the timer in the right direction
+       * to remedy the drift.
+       */
+      time_offset *= 0.1;
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
   }
   else {
     if (sync) {
@@ -6527,9 +6704,21 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
    * this function. */
   bool do_stop_playback = false;
 
+  float start_frame = scene->playback_start();
+  float end_frame = scene->playback_end();
+
+  /* The preview range takes precedence over the scene strip range. */
+  if (sad->use_seq_scenestrip_range && (scene->r.flag & SCER_PRV_RANGE) == 0) {
+    /* Note: We cannot use #ED_scene_get_effective_playback_range here as it checks whether strip
+     * range playback applies in the current context, which in turn may change during playback,
+     * e.g. mouse hovers over a different editor).  */
+    if (const std::optional<ScenePlaybackRange> range = ed::vse::get_scene_strip_frame_range(*C)) {
+      start_frame = range->start_frame;
+      end_frame = range->end_frame;
+    }
+  }
+
   /* Handle reaching the extreme frames. */
-  const int start_frame = scene->playback_start();
-  const int end_frame = scene->playback_end();
   const bool is_playing_forward = (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0;
   const bool is_extreme_frame = is_playing_forward ? scene->r.cfra > end_frame :
                                                      scene->r.cfra < start_frame;
@@ -6563,6 +6752,9 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
         }
         else {
           sad->flag &= ~ANIMPLAY_FLAG_REVERSE;
+          if (depsgraph != nullptr) {
+            BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
+          }
           BKE_sound_play_scene(scene_eval);
           scene->r.cfra = start_frame + 1;
         }
@@ -6603,6 +6795,10 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
      * being removed. For example, calling `screen.animation_cancel` inside `frame_change_post`. */
     if (wt->flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       return OPERATOR_FINISHED;
+    }
+
+    if ((sad->flag & ANIMPLAY_FLAG_REVERSE) == 0) {
+      BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     }
   }
 
@@ -6818,11 +7014,23 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
   Main *bmain = CTX_data_main(C);
   bScreen *screen = CTX_wm_screen(C);
 
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
+
+  /* The anim timer's 'started from' frame, which gets restored on cancelling the playback, must
+   * be the actual current frame, not the one the STOP_END_FRAME jump below sets it to. So record
+   * it before that jump happens, and restore it into the timer's data further down, after the
+   * timer has been created. Note that the timer is deliberately not created here already: its
+   * presence is used elsewhere (e.g. `ED_screen_animation_playing()`) to tell whether playback
+   * has started, and that should not become true before the ANIMATION_PLAYBACK_PRE callback and
+   * sound playback below have run. */
+  const int frame_before_loop_jump = scene->r.cfra;
+
+  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
+  ViewLayer *view_layer = is_sequencer ? BKE_view_layer_default_render(scene) :
+                                         CTX_data_view_layer(C);
 
   /* The SCE_LOOP_MODE_STOP_END_FRAME loop mode is special: playback should stop at the end frame,
    * but when playback starts, in this mode, already at the end frame, it should actually start
@@ -6836,11 +7044,10 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
       const int start_frame = is_playing_forward ? scene->playback_start() : scene->playback_end();
       scene->r.cfra = start_frame;
       scene->r.subframe = 0.0f;
+      DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
     }
   }
 
-  ViewLayer *view_layer = is_sequencer ? BKE_view_layer_default_render(scene) :
-                                         CTX_data_view_layer(C);
   Depsgraph *depsgraph = is_sequencer ? BKE_scene_ensure_depsgraph(bmain, scene, view_layer) :
                                         CTX_data_ensure_evaluated_depsgraph(C);
   if (is_sequencer) {
@@ -6852,10 +7059,11 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
 
   /* Only play sound when playing forward. Reverse sound playback is not implemented. */
   if (mode == 1) {
+    BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     BKE_sound_play_scene(scene_eval);
   }
 
-  ED_screen_animation_timer(C, scene, view_layer, screen->redraws_flag, sync, mode);
+  ED_screen_animation_timer(C, scene, view_layer, screen->redraws_flag, sync, /*enable=*/mode);
   ED_scene_fps_average_clear(scene);
 
   if (screen->animtimer) {
@@ -6863,6 +7071,7 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
     ScreenAnimData *sad = static_cast<ScreenAnimData *>(wt->customdata);
 
     sad->region = CTX_wm_region(C);
+    sad->sfra = frame_before_loop_jump;
   }
 
   /* Send a fake mouse-move event so that the active button (the one the mouse hovers over) is
@@ -6897,8 +7106,15 @@ std::optional<PreScrubbingState> ED_screen_scrubbing_enable(bContext &C, bScreen
   if (!play_screen || !play_screen->animtimer) {
     return std::nullopt;
   }
+
   const ScreenAnimData *sad = static_cast<ScreenAnimData *>(play_screen->animtimer->customdata);
   if (sad == nullptr) {
+    return std::nullopt;
+  }
+
+  /* Only pause playback of the scrubbed scene, so scrubbing another scene does
+   * not interrupt playback. */
+  if (sad->scene != bke::scene_or_sequencer_scene_from_context(C)) {
     return std::nullopt;
   }
 
@@ -7248,10 +7464,10 @@ static void SCREEN_OT_userpref_show(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Show Project Setup Operator
+/** \name Show Project Settings Operator
  * \{ */
 
-static wmOperatorStatus project_setup_show_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus project_settings_show_exec(bContext *C, wmOperator *op)
 {
   /* changes context! */
   if (ScrArea *area = ED_screen_temp_space_open(
@@ -7264,22 +7480,44 @@ static wmOperatorStatus project_setup_show_exec(bContext *C, wmOperator *op)
     region_header->flag |= RGN_FLAG_HIDDEN;
     ED_region_visibility_change_update(C, area, region_header);
 
+    /* Set the section if specified. */
+    PropertyRNA *prop = RNA_struct_find_property(op->ptr, "section");
+    if (prop && RNA_property_is_set(op->ptr, prop)) {
+      char section_name[MAX_NAME];
+      RNA_property_string_get(op->ptr, prop, section_name);
+      ARegion *region_props = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+      if (region_props) {
+        ui::panel_category_active_set(region_props, section_name);
+        ED_area_tag_redraw(area);
+      }
+    }
+
     return OPERATOR_FINISHED;
   }
   BKE_report(op->reports, RPT_ERROR, "Failed to open window!");
   return OPERATOR_CANCELLED;
 }
 
-static void SCREEN_OT_project_setup_show(wmOperatorType *ot)
+static void SCREEN_OT_project_settings_show(wmOperatorType *ot)
 {
+  PropertyRNA *prop;
+
   /* identifiers */
-  ot->name = "Open Project Setup...";
+  ot->name = "Open Project Settings...";
   ot->description = "Create and manage projects";
-  ot->idname = "SCREEN_OT_project_setup_show";
+  ot->idname = "SCREEN_OT_project_settings_show";
 
   /* API callbacks. */
-  ot->exec = project_setup_show_exec;
+  ot->exec = project_settings_show_exec;
   ot->poll = ED_operator_screenactive_nobackground; /* Not in background as this opens a window. */
+
+  prop = RNA_def_string(ot->srna,
+                        "section",
+                        "General",
+                        MAX_NAME,
+                        "Active Section",
+                        "Section to activate in Project Settings");
+  RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
 /** \} */
@@ -7477,9 +7715,52 @@ float ED_region_blend_alpha(ARegion *region)
     }
 
     CLAMP(alpha, 0.0f, 1.0f);
-    return alpha;
+    /* Quadratic ease-out: 1 - (1 - alpha)^2 == alpha * (2 - alpha). */
+    const float alpha_easing = alpha * (2.0f - alpha);
+    return alpha_easing;
   }
   return 1.0f;
+}
+
+void ED_region_blend_rect(ARegion *region, rcti *r_rect)
+{
+  *r_rect = region->winrct;
+  const float alpha = ED_region_blend_alpha(region);
+  if (alpha >= 1.0f) {
+    return;
+  }
+  const float ofs_x = BLI_rcti_size_x(r_rect) * (1.0f - alpha);
+  const float ofs_y = BLI_rcti_size_y(r_rect) * (1.0f - alpha);
+  switch (RGN_ALIGN_ENUM_FROM_MASK(region->alignment)) {
+    case RGN_ALIGN_RIGHT:
+      r_rect->xmin += ofs_x;
+      break;
+    case RGN_ALIGN_LEFT:
+      r_rect->xmax -= ofs_x;
+      break;
+    case RGN_ALIGN_TOP:
+      r_rect->ymin += ofs_y;
+      break;
+    case RGN_ALIGN_BOTTOM:
+      r_rect->ymax -= ofs_y;
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * Region-blend animations don't re-run area layout on every tick, so the cached
+ * #ARegion::runtime::visible_rect of every region in the area needs to be invalidated on each
+ * tick, the same way normal area resizing does, otherwise it stays stale for the whole
+ * animation and anything positioned from #ED_region_visible_rect (navigate gizmos, lookdev
+ * preview, etc.) won't look correct.
+ */
+static void region_blend_invalidate_visible_rect(ScrArea *area)
+{
+  for (ARegion &region_iter : area->regionbase) {
+    region_iter.runtime->visible_rect = rcti{};
+  }
 }
 
 /* assumes region has running region-blend timer */
@@ -7544,6 +7825,11 @@ void ED_region_visibility_change_update_animated(bContext *C, ScrArea *area, ARe
   /* new timer */
   region->runtime->regiontimer = WM_event_timer_add(wm, win, TIMERREGION, TIMESTEP);
   region->runtime->regiontimer->customdata = rgi;
+
+  /* Ensure the first redraw already reflects the animation's starting alpha,
+   * rather than one stale frame at the pre-animation state. */
+  region_blend_invalidate_visible_rect(area);
+  ED_area_tag_redraw(area);
 }
 
 /* timer runs in win->handlers, so it cannot use context to find area/region */
@@ -7558,11 +7844,9 @@ static wmOperatorStatus region_blend_invoke(bContext *C, wmOperator * /*op*/, co
 
   RegionAlphaInfo *rgi = static_cast<RegionAlphaInfo *>(timer->customdata);
 
+  region_blend_invalidate_visible_rect(rgi->area);
   /* always send redraws */
-  ED_region_tag_redraw(rgi->region);
-  if (rgi->child_region) {
-    ED_region_tag_redraw(rgi->child_region);
-  }
+  ED_area_tag_redraw(rgi->area);
 
   /* end timer? */
   if (rgi->region->runtime->regiontimer->time_duration > double(TIMEOUT)) {
@@ -7690,7 +7974,7 @@ static void context_cycle_prop_get(bScreen *screen,
   switch (area->spacetype) {
     case SPACE_PROPERTIES:
       *r_ptr = RNA_pointer_create_discrete(
-          &screen->id, RNA_SpaceProperties, area->spacedata.first);
+          &screen->id, RNA_SpaceProperties, area->spacedata.first());
       propname = "context";
       break;
     case SPACE_USERPREF:
@@ -7709,7 +7993,7 @@ static wmOperatorStatus space_context_cycle_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
 
   PointerRNA ptr;
   PropertyRNA *prop;
@@ -7760,7 +8044,7 @@ static wmOperatorStatus space_workspace_cycle_invoke(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
   WorkSpace *workspace_src = WM_window_get_active_workspace(win);
 
   Vector<ID *> ordered = BKE_id_ordered_list(&bmain->workspaces.cast<ID>());
@@ -7847,7 +8131,7 @@ void ED_operatortypes_screen()
   WM_operatortype_append(SCREEN_OT_screenshot);
   WM_operatortype_append(SCREEN_OT_screenshot_area);
   WM_operatortype_append(SCREEN_OT_userpref_show);
-  WM_operatortype_append(SCREEN_OT_project_setup_show);
+  WM_operatortype_append(SCREEN_OT_project_settings_show);
   WM_operatortype_append(SCREEN_OT_drivers_editor_show);
   WM_operatortype_append(SCREEN_OT_info_log_show);
   WM_operatortype_append(SCREEN_OT_region_blend);

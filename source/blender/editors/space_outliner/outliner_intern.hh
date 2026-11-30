@@ -290,7 +290,8 @@ void outliner_build_tree(Main *mainvar,
                          SpaceOutliner *space_outliner,
                          ARegion *region);
 
-TreeElement *outliner_add_collection_recursive(SpaceOutliner *space_outliner,
+TreeElement *outliner_add_collection_recursive(AbstractTreeDisplay &tree_display,
+                                               SpaceOutliner *space_outliner,
                                                Collection *collection,
                                                TreeElement *ten);
 
@@ -302,6 +303,11 @@ struct IDsSelectedData {
 
 TreeTraversalAction outliner_collect_selected_collections(TreeElement *te, void *customdata);
 TreeTraversalAction outliner_collect_selected_objects(TreeElement *te, void *customdata);
+
+bool outliner_treesort_tiebreak(bool a_is_object,
+                                const char *a_name,
+                                bool b_is_object,
+                                const char *b_name);
 
 /* `outliner_draw.cc` */
 
@@ -465,6 +471,7 @@ void outliner_set_coordinates(const ARegion *region, SpaceOutliner *space_outlin
  */
 void outliner_item_openclose(TreeElement *te, bool open, bool toggle_all);
 
+void outliner_scroll_to_element(SpaceOutliner *space_outliner, ARegion *region, TreeElement *te);
 void outliner_scroll_to_active(SpaceOutliner *space_outliner, ARegion *region, short idcode);
 
 /* `outliner_dragdrop.cc` */

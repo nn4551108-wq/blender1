@@ -91,7 +91,7 @@ static bool has_workbench_in_texture_color(const wmWindowManager *wm,
     const bScreen *screen = BKE_workspace_active_screen_get(win.workspace_hook);
     for (ScrArea &area : screen->areabase) {
       if (area.spacetype == SPACE_VIEW3D) {
-        const View3D *v3d = static_cast<const View3D *>(area.spacedata.first);
+        const View3D *v3d = area.spacedata.first_as<View3D>();
 
         if (ED_view3d_has_workbench_in_texture_color(scene, ob, v3d)) {
           return true;
@@ -309,10 +309,10 @@ void node_select_paired(bNodeTree &node_tree)
   for (const bke::bNodeZoneType *zone_type : bke::all_zone_types()) {
     for (bNode *input_node : node_tree.nodes_by_type(zone_type->input_idname)) {
       if (bNode *output_node = zone_type->get_corresponding_output(node_tree, *input_node)) {
-        if (input_node->flag & NODE_SELECT) {
+        if (input_node->is_selected()) {
           output_node->flag |= NODE_SELECT;
         }
-        if (output_node->flag & NODE_SELECT) {
+        if (output_node->is_selected()) {
           input_node->flag |= NODE_SELECT;
         }
       }
@@ -324,7 +324,7 @@ VectorSet<bNode *> get_selected_nodes(bNodeTree &node_tree)
 {
   VectorSet<bNode *> selected_nodes;
   for (bNode *node : node_tree.all_nodes()) {
-    if (node->flag & NODE_SELECT) {
+    if (node->is_selected()) {
       selected_nodes.add(node);
     }
   }
@@ -343,7 +343,7 @@ static bool node_select_grouped_type(bNodeTree &node_tree, bNode &node_act)
 {
   bool changed = false;
   for (bNode *node : node_tree.all_nodes()) {
-    if ((node->flag & SELECT) == 0) {
+    if (!node->is_selected()) {
       if (node->type_legacy == node_act.type_legacy) {
         bke::node_set_selected(*node, true);
         changed = true;
@@ -357,7 +357,7 @@ static bool node_select_grouped_color(bNodeTree &node_tree, bNode &node_act)
 {
   bool changed = false;
   for (bNode *node : node_tree.all_nodes()) {
-    if ((node->flag & SELECT) == 0) {
+    if (!node->is_selected()) {
       if (compare_v3v3(node->color, node_act.color, 0.005f)) {
         bke::node_set_selected(*node, true);
         changed = true;
@@ -384,7 +384,7 @@ static bool node_select_grouped_name(bNodeTree &node_tree, bNode &node_act, cons
   }
 
   for (bNode *node : node_tree.all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       continue;
     }
     pref_len_curr = BLI_str_partition_ex_utf8(
@@ -631,7 +631,7 @@ static bool node_mouse_select(bContext *C,
     if (sock) {
       node = &sock->owner_node();
       found = true;
-      node_was_selected = node->flag & SELECT;
+      node_was_selected = node->is_selected();
 
       /* NOTE: SOCK_IN does not take into account the extend case...
        * This feature is not really used anyway currently? */
@@ -643,7 +643,7 @@ static bool node_mouse_select(bContext *C,
       if (sock) {
         node = &sock->owner_node();
         found = true;
-        node_was_selected = node->flag & SELECT;
+        node_was_selected = node->is_selected();
 
         if (sock->flag & SELECT) {
           if (extend) {
@@ -684,10 +684,10 @@ static bool node_mouse_select(bContext *C,
     /* Find the closest visible node. */
     node = node_under_mouse_get(snode, cursor);
     found = (node != nullptr);
-    node_was_selected = node && (node->flag & SELECT);
+    node_was_selected = node && node->is_selected();
 
     if (params.sel_op == SEL_OP_SET) {
-      if ((found && params.select_passthrough) && (node->flag & SELECT)) {
+      if ((found && params.select_passthrough) && node->is_selected()) {
         found = false;
       }
       else if (found || params.deselect_all) {
@@ -706,7 +706,7 @@ static bool node_mouse_select(bContext *C,
           break;
         case SEL_OP_XOR: {
           /* Check active so clicking on an inactive node activates it. */
-          bool is_selected = (node->flag & NODE_SELECT) && (node->flag & NODE_ACTIVE);
+          bool is_selected = node->is_selected() && (node->flag & NODE_ACTIVE);
           bke::node_set_selected(*node, !is_selected);
           break;
         }
@@ -863,7 +863,7 @@ static wmOperatorStatus node_box_select_exec(bContext *C, wmOperator *op)
   WM_operator_properties_border_to_rctf(op, &rectf);
   ui::view2d_region_to_view_rctf(&region.v2d, &rectf, &rectf);
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     node_deselect_all(node_tree);
@@ -962,7 +962,7 @@ static wmOperatorStatus node_circleselect_exec(bContext *C, wmOperator *op)
   float zoom = float(BLI_rcti_size_x(&region->winrct)) / BLI_rctf_size_x(&region->v2d.cur);
 
   const eSelectOp sel_op = ED_select_op_modal(
-      eSelectOp(RNA_enum_get(op->ptr, "mode")),
+      RNA_enum_get<eSelectOp>(op->ptr, "mode"),
       WM_gesture_is_modal_first(static_cast<const wmGesture *>(op->customdata)));
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
@@ -1065,7 +1065,7 @@ static bool do_lasso_select_node(bContext *C, const Span<int2> mcoords, eSelectO
   BLI_lasso_boundbox(&rect, mcoords);
 
   for (bNode *node : node_tree.all_nodes()) {
-    if (select && (node->flag & NODE_SELECT)) {
+    if (select && node->is_selected()) {
       continue;
     }
 
@@ -1120,7 +1120,7 @@ static wmOperatorStatus node_lasso_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_PASS_THROUGH;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
 
   do_lasso_select_node(C, mcoords, sel_op);
 
@@ -1164,7 +1164,7 @@ void NODE_OT_select_lasso(wmOperatorType *ot)
 static bool any_node_selected(const bNodeTree &node_tree)
 {
   for (const bNode *node : node_tree.all_nodes()) {
-    if (node->flag & NODE_SELECT) {
+    if (node->is_selected()) {
       return true;
     }
   }
@@ -1199,7 +1199,7 @@ static wmOperatorStatus node_select_all_exec(bContext *C, wmOperator *op)
       break;
     case SEL_INVERT:
       for (bNode *node : node_tree.all_nodes()) {
-        bke::node_set_selected(*node, !(node->flag & SELECT));
+        bke::node_set_selected(*node, !node->is_selected());
       }
       break;
   }
@@ -1427,8 +1427,7 @@ static std::string node_find_create_string_value(const bNode &node, const String
   return fmt::format("{}: \"{}\" ({})", TIP_("String"), str, node.name);
 }
 
-static std::string node_find_create_warning(const bNode &node,
-                                            const nodes::eval_log::NodeWarning warning)
+static std::string node_find_create_warning(const bNode &node, const nodes::NodeWarning warning)
 {
   return fmt::format(
       "{}: \"{}\" ({})", nodes::node_warning_type_name(warning.type), warning.message, node.name);
@@ -1455,7 +1454,7 @@ static void node_find_update_fn(const bContext *C,
   Main *bmain = CTX_data_main(C);
   SpaceNode *snode = CTX_wm_space_node(C);
   nodes::eval_log::ContextualNodeTreeLogs tree_logs =
-      nodes::eval_log::NodesEvalLog::get_contextual_tree_logs(*snode);
+      nodes::eval_log::NodesEvalLog::get_contextual_tree_logs(*C);
   tree_logs.foreach_tree_log(
       [&](nodes::eval_log::NodeTreeLog &log) { log.ensure_node_warnings(*bmain); });
 
@@ -1512,7 +1511,7 @@ static void node_find_update_fn(const bContext *C,
     }
     if (nodes::eval_log::NodeTreeLog *tree_log = tree_logs.get_main_tree_log(*node)) {
       if (nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(node->identifier)) {
-        for (const nodes::eval_log::NodeWarning &warning : node_log->warnings) {
+        for (const nodes::NodeWarning &warning : node_log->warnings) {
           const StringRef search_str = scope.add_value(node_find_create_warning(*node, warning));
           search.add(search_str, &scope.construct<Item>(Item{node, search_str}));
         }
@@ -1624,10 +1623,9 @@ static ui::Block *node_find_menu(bContext *C, ARegion *region, void *arg_optype)
 
   const int box_width = ui::searchbox_size_x_guess(C, node_find_update_fn, nullptr);
 
-  but = uiDefSearchBut(
-      block, search, ICON_VIEWZOOM, sizeof(search), 0, 0, box_width, UI_UNIT_Y, "");
+  but = uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, box_width, UI_UNIT_Y, "");
   button_func_search_set(
-      but, nullptr, node_find_update_fn, optype, false, nullptr, node_find_exec_fn, nullptr);
+      but, nullptr, node_find_update_fn, optype, nullptr, nullptr, node_find_exec_fn, nullptr);
   button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button holds space for search items. */

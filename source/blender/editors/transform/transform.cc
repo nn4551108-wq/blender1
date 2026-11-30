@@ -11,12 +11,14 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_rect.hh"
 
+#include "BKE_camera.h"
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_global.hh"
 #include "BKE_layer.hh"
 #include "BKE_mask.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_workspace.hh"
 
 #include "GPU_state.hh"
@@ -29,6 +31,7 @@
 
 #include "ANIM_keyframing.hh"
 
+#include "SEQ_sequencer.hh"
 #include "SEQ_transform.hh"
 
 #include "WM_api.hh"
@@ -84,7 +87,9 @@ bool transdata_check_local_islands(TransInfo *t, short around)
 
 /** \} */
 
-/* ************************** SPACE DEPENDENT CODE **************************** */
+/* -------------------------------------------------------------------- */
+/** \name Space Dependent Utilities
+ * \{ */
 
 void setTransformViewMatrices(TransInfo *t)
 {
@@ -106,6 +111,8 @@ void setTransformViewMatrices(TransInfo *t)
     unit_m4(t->persinv);
     t->persp = RV3D_ORTHO;
   }
+
+  SET_FLAG_FROM_TEST(t->flag, is_negative_m4(t->viewmat), T_VIEW_NEGATIVE);
 }
 
 void setTransformViewAspect(TransInfo *t, float r_aspect[3])
@@ -113,7 +120,7 @@ void setTransformViewAspect(TransInfo *t, float r_aspect[3])
   copy_v3_fl(r_aspect, 1.0f);
 
   if (t->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
 
     if (t->options & CTX_MASK) {
       ED_space_image_get_aspect(sima, &r_aspect[0], &r_aspect[1]);
@@ -133,7 +140,7 @@ void setTransformViewAspect(TransInfo *t, float r_aspect[3])
     }
   }
   else if (t->spacetype == SPACE_CLIP) {
-    SpaceClip *sclip = static_cast<SpaceClip *>(t->area->spacedata.first);
+    SpaceClip *sclip = t->area->spacedata.first_as<SpaceClip>();
 
     if (t->options & CTX_MOVIECLIP) {
       ED_space_clip_get_aspect_dimension_aware(sclip, &r_aspect[0], &r_aspect[1]);
@@ -264,8 +271,15 @@ void projectFloatViewCenterFallback(TransInfo *t, float adr[2])
              * for a 3D point that couldn't be projected. */
             const bool no_shift = true;
             rctf viewborder = {0};
-            ED_view3d_calc_camera_border(
-                t->scene, t->depsgraph, region, v3d, rv3d, no_shift, true, &viewborder);
+            viewborder = BKE_camera_view_border(t->scene,
+                                                t->depsgraph,
+                                                v3d,
+                                                rv3d,
+                                                region->winx,
+                                                region->winy,
+                                                no_shift,
+                                                false,
+                                                true);
             adr[0] = BLI_rctf_cent_x(&viewborder);
             adr[1] = BLI_rctf_cent_y(&viewborder);
             changed = true;
@@ -294,7 +308,7 @@ void projectIntViewEx(TransInfo *t, const float vec[3], int adr[2], const eV3DPr
     }
   }
   else if (t->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
 
     if (t->options & CTX_MASK) {
       float v[2];
@@ -364,7 +378,7 @@ void projectIntViewEx(TransInfo *t, const float vec[3], int adr[2], const eV3DPr
     adr[1] = out[1];
   }
   else if (t->spacetype == SPACE_CLIP) {
-    SpaceClip *sc = static_cast<SpaceClip *>(t->area->spacedata.first);
+    SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
 
     if (t->options & CTX_MASK) {
       MovieClip *clip = ED_space_clip_get_clip(sc);
@@ -457,7 +471,7 @@ void applyAspectRatio(TransInfo *t, float vec[2])
   if ((t->spacetype == SPACE_IMAGE) && (t->mode == TFM_TRANSLATION) &&
       !(t->options & CTX_PAINT_CURVE))
   {
-    SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
 
     if ((sima->flag & SI_COORDFLOATS) == 0) {
       int width, height;
@@ -481,7 +495,7 @@ void applyAspectRatio(TransInfo *t, float vec[2])
 void removeAspectRatio(TransInfo *t, float vec[2])
 {
   if ((t->spacetype == SPACE_IMAGE) && (t->mode == TFM_TRANSLATION)) {
-    SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
 
     if ((sima->flag & SI_COORDFLOATS) == 0) {
       int width, height;
@@ -512,7 +526,7 @@ static void viewRedrawForce(const bContext *C, TransInfo *t)
   else if (t->spacetype == SPACE_VIEW3D) {
     if (t->options & CTX_PAINT_CURVE) {
       wmWindow *window = CTX_wm_window(C);
-      WM_paint_cursor_tag_redraw(window, t->region);
+      WM_cursor_overlay_tag_redraw(window, t->region);
     }
     else {
       /* Do we need more refined tags? */
@@ -558,14 +572,14 @@ static void viewRedrawForce(const bContext *C, TransInfo *t)
     }
     else if (t->options & CTX_PAINT_CURVE) {
       wmWindow *window = CTX_wm_window(C);
-      WM_paint_cursor_tag_redraw(window, t->region);
+      WM_cursor_overlay_tag_redraw(window, t->region);
     }
     else if (t->options & CTX_CURSOR) {
       ED_area_tag_redraw(t->area);
     }
     else {
       /* XXX how to deal with lock? */
-      SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+      SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
       if (sima->lock) {
         BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
         if (Object *ob = BKE_view_layer_edit_object_get(t->view_layer)) {
@@ -580,7 +594,7 @@ static void viewRedrawForce(const bContext *C, TransInfo *t)
     }
   }
   else if (t->spacetype == SPACE_CLIP) {
-    SpaceClip *sc = static_cast<SpaceClip *>(t->area->spacedata.first);
+    SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
 
     if (ED_space_clip_check_show_trackedit(sc)) {
       MovieClip *clip = ED_space_clip_get_clip(sc);
@@ -609,7 +623,7 @@ static void viewRedrawPost(bContext *C, TransInfo *t)
   if (t->spacetype == SPACE_VIEW3D) {
     /* If auto-keying is enabled, send notifiers that keyframes were added. */
     if (animrig::is_autokey_on(t->scene)) {
-      WM_main_add_notifier(NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+      WM_main_add_notifier(NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
     }
 
     /* Redraw UV editor. */
@@ -625,7 +639,11 @@ static void viewRedrawPost(bContext *C, TransInfo *t)
   }
 }
 
-/* ************************************************* */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Modal Keymap
+ * \{ */
 
 static bool transform_modal_item_poll(const wmOperator *op, int value)
 {
@@ -691,6 +709,12 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
       break;
     case TFM_MODAL_CONS_OFF: {
       if ((t->con.mode & CON_APPLY) == 0) {
+        return false;
+      }
+      break;
+    }
+    case TFM_MODAL_PRECISION: {
+      if (t->mode_info == &TransMode_timetranslate) {
         return false;
       }
       break;
@@ -801,7 +825,21 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
       if (t->data_type == &TransConvertType_SequencerRetiming) {
         return false;
       }
+      if (t->mode_info == &TransMode_timetranslate) {
+        return false;
+      }
       break;
+    case TFM_MODAL_STRIP_OVERLAP_SHUFFLE:
+    case TFM_MODAL_STRIP_OVERLAP_RIPPLE:
+    case TFM_MODAL_STRIP_OVERLAP_OVERWRITE:
+    case TFM_MODAL_STRIP_RIPPLE_INSERT: {
+      if (t->spacetype != SPACE_SEQ || t->mode != TFM_SEQ_SLIDE ||
+          t->data_type != &TransConvertType_Sequencer)
+      {
+        return false;
+      }
+      break;
+    }
   }
   return true;
 }
@@ -859,6 +897,10 @@ wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
       {TFM_MODAL_PASSTHROUGH_NAVIGATE, "PASSTHROUGH_NAVIGATE", 0, "Navigate", ""},
       {TFM_MODAL_NODE_FRAME, "NODE_FRAME", 0, "Attach/Detach Frame", ""},
       {TFM_MODAL_STRIP_CLAMP, "STRIP_CLAMP_TOGGLE", 0, "Clamp Strips", ""},
+      {TFM_MODAL_STRIP_OVERLAP_SHUFFLE, "STRIP_OVERLAP_SHUFFLE", 0, "Shuffle", ""},
+      {TFM_MODAL_STRIP_OVERLAP_RIPPLE, "STRIP_OVERLAP_RIPPLE", 0, "Ripple", ""},
+      {TFM_MODAL_STRIP_OVERLAP_OVERWRITE, "STRIP_OVERLAP_OVERWRITE", 0, "Overwrite", ""},
+      {TFM_MODAL_STRIP_RIPPLE_INSERT, "STRIP_RIPPLE_INSERT", 0, "Ripple Insert", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
@@ -945,6 +987,12 @@ wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
 
   return keymap;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Event Handling
+ * \{ */
 
 static bool transform_event_modal_constraint(TransInfo *t, short modal_type)
 {
@@ -1075,9 +1123,10 @@ static void tool_settings_update_snap_toggle(TransInfo *t)
 
 wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *event)
 {
-  bool is_navigating = t->vod ? ((static_cast<RegionView3D *>(t->region->regiondata))->rflag &
-                                 RV3D_NAVIGATING) != 0 :
-                                false;
+  bool is_navigating = t->vod ?
+                           ((static_cast<RegionView3D *>(t->region->regiondata))->runtime->tags &
+                            bke::RV3D_TAG_NAVIGATING) != 0 :
+                           false;
 
   /* Handle modal numinput events first, if already activated. */
   if (!is_navigating && ((event->val == KM_PRESS) || (event->type == EVT_MODAL_MAP)) &&
@@ -1298,7 +1347,7 @@ wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *eve
         break;
       case TFM_MODAL_INSERTOFS_TOGGLE_DIR:
         if (t->spacetype == SPACE_NODE) {
-          SpaceNode *snode = static_cast<SpaceNode *>(t->area->spacedata.first);
+          SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
 
           BLI_assert(t->area->spacetype == t->spacetype);
 
@@ -1411,6 +1460,32 @@ wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *eve
         t->modifiers ^= MOD_STRIP_CLAMP_HOLDS;
         t->redraw |= TREDRAW_HARD;
         break;
+      case TFM_MODAL_STRIP_OVERLAP_SHUFFLE:
+        seq::tool_settings_overlap_mode_set(CTX_data_sequencer_scene(t->context),
+                                            SEQ_OVERLAP_SHUFFLE);
+        t->redraw |= TREDRAW_HARD;
+        break;
+      case TFM_MODAL_STRIP_OVERLAP_RIPPLE:
+        seq::tool_settings_overlap_mode_set(CTX_data_sequencer_scene(t->context),
+                                            SEQ_OVERLAP_RIPPLE);
+        t->redraw |= TREDRAW_HARD;
+        break;
+      case TFM_MODAL_STRIP_OVERLAP_OVERWRITE:
+        seq::tool_settings_overlap_mode_set(CTX_data_sequencer_scene(t->context),
+                                            SEQ_OVERLAP_OVERWRITE);
+        t->redraw |= TREDRAW_HARD;
+        break;
+      case TFM_MODAL_STRIP_RIPPLE_INSERT: {
+        Scene *scene = CTX_data_sequencer_scene(t->context);
+        if (seq::tool_settings_overlap_mode_get(CTX_data_sequencer_scene(t->context)) !=
+            SEQ_OVERLAP_RIPPLE)
+        {
+          break;
+        }
+        seq::tool_settings_ensure(scene)->ripple_flag ^= SEQ_RIPPLE_INSERT;
+        t->redraw |= TREDRAW_HARD;
+        break;
+      }
       default:
         break;
     }
@@ -1519,6 +1594,12 @@ wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *eve
   return OPERATOR_PASS_THROUGH;
 }
 
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Transform Center
+ * \{ */
+
 bool calculateTransformCenter(bContext *C, int centerMode, float cent3d[3], float cent2d[2])
 {
   TransInfo *t = MEM_new_zeroed<TransInfo>("TransInfo data");
@@ -1570,6 +1651,12 @@ bool calculateTransformCenter(bContext *C, int centerMode, float cent3d[3], floa
   return success;
 }
 
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Overlay Drawing
+ * \{ */
+
 static bool transinfo_show_overlay(TransInfo *t, ARegion *region)
 {
   /* Don't show overlays when not the active view and when overlay is disabled: #57139 */
@@ -1583,15 +1670,15 @@ static bool transinfo_show_overlay(TransInfo *t, ARegion *region)
       return (v3d->flag2 & V3D_HIDE_OVERLAYS) == 0;
     }
     case SPACE_IMAGE: {
-      const SpaceImage *sima = static_cast<const SpaceImage *>(t->area->spacedata.first);
+      const SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
       return (sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS) != 0;
     }
     case SPACE_SEQ: {
-      const SpaceSeq *sseq = static_cast<const SpaceSeq *>(t->area->spacedata.first);
+      const SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
       return (sseq->flag & SEQ_SHOW_OVERLAY) != 0;
     }
     case SPACE_ACTION: {
-      const SpaceAction *sact = static_cast<const SpaceAction *>(t->area->spacedata.first);
+      const SpaceAction *sact = t->area->spacedata.first_as<SpaceAction>();
       return (sact->overlays.flag & ADS_OVERLAY_SHOW_OVERLAYS) != 0;
     }
     case SPACE_GRAPH: {
@@ -1600,7 +1687,7 @@ static bool transinfo_show_overlay(TransInfo *t, ARegion *region)
       return true;
     }
     case SPACE_CLIP: {
-      const SpaceClip *sclip = static_cast<const SpaceClip *>(t->area->spacedata.first);
+      const SpaceClip *sclip = t->area->spacedata.first_as<SpaceClip>();
       return (sclip->overlay.flag & SC_SHOW_OVERLAYS) != 0;
     }
   }
@@ -1746,6 +1833,12 @@ static void drawTransformPixel(const bContext * /*C*/, ARegion *region, void *ar
     }
   }
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Init / Apply / End
+ * \{ */
 
 void saveTransform(bContext *C, TransInfo *t, wmOperator *op)
 {
@@ -1971,6 +2064,20 @@ void saveTransform(bContext *C, TransInfo *t, wmOperator *op)
     RNA_property_boolean_set(
         op->ptr, prop, (t->settings->uvcalc_flag & UVCALC_TRANSFORM_CORRECT_SLIDE) != 0);
   }
+
+  /* Save sequencer ripple settings. */
+  if ((prop = RNA_struct_find_property(op->ptr, "overlap_mode")) &&
+      !RNA_property_is_set(op->ptr, prop))
+  {
+    Scene *scene = CTX_data_sequencer_scene(C);
+    if (scene != nullptr) {
+      const eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(scene);
+      RNA_property_enum_set(op->ptr, prop, seq::tool_settings_overlap_mode_get(scene));
+      RNA_boolean_set(op->ptr, "all_channels", (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
+      RNA_boolean_set(op->ptr, "markers", (ripple_flag & SEQ_RIPPLE_MARKERS) != 0);
+      RNA_boolean_set(op->ptr, "insert", (ripple_flag & SEQ_RIPPLE_INSERT) != 0);
+    }
+  }
 }
 
 bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *event, int mode)
@@ -2036,7 +2143,7 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
           t->region->runtime->type, drawTransformView, t, REGION_DRAW_POST_VIEW);
       t->draw_handle_pixel = ED_region_draw_cb_activate(
           t->region->runtime->type, drawTransformPixel, t, REGION_DRAW_POST_PIXEL);
-      t->draw_handle_cursor = WM_paint_cursor_activate(
+      t->draw_handle_cursor = WM_cursor_overlay_activate(
           SPACE_TYPE_ANY, RGN_TYPE_ANY, transform_draw_cursor_poll, transform_draw_cursor_draw, t);
     }
     else if (ELEM(t->spacetype,
@@ -2049,7 +2156,7 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     {
       t->draw_handle_view = ED_region_draw_cb_activate(
           t->region->runtime->type, drawTransformView, t, REGION_DRAW_POST_VIEW);
-      t->draw_handle_cursor = WM_paint_cursor_activate(
+      t->draw_handle_cursor = WM_cursor_overlay_activate(
           SPACE_TYPE_ANY, RGN_TYPE_ANY, transform_draw_cursor_poll, transform_draw_cursor_draw, t);
     }
   }
@@ -2096,9 +2203,6 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
   }
 
   if (event) {
-    /* Keymap for shortcut header prints. */
-    t->keymap = WM_keymap_active(CTX_wm_manager(C), op->type->modalkeymap);
-
     /* Stupid code to have Ctrl-Click on gizmo work ok.
      *
      * Do this only for translation/rotation/resize because only these
@@ -2201,33 +2305,36 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     if ((t->flag & T_EDIT) && t->obedit_type == OB_MESH) {
 
       FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-        BMEditMesh *em = nullptr; /* BKE_editmesh_from_object(t->obedit); */
-        bool do_skip = false;
+        if (t->flag & T_MODAL) {
+          RNA_property_boolean_set(op->ptr, prop, false);
+          continue;
+        }
+
+        BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
         /* Currently only used for two of three most frequent transform ops,
          * can include more ops.
          * Note that scaling cannot be included here,
          * non-uniform scaling will affect normals. */
         if (ELEM(t->mode, TFM_TRANSLATION, TFM_ROTATION)) {
-          if (em->bm->totvertsel == em->bm->totvert) {
+          if (bm->totvertsel == bm->totvert) {
             /* No need to invalidate if whole mesh is selected. */
-            do_skip = true;
+            continue;
           }
         }
 
-        if (t->flag & T_MODAL) {
-          RNA_property_boolean_set(op->ptr, prop, false);
+        const bool preserve_clnor = RNA_property_boolean_get(op->ptr, prop);
+        if (preserve_clnor) {
+          BKE_editmesh_lnorspace_update(bm);
+          t->flag |= T_CLNOR_REBUILD;
         }
-        else if (!do_skip) {
-          const bool preserve_clnor = RNA_property_boolean_get(op->ptr, prop);
-          if (preserve_clnor) {
-            BKE_editmesh_lnorspace_update(em);
-            t->flag |= T_CLNOR_REBUILD;
-          }
-          BM_lnorspace_invalidate(em->bm, true);
-        }
+        BM_lnorspace_invalidate(bm, true);
       }
     }
+  }
+
+  if ((t->flag & T_MODAL) && t->mode_info && t->mode_info->status_fn) {
+    t->mode_info->status_fn(t);
   }
 
   t->context = nullptr;
@@ -2243,6 +2350,9 @@ void transformApply(bContext *C, TransInfo *t)
     selectConstraint(t);
     if (t->mode_info) {
       t->mode_info->transform_fn(t); /* Calls #recalc_data(). */
+      if ((t->flag & T_MODAL) && t->mode_info->status_fn) {
+        t->mode_info->status_fn(t);
+      }
     }
   }
 
@@ -2275,8 +2385,8 @@ wmOperatorStatus transformEnd(bContext *C, TransInfo *t)
     else {
       if (t->flag & T_CLNOR_REBUILD) {
         FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-          BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
-          BM_lnorspace_rebuild(em->bm, true);
+          BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+          BM_lnorspace_rebuild(bm, true);
         }
       }
       exit_code = OPERATOR_FINISHED;
@@ -2300,6 +2410,12 @@ wmOperatorStatus transformEnd(bContext *C, TransInfo *t)
 
   return exit_code;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Public Utilities
+ * \{ */
 
 bool checkUseAxisMatrix(TransInfo *t)
 {
@@ -2340,5 +2456,7 @@ void view_vector_calc(const TransInfo *t, const float focus[3], float r_vec[3])
   }
   normalize_v3(r_vec);
 }
+
+/** \} */
 
 }  // namespace blender::ed::transform

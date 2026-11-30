@@ -403,8 +403,7 @@ static void do_versions_windowmanager_2_50(bScreen *screen)
       area_add_header_region(&area, &area.regionbase);
     }
 
-    area_add_window_regions(
-        &area, static_cast<SpaceLink *>(area.spacedata.first), &area.regionbase);
+    area_add_window_regions(&area, area.spacedata.first(), &area.regionbase);
 
     /* Space image-select is deprecated. */
     for (SpaceLink &sl : area.spacedata) {
@@ -421,8 +420,8 @@ static void do_versions_windowmanager_2_50(bScreen *screen)
     }
 
     /* pushed back spaces also need regions! */
-    if (area.spacedata.first) {
-      SpaceLink *sl = static_cast<SpaceLink *>(area.spacedata.first);
+    if (area.spacedata.first_) {
+      SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
       for (sl = sl->next; sl; sl = sl->next) {
         if (area.headertype) {
           area_add_header_region(&area, &sl->regionbase);
@@ -438,10 +437,11 @@ static void versions_gpencil_add_main(Main *bmain,
                                       ID *id,
                                       const char *name)
 {
-  BLI_addtail(lb, id);
   id->us = 1;
   id->flag = ID_FLAG_FAKEUSER;
   *(reinterpret_cast<short *>(id->name)) = ID_GD_LEGACY;
+  BLI_addtail(lb, id);
+  BKE_libblock_owner_bmain_set(*id, bmain);
 
   BKE_id_new_name_validate(
       *bmain, lb->cast<ID>(), *id, name, IDNewNameMode::RenameExistingNever, false);
@@ -791,7 +791,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
       for (PTCacheID &pid : pidlist) {
         if (pid.ptcaches->is_empty()) {
-          pid.ptcaches->first = pid.ptcaches->last = pid.cache;
+          pid.ptcaches->first_ = pid.ptcaches->last_ = pid.cache;
         }
       }
 
@@ -1010,7 +1010,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 250, 8)) {
     {
-      Scene *sce = static_cast<Scene *>(bmain->scenes.first);
+      Scene *sce = bmain->scenes.first();
       while (sce) {
         if (sce->r.frame_step == 0) {
           sce->r.frame_step = 1;
@@ -1022,9 +1022,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     {
       /* ensure all nodes have unique names */
-      bNodeTree *ntree = static_cast<bNodeTree *>(bmain->nodetrees.first);
+      bNodeTree *ntree = bmain->nodetrees.first();
       while (ntree) {
-        bNode *node = static_cast<bNode *>(ntree->nodes.first);
+        bNode *node = ntree->nodes.first();
 
         while (node) {
           bke::node_unique_name(*ntree, *node);
@@ -1036,7 +1036,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     {
-      Object *ob = static_cast<Object *>(bmain->objects.first);
+      Object *ob = bmain->objects.first();
       while (ob) {
         /* shaded mode disabled for now */
         if (ob->dt == OB_MATERIAL) {
@@ -1063,9 +1063,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* only convert old 2.50 files with color management */
     if (bmain->versionfile == 250) {
-      Scene *sce = static_cast<Scene *>(bmain->scenes.first);
-      Material *ma = static_cast<Material *>(bmain->materials.first);
-      Tex *tex = static_cast<Tex *>(bmain->textures.first);
+      Scene *sce = bmain->scenes.first();
+      Material *ma = bmain->materials.first();
+      Tex *tex = bmain->textures.first();
       int i, convert = 0;
 
       /* convert to new color management system:
@@ -1152,7 +1152,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           if (sl.spacetype != SPACE_SEQ) {
             ListBaseT<ARegion> *regionbase;
 
-            if (&sl == area.spacedata.first) {
+            if (&sl == area.spacedata.first_) {
               regionbase = &area.regionbase;
             }
             else {
@@ -1183,7 +1183,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
               ListBaseT<ARegion> *regionbase;
               SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
 
-              if (&sl == area.spacedata.first) {
+              if (&sl == area.spacedata.first_) {
                 regionbase = &area.regionbase;
               }
               else {
@@ -1218,7 +1218,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     /* anim viz changes */
     for (Object &ob : bmain->objects) {
       /* initialize object defaults */
-      animviz_settings_init(&ob.avs);
+      bke::animviz::settings_init(&ob.avs);
 
       /* if armature, copy settings for pose from armature data
        * performing initialization where appropriate
@@ -1262,7 +1262,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           avs->path_step = 1;
         }
         else {
-          animviz_settings_init(&ob.pose->avs);
+          bke::animviz::settings_init(&ob.pose->avs);
         }
       }
     }
@@ -1303,7 +1303,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           ListBaseT<ARegion> *regionbase;
 
-          if (&sl == area.spacedata.first) {
+          if (&sl == area.spacedata.first_) {
             regionbase = &area.regionbase;
           }
           else {
@@ -1361,7 +1361,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
             if (sl.spacetype == SPACE_SEQ) {
               ListBaseT<ARegion> *regionbase;
 
-              if (&sl == area.spacedata.first) {
+              if (&sl == area.spacedata.first_) {
                 regionbase = &area.regionbase;
               }
               else {
@@ -1419,7 +1419,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     /* adjustment to color balance node values */
     for (Scene &scene : bmain->scenes) {
       if (scene.nodetree) {
-        bNode *node = static_cast<bNode *>(scene.nodetree->nodes.first);
+        bNode *node = scene.nodetree->nodes.first();
 
         while (node) {
           if (node->type_legacy == CMP_NODE_COLORBALANCE) {
@@ -1436,7 +1436,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     }
     /* check inside node groups too */
     for (bNodeTree &ntree : bmain->nodetrees) {
-      bNode *node = static_cast<bNode *>(ntree.nodes.first);
+      bNode *node = ntree.nodes.first();
 
       while (node) {
         if (node->type_legacy == CMP_NODE_COLORBALANCE) {
@@ -1482,7 +1482,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
             SpaceNode *snode = reinterpret_cast<SpaceNode *>(&sl);
             ListBaseT<ARegion> *regionbase;
 
-            if (&sl == area.spacedata.first) {
+            if (&sl == area.spacedata.first_) {
               regionbase = &area.regionbase;
             }
             else {
@@ -1710,7 +1710,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 255, 1)) {
     for (Brush &br : bmain->brushes) {
       if (br.ob_mode == 0) {
-        br.ob_mode = OB_MODE_ALL_PAINT;
+        br.ob_mode = OB_MODE_ALL_PAINT_MESH;
       }
     }
 
@@ -1766,7 +1766,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Fix for sample line scope initializing with no height */
     for (bScreen &screen : bmain->screens) {
-      area = static_cast<ScrArea *>(screen.areabase.first);
+      area = screen.areabase.first();
       while (area) {
         for (SpaceLink &sl : area->spacedata) {
           if (sl.spacetype == SPACE_IMAGE) {
@@ -1963,7 +1963,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       /* add regions */
       for (ScrArea &area : screen.areabase) {
-        SpaceLink *sl_first = static_cast<SpaceLink *>(area.spacedata.first);
+        SpaceLink *sl_first = area.spacedata.first();
         if (sl_first->spacetype == SPACE_IMAGE) {
           for (ARegion &region : area.regionbase) {
             if (region.regiontype == RGN_TYPE_WINDOW) {
@@ -2014,7 +2014,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       /* add regions */
       for (ScrArea &area : screen.areabase) {
-        SpaceLink *sl_first = static_cast<SpaceLink *>(area.spacedata.first);
+        SpaceLink *sl_first = area.spacedata.first();
         if (sl_first->spacetype == SPACE_SEQ) {
           for (ARegion &region : area.regionbase) {
             if (region.regiontype == RGN_TYPE_WINDOW) {
@@ -2122,16 +2122,16 @@ void do_versions_after_linking_250(Main *bmain)
       if (adt != nullptr) {
         /* Fix actions' id-roots (i.e. if they come from a pre 2.57 .blend file). */
         if ((adt->action) && (adt->action->idroot == 0)) {
-          adt->action->idroot = GS(id->name);
+          adt->action->idroot = id->id_type();
         }
         if ((adt->tmpact) && (adt->tmpact->idroot == 0)) {
-          adt->tmpact->idroot = GS(id->name);
+          adt->tmpact->idroot = id->id_type();
         }
 
         for (NlaTrack &nla_track : adt->nla_tracks) {
           for (NlaStrip &nla_strip : nla_track.strips) {
             if ((nla_strip.act) && (nla_strip.act->idroot == 0)) {
-              nla_strip.act->idroot = GS(id->name);
+              nla_strip.act->idroot = id->id_type();
             }
           }
         }

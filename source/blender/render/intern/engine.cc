@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "BKE_compositor.hh"
 #include "MEM_guardedalloc.h"
 
 #include "BLI_listbase.hh"
@@ -21,6 +22,7 @@
 #include "DNA_object_types.h"
 
 #include "BKE_camera.h"
+#include "BKE_compositor.hh"
 #include "BKE_global.hh"
 #include "BKE_node.hh"
 #include "BKE_report.hh"
@@ -31,6 +33,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "GPU_context.hh"
+#include "GPU_init_exit.hh"
 
 #ifdef WITH_PYTHON
 #  include "BPY_extern.hh"
@@ -79,7 +82,7 @@ void RE_engines_exit()
     DRW_gpu_context_disable();
   }
 
-  for (type = static_cast<RenderEngineType *>(R_engines.first); type; type = next) {
+  for (type = R_engines.first(); type; type = next) {
     next = type->next;
 
     BLI_remlink(&R_engines, type);
@@ -271,7 +274,7 @@ static RenderResult *render_result_from_bake(
 
 static void render_result_to_bake(RenderEngine *engine, RenderResult *rr)
 {
-  RenderLayer *rl = static_cast<RenderLayer *>(rr->layers.first);
+  RenderLayer *rl = rr->layers.first();
   RenderPass *rpass = RE_pass_find_by_name(rl, RE_PASSNAME_COMBINED, "");
   if (!rpass) {
     return;
@@ -279,12 +282,12 @@ static void render_result_to_bake(RenderEngine *engine, RenderResult *rr)
 
   /* Find bake image corresponding to layer. */
   int image_id = 0;
-  for (; image_id < engine->bake.targets->images_num; image_id++) {
+  for (; image_id < engine->bake.targets->images.size(); image_id++) {
     if (STREQ(engine->bake.targets->images[image_id].render_layer_name, rl->name)) {
       break;
     }
   }
-  if (image_id == engine->bake.targets->images_num) {
+  if (image_id == engine->bake.targets->images.size()) {
     return;
   }
 
@@ -310,7 +313,9 @@ static void render_result_to_bake(RenderEngine *engine, RenderResult *rr)
     float *bake_result = result + bake_offset * channels_num;
 
     for (int tx = 0; tx < w; tx++) {
-      if (bake_pixel->object_id == engine->bake.object_id) {
+      if (bake_pixel->object_id == engine->bake.object_id && bake_pixel->primitive_id != -1 &&
+          !bake_pixel->is_margin)
+      {
         memcpy(bake_result, pass_rect, channels_size);
       }
       pass_rect += channels_num;
@@ -398,7 +403,7 @@ void RE_engine_update_result(RenderEngine *engine, RenderResult *result)
     re_ensure_passes_allocated_thread_safe(re);
     render_result_merge(re->result, result);
     result->renlay = static_cast<RenderLayer *>(
-        result->layers.first); /* weak, draws first layer always */
+        result->layers.first()); /* weak, draws first layer always */
     re->display->display_update(result);
   }
 }
@@ -458,7 +463,7 @@ void RE_engine_end_result(
     /* draw */
     if (!re->display->test_break()) {
       result->renlay = static_cast<RenderLayer *>(
-          result->layers.first); /* weak, draws first layer always */
+          result->layers.first()); /* weak, draws first layer always */
       re->display->display_update(result);
     }
   }
@@ -780,7 +785,7 @@ bool RE_bake_engine(Render *re,
                     Object *object,
                     const int object_id,
                     const BakePixel pixel_array[],
-                    const BakeTargets *targets,
+                    BakeTargets *targets,
                     const eScenePassType pass_type,
                     const int pass_filter,
                     float result[])
@@ -822,7 +827,7 @@ bool RE_bake_engine(Render *re,
     engine->bake.result = result;
     engine->bake.object_id = object_id;
 
-    for (int i = 0; i < targets->images_num; i++) {
+    for (int i = 0; i < targets->images.size(); i++) {
       const BakeImage *image = &targets->images[i];
       engine->bake.image_id = i;
 
@@ -848,26 +853,10 @@ bool RE_bake_engine(Render *re,
   RE_engine_free(engine);
   re->engine = nullptr;
 
-  if (BKE_reports_contain(re->reports, RPT_ERROR)) {
-    G.is_break = true;
-  }
-
   return true;
 }
 
 /* Render */
-
-static bool possibly_using_gpu_compositor(const Render *re)
-{
-  if (re->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
-    return false;
-  }
-
-  /* Note a secondary Render instance from a Render Layers node has a null pipeline scene,
-   * but no compositing is performed for it so we can return false. */
-  const Scene *scene = re->pipeline_scene_eval;
-  return scene && scene->compositing_node_group && (scene->r.scemode & R_DOCOMP);
-}
 
 static void engine_render_view_layer(Render *re,
                                      RenderEngine *engine,
@@ -893,30 +882,6 @@ static void engine_render_view_layer(Render *re,
     if (use_gpu_context) {
       DRW_render_context_enable(engine->re);
     }
-    else if (G.background && ((engine->has_grease_pencil && use_grease_pencil) ||
-                              possibly_using_gpu_compositor(re)))
-    {
-      /* Workaround for specific NVidia drivers which crash on Linux when OptiX context is
-       * initialized prior to OpenGL context. This affects driver versions 545.29.06, 550.54.14,
-       * and 550.67 running on kernel 6.8.
-       *
-       * The idea here is to initialize GPU context before giving control to the render engine in
-       * cases when we know that the GPU context will definitely be needed later on.
-       *
-       * Only do it for background renders to avoid possible extra global locking during the
-       * context initialization. For the non-background renders the GPU context is already
-       * initialized for the Blender interface and no workaround is needed.
-       *
-       * Technically it is enough to only call WM_init_gpu_offscreen() here, but it expects
-       * to only be called once, and from here it is not possible to know whether GPU
-       * sub-system is initialized or not. So instead temporarily enable the render context,
-       * which will take care of the GPU context initialization.
-       *
-       * For demo file and tracking progress of possible fixes on driver side refer to #120007. */
-      DRW_render_context_enable(engine->re);
-      DRW_render_context_disable(engine->re);
-    }
-
     if (engine->type->update) {
       engine->type->update(engine, re->main, engine->depsgraph);
     }
@@ -1030,6 +995,12 @@ bool RE_engine_render(Render *re, bool do_all)
       G.is_break = true;
       return true;
     }
+    if (G.background && !GPU_is_init()) {
+      /* Ensure the GPU is initialized by the time the depsgraph is evaluated, so GPU Subdivision
+       * can be enabled. Otherwise the first render always runs with CPU Subdivision, which yields
+       * slightly different results. */
+      WM_init_gpu_offscreen();
+    }
   }
 
   /* Create engine. */
@@ -1138,8 +1109,7 @@ bool RE_engine_render(Render *re, bool do_all)
   /* Clear tile data */
   engine->flag &= ~RE_ENGINE_RENDERING;
 
-  render_result_free_list(&engine->fullresult,
-                          static_cast<RenderResult *>(engine->fullresult.first));
+  render_result_free_list(&engine->fullresult, engine->fullresult.first());
 
   /* re->engine becomes zero if user changed active render engine during render */
   if (!engine_keep_depsgraph(engine) || !re->engine) {
@@ -1445,6 +1415,47 @@ void RE_engine_gpu_context_unlock(RenderEngine *engine)
       BLI_mutex_unlock(&engine->blender_gpu_context_mutex);
     }
   }
+}
+
+void RE_engine_view_pause_set(RenderEngine *engine, const bool pause)
+{
+  SET_FLAG_FROM_TEST(engine->flag, pause, RE_ENGINE_VIEW_PAUSED);
+}
+
+bool RE_engine_view_pause_get(const RenderEngine *engine)
+{
+  return (engine->flag & RE_ENGINE_VIEW_PAUSED) != 0;
+}
+
+void RE_engine_view_auto_pause_set(RenderEngine *engine, const bool pause)
+{
+  SET_FLAG_FROM_TEST(engine->flag, pause, RE_ENGINE_VIEW_PAUSED_AUTO);
+}
+
+bool RE_engine_view_pause_notify(RenderEngine *engine, const bContext *context)
+{
+  const bool is_paused = (engine->flag & (RE_ENGINE_VIEW_PAUSED | RE_ENGINE_VIEW_PAUSED_AUTO)) !=
+                         0;
+  const bool was_paused = (engine->flag & RE_ENGINE_VIEW_PAUSED_NOTIFIED) != 0;
+
+  if (is_paused == was_paused) {
+    return false;
+  }
+
+  SET_FLAG_FROM_TEST(engine->flag, is_paused, RE_ENGINE_VIEW_PAUSED_NOTIFIED);
+
+  if (is_paused) {
+    if (engine->type->view_pause) {
+      engine->type->view_pause(engine, context);
+    }
+  }
+  else {
+    if (engine->type->view_resume) {
+      engine->type->view_resume(engine, context);
+    }
+  }
+
+  return true;
 }
 
 /** \} */

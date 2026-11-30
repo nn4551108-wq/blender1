@@ -4,10 +4,10 @@
 
 #pragma once
 
-#include "draw_math_geom_lib.glsl"
+#include "draw_math_geom.bsl.hh"
 #include "draw_shader_shared.hh"
-#include "gpu_shader_math_safe_lib.glsl"
-#include "gpu_shader_ray_lib.glsl"
+#include "gpu_shader_math_safe.bsl.hh"
+#include "gpu_shader_ray.bsl.hh"
 
 #if 0
 /* Screen-space ray ([0..1] "uv" range) where direction is normalize to be as small as one
@@ -127,7 +127,7 @@ struct ScreenThicknessEstimator {
     float delta_z = sample_ss_z - prev_ss_z;
     float slope = delta_z / delta_t;
     /* Treat this sample as a segment between the previous sample and this one.
-     * This avoids loosing the surface when ray is parallel to the view plane. */
+     * This avoids losing the surface when ray is parallel to the view plane. */
     float thickness = abs(delta_z);
     /* Treat abrupt change of slope as different objects.
      * Increasing this number reduces the porosity of surfaces almost parallel to the view but

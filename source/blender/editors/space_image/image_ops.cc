@@ -22,9 +22,11 @@
 
 #include "BLI_fileops.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
 
@@ -145,6 +147,8 @@ static void sima_zoom_set(
   Image *ima = ED_space_image(sima);
   if (ima) {
     ima->runtime->view_zoom = sima->zoom;
+    ima->runtime->view_offset[0] = sima->xof;
+    ima->runtime->view_offset[1] = sima->yof;
   }
 }
 
@@ -232,8 +236,7 @@ static ImageUser image_user_from_context_and_active_tile(const bContext *C, Imag
   if (ima && ima->source == IMA_SRC_TILED) {
     const ImageTile *active = static_cast<ImageTile *>(
         BLI_findlink(&ima->tiles, ima->active_tile_index));
-    iuser.tile = active ? active->tile_number :
-                          (static_cast<ImageTile *>(ima->tiles.first))->tile_number;
+    iuser.tile = active ? active->tile_number : (ima->tiles.first())->tile_number;
   }
 
   return iuser;
@@ -341,6 +344,13 @@ static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
 
   sima->xof = xof;
   sima->yof = yof;
+
+  Image *ima = ED_space_image(sima);
+  if (ima) {
+    ima->runtime->view_zoom = sima->zoom;
+    ima->runtime->view_offset[0] = sima->xof;
+    ima->runtime->view_offset[1] = sima->yof;
+  }
 }
 
 bool space_image_poll(bContext *C)
@@ -731,10 +741,10 @@ static void image_zoom_apply(ViewZoomData *vpd,
   }
   char str[10];
   if (precision) {
-    SNPRINTF(str, "%4.2f%%", vpd->sima->zoom * 100.0f);
+    SNPRINTF_UTF8(str, "%4.2f%%", vpd->sima->zoom * 100.0f);
   }
   else {
-    SNPRINTF(str, "%i%%", int(round(vpd->sima->zoom * 100.0f)));
+    SNPRINTF_UTF8(str, "%i%%", int(round(vpd->sima->zoom * 100.0f)));
   }
 
   ED_area_status_text(vpd->area, str);
@@ -1372,7 +1382,7 @@ static Image *image_open_single(Main *bmain,
   Image *ima = nullptr;
 
   errno = 0;
-  ima = BKE_image_load_exists_in_lib(bmain, owner_library, range->filepath, &exists);
+  ima = BKE_image_load_exists_in_lib(bmain, owner_library, range->filepath, true, &exists);
 
   if (!ima) {
     BKE_reportf(op->reports,
@@ -1405,9 +1415,9 @@ static Image *image_open_single(Main *bmain,
   }
 
   if (ima->source == IMA_SRC_FILE) {
-    if (range->udims_detected && range->udim_tiles.first) {
+    if (range->udims_detected && range->udim_tiles.first_) {
       ima->source = IMA_SRC_TILED;
-      ImageTile *first_tile = static_cast<ImageTile *>(ima->tiles.first);
+      ImageTile *first_tile = ima->tiles.first();
       first_tile->tile_number = range->offset;
       for (LinkData &node : range->udim_tiles) {
         BKE_image_add_tile(ima, POINTER_AS_INT(node.data), nullptr);
@@ -1486,9 +1496,12 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
     iuser = iod->iuser;
   }
   else if (area && area->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     ED_space_image_set(bmain, sima, ima, false);
     iuser = &sima->iuser;
+
+    /* Frame range is reinitialized below, even when reopening the same image. */
+    iuser->flag |= IMA_NEED_FRAME_RECALC;
   }
   else {
     Tex *tex = static_cast<Tex *>(CTX_data_pointer_get_type(C, "texture", RNA_Texture).data);
@@ -1703,7 +1716,7 @@ static wmOperatorStatus image_file_browse_exec(bContext *C, wmOperator *op)
 
   /* If loading into a tiled texture, ensure that the filename is tokenized. */
   if (ima->source == IMA_SRC_TILED) {
-    BKE_image_ensure_tile_token(filepath, sizeof(filepath));
+    BKE_image_ensure_tile_token(filepath);
   }
 
   PropertyRNA *imaprop;
@@ -1820,7 +1833,7 @@ static wmOperatorStatus image_match_len_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  MovieReader *anim = (static_cast<ImageAnim *>(ima->anims.first))->anim;
+  MovieReader *anim = (ima->anims.first())->anim;
   if (!anim) {
     return OPERATOR_CANCELLED;
   }
@@ -2393,7 +2406,7 @@ static wmOperatorStatus image_save_sequence_exec(bContext *C, wmOperator *op)
   }
 
   /* get a filename for menu */
-  BLI_path_split_dir_part(first_ibuf->filepath.c_str(), di, sizeof(di));
+  BLI_path_split_dir_part(first_ibuf->filepath.c_str(), di);
   BKE_reportf(op->reports, RPT_INFO, "%d image(s) will be saved in %s", tot, di);
 
   iter = IMB_cacheIter_new(image->runtime->cache);
@@ -2485,9 +2498,7 @@ int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports)
 
   int num_saveable_images = 0;
 
-  for (Image *ima = static_cast<Image *>(bmain->images.first); ima;
-       ima = static_cast<Image *>(ima->id.next))
-  {
+  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
     if (image_should_be_saved(ima, &is_format_writable)) {
@@ -2543,9 +2554,7 @@ bool ED_image_save_all_modified(const bContext *C, ReportList *reports)
 
   bool ok = true;
 
-  for (Image *ima = static_cast<Image *>(bmain->images.first); ima;
-       ima = static_cast<Image *>(ima->id.next))
-  {
+  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
     if (image_should_be_saved(ima, &is_format_writable)) {
@@ -2570,9 +2579,7 @@ bool ED_image_save_all_modified(const bContext *C, ReportList *reports)
 
 void ED_image_internal_autosave_flush(const Main *bmain)
 {
-  for (Image *ima = static_cast<Image *>(bmain->images.first); ima;
-       ima = static_cast<Image *>(ima->id.next))
-  {
+  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
     if (image_should_be_saved(ima, &is_format_writable)) {
@@ -2960,10 +2967,10 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  ED_image_undo_push_end();
-
   IMB_partial_update_mark_full(ibuf);
   IMB_mark_dirty(ibuf);
+
+  ED_image_undo_push_end();
 
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
@@ -3028,10 +3035,10 @@ static wmOperatorStatus image_rotate_orthogonal_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  ED_image_undo_push_end();
-
   IMB_partial_update_mark_full(ibuf);
   IMB_mark_dirty(ibuf);
+
+  ED_image_undo_push_end();
 
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
 
@@ -3287,10 +3294,10 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  ED_image_undo_push_end();
-
   IMB_partial_update_mark_full(ibuf);
   IMB_mark_dirty(ibuf);
+
+  ED_image_undo_push_end();
 
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
 
@@ -3472,6 +3479,11 @@ static bool image_pack_test(Image *ima, const char **r_error_message)
     return false;
   }
 
+  if (!BKE_image_is_dirty(ima) && ima->source == IMA_SRC_GENERATED) {
+    *r_error_message = N_("Unedited generated images do not support packing");
+    return false;
+  }
+
   if (ELEM(ima->source, IMA_SRC_SEQUENCE, IMA_SRC_MOVIE)) {
     *r_error_message = N_("Movies or image sequences do not support packing");
     return false;
@@ -3625,9 +3637,7 @@ static wmOperatorStatus image_unpack_invoke(bContext *C, wmOperator *op, const w
               ima->id.name + 2,
               ima->filepath,
               "textures",
-              BKE_image_has_packedfile(ima) ?
-                  (static_cast<ImagePackedFile *>(ima->packedfiles.first))->packedfile :
-                  nullptr);
+              BKE_image_has_packedfile(ima) ? (ima->packedfiles.first())->packedfile : nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3675,6 +3685,10 @@ bool ED_space_image_get_position(SpaceImage *sima,
   }
 
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &r_fpos[0], &r_fpos[1]);
+  if (sima->mode == SI_MODE_VIEW && flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    sub_v2_v2(r_fpos, normalized_offset);
+  }
 
   ED_space_image_release_buffer(sima, ibuf, lock);
   return true;
@@ -3689,9 +3703,19 @@ bool ED_space_image_color_sample(
   if (sima->image == nullptr) {
     return false;
   }
+
   float uv[2];
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &uv[0], &uv[1]);
-  int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
+  const int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
+  const bool is_repeat_display = sima->image->source != IMA_SRC_TILED &&
+                                 ((sima->flag & SI_DRAW_TILE) != 0);
+  if (is_repeat_display) {
+    /* When displaying with "Repeat Image" and the mouse outside the main view, make sure we still
+     * sample from the ImBuf (so warp back the uv), otherwise we would sample directly from the GPU
+     * buffer. */
+    uv[0] -= floorf(uv[0]);
+    uv[1] -= floorf(uv[1]);
+  }
 
   void *lock;
   ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
@@ -4327,7 +4351,7 @@ void IMAGE_OT_clear_render_border(wmOperatorType *ot)
 static bool do_fill_tile(PointerRNA *ptr, Image *ima, ImageTile *tile)
 {
   RNA_float_get_array(ptr, "color", tile->gen_color);
-  tile->gen_type = eImageGenType(RNA_enum_get(ptr, "generated_type"));
+  tile->gen_type = RNA_enum_get<eImageGenType>(ptr, "generated_type");
   tile->gen_x = RNA_int_get(ptr, "width");
   tile->gen_y = RNA_int_get(ptr, "height");
   bool is_float = RNA_boolean_get(ptr, "float");
@@ -4364,7 +4388,7 @@ static void tile_fill_init(PointerRNA *ptr, Image *ima, ImageTile *tile)
    * If the specified tile has no ibuf, try acquiring the main tile instead
    * (unless the specified tile already was the first tile). */
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
-  if (ibuf == nullptr && (tile != nullptr) && (tile != ima->tiles.first)) {
+  if (ibuf == nullptr && (tile != nullptr) && (tile != ima->tiles.first_)) {
     ibuf = BKE_image_acquire_ibuf(ima, nullptr, nullptr);
   }
 

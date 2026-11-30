@@ -52,7 +52,8 @@ class VKBuffer : public NonCopyable {
               VmaAllocationCreateFlags vma_allocation_flags,
               float priority,
               bool export_memory = false,
-              const char *debug_name = "VKBuffer");
+              const char *debug_name = "VKBuffer",
+              size_t alignment = 0);
   void clear(VKContext &context, uint32_t clear_value);
   void update_immediately(const void *data) const;
   void update_sub_immediately(size_t start_offset, size_t data_size, const void *data) const;
@@ -89,11 +90,6 @@ class VKBuffer : public NonCopyable {
    * rendering so we can only destroy them after the rendering is completed.
    */
   bool free();
-
-  /**
-   * Destroy the buffer immediately.
-   */
-  void free_immediately(VKDevice &device);
 
   int64_t size_in_bytes() const
   {
@@ -151,7 +147,7 @@ class VKBuffer : public NonCopyable {
    * Invalidates the mapped memory after writing to it on the device. Only has an effect if the
    * memory is not host coherent.
    */
-  void invalidate_mapped_memory();
+  void invalidate_mapped_memory() const;
 
  private:
   /** Check if this buffer is mapped. */

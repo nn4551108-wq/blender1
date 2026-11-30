@@ -195,14 +195,14 @@ static float falloff_value_vertex_get(const SculptSession &ss,
     return expand_cache.vert_falloff[vert];
   }
   const Brush *brush = expand_cache.brush;
-  const MTex *mtex = BKE_brush_mask_texture_get(brush, OB_MODE_SCULPT);
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
   if (!mtex->tex) {
     return expand_cache.vert_falloff[vert];
   }
 
   float4 rgba;
   const float avg = BKE_brush_sample_tex_3d(
-      expand_cache.paint, brush, mtex, position, rgba, 0, ss.tex_pool);
+      expand_cache.paint, brush, mtex, position, 0, ss.tex_pool, rgba);
 
   const float distortion = (avg - 0.5f) * expand_cache.texture_distortion_strength *
                            expand_cache.max_vert_falloff;
@@ -219,7 +219,7 @@ static float max_vert_falloff_get(const Cache &expand_cache)
     return expand_cache.max_vert_falloff;
   }
 
-  const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, OB_MODE_SCULPT);
+  const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
   if (!mask_tex->tex) {
     return expand_cache.max_vert_falloff;
   }
@@ -2521,7 +2521,7 @@ static void sculpt_expand_status(bContext *C, wmOperator *op, Cache *expand_cach
   status.opmodal(IFACE_("Topology Step"), op->type, SCULPT_EXPAND_MODAL_RECURSION_STEP_TOPOLOGY);
 
   if (expand_cache->brush) {
-    const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache->brush, OB_MODE_SCULPT);
+    const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache->brush, PaintMode::Sculpt);
     if (mask_tex->tex) {
       status.opmodal({}, op->type, SCULPT_EXPAND_MODAL_TEXTURE_DISTORTION_INCREASE);
       status.opmodal(
@@ -2542,7 +2542,7 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
 
   /* Update SculptSession data. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   ensure_sculptsession_data(ob);
 
   /* Update and get the active vertex (and face) from the cursor. */
@@ -2681,7 +2681,7 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
           break;
         }
         if (expand_cache.texture_distortion_strength == 0.0f) {
-          const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, OB_MODE_SCULPT);
+          const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
           if (mask_tex->tex == nullptr) {
             BKE_report(op->reports,
                        RPT_WARNING,
@@ -2811,9 +2811,8 @@ static void cache_initial_config_set(bContext *C, wmOperator *op, Cache &expand_
   expand_cache.normal_falloff_blur_steps = RNA_int_get(op->ptr, "normal_falloff_smooth");
   expand_cache.invert = RNA_boolean_get(op->ptr, "invert");
   expand_cache.preserve = RNA_boolean_get(op->ptr, "use_mask_preserve");
-  expand_cache.auto_mask = RNA_boolean_get(op->ptr, "use_auto_mask");
   expand_cache.falloff_gradient = RNA_boolean_get(op->ptr, "use_falloff_gradient");
-  expand_cache.target = TargetType(RNA_enum_get(op->ptr, "target"));
+  expand_cache.target = RNA_enum_get<TargetType>(op->ptr, "target");
   expand_cache.modify_active_face_set = RNA_boolean_get(op->ptr, "use_modify_active");
   expand_cache.reposition_pivot = RNA_boolean_get(op->ptr, "use_reposition_pivot");
   expand_cache.max_geodesic_move_preview = RNA_int_get(op->ptr, "max_geodesic_move_preview");
@@ -2947,7 +2946,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
     }
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, needs_colors);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, needs_colors);
 
   if (ss.expand_cache->target == TargetType::Mask) {
     ed::sculpt_paint::mask_overlay_check(*C, *op);
@@ -3004,7 +3003,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
   const int initial_vert = ss.expand_cache->initial_active_vert;
 
   /* Initialize the falloff. */
-  FalloffType falloff_type = FalloffType(RNA_enum_get(op->ptr, "falloff_type"));
+  FalloffType falloff_type = RNA_enum_get<FalloffType>(op->ptr, "falloff_type");
 
   /* When starting from a boundary vertex, set the initial falloff to boundary. */
   switch (pbvh.type()) {

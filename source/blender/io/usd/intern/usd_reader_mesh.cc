@@ -8,7 +8,6 @@
 #include "usd_reader_mesh.hh"
 #include "usd.hh"
 #include "usd_attribute_utils.hh"
-#include "usd_hash_types.hh"
 #include "usd_mesh_utils.hh"
 #include "usd_reader_material.hh"
 #include "usd_skel_convert.hh"
@@ -234,6 +233,15 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
     is_time_varying_ = true;
   }
 
+  /* Make one final check against the special primvars:normals in case that was set. */
+  if (!is_time_varying_) {
+    const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim_);
+    const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
+    if (primvar.HasValue() && primvar.ValueMightBeTimeVarying()) {
+      is_time_varying_ = true;
+    }
+  }
+
   if (is_time_varying_) {
     add_cache_modifier();
   }
@@ -242,8 +250,10 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
     pxr::TfToken subdivScheme;
     mesh_prim_.GetSubdivisionSchemeAttr().Get(&subdivScheme, time);
 
-    if (subdivScheme == pxr::UsdGeomTokens->catmullClark) {
-      add_subdiv_modifier();
+    const bool is_simple = subdivScheme == pxr::UsdGeomTokens->bilinear;
+    const bool is_catmullClark = subdivScheme == pxr::UsdGeomTokens->catmullClark;
+    if (is_catmullClark || is_simple) {
+      add_subdiv_modifier(is_simple);
       read_subdiv();
     }
   }
@@ -433,7 +443,7 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
 
 void USDMeshReader::read_subdiv()
 {
-  ModifierData *md = static_cast<ModifierData *>(object_->modifiers.last);
+  ModifierData *md = object_->modifiers.last();
   SubsurfModifierData *subdiv_data = reinterpret_cast<SubsurfModifierData *>(md);
 
   pxr::TfToken uv_smooth;
@@ -501,7 +511,7 @@ void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter creases = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
       "crease_vert", bke::AttrDomain::Point);
   creases.span.fill(0.0f);
 
@@ -561,7 +571,7 @@ void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter creases = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
       "crease_edge", bke::AttrDomain::Edge);
   creases.span.fill(0.0f);
 
@@ -617,8 +627,8 @@ void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
 
   if (!velocities.empty()) {
     bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    bke::SpanAttributeWriter<float3> velocity =
-        attributes.lookup_or_add_for_write_only_span<float3>("velocity", bke::AttrDomain::Point);
+    bke::SpanAttributeWriter<float3> velocity = attributes.ensure_for_write_only_span<float3>(
+        "velocity", bke::AttrDomain::Point);
 
     Span<pxr::GfVec3f> usd_data(velocities.cdata(), velocities.size());
     velocity.span.copy_from(usd_data.cast<float3>());
@@ -739,7 +749,7 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
 
   /* Process point normals after reading faces. */
   if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0 &&
-      usd_data.normal_interpolation == pxr::UsdGeomTokens->vertex)
+      ELEM(usd_data.normal_interpolation, pxr::UsdGeomTokens->vertex, pxr::UsdGeomTokens->varying))
   {
     process_normals_vertex_varying(mesh, usd_data.normals_for_write());
   }
@@ -785,8 +795,8 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
       continue;
     }
 
-    /* We handle the non-standard primvar:velocity elsewhere. */
-    if (ELEM(name, "velocity")) {
+    /* We handle certain primvars elsewhere. */
+    if (ELEM(name, "velocity", "normals")) {
       continue;
     }
 
@@ -945,7 +955,7 @@ void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const pxr::UsdTi
   Map<pxr::SdfPath, int> mat_map;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<int> material_indices = attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Face);
   this->assign_facesets_to_material_indices(time, material_indices.span, &mat_map);
   material_indices.finish();
@@ -1004,8 +1014,8 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
     if (active_mesh->faces_num != 0 && import_params_.import_materials) {
       Map<pxr::SdfPath, int> mat_map;
       bke::MutableAttributeAccessor attributes = active_mesh->attributes_for_write();
-      bke::SpanAttributeWriter<int> material_indices =
-          attributes.lookup_or_add_for_write_span<int>("material_index", bke::AttrDomain::Face);
+      bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
+          "material_index", bke::AttrDomain::Face);
       assign_facesets_to_material_indices(
           params.motion_sample_time, material_indices.span, &mat_map);
       material_indices.finish();

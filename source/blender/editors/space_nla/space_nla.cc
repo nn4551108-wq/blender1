@@ -141,7 +141,7 @@ static void nla_free(SpaceLink *sl)
 /* spacetype; init callback */
 static void nla_init(wmWindowManager *wm, ScrArea *area)
 {
-  SpaceNla *snla = static_cast<SpaceNla *>(area->spacedata.first);
+  SpaceNla *snla = area->spacedata.first_as<SpaceNla>();
 
   /* init dope-sheet data if non-existent (i.e. for old files). */
   if (snla->ads == nullptr) {
@@ -645,8 +645,9 @@ static void nla_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   BLO_read_struct(reader, bDopeSheet, &snla->ads);
 }
 
-static void nla_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void nla_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
 
   writer->write_struct_cast<SpaceNla>(snla);
@@ -662,6 +663,7 @@ void ED_spacetype_nla()
 
   st->spaceid = SPACE_NLA;
   STRNCPY_UTF8(st->name, "NLA");
+  st->struct_size = sizeof(SpaceNla);
 
   st->create = nla_create;
   st->free = nla_free;
@@ -727,6 +729,7 @@ void ED_spacetype_nla()
   /* regions: UI buttons */
   art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_UI;
+  art->flag = ARegionTypeFlag::UsePanelCategoriesSearch;
   art->prefsizex = UI_SIDEBAR_PANEL_WIDTH;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = nla_region_listener;

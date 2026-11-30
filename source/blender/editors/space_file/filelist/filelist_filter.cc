@@ -269,7 +269,7 @@ static void filelist_filter_and_sort_assets(FileList *filelist,
 
   /* `filter->filter_search` contains "*the search text*". */
   char filter_search_buf[sizeof(FileListFilter::filter_search)];
-  const size_t string_length = STRNCPY_RLEN(filter_search_buf, filter.filter_search);
+  const size_t string_length = STRNCPY_UTF8_RLEN(filter_search_buf, filter.filter_search);
 
   /* When doing a name comparison, get rid of the leading/trailing asterisks. */
   filter_search_buf[string_length - 1] = '\0';
@@ -322,6 +322,10 @@ void filelist_filter(FileList *filelist)
   if (!(filelist->flags & FL_NEED_FILTERING)) {
     /* Assume it has already been filtered, nothing else to do! */
     return;
+  }
+
+  if (filelist->flags & FL_NEED_RESET_GLOB) {
+    filelist_reset_glob(filelist);
   }
 
   filelist->filter_data.flags &= ~FLF_HIDE_LIB_DIR;
@@ -379,7 +383,6 @@ void filelist_setfilter_options(FileList *filelist,
                                 const bool filter_assets_only,
                                 const bool filter_assets_hide_online,
                                 const bool filter_assets_hide_offline,
-                                const char *filter_glob,
                                 const char *filter_search)
 {
   bool update = false;
@@ -421,15 +424,8 @@ void filelist_setfilter_options(FileList *filelist,
     filelist->filter_data.filter_id = new_filter_id;
     update = true;
   }
-  if (!STREQ(filelist->filter_data.filter_glob, filter_glob)) {
-    STRNCPY_UTF8(filelist->filter_data.filter_glob, filter_glob);
-    update = true;
-  }
   if (BLI_strcmp_ignore_pad(filelist->filter_data.filter_search, filter_search, '*') != 0) {
-    BLI_strncpy_ensure_pad(filelist->filter_data.filter_search,
-                           filter_search,
-                           '*',
-                           sizeof(filelist->filter_data.filter_search));
+    BLI_strncpy_ensure_pad(filelist->filter_data.filter_search, filter_search, '*');
     update = true;
   }
 

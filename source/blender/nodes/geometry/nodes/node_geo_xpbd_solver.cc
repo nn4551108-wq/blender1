@@ -2,6 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include <fmt/format.h>
+
+#include "BKE_bvh.hh"
 #include "BKE_bvhutils.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_fields.hh"
@@ -37,6 +40,9 @@
 #include "NOD_geometry_nodes_bundle.hh"
 #include "NOD_geometry_nodes_list.hh"
 #include "NOD_geometry_nodes_physics_bundles.hh"
+
+#include "RNA_access.hh"
+#include "RNA_enum_types.hh"
 
 #include "node_geometry_util.hh"
 
@@ -283,7 +289,7 @@ struct CrossEdgeLengthConstraintUsage {
 
 struct StaticMeshInfo {
   const Mesh *mesh;
-  bke::BVHTreeFromMesh corner_tris_bvh;
+  const bke::bvh::Tree *corner_tris_bvh;
   bke::BVHTreeFromMesh edges_bvh;
 };
 
@@ -294,7 +300,7 @@ struct DeformingMeshInfo {
    * This contains one bvh tree per substep. A future optimization could be to not build
    * independent BVH trees for each mesh because the are usually very similar.
    */
-  Vector<bke::BVHTreeFromMesh> substep_corner_tris_bvh_trees;
+  Vector<const bke::bvh::Tree *> substep_corner_tris_bvh_trees;
   Vector<bke::BVHTreeFromMesh> substep_edges_bvh_trees;
 };
 
@@ -591,8 +597,6 @@ class XpbdSolverStep {
   ConstraintsInfo constraints_;
   Array<ChunkData> chunks_data_;
 
-  Mutex field_evaluators_mutex_;
-
   Result result_;
   Mutex warnings_mutex_;
   VectorSet<std::pair<NodeWarningType, std::string>> warnings_;
@@ -703,11 +707,10 @@ class XpbdSolverStep {
     /* Ensure the order is deterministic. */
     std::ranges::sort(paths);
     for (const StringRef path : paths) {
-      GeometrySetData geo_set_data;
-      geo_set_data.path = path;
-      geo_set_data.geometry = std::move(*world_.lookup_path_for_write_ptr<GeometrySet>(path));
-      if (geo_set_data.geometry.has_bundle()) {
-        const Bundle &bundle_in_geo = *geo_set_data.geometry.bundle();
+      GeometrySet &geometry = *world_.lookup_path_for_write_ptr<GeometrySet>(path);
+      Set<std::string> tags;
+      if (geometry.has_bundle()) {
+        const Bundle &bundle_in_geo = *geometry.bundle();
         if (const std::optional<GListPtr> tags_list_ptr = bundle_in_geo.lookup_path<GListPtr>(
                 "tags"))
         {
@@ -715,14 +718,19 @@ class XpbdSolverStep {
             const GList &tags_list = **tags_list_ptr;
             if (tags_list.cpp_type().is<std::string>()) {
               tags_list.typed<std::string>().foreach(
-                  [&](const std::string &tag) { geo_set_data.tags.add(tag); });
+                  [&](const std::string &tag) { tags.add(tag); });
             }
           }
         }
       }
-      if (!tag_filter_matches(geometry_tag_filter_, geo_set_data.tags)) {
+      if (!tag_filter_matches(geometry_tag_filter_, tags)) {
         continue;
       }
+
+      GeometrySetData geo_set_data;
+      geo_set_data.path = path;
+      geo_set_data.geometry = std::move(geometry);
+      geo_set_data.tags = std::move(tags);
       geometries_.geometry_sets.append(std::move(geo_set_data));
     }
 
@@ -951,14 +959,14 @@ class XpbdSolverStep {
                                       ExternalEdgeContacts &r_edge_contacts)
   {
     const Mesh *mesh;
-    const bke::BVHTreeFromMesh *corner_tris_bvh;
+    const bke::bvh::Tree *corner_tris_bvh;
     const bke::BVHTreeFromMesh *edges_bvh;
     Span<float3> prev_vert_positions;
     if (is_deforming) {
       BLI_assert(std::holds_alternative<DeformingMeshInfo>(collider.mesh));
       const auto &deforming_mesh = std::get<DeformingMeshInfo>(collider.mesh);
       mesh = deforming_mesh.substep_meshes[substep.current_i + 1];
-      corner_tris_bvh = &deforming_mesh.substep_corner_tris_bvh_trees[substep.current_i];
+      corner_tris_bvh = deforming_mesh.substep_corner_tris_bvh_trees[substep.current_i];
       edges_bvh = &deforming_mesh.substep_edges_bvh_trees[substep.current_i];
       prev_vert_positions = deforming_mesh.substep_meshes[substep.current_i]->vert_positions();
     }
@@ -966,7 +974,7 @@ class XpbdSolverStep {
       BLI_assert(std::holds_alternative<StaticMeshInfo>(collider.mesh));
       const auto &static_mesh = std::get<StaticMeshInfo>(collider.mesh);
       mesh = static_mesh.mesh;
-      corner_tris_bvh = &static_mesh.corner_tris_bvh;
+      corner_tris_bvh = static_mesh.corner_tris_bvh;
       edges_bvh = &static_mesh.edges_bvh;
     }
     const Span<float3> vert_positions = mesh->vert_positions();
@@ -1122,16 +1130,14 @@ class XpbdSolverStep {
         BLI_assert(math::is_unit(math::cross(edge_direction_local, edge_normal_local)));
 
         /* Use geometric average as edge friction coefficient. */
-        const float static_friction = math::sqrt(
-            math::square(this->compute_contact_friction(geo_data.static_frictions[point0],
-                                                        collider.friction)) +
-            math::square(this->compute_contact_friction(geo_data.static_frictions[point1],
-                                                        collider.friction)));
-        const float dynamic_friction = math::sqrt(
-            math::square(this->compute_contact_friction(geo_data.dynamic_frictions[point0],
-                                                        collider.friction)) +
-            math::square(this->compute_contact_friction(geo_data.dynamic_frictions[point1],
-                                                        collider.friction)));
+        const float static_friction = this->compute_contact_friction(
+            geo_data.static_frictions[point0],
+            geo_data.static_frictions[point1],
+            collider.friction);
+        const float dynamic_friction = this->compute_contact_friction(
+            geo_data.dynamic_frictions[point0],
+            geo_data.dynamic_frictions[point1],
+            collider.friction);
 
         const int contact_i = r_edge_contacts.point_pairs.append_and_get_index({point0, point1});
         r_edge_contacts.point_radii.append({radius_local0, radius_local1});
@@ -1197,27 +1203,24 @@ class XpbdSolverStep {
 
   std::optional<ClosestMeshFaceContact> get_closest_mesh_face_contact(
       const float3 &sample_pos,
-      const bke::BVHTreeFromMesh &corner_tris_bvh,
+      const bke::bvh::Tree &corner_tris_bvh,
       const Span<int3> corner_tris,
       const Span<int> corner_verts,
       const Span<float3> vert_positions,
       const float max_distance) const
   {
-    BVHTreeNearest nearest{};
-    nearest.index = -1;
-    nearest.dist_sq = pow2f(max_distance);
-    BLI_bvhtree_find_nearest(corner_tris_bvh.tree,
-                             sample_pos,
-                             &nearest,
-                             corner_tris_bvh.nearest_callback,
-                             (void *)&corner_tris_bvh);
-    if (nearest.index == -1) {
+    const std::optional<bke::bvh::ClosestPointResult> nearest = corner_tris_bvh.closest_point(
+        sample_pos, max_distance);
+    if (!nearest) {
       return std::nullopt;
     }
-    const int tri_i = nearest.index;
+    const int tri_i = nearest->index;
     const int3 &tri = corner_tris[tri_i];
-    const float3 &contact_pos = float3(nearest.co);
-    const float3 &contact_nor = float3(nearest.no);
+    const float3 &contact_pos = float3(nearest->position);
+    const float3 contact_nor = math::normal_tri(
+        vert_positions[corner_verts[corner_tris[tri_i][0]]],
+        vert_positions[corner_verts[corner_tris[tri_i][1]]],
+        vert_positions[corner_verts[corner_tris[tri_i][2]]]);
     const float3 bary_coords = bke::mesh_surface_sample::compute_bary_coord_in_triangle(
         vert_positions, corner_verts, tri, contact_pos);
     const float3 direction_to_mesh = contact_pos - sample_pos;
@@ -1232,6 +1235,10 @@ class XpbdSolverStep {
     return ClosestMeshFaceContact{contact_pos, contact_nor, bary_coords, is_inside, tri_i};
   }
 
+  /**
+   * \note This uses the legacy BVH tree because it ray-casts against the edge BVH with a ray that
+   * has a radius. bvh::Tree doesn't yet support this.
+   */
   std::optional<ClosestMeshEdgeContact> get_closest_mesh_edge_contact(
       const float3 &sample_pos0,
       const float3 &sample_pos1,
@@ -1298,7 +1305,7 @@ class XpbdSolverStep {
   }
 
   bool is_inside_ray_using_rays(const float3 &pos,
-                                const bke::BVHTreeFromMesh &bvh,
+                                const bke::bvh::Tree &bvh,
                                 const float3 &approx_ray_direction) const
   {
     /* Shoot rays in the approximate direction of where the nearest point is. This is a heuristic
@@ -1310,13 +1317,11 @@ class XpbdSolverStep {
          math::normalize(approx_ray_direction_normalized + float3{-0.140f, 0.151f, -0.126f})}};
     int inside_count = 0;
     for (const float3 &dir : dirs) {
-      BVHTreeRayHit hit{};
-      hit.index = -1;
-      hit.dist = FLT_MAX;
-      BLI_bvhtree_ray_cast(bvh.tree, pos, dir, 0.0f, &hit, bvh.raycast_callback, (void *)&bvh);
-      if (hit.index != -1) {
-        const float3 dir = float3(hit.co) - pos;
-        const bool is_inside = math::dot(dir, float3(hit.no)) > 0.0f;
+      const bke::bvh::Ray ray(pos, dir);
+      const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(ray);
+      if (hit) {
+        const float3 dir = hit->position(ray) - pos;
+        const bool is_inside = math::dot(dir, math::normalize(hit->normal)) > 0.0f;
         inside_count += is_inside ? 1 : -1;
         if (std::abs(inside_count) >= 2) {
           break;
@@ -1436,10 +1441,10 @@ class XpbdSolverStep {
                                                                           const bool deforming)
   {
     if (!deforming || !prev_mesh) {
-      return StaticMeshInfo{&mesh, mesh.bvh_corner_tris(), mesh.bvh_edges()};
+      return StaticMeshInfo{&mesh, &mesh.bvh_tris(), mesh.bvh_edges_legacy()};
     }
     if (mesh.verts_num != prev_mesh->verts_num) {
-      return StaticMeshInfo{&mesh, mesh.bvh_corner_tris(), mesh.bvh_edges()};
+      return StaticMeshInfo{&mesh, &mesh.bvh_tris(), mesh.bvh_edges_legacy()};
     }
     const int verts_num = mesh.verts_num;
     DeformingMeshInfo result;
@@ -1454,7 +1459,7 @@ class XpbdSolverStep {
         IndexRange(substeps_ + 1), std::max(1024 / verts_num, 1), [&](const IndexRange range) {
           TLS &tls = tls_.local();
           for (const int mesh_i : range) {
-            const float mix_factor = (mesh_i - 1) / float(substeps_) *
+            const float mix_factor = mesh_i / float(substeps_) *
                                          (interpolation_end_ - interpolation_begin_) +
                                      interpolation_begin_;
             const Mesh *substep_mesh = nullptr;
@@ -1480,8 +1485,8 @@ class XpbdSolverStep {
             result.substep_meshes[mesh_i] = substep_mesh;
             if (mesh_i > 0) {
               /* The bvh tree is not needed for the first substep. */
-              result.substep_corner_tris_bvh_trees[mesh_i - 1] = substep_mesh->bvh_corner_tris();
-              result.substep_edges_bvh_trees[mesh_i - 1] = substep_mesh->bvh_edges();
+              result.substep_corner_tris_bvh_trees[mesh_i - 1] = &substep_mesh->bvh_tris();
+              result.substep_edges_bvh_trees[mesh_i - 1] = substep_mesh->bvh_edges_legacy();
             }
           }
         });
@@ -1718,19 +1723,31 @@ class XpbdSolverStep {
             constraints_.rod_stretch_shear_constraints[constraint_usage.constraint_i];
         geo_data.attributes.remove(constraint.lambda_pos_attr);
         geo_data.attributes.remove(constraint.lambda_rot_attr);
-        if (bke::SpanAttributeWriter<float3> lambda_pos_attr =
-                this->get_output_attribute_writer<float3>(
-                    data_key_i, constraint.lambda_pos_attr, geo_data.domain))
-        {
-          lambda_pos_attr.span.copy_from(constraint_usage.lambdas_pos);
-          lambda_pos_attr.finish();
+        if (!constraint.lambda_pos_attr.empty()) {
+          if (bke::SpanAttributeWriter<float3> lambda_pos_attr =
+                  this->get_output_attribute_writer<float3>(
+                      data_key_i, constraint.lambda_pos_attr, geo_data.domain))
+          {
+            lambda_pos_attr.span.copy_from(constraint_usage.lambdas_pos);
+            lambda_pos_attr.finish();
+          }
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_pos_attr, geo_data.domain, bke::AttrType::Float3);
+          }
         }
-        if (bke::SpanAttributeWriter<float3> lambda_rot_attr =
-                this->get_output_attribute_writer<float3>(
-                    data_key_i, constraint.lambda_rot_attr, geo_data.domain))
-        {
-          lambda_rot_attr.span.copy_from(constraint_usage.lambdas_rot);
-          lambda_rot_attr.finish();
+        if (!constraint.lambda_rot_attr.empty()) {
+          if (bke::SpanAttributeWriter<float3> lambda_rot_attr =
+                  this->get_output_attribute_writer<float3>(
+                      data_key_i, constraint.lambda_rot_attr, geo_data.domain))
+          {
+            lambda_rot_attr.span.copy_from(constraint_usage.lambdas_rot);
+            lambda_rot_attr.finish();
+          }
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_rot_attr, geo_data.domain, bke::AttrType::Float3);
+          }
         }
       }
     }
@@ -2022,7 +2039,7 @@ class XpbdSolverStep {
         const int face1_dir = face1_verts[(face1_i1 + 1) % face1_size] == edge_v0 ? 1 : -1;
         /* Some corners may be ignored if they if both faces have a different number of
          * corners. */
-        const int cross_edge_num = std::max(face0_size, face1_size) - 2;
+        const int cross_edge_num = std::min(face0_size, face1_size) - 2;
         for (const int i : IndexRange(cross_edge_num)) {
           const int cross_edge_v0 = face0_verts[mod_i(face0_i0 - face0_dir * (i + 1), face0_size)];
           const int cross_edge_v1 = face1_verts[mod_i(face1_i1 - face1_dir * (i + 1), face1_size)];
@@ -2210,19 +2227,19 @@ class XpbdSolverStep {
       const PinPositionConstraint &constraint =
           constraints_.pin_position_constraints[constraint_usage.constraint_i];
 
-      /* Detect hard pinned points. */
-      for (const int pin_i : constraint_usage.points.index_range()) {
+      const IndexRange pin_range = unique_sorted_indices::find_content_range<int>(
+          constraint_usage.points, chunk.points_range);
+      if (pin_range.is_empty()) {
+        continue;
+      }
+
+      /* Detect hard pinned points in this chunk. */
+      for (const int pin_i : pin_range) {
         const int point_i = constraint_usage.points[pin_i];
         const float compliance = constraint_usage.compliances[pin_i];
         if (compliance <= 0.0f) {
           geo_data.is_hard_pinned[point_i] = true;
         }
-      }
-
-      const IndexRange pin_range = unique_sorted_indices::find_content_range<int>(
-          constraint_usage.points, chunk.points_range);
-      if (pin_range.is_empty()) {
-        continue;
       }
       chunk_data.pin_position_constraints.append({constraint_usage_i, pin_range});
       chunk_data.static_constraints.append(&tls.scope.construct<xpbd::PinPositionConstraintSet>(
@@ -2253,14 +2270,21 @@ class XpbdSolverStep {
         }
         const PinPositionConstraint &constraint =
             constraints_.pin_position_constraints[constraint_usage.constraint_i];
-        if (bke::SpanAttributeWriter<float> lambda_attr = this->get_output_attribute_writer<float>(
-                data_key_i, constraint.lambda_attr, geo_data.domain))
-        {
-          for (const int pin_i : constraint_usage.points.index_range()) {
-            const int point_i = constraint_usage.points[pin_i];
-            lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+        if (!constraint.lambda_attr.empty()) {
+          if (bke::SpanAttributeWriter<float> lambda_attr =
+                  this->get_output_attribute_writer<float>(
+                      data_key_i, constraint.lambda_attr, geo_data.domain))
+          {
+            for (const int pin_i : constraint_usage.points.index_range()) {
+              const int point_i = constraint_usage.points[pin_i];
+              lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+            }
+            lambda_attr.finish();
           }
-          lambda_attr.finish();
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_attr, geo_data.domain, bke::AttrType::Float);
+          }
         }
       }
     }
@@ -2469,11 +2493,11 @@ class XpbdSolverStep {
           this->simulate__update_velocities__chunk(chunk_i, solver_refs_i);
         });
         this->simulate__velocity_solve(solver_refs_i);
-        this->parallel_for_each_chunk(16, [&](const int chunk_i) {
-          this->simulate__ensure_final_data_in_outputs__chunk(chunk_i);
-        });
         solver_refs_i = 1 - solver_refs_i;
       }
+      this->parallel_for_each_chunk(16, [&](const int chunk_i) {
+        this->simulate__ensure_final_data_in_outputs__chunk(chunk_i);
+      });
     }
 
     return Result{math::sqrt(average_error_squared)};
@@ -2644,6 +2668,8 @@ class XpbdSolverStep {
     ChunkData &chunk_data = chunks_data_[chunk_i];
     chunk_data.external_face_contacts.lambdas_normal.fill(0.0f);
     chunk_data.external_face_contacts.lambdas_friction.fill(0.0f);
+    chunk_data.external_edge_contacts.lambdas_normal.fill(0.0f);
+    chunk_data.external_edge_contacts.lambdas_friction.fill(0.0f);
     for (xpbd::ConstraintSet *constraint : chunk_data.static_constraints) {
       constraint->reset_forces();
     }
@@ -2919,7 +2945,15 @@ class XpbdSolverStep {
 
   float compute_contact_friction(const float point_friction, const float collider_friction) const
   {
-    return math::sqrt(point_friction * collider_friction);
+    /* Friction values stored in attributes may be negative which would lead to NaN. */
+    return math::sqrt(std::max(point_friction, 0.0f) * std::max(collider_friction, 0.0f));
+  }
+
+  float compute_contact_friction(const float point0_friction,
+                                 const float point1_friction,
+                                 const float collider_friction) const
+  {
+    return math::pow(point0_friction * point1_friction * collider_friction, 1.0f / 3.0f);
   }
 
   float get_max_search_distance(const float delta_time)
@@ -2943,7 +2977,7 @@ class XpbdSolverStep {
         attributes.remove(name);
       }
     }
-    return attributes.lookup_or_add_for_write_span<T>(name, domain);
+    return attributes.ensure_for_write_span<T>(name, domain);
   }
 
   template<typename T>
@@ -2955,6 +2989,7 @@ class XpbdSolverStep {
       return {};
     }
     GeometryData &geo_data = *geometries_.data[geo_data_i];
+    /* User provided names may clash with builtin attributes, so lookup can fail. */
     return geo_data.attributes.lookup_or_add_for_write_span<T>(name, domain);
   }
 
@@ -3002,30 +3037,30 @@ class XpbdSolverStep {
   PointCloud *write_back__plane_contacts(const IndexRange mesh_colliders_range,
                                          const OffsetIndices<int> points_by_chunk)
   {
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(points_by_chunk.total_size());
+    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
+                                                       points_by_chunk.total_size());
     MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
-    bke::SpanAttributeWriter<int> geometries_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("geometry", AttrDomain::Point);
-    bke::SpanAttributeWriter<int> colliders_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("collider", AttrDomain::Point);
+    bke::SpanAttributeWriter<int> geometries_writer = attributes.ensure_for_write_only_span<int>(
+        "geometry", AttrDomain::Point);
+    bke::SpanAttributeWriter<int> colliders_writer = attributes.ensure_for_write_only_span<int>(
+        "collider", AttrDomain::Point);
     bke::SpanAttributeWriter<int> geometry_points0_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
     MutableSpan<float3> positions = pointcloud->positions_for_write();
     bke::SpanAttributeWriter<float3> collider_velocities_writer =
-        attributes.lookup_or_add_for_write_only_span<float3>("collider_velocity",
-                                                             AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float3>("collider_velocity", AttrDomain::Point);
     bke::SpanAttributeWriter<float3> normals_writer =
-        attributes.lookup_or_add_for_write_only_span<float3>("normal", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float3>("normal", AttrDomain::Point);
     bke::SpanAttributeWriter<float> static_frictions_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("static_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("static_friction", AttrDomain::Point);
     bke::SpanAttributeWriter<float> dynamic_frictions_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("dynamic_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("dynamic_friction", AttrDomain::Point);
     bke::SpanAttributeWriter<bool> active_states_writer =
-        attributes.lookup_or_add_for_write_only_span<bool>("active", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<bool>("active", AttrDomain::Point);
     bke::SpanAttributeWriter<float> lambdas_normal_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("lambda_normal", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("lambda_normal", AttrDomain::Point);
     bke::SpanAttributeWriter<float> lambdas_friction_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("lambda_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("lambda_friction", AttrDomain::Point);
 
     this->parallel_for_each_chunk(16, [&](const int chunk_i) {
       const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
@@ -3082,32 +3117,32 @@ class XpbdSolverStep {
   PointCloud *write_back__edge_contacts(const IndexRange mesh_colliders_range,
                                         const OffsetIndices<int> points_by_chunk)
   {
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(points_by_chunk.total_size());
+    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
+                                                       points_by_chunk.total_size());
     MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
-    bke::SpanAttributeWriter<int> geometries_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("geometry", AttrDomain::Point);
-    bke::SpanAttributeWriter<int> colliders_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("collider", AttrDomain::Point);
+    bke::SpanAttributeWriter<int> geometries_writer = attributes.ensure_for_write_only_span<int>(
+        "geometry", AttrDomain::Point);
+    bke::SpanAttributeWriter<int> colliders_writer = attributes.ensure_for_write_only_span<int>(
+        "collider", AttrDomain::Point);
     bke::SpanAttributeWriter<int> geometry_points0_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
     bke::SpanAttributeWriter<int> geometry_points1_writer =
-        attributes.lookup_or_add_for_write_only_span<int>("geometry_point1", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<int>("geometry_point1", AttrDomain::Point);
     MutableSpan<float3> positions = pointcloud->positions_for_write();
     bke::SpanAttributeWriter<float3> collider_velocities_writer =
-        attributes.lookup_or_add_for_write_only_span<float3>("collider_velocity",
-                                                             AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float3>("collider_velocity", AttrDomain::Point);
     bke::SpanAttributeWriter<float3> normals_writer =
-        attributes.lookup_or_add_for_write_only_span<float3>("normal", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float3>("normal", AttrDomain::Point);
     bke::SpanAttributeWriter<float> static_frictions_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("static_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("static_friction", AttrDomain::Point);
     bke::SpanAttributeWriter<float> dynamic_frictions_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("dynamic_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("dynamic_friction", AttrDomain::Point);
     bke::SpanAttributeWriter<bool> active_states_writer =
-        attributes.lookup_or_add_for_write_only_span<bool>("active", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<bool>("active", AttrDomain::Point);
     bke::SpanAttributeWriter<float> lambdas_normal_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("lambda_normal", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("lambda_normal", AttrDomain::Point);
     bke::SpanAttributeWriter<float> lambdas_friction_writer =
-        attributes.lookup_or_add_for_write_only_span<float>("lambda_friction", AttrDomain::Point);
+        attributes.ensure_for_write_only_span<float>("lambda_friction", AttrDomain::Point);
 
     this->parallel_for_each_chunk(16, [&](const int chunk_i) {
       const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
@@ -3225,7 +3260,7 @@ class XpbdSolverStep {
           collider_map_path,
           BundleItemSocketValue{
               bke::node_socket_type_find_static(SOCK_STRING),
-              bke::SocketValueVariant::From(GList::from_container(std::move(collider_paths)))});
+              bke::SocketValueVariant::from(GList::from_container(std::move(collider_paths)))});
     }
   }
 
@@ -3305,6 +3340,21 @@ class XpbdSolverStep {
     std::lock_guard<Mutex> lock(warnings_mutex_);
     warnings_.add({type, std::move(warning)});
   }
+
+  void report_attribute_write_error(StringRefNull attribute, AttrDomain domain, bke::AttrType type)
+  {
+    const char *domain_name = nullptr;
+    RNA_enum_name_from_value(rna_enum_attribute_domain_items, int(domain), &domain_name);
+    const char *type_name = nullptr;
+    RNA_enum_name_from_value(rna_enum_attrtype_items, int(type), &type_name);
+    this->report(
+        NodeWarningType::Error,
+        fmt::format(fmt::runtime(RPT_(
+                        "Failed to write to attribute \"{}\" with domain \"{}\" and type \"{}\"")),
+                    attribute,
+                    RPT_(domain_name),
+                    RPT_(type_name)));
+  }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -3352,13 +3402,9 @@ static void node_geo_exec(GeoNodeExecParams params)
   params.set_output("World"_ustr, std::move(world_ptr));
 }
 
-static void node_label(const bNodeTree * /*ntree*/,
-                       const bNode * /*node*/,
-                       char *label,
-                       const int label_maxncpy)
+static void node_label(const bNodeTree * /*ntree*/, const bNode * /*node*/, MutableCStr label)
 {
-  BLI_strncpy_utf8(
-      label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "XPBD Solver (Experimental)"), label_maxncpy);
+  STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "XPBD Solver (Experimental)"));
 }
 
 static void node_register()

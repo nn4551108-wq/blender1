@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup draw_engine
+ */
+
 #include "workbench_private.hh"
 
 #include "DNA_userdef_types.h"
@@ -13,9 +17,11 @@
 #include "BKE_mesh_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_bvh.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph_query.hh"
 
+#include "DNA_pointcloud_types.h"
 #include "DNA_world_types.h"
 
 #include "ED_paint.hh"
@@ -142,7 +148,7 @@ void SceneState::init(const DRWContext *context,
   }
   clip_planes.clear();
   if (new_clip_state & DRW_STATE_CLIP_PLANES) {
-    int plane_len = (RV3D_LOCK_FLAGS(rv3d) & RV3D_BOXCLIP) ? 4 : 6;
+    int plane_len = (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXCLIP) ? 4 : 6;
     for (auto i : IndexRange(plane_len)) {
       clip_planes.append(rv3d->clip[i]);
     }
@@ -185,11 +191,11 @@ void SceneState::init(const DRWContext *context,
     }
   }
 
-  if (rv3d && rv3d->rflag & RV3D_GPULIGHT_UPDATE) {
+  if (rv3d && rv3d->runtime->tags & bke::RV3D_TAG_GPULIGHT_UPDATE) {
     reset_taa = true;
     /* FIXME: This reproduce old behavior when workbench was separated in 2 engines.
      * But this is a workaround for a missing update tagging. */
-    rv3d->rflag &= ~RV3D_GPULIGHT_UPDATE;
+    rv3d->runtime->tags &= ~bke::RV3D_TAG_GPULIGHT_UPDATE;
   }
 
   float4x4 matrix = View::default_get().persmat();
@@ -197,6 +203,8 @@ void SceneState::init(const DRWContext *context,
     view_projection_matrix = matrix;
     reset_taa = true;
   }
+
+  view_forward = View::default_get().forward();
 
   bool is_playback = context->is_playback();
   bool is_navigating = context->is_navigating();
@@ -274,9 +282,8 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
   if (name.is_empty()) {
     return false;
   }
-  if (mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    const BMesh &bm = *mesh.runtime->edit_mesh->bm;
-    const BMDataLayerLookup attr = BM_data_layer_lookup(bm, name);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+    const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
     return attr && bke::mesh::is_color_attribute(bke::AttributeMetaData{attr.domain, attr.type});
   }
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -286,9 +293,8 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
 static bool mesh_has_uv_map_attribute(const Mesh &mesh)
 {
   StringRef active_uv_map = mesh.active_or_default_uv_map_name();
-  if (mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    const BMesh &bm = *mesh.runtime->edit_mesh->bm;
-    const BMDataLayerLookup attr = BM_data_layer_lookup(bm, active_uv_map);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+    const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, active_uv_map);
     return attr && bke::mesh::is_uv_map(bke::AttributeMetaData{attr.domain, attr.type});
   }
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -303,10 +309,18 @@ ObjectState::ObjectState(const DRWContext *draw_ctx,
 {
   const bool is_active = (ob == draw_ctx->obact);
 
+  const auto is_gsplat = [&]() {
+    if (ob->type == OB_POINTCLOUD) {
+      const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+      return pointcloud.type == PointCloudType::GSplat;
+    }
+    return false;
+  };
+
   sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob, draw_ctx->rv3d) &&
                 !draw_ctx->is_image_render();
   draw_shadow = scene_state.draw_shadows && (ob->dtx & OB_DRAW_NO_SHADOW_CAST) == 0 &&
-                !sculpt_pbvh && !(is_active && DRW_object_use_hide_faces(ob));
+                !sculpt_pbvh && !is_gsplat() && !(is_active && DRW_object_use_hide_faces(ob));
 
   color_type = eV3DShadingColorType(scene_state.shading.color_type);
 
@@ -336,37 +350,10 @@ ObjectState::ObjectState(const DRWContext *draw_ctx,
 
   if (sculpt_pbvh) {
     if (color_type == V3D_SHADING_TEXTURE_COLOR &&
-        bke::object::pbvh_get(*ob)->type() != bke::pbvh::Type::Mesh)
+        !ELEM(bke::object::pbvh_get(*ob)->type(), bke::pbvh::Type::Mesh, bke::pbvh::Type::Grids))
     {
       /* Force use of material color for sculpt. */
       color_type = V3D_SHADING_MATERIAL_COLOR;
-    }
-
-    /* Bad call C is required to access the tool system that is context aware. Cast to non-const
-     * due to current API. */
-    bContext *C = const_cast<bContext *>(draw_ctx->evil_C);
-    if (C != nullptr) {
-      const PaintModeSettings *paint_mode = &scene_state.scene->toolsettings->paint_mode;
-      color_type = ED_paint_shading_color_override(C, paint_mode, *ob, color_type);
-
-      /* Override object shading to show current image texture if using experimental texture paint
-       * and the canvas selector is set to image mode. */
-      const bool override_material = is_active && color_type == V3D_SHADING_TEXTURE_COLOR &&
-                                     paint_mode->canvas_source == PAINT_CANVAS_SOURCE_IMAGE;
-      if (override_material && has_uv()) {
-        show_missing_texture = true;
-        if (paint_mode->canvas_image) {
-          image_paint_override = MaterialTexture(manager, paint_mode->canvas_image);
-          image_paint_override.sampler_state.extend_x = GPU_SAMPLER_EXTEND_MODE_REPEAT;
-          image_paint_override.sampler_state.extend_yz = GPU_SAMPLER_EXTEND_MODE_REPEAT;
-          /* TODO: Add an image texture interpolation variable to PaintModeSettings, similar to
-           * ImagePaintSetting's interp variable, and make the material override apply the
-           * interpolation filter to achieve feature parity with legacy texture painting mode. */
-        }
-        else {
-          image_paint_override = resources.missing_texture;
-        }
-      }
     }
   }
   else if (ob->type == OB_MESH && !draw_ctx->is_scene_render()) {

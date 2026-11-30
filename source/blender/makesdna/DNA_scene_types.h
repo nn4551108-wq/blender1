@@ -31,6 +31,7 @@
 #include "DNA_layer_types.h"
 #include "DNA_listBase.h"
 #include "DNA_scene_enums.h"
+#include "DNA_screen_types.h"
 #include "DNA_vec_types.h"
 #include "DNA_view3d_types.h"
 
@@ -66,6 +67,11 @@ using SceneDepsgraphsMap = Map<struct DepsgraphKey, Depsgraph *, 4>;
 /* -------------------------------------------------------------------- */
 /** \name FFMPEG
  * \{ */
+
+enum eFFMpegEncoder : int {
+  FFM_ENCODER_SOFTWARE = 0,
+  FFM_ENCODER_HARDWARE = 1,
+};
 
 enum eFFMpegPreset : int {
   FFM_PRESET_NONE = 0,
@@ -188,6 +194,7 @@ struct FFMpegCodecData {
   /** Only used if constant_rate_factor flag is set to FFM_CRF_CUSTOM. */
   int custom_constant_rate_factor = 23;
   eFFMpegPreset ffmpeg_preset = FFM_PRESET_NONE;
+  eFFMpegEncoder encoder = FFM_ENCODER_SOFTWARE;
   eFFMpegProresProfile ffmpeg_prores_profile = FFM_PRORES_PROFILE_422_PROXY;
 
   int rc_min_rate = 0;
@@ -195,6 +202,7 @@ struct FFMpegCodecData {
   int rc_buffer_size = 0;
   int mux_packet_size = 0;
   int mux_rate = 0;
+  char _pad[4] = {};
 
 #ifdef __cplusplus
   IMB_Ffmpeg_Codec_ID codec_id_get() const
@@ -662,12 +670,24 @@ enum eCompositorDevice : int {
   SCE_COMPOSITOR_DEVICE_GPU = 1,
 };
 
-/** #RenderData::cache_flags */
+/** #RenderData::compositor_cache_flags */
 enum eCompositorCacheFlags : uint8_t {
   SCE_COMPOSITOR_CACHE_NONE = 0,
   SCE_COMPOSITOR_CACHE_FRAMES = (1 << 0),
 };
 ENUM_OPERATORS(eCompositorCacheFlags);
+
+/** #RenderData::compositor_proxy_flags */
+enum class CompositorProxyFlags : uint8_t {
+  None = 0,
+  /* Scale down input media and pixel-unit values by RenderData::compositor_proxy_preview_scale
+   * during interactive compositor preview for better performance. */
+  UsePreviewScale = (1 << 0),
+  /* Scale input media and pixel-unit values by the render resolution scale or viewport zoom, such
+   * that results match across resolution scales and viewport zoom levels. */
+  AdaptToRenderScale = (1 << 1),
+};
+ENUM_OPERATORS(CompositorProxyFlags);
 
 /** #RenderData::compositor_precision */
 enum eCompositorPrecision : int {
@@ -684,7 +704,7 @@ enum eCompositorDenoiseDevice : int {
 
 /** #RenderData::compositor_denoise_preview_quality */
 /** #RenderData::compositor_denoise_final_quality */
-enum eCompositorDenoiseQaulity : int {
+enum eCompositorDenoiseQuality : int {
   SCE_COMPOSITOR_DENOISE_HIGH = 0,
   SCE_COMPOSITOR_DENOISE_BALANCED = 1,
   SCE_COMPOSITOR_DENOISE_FAST = 2,
@@ -714,6 +734,8 @@ enum eRender_Flag : short {
   SCER_ALLOW_PREROLL = 1 << 2,
   /** Show/use sub-frames (for checking motion blur). */
   SCER_SHOW_SUBFRAME = 1 << 3,
+  /** Wrap the playhead within the playback range while navigating timeline. */
+  SCER_WRAP_TIMELINE_NAVIGATION = 1 << 4,
 };
 ENUM_OPERATORS(eRender_Flag)
 
@@ -980,7 +1002,7 @@ struct RenderData {
 
   /** Stamps flags. */
   int stamp = R_STAMP_TIME | R_STAMP_FRAME | R_STAMP_DATE | R_STAMP_CAMERA | R_STAMP_SCENE |
-              R_STAMP_FILENAME | R_STAMP_RENDERTIME | R_STAMP_MEMORY;
+              R_STAMP_FILENAME | R_STAMP_RENDERTIME;
   /** Select one of blenders bitmap fonts. */
   short stamp_font_id = 12;
   char _pad3[2] = {};
@@ -1047,7 +1069,11 @@ struct RenderData {
   /** Cache options for the interactive compositor. */
   eCompositorCacheFlags compositor_cache_flags = SCE_COMPOSITOR_CACHE_FRAMES;
 
-  char _pad10[3] = {};
+  /** Proxy options for the compositor. */
+  CompositorProxyFlags compositor_proxy_flags = CompositorProxyFlags::AdaptToRenderScale;
+  int8_t compositor_proxy_preview_scale = 50;
+
+  char _pad10[1] = {};
 
   /** Precision used by the GPU execution of the compositor tree. */
   eCompositorPrecision compositor_precision = SCE_COMPOSITOR_PRECISION_AUTO;
@@ -1056,8 +1082,8 @@ struct RenderData {
   eCompositorDenoiseDevice compositor_denoise_device = SCE_COMPOSITOR_DENOISE_DEVICE_AUTO;
 
   /** Global configuration for denoise compositor nodes. */
-  eCompositorDenoiseQaulity compositor_denoise_preview_quality = SCE_COMPOSITOR_DENOISE_BALANCED;
-  eCompositorDenoiseQaulity compositor_denoise_final_quality = SCE_COMPOSITOR_DENOISE_HIGH;
+  eCompositorDenoiseQuality compositor_denoise_preview_quality = SCE_COMPOSITOR_DENOISE_BALANCED;
+  eCompositorDenoiseQuality compositor_denoise_final_quality = SCE_COMPOSITOR_DENOISE_HIGH;
 
   /** Frames to jump manually. */
   float time_jump_delta = 1.0;
@@ -1074,10 +1100,18 @@ struct TimeMarker {
   struct TimeMarker *next = nullptr, *prev = nullptr;
   int frame = 0;
   char name[64] = "";
+  /* TimeMarkerFlag */
   unsigned int flag = 0;
   struct Object *camera = nullptr;
   struct IDProperty *prop = nullptr;
 };
+
+typedef enum TimeMarkerFlag : unsigned int {
+  /* SELECT = 1 */
+
+  /* Temporarily tag markers as elevated within draw functions. Flag is cleared afterwards. */
+  TIME_MARKER_ELEVATED_TEMP = (1 << 1),
+} TimeMarkerFlag;
 
 /** \} */
 
@@ -1126,8 +1160,7 @@ struct UnifiedPaintSettings {
   /** Unified brush stroke input samples. */
   int input_samples = 1;
 
-  /** User preferences for sculpt and paint. */
-  eUnifiedPaintSettingsFlags flag = UNIFIED_PAINT_SIZE | UNIFIED_PAINT_COLOR;
+  eUnifiedPaintSettingsFlags flag = eUnifiedPaintSettingsFlags(0);
 };
 
 /** \} */
@@ -1199,7 +1232,7 @@ enum ePaintCanvasSource : char {
 struct MeshAutomaskingSettings {
   DNA_DEFINE_CXX_METHODS(MeshAutomaskingSettings)
 
-  int flags = 0;
+  eAutomasking_flag flags = eAutomasking_flag(0);
 
   int boundary_edges_propagation_steps = 1;
   int cavity_blur_steps = 2;
@@ -1800,10 +1833,19 @@ struct MeshStatVis {
 
 /** #SequencerToolSettings::overlap_mode */
 enum eSeqOverlapMode : int {
-  SEQ_OVERLAP_EXPAND,
+  SEQ_OVERLAP_RIPPLE,
   SEQ_OVERLAP_OVERWRITE,
   SEQ_OVERLAP_SHUFFLE,
 };
+
+/** #SequencerToolSettings::ripple_flag */
+enum eSeqRippleFlag : int {
+  SEQ_RIPPLE_ALL_CHANNELS = 1 << 0,
+  SEQ_RIPPLE_MARKERS = 1 << 1,
+  SEQ_RIPPLE_INSERT = 1 << 2,
+  SEQ_RIPPLE_CLEAR_RANGES = 1 << 3,
+};
+ENUM_OPERATORS(eSeqRippleFlag)
 
 /** #SequencerToolSettings::snap_mode */
 enum eSequencerSnapMode : short {
@@ -1834,15 +1876,21 @@ ENUM_OPERATORS(eSequencerSnapFlag)
 
 struct SequencerToolSettings {
   eSeqImageFitMethod fit_method = SEQ_SCALE_TO_FIT;
-  eSequencerSnapMode snap_mode = {};
-  eSequencerSnapFlag snap_flag = {};
-  eSeqOverlapMode overlap_mode = SEQ_OVERLAP_EXPAND;
+  eSequencerSnapMode snap_mode = SEQ_SNAP_TO_STRIPS | SEQ_SNAP_TO_CURRENT_FRAME |
+                                 SEQ_SNAP_TO_STRIP_HOLD | SEQ_SNAP_TO_MARKERS |
+                                 SEQ_SNAP_TO_RETIMING | SEQ_SNAP_TO_PREVIEW_BORDERS |
+                                 SEQ_SNAP_TO_PREVIEW_CENTER | SEQ_SNAP_TO_STRIPS_PREVIEW |
+                                 SEQ_SNAP_TO_FRAME_RANGE;
+  eSequencerSnapFlag snap_flag = SEQ_SNAP_TO_ALL_CHANNEL_STRIPS;
+  eSeqOverlapMode overlap_mode = SEQ_OVERLAP_SHUFFLE;
+  eSeqRippleFlag ripple_flag = SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS |
+                               SEQ_RIPPLE_CLEAR_RANGES;
   /**
    * When there are many snap points,
    * 0-1 range corresponds to resolution from bound-box to all possible snap points.
    */
-  int snap_distance = 0;
-  int pivot_point = 0;
+  int snap_distance = 15;
+  int pivot_point = V3D_AROUND_CENTER_MEDIAN;
 };
 
 /** \} */
@@ -1948,7 +1996,9 @@ enum eSnapMode : short {
   SCE_SNAP_INDIVIDUAL_NEAREST = (1 << 9),
   SCE_SNAP_INDIVIDUAL_PROJECT = (1 << 10),
 
-  SCE_SNAP_TO_FACE_MIDPOINT = (1 << 11)
+  SCE_SNAP_TO_FACE_MIDPOINT = (1 << 11),
+
+  SCE_SNAP_TO_ORIGIN = (1 << 12)
 };
 ENUM_OPERATORS(eSnapMode)
 
@@ -2730,6 +2780,9 @@ struct SceneEEVEE {
 
   float overscan = 3.0f;
   float light_threshold = 0.01f;
+
+  float time_limit = 0.0f;
+  char _pad2[12] = {};
 };
 
 struct SceneGpencil {
@@ -2769,6 +2822,47 @@ struct TransformOrientationSlot {
   int index_custom = 0;
   char flag = 0;
   char _pad0[7] = {};
+};
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Scene Compositor Effect
+ * \{ */
+
+enum class SceneCompositorEffectFlags : uint8_t {
+  None = 0,
+  /** The effect is enabled for final render compositing. */
+  EnableForRender = (1 << 0),
+  /**
+   * The effect is enabled for preview compositing, like the interactive compositor or the
+   * viewport compositor.
+   */
+  EnableForPreview = (1 << 1),
+  /**
+   * The effect is the currently active one in the effects stack. Only one effect can be
+   * marked as active in the stack. One effect is guaranteed to be active at all time.
+   */
+  IsActive = (1 << 2),
+  /**
+   * Show the node group selector in the effect, this can be disabled for assets for instance to
+   * make the effect look more like a built-in effect.
+   */
+  ShowNodeGroupSelector = (1 << 3),
+};
+ENUM_OPERATORS(SceneCompositorEffectFlags);
+
+struct SceneCompositorEffect {
+  struct SceneCompositorEffect *next = nullptr, *previous = nullptr;
+  char name[/*MAX_NAME*/ 64] = "";
+  struct bNodeTree *node_group = nullptr;
+  struct IDProperty *system_properties = nullptr;
+  SceneCompositorEffectFlags flags = SceneCompositorEffectFlags::EnableForRender |
+                                     SceneCompositorEffectFlags::EnableForPreview |
+                                     SceneCompositorEffectFlags::ShowNodeGroupSelector;
+  char _pad0[1] = {};
+  uiPanelDataExpansion ui_panel_data_expansion = UI_PANEL_DATA_EXPAND_ROOT;
+  char _pad1[4] = {};
 };
 
 /** \} */
@@ -2842,7 +2936,9 @@ struct Scene {
   char _pad3[1] = {};
 
   DNA_DEPRECATED struct bNodeTree *nodetree = nullptr;
-  struct bNodeTree *compositing_node_group = nullptr;
+  DNA_DEPRECATED struct bNodeTree *compositing_node_group = nullptr;
+
+  ListBaseT<SceneCompositorEffect> compositor_effects = {nullptr, nullptr};
 
   /** Sequence editor data is allocated here. */
   struct Editing *ed = nullptr;
