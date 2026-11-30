@@ -1196,6 +1196,8 @@ void OBJECT_OT_parent_no_inverse_set(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = parent_noinv_set_exec;
+  /* The active object [which will become the parent] does not need to be editable, only other
+   * selected object(s) [which will become the child(ren)] do. */
   ot->poll = ED_operator_object_active;
 
   /* flags */
