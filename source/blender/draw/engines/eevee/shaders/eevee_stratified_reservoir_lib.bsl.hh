@@ -56,11 +56,8 @@ struct StratifiedReservoir {
     uint slot = (index + offset) % uint(LIGHT_SAMPLE_COUNT);
     float rand = random_next();
     count++;
-#ifdef GLSL_CPP_STUBS
-    static_assert(LIGHT_SAMPLE_COUNT == 8);
-#endif
     /* Go through all slots to avoid non-constant indexing. */
-    for (int i = 0; i < 8 /* LIGHT_SAMPLE_COUNT */; i++) [[unroll]] {
+    for (int i = 0; i < LIGHT_SAMPLE_COUNT; i++) [[unroll]] {
       if (uint(i) == slot) {
         slots.total_weight[i] += candidate_weight;
         if (rand * slots.total_weight[i] <= candidate_weight) {

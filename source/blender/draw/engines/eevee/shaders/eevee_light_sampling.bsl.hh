@@ -140,6 +140,7 @@ float sample_weight(LightEvalData &srt,
     lobe_sum += sample_lobe_eval(surf.lobe_tr, light, lv.L, sin_angular_radius);
   }
   /* Irradiance on a surface facing the light, summed over RGB, treating the light as a point.
+   * Area lights are also scaled by their size (see `Light::point_radiance_get()`).
    * Based on "Stochastic Tile-Based Lighting in HypeHype" (page 18). */
   float irradiance = reduce_add(light.color) * light.point_power * attenuation *
                      light_point_light(light, is_directional, lv);
@@ -186,10 +187,7 @@ LightSampleList sample(LightRenderData &lrd,
   foreach_visible(lrd, pixel, linear_view_z, ctx, lrt);
 
   LightSampleList list = {};
-#ifdef GLSL_CPP_STUBS
-  static_assert(LIGHT_SAMPLE_COUNT == 8);
-#endif
-  for (int i = 0; i < 8 /* LIGHT_SAMPLE_COUNT */; i++) [[unroll]] {
+  for (int i = 0; i < LIGHT_SAMPLE_COUNT; i++) [[unroll]] {
     LightSample picked = {.light_id = ctx.reservoir.slots.chosen_id[i],
                           .inv_chance = ctx.reservoir.inv_chance(i)};
     list.samples[i] = picked;

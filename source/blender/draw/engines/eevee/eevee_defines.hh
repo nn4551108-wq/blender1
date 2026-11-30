@@ -24,7 +24,7 @@
 /* Avoid too much overhead caused by resizing the light buffers too many time. */
 #define LIGHT_CHUNK 256
 /* Maximum number of lights picked per pixel by light sampling. */
-#define LIGHT_SAMPLE_COUNT 8
+[[maybe_unused]] static constexpr int LIGHT_SAMPLE_COUNT = 8;
 
 [[maybe_unused]] static constexpr int CULLING_SELECT_GROUP_SIZE = 256;
 [[maybe_unused]] static constexpr int CULLING_SORT_GROUP_SIZE = 256;
