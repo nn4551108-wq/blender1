@@ -205,7 +205,7 @@ static void ctx_store_add_all_unique(bContextStore *dest_context, const bContext
   Vector<const bContextStoreEntry *> unique_entries;
 
   while (src_context) {
-    for (const bContextStoreEntry &entry : src_context->entries) {
+    for (const bContextStoreEntry &entry : std::views::reverse(src_context->entries)) {
       if (std::holds_alternative<std::string>(entry.value)) {
         if (strings_names.contains(entry.name)) {
           continue;
@@ -246,6 +246,8 @@ bContextStore *CTX_store_add_all(Vector<std::unique_ptr<bContextStore>> &context
 
 bContextStore &bContextStore::operator=(const bContextStore &other)
 {
+  this->~bContextStore();
+  new (this) bContextStore();
   ctx_store_add_all_unique(this, &other);
   return *this;
 }
@@ -879,7 +881,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
   if (use_store && C->wm.store) {
     const bContextStore *store = C->wm.store;
     while (store) {
-      for (const bContextStoreEntry &entry : C->wm.store->entries) {
+      for (const bContextStoreEntry &entry : store) {
         data_dir_add(&lb, entry.name.c_str(), use_all);
       }
       store = store->parent;
