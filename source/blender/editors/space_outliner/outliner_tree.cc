@@ -647,6 +647,16 @@ static void outliner_sort_custom(Main *bmain,
   }
 
   for (TreeElement &te_iter : *lb) {
+    TreeStoreElem *tselem = TREESTORE(&te_iter);
+
+    if (tselem->type == TSE_SOME_ID && te_iter.idcode == ID_OB) {
+      Object *ob = id_cast<Object *>(tselem->id);
+
+      if (ob != nullptr && ob->instance_collection != nullptr) {
+        continue;
+      }
+    }
+
     outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
   }
 }
