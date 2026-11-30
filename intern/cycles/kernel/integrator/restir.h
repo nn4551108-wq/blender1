@@ -291,12 +291,12 @@ ccl_device_inline bool integrator_restir_unpack_reservoir( // !!!: DI
 }
 
 // TODO(Tri): Complete
-ccl_device_inline bool integrator_restir_unpack_reservoir(KernelGlobals kg, // !!!: GI 
-                                                          ccl_private GlobalReservoir *reservoir,
-                                                          uint32_t render_pixel_index,
-                                                          ccl_global float *ccl_restrict
-                                                              render_buffer,
-                                                          const bool read_prev)
+ccl_device_inline bool
+integrator_restir_unpack_reservoir(KernelGlobals kg, // !!!: GI 
+                                   ccl_private GlobalReservoir *reservoir,
+                                   uint32_t render_pixel_index,
+                                   ccl_global float *ccl_restrict render_buffer,
+                                   const bool read_prev)
 {
   PROFILING_INIT(kg, PROFILING_RESTIR_RESERVOIR_PASSES);
   ccl_global float *buffer = pixel_render_buffer(kg, render_pixel_index, render_buffer) +
@@ -1453,6 +1453,7 @@ ccl_debug_printf(
 
   reservoir->total_weight /= valid_neighbors;
 
+// !!!(Tri): Nothing is re-evaluated at the receiving pixel. There's no BSDF, Jacobian or visibility & no M
 
 ccl_debug_printf(
     "streaming_pt_samples: PT CURRENT FINAL: pixel=%u valid_neighbors=%d W=%f "

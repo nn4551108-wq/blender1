@@ -196,6 +196,10 @@ ccl_debug_printf("integrate_background() running film_add_reservoir_pt()!\n\n");
       film_add_reservoir_pt(kg, path_flag, contribution, &rng_state, buffer);
 
       guiding_record_background(kg, state, L, mis_weight);
+
+      /* The reservoir now owns this contribution. Zero L so film_write_background() below does
+       * not add it a second time (and without the MIS weight). */
+      L = zero_spectrum();
     }
 // <<<
     else {
@@ -205,6 +209,9 @@ ccl_debug_printf("integrate_background() running film_add_reservoir_pt()!\n\n");
   }
 
   /* Write to render buffer. */
+  // !!!: runs unconditionally & adds throughput * L to Combined
+  // So indirect background light is counted twice: 1. through the reservoir with MIS 2. directly without the MIS
+  // FIXED: L = zero_spectrum();
   film_write_background(kg, state, L, transparent, is_transparent_background_ray, render_buffer);
   film_write_data_passes_background(kg, state, render_buffer);
 
