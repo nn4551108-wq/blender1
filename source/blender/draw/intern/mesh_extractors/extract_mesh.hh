@@ -252,22 +252,23 @@ inline uint2 edge_from_corners(const IndexRange face, const int corner)
 }
 
 /**
- * Finds the position of each index of a subset of `[0, universe_size)` within that subset, i.e.
- * its index after compacting the subset into a contiguous array. For example, the position of
- * each visible edge in an index buffer that only contains visible edges. This is like a reverse
- * map array (see #index_mask::build_reverse_map) but about 20 times smaller: it stores the subset
- * as bits, plus the number of indices in the subset before each #bits::BitInt. It is read-only
- * after construction, so many threads can use it at once.
+ * Finds the position of each index of a subset of `[0, universe_size)` within that subset.
+ * This is like a reverse map array (see #index_mask::build_reverse_map) but about 20 times
+ * smaller: it stores the subset as bits, plus the number of indices in the subset before each
+ * #bits::BitInt.
  */
 class CompactIndexLookup {
   Array<bits::BitInt, 16> ints_;
   Array<int, 16> int_offsets_;
 
  public:
-  /** The subset is the indices in the mask. */
+  /** Create a subset lookup from an #IndexMask. */
   static CompactIndexLookup from_mask(const IndexMask &mask, int64_t universe_size);
 
-  /** The subset is the indices in `[0, universe_size)` where the predicate is true. */
+  /**
+   * Create a subset lookup directly from a predicate. When a mask isn't necessary for some other
+   * purpose, this is faster than creating a mask and using the #from_mask constructor.
+   */
   template<typename Fn>
   static CompactIndexLookup from_predicate(const int64_t universe_size, const Fn &predicate)
   {
@@ -320,8 +321,8 @@ class CompactIndexLookup {
 
   /**
    * Allocate the bits, call #fill_ints to set chunks of them in parallel, and count the bits of
-   * each chunk in the same task while they are in the CPU cache. Chunks contain whole integers,
-   * so tasks never write to the same integer.
+   * each chunk in the same task. Chunks contain whole integers, so tasks never write to the
+   * same integer.
    */
   void build(int64_t universe_size, FunctionRef<void(IndexRange ints_range)> fill_ints);
 };
