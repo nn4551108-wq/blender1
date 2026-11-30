@@ -3540,7 +3540,20 @@ Extractor::ConstResult Extractor::const_param_use(const FunctionDecl *callee,
 {
   ConstResult block{ConstResult::Block, "", loc};
   if (param >= callee->getNumParams()) {
-    return {}; /* Variadic. */
+    /* Variadic: only printf style functions are known to read pointers, scanf
+     * writes through them. */
+    if (level == Level::Ptr) {
+      bool printf_like = false;
+      for (const FormatAttr *attr : callee->specific_attrs<FormatAttr>()) {
+        const StringRef type = attr->getType()->getName();
+        printf_like |= type.contains("printf");
+      }
+      if (!printf_like) {
+        block.text = "passed to variadic function " + callee->getNameAsString();
+        return block;
+      }
+    }
+    return {};
   }
   const std::string name = callee->getNameAsString();
 
