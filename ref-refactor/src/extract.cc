@@ -983,6 +983,12 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
   bool VisitParenListExpr(ParenListExpr *ple);
+  bool VisitPointerTypeLoc(PointerTypeLoc ptl);
+  bool VisitFunctionProtoTypeLoc(FunctionProtoTypeLoc ftl);
+  bool VisitTypedefTypeLoc(TypedefTypeLoc tl);
+  bool VisitTemplateSpecializationTypeLoc(TemplateSpecializationTypeLoc tl);
+  bool VisitTypedefNameDecl(TypedefNameDecl *td);
+  bool VisitFieldDecl(FieldDecl *fd);
   void finish_macro_edits(TranslationUnitDecl *tu);
 
  private:
@@ -1032,6 +1038,13 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool is_slot_function(const FunctionDecl *fd);
   std::string param_slot(const FunctionDecl *callee, unsigned index, bool want_ref);
   std::string return_slot(const FunctionDecl *callee);
+  std::string fn_type_key(QualType type);
+  std::string fn_type_param_slot(QualType type, unsigned index, bool want_ref);
+  std::string fn_type_call_slot(const CallExpr *ce, unsigned arg, bool want_ref);
+  void fn_type_declaration(FunctionProtoTypeLoc ftl);
+  void fn_type_name(QualType type, const NamedDecl *decl);
+  void function_address(const DeclRefExpr *dre, const FunctionDecl *fd);
+  void fn_type_template_args(const FunctionDecl *callee, unsigned num_args, const Expr *const *args);
   const VarInfo &var_info(const VarDecl *vd);
   void declare_function(const FunctionDecl *fd);
   void declare_redecl(const FunctionDecl *fd);
@@ -1162,6 +1175,8 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   /** Macro definitions by file and offset of their body, see macro_defined_at(). */
   std::map<std::pair<unsigned, unsigned>, std::pair<unsigned, const MacroInfo *>> macro_definitions_;
   bool macro_definitions_built_ = false;
+  /** Function type locations that are not types of function pointers, see VisitFunctionProtoTypeLoc(). */
+  std::set<const void *> fn_type_locs_handled_;
   /** Per macro argument expansion FileID, see macro_arg_uses(). */
   std::unordered_map<unsigned, int> macro_arg_uses_;
   /** Edits in macro arguments expanded more than once, by file location and expansion. */
@@ -2441,6 +2456,18 @@ bool Extractor::inactive_member_edits(const FileID fid,
 
 bool Extractor::VisitFunctionDecl(FunctionDecl *fd)
 {
+  /* The type of the function itself is not a function pointer type. */
+  if (const TypeSourceInfo *tsi = fd->getTypeSourceInfo()) {
+    TypeLoc tl = tsi->getTypeLoc();
+    while (!tl.isNull()) {
+      fn_type_locs_handled_.insert(tl.getOpaqueData());
+      if (tl.getAs<FunctionProtoTypeLoc>()) {
+        break;
+      }
+      tl = tl.getNextTypeLoc();
+    }
+  }
+
   /* Explicit instantiations repeat the signature, which is not edited. */
   const TemplateSpecializationKind tsk = fd->getTemplateSpecializationKind();
   if ((tsk == TSK_ExplicitInstantiationDeclaration ||
@@ -2670,6 +2697,9 @@ void Extractor::analyze_body(const FunctionDecl *fd)
 
 bool Extractor::VisitVarDecl(VarDecl *vd)
 {
+  if (vd->hasGlobalStorage() && !vd->isStaticLocal()) {
+    fn_type_name(vd->getType(), vd);
+  }
   if (isa<ParmVarDecl>(vd)) {
     /* Lambda parameters are locals of the lambda. */
     const auto *fd = dyn_cast_or_null<FunctionDecl>(vd->getDeclContext());
@@ -2847,10 +2877,11 @@ bool Extractor::VisitDeclRefExpr(DeclRefExpr *dre)
 {
   const ValueDecl *decl = dre->getDecl();
 
-  /* Function used other than in a call: its signature must stay. */
+  /* Function used other than in a call: its signature must stay, or change
+   * together with the function pointer type. */
   if (const auto *fd = dyn_cast<FunctionDecl>(decl)) {
     if (is_slot_function(fd) && !in_callee_position(dre)) {
-      fact({"FB", function_key(fd), "address taken", loc_str(dre->getLocation())});
+      function_address(dre, fd);
     }
     return true;
   }
@@ -2975,6 +3006,10 @@ bool Extractor::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e)
       const FunctionDecl *fd = decl->getUnderlyingDecl()->getAsFunction();
       if (is_slot_function(fd)) {
         fact({"FB", function_key(fd), "address taken", loc_str(e->getNameLoc())});
+        const std::string ft = fn_type_key(fd->getType());
+        if (!ft.empty()) {
+          fact({"FB", ft, "function address taken in unknown context", loc_str(e->getNameLoc())});
+        }
       }
     }
   }
@@ -3003,6 +3038,354 @@ bool Extractor::VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e)
   fact({"DN", e->getMember().getAsString(), loc_str(e->getMemberLoc()), dependent_pattern(e)});
   block_implicit_this(e->isImplicitAccess(), e->getMemberLoc());
   return true;
+}
+
+/* -------------------------------------------------------------------- */
+/** Function pointer types.
+ *
+ * Parameters of a function pointer type are slots, keyed by the canonical
+ * function type: "FT@<type>#<index>". Functions converted to the function
+ * pointer type are decided together with them, calls through function
+ * pointers pass arguments to them, and the parameters of all written function
+ * pointer types are edited. Function types that can't be edited, like a
+ * template argument of std::function or a system header, block them. */
+
+std::string Extractor::fn_type_key(const QualType type)
+{
+  if (type.isNull()) {
+    return "";
+  }
+  const QualType canonical = ctx_.getCanonicalType(type);
+  if (canonical->isDependentType() || !isa<FunctionProtoType>(canonical)) {
+    return "";
+  }
+  return "FT@" + canonical.getAsString();
+}
+
+/** Slot of a parameter of a function type, declared when used. */
+std::string Extractor::fn_type_param_slot(const QualType type,
+                                          const unsigned index,
+                                          const bool want_ref)
+{
+  const std::string fkey = fn_type_key(type);
+  if (fkey.empty()) {
+    return "";
+  }
+  const auto *proto = cast<FunctionProtoType>(ctx_.getCanonicalType(type));
+  if (index >= proto->getNumParams()) {
+    return "";
+  }
+  const QualType param = proto->getParamType(index);
+  const bool const_cand = is_const_candidate_type(param);
+  const bool ref_cand = is_ref_candidate_type(param) && ctx_.getLangOpts().CPlusPlus;
+  if (want_ref ? !ref_cand : !const_cand) {
+    return "";
+  }
+  const std::string key = fkey + "#" + std::to_string(index);
+  /* No body of its own, like a pure virtual method. */
+  fact({"S",
+        key,
+        "P",
+        fkey,
+        "",
+        fkey,
+        std::to_string(index),
+        "",
+        "0",
+        std::string(const_cand ? "c" : "") + (ref_cand ? "r" : "") + "v",
+        pointee_name(param),
+        ""});
+  return key;
+}
+
+/** Slot of an argument of a call through a function pointer. */
+std::string Extractor::fn_type_call_slot(const CallExpr *ce, const unsigned arg, const bool want_ref)
+{
+  if (callee_of(ce) || isa<CXXOperatorCallExpr>(ce)) {
+    return "";
+  }
+  QualType type = ce->getCallee()->IgnoreParenImpCasts()->getType();
+  if (type->isPointerType()) {
+    type = type->getPointeeType();
+  }
+  if (!type->isFunctionProtoType()) {
+    return "";
+  }
+  return fn_type_param_slot(type, arg, want_ref);
+}
+
+/** Written function pointer type, like "int (*exec)(bContext *C, wmOperator *op)". */
+void Extractor::fn_type_declaration(const FunctionProtoTypeLoc ftl)
+{
+  fn_type_locs_handled_.insert(ftl.getOpaqueData());
+  for (unsigned i = 0; i < ftl.getNumParams(); i++) {
+    const ParmVarDecl *pvd = ftl.getParam(i);
+    if (pvd == nullptr) {
+      continue;
+    }
+    const QualType type = pvd->getType();
+    TypeLoc tl;
+    if (const TypeSourceInfo *tsi = pvd->getTypeSourceInfo()) {
+      tl = tsi->getTypeLoc();
+    }
+    const std::string const_key = fn_type_param_slot(ftl.getType(), i, false);
+    if (!const_key.empty()) {
+      declare_pointee_const_edit(tl, const_key, pvd->getLocation());
+    }
+    const std::string ref_key = fn_type_param_slot(ftl.getType(), i, true);
+    if (!ref_key.empty()) {
+      pointer_to_reference_edit(tl, type, pvd->getLocation(), {"R:" + ref_key});
+    }
+  }
+}
+
+/**
+ * Name of a field, variable or typedef with a function pointer type. Uses
+ * of the name in inactive code, like assigning a callback on another
+ * platform, are not analyzed.
+ */
+void Extractor::fn_type_name(QualType type, const NamedDecl *decl)
+{
+  if (type->isPointerType()) {
+    type = type->getPointeeType();
+  }
+  const std::string fkey = fn_type_key(type);
+  if (fkey.empty()) {
+    return;
+  }
+  const auto *rd = dyn_cast<RecordDecl>(decl->getDeclContext());
+  fact({"FTN",
+        fkey,
+        decl->getNameAsString(),
+        rd ? rd->getNameAsString() : "",
+        loc_str(decl->getLocation())});
+}
+
+bool Extractor::VisitPointerTypeLoc(PointerTypeLoc ptl)
+{
+  const TypeLoc pointee = ptl.getPointeeLoc().IgnoreParens();
+  if (auto ftl = pointee.getAs<FunctionProtoTypeLoc>()) {
+    fn_type_declaration(ftl);
+  }
+  else if (auto ttl = pointee.getAs<TypedefTypeLoc>()) {
+    fn_type_locs_handled_.insert(ttl.getOpaqueData());
+  }
+  return true;
+}
+
+bool Extractor::VisitTypedefNameDecl(TypedefNameDecl *td)
+{
+  if (const TypeSourceInfo *tsi = td->getTypeSourceInfo()) {
+    if (auto ftl = tsi->getTypeLoc().IgnoreParens().getAs<FunctionProtoTypeLoc>()) {
+      fn_type_declaration(ftl);
+    }
+  }
+  fn_type_name(td->getUnderlyingType(), td);
+  return true;
+}
+
+bool Extractor::VisitFieldDecl(FieldDecl *fd)
+{
+  fn_type_name(fd->getType(), fd);
+  return true;
+}
+
+/** Function types used other than as a function pointer, like std::function<void(T *)>. */
+bool Extractor::VisitFunctionProtoTypeLoc(FunctionProtoTypeLoc ftl)
+{
+  if (fn_type_locs_handled_.count(ftl.getOpaqueData())) {
+    return true;
+  }
+  const std::string fkey = fn_type_key(ftl.getType());
+  if (!fkey.empty()) {
+    fact({"FB", fkey, "function type used other than as pointer", loc_str(ftl.getBeginLoc())});
+  }
+  return true;
+}
+
+/** Function pointer types as template arguments, which instantiations may call. */
+bool Extractor::VisitTemplateSpecializationTypeLoc(TemplateSpecializationTypeLoc tl)
+{
+  for (const TemplateArgument &arg : tl.getTypePtr()->template_arguments()) {
+    if (arg.getKind() != TemplateArgument::Type) {
+      continue;
+    }
+    QualType type = arg.getAsType();
+    if (type->isPointerType()) {
+      type = type->getPointeeType();
+    }
+    const std::string fkey = fn_type_key(type);
+    if (!fkey.empty()) {
+      fact({"FB", fkey, "function pointer type as template argument", loc_str(tl.getBeginLoc())});
+    }
+  }
+  return true;
+}
+
+bool Extractor::VisitTypedefTypeLoc(TypedefTypeLoc tl)
+{
+  if (!tl.getType()->isFunctionType() || fn_type_locs_handled_.count(tl.getOpaqueData())) {
+    return true;
+  }
+  const std::string fkey = fn_type_key(tl.getType());
+  if (!fkey.empty()) {
+    fact({"FB", fkey, "function type used other than as pointer", loc_str(tl.getBeginLoc())});
+  }
+  return true;
+}
+
+/**
+ * Function converted to a function pointer. Its parameters are decided
+ * together with those of the function pointer type, when the pointer is only
+ * stored, compared or passed as that type. Otherwise the signature stays.
+ */
+void Extractor::function_address(const DeclRefExpr *dre, const FunctionDecl *fd)
+{
+  const FunctionDecl *sf = slot_function(fd);
+  const std::string fkey = function_key(fd);
+  const SourceLocation loc = dre->getLocation();
+  auto taken = [&]() {
+    fact({"FB", fkey, "address taken", loc_str(loc)});
+    const std::string ft = fn_type_key(fd->getType());
+    if (!ft.empty()) {
+      fact({"FB", ft, "function address taken in unknown context", loc_str(loc)});
+    }
+  };
+
+  const auto *md = dyn_cast<CXXMethodDecl>(fd);
+  if ((md && !md->isStatic()) || fd->isVariadic()) {
+    taken();
+    return;
+  }
+
+  /* The pointer value, through decay and "&". */
+  const Expr *cur = dre;
+  const Stmt *p = parent_stmt(cur);
+  while (p && (isa<ParenExpr>(p) || isa<ImplicitCastExpr>(p) ||
+               (isa<UnaryOperator>(p) && cast<UnaryOperator>(p)->getOpcode() == UO_AddrOf) ||
+               isa<ConditionalOperator>(p)))
+  {
+    if (const auto *co = dyn_cast<ConditionalOperator>(p)) {
+      if (co->getCond() == cur) {
+        break;
+      }
+    }
+    if (const auto *ice = dyn_cast<ImplicitCastExpr>(p)) {
+      if (ice->getCastKind() != CK_FunctionToPointerDecay && ice->getCastKind() != CK_NoOp &&
+          ice->getCastKind() != CK_LValueToRValue)
+      {
+        break;
+      }
+    }
+    cur = cast<Expr>(p);
+    p = parent_stmt(cur);
+  }
+  QualType type = cur->getType();
+  if (type->isPointerType()) {
+    type = type->getPointeeType();
+  }
+  else if (!isa_and_nonnull<InitListExpr>(p)) {
+    /* Without decay only in the syntactic form of initializer lists. */
+    type = QualType();
+  }
+  if (type.isNull() || !type->isFunctionProtoType()) {
+    taken();
+    return;
+  }
+  if (!ctx_.hasSameType(type, fd->getType())) {
+    taken();
+    return;
+  }
+
+  /* Uses of the pointer that keep its type. */
+  bool known = false;
+  const DynTypedNode pnode = parent(DynTypedNode::create(*static_cast<const Stmt *>(cur)));
+  if (p == nullptr) {
+    known = pnode.get<VarDecl>() || pnode.get<FieldDecl>() || pnode.get<CXXCtorInitializer>() ||
+            pnode.get<CXXConstructorDecl>();
+    if (const auto *vd = pnode.get<VarDecl>()) {
+      known &= !vd->getType()->getContainedAutoType();
+    }
+  }
+  else if (const auto *bo = dyn_cast<BinaryOperator>(p)) {
+    known = bo->getOpcode() == BO_Assign || bo->isEqualityOp();
+  }
+  else if (isa<InitListExpr>(p) || isa<ReturnStmt>(p)) {
+    known = true;
+  }
+  else if (const auto *ce = dyn_cast<CallExpr>(p)) {
+    /* Not a deduced template parameter, whose instantiation is not analyzed. */
+    const FunctionDecl *callee = callee_of(ce);
+    for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+      if (ce->getArg(i) != cur) {
+        continue;
+      }
+      if (callee == nullptr) {
+        known = ce->getCallee() != cur;
+        break;
+      }
+      const unsigned offset = (isa<CXXOperatorCallExpr>(ce) && isa<CXXMethodDecl>(callee)) ? 1 : 0;
+      const FunctionDecl *pattern = slot_function(callee);
+      known = i >= offset && i - offset < pattern->getNumParams() &&
+              !pattern->getParamDecl(i - offset)->getType()->isDependentType();
+    }
+  }
+  else if (const auto *cce = dyn_cast<CXXConstructExpr>(p)) {
+    const FunctionDecl *pattern = slot_function(called_constructor(cce));
+    for (unsigned i = 0; i < cce->getNumArgs(); i++) {
+      if (cce->getArg(i) == cur) {
+        known = i < pattern->getNumParams() &&
+                !pattern->getParamDecl(i)->getType()->isDependentType();
+      }
+    }
+  }
+  const std::string ft = fn_type_key(type);
+  if (!known || ft.empty()) {
+    taken();
+    return;
+  }
+
+  /* Decided together with the function pointer type. */
+  for (unsigned i = 0; i < sf->getNumParams(); i++) {
+    for (const bool want_ref : {false, true}) {
+      const std::string slot = fn_type_param_slot(type, i, want_ref);
+      if (!slot.empty()) {
+        fact({"G", param_key(sf, i), slot});
+      }
+    }
+  }
+  const std::string ret = return_slot(sf);
+  if (!ret.empty()) {
+    block_ref(ret, "address taken", loc);
+  }
+}
+
+/**
+ * Function pointers passed to a deduced template parameter, like
+ * std::sort(begin, end, compare): calls through it in the instantiation are
+ * not analyzed.
+ */
+void Extractor::fn_type_template_args(const FunctionDecl *callee,
+                                      const unsigned num_args,
+                                      const Expr *const *args)
+{
+  const FunctionDecl *pattern = slot_function(callee);
+  for (unsigned i = 0; i < num_args; i++) {
+    QualType type = args[i]->getType();
+    if (type->isPointerType()) {
+      type = type->getPointeeType();
+    }
+    if (!type->isFunctionProtoType()) {
+      continue;
+    }
+    const bool dependent = i >= pattern->getNumParams() ||
+                           pattern->getParamDecl(i)->getType()->isDependentType() ||
+                           !is_slot_function(callee);
+    const std::string fkey = fn_type_key(type);
+    if (dependent && !fkey.empty()) {
+      fact({"FB", fkey, "passed to template or external function", loc_str(args[i]->getExprLoc())});
+    }
+  }
 }
 
 /**
@@ -3066,6 +3449,16 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
   }
   if (callee) {
     call_site(ce, callee);
+    fn_type_template_args(callee, ce->getNumArgs(), ce->getArgs());
+  }
+  else if (!is_dependent_call(ce)) {
+    /* Call through a function pointer. */
+    for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+      const std::string slot = fn_type_call_slot(ce, i, true);
+      if (!slot.empty()) {
+        sink(ce->getArg(i), slot, ce->getCallee(), ce->getArgs(), ce->getNumArgs());
+      }
+    }
   }
   if (callee && !is_slot_function(callee) && !isa<CXXOperatorCallExpr>(ce)) {
     /* Arguments forwarded to a target function, like std::make_unique. */
@@ -3104,6 +3497,9 @@ bool Extractor::VisitCallExpr(CallExpr *ce)
 bool Extractor::VisitCXXConstructExpr(CXXConstructExpr *ce)
 {
   const CXXConstructorDecl *ctor = called_constructor(ce);
+  if (ctor) {
+    fn_type_template_args(ctor, ce->getNumArgs(), ce->getArgs());
+  }
   if (ctor == nullptr || !is_slot_function(ctor)) {
     return true;
   }
@@ -3383,6 +3779,13 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
       const auto *fd = dyn_cast<FunctionDecl>(dre->getDecl());
       if (depth > 0 && fd && ex.is_slot_function(fd) && !ex.in_callee_position(dre)) {
         ex.fact({"FB", ex.function_key(fd), "address taken", ex.loc_str(dre->getLocation())});
+        const std::string ft = ex.fn_type_key(fd->getType());
+        if (!ft.empty()) {
+          ex.fact({"FB",
+                   ft,
+                   "function address taken in template instantiation",
+                   ex.loc_str(dre->getLocation())});
+        }
       }
       return true;
     }
@@ -3579,6 +3982,18 @@ bool Extractor::converted_to_function_pointer(const Expr *e, const Expr *&r_top)
 
 bool Extractor::VisitLambdaExpr(LambdaExpr *le)
 {
+  /* The type of the call operator is not a function pointer type. */
+  if (const TypeSourceInfo *tsi = le->getCallOperator()->getTypeSourceInfo()) {
+    TypeLoc tl = tsi->getTypeLoc();
+    while (!tl.isNull()) {
+      fn_type_locs_handled_.insert(tl.getOpaqueData());
+      if (tl.getAs<FunctionProtoTypeLoc>()) {
+        break;
+      }
+      tl = tl.getNextTypeLoc();
+    }
+  }
+
   /* Copy captures of a pointer that becomes a reference would copy the
    * object, capture by reference instead. */
   for (const LambdaCapture &capture : le->captures()) {
@@ -3650,6 +4065,15 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
     }
   }
   if (to_function_pointer) {
+    /* The function pointer type, without "const" of the call operator. */
+    const auto *proto = le->getCallOperator()->getType()->getAs<FunctionProtoType>();
+    const std::string ft = proto ? fn_type_key(ctx_.getFunctionType(proto->getReturnType(),
+                                                                    proto->getParamTypes(),
+                                                                    FunctionProtoType::ExtProtoInfo())) :
+                                   "";
+    if (!ft.empty()) {
+      fact({"FB", ft, "lambda converted to function pointer", loc_str(le->getBeginLoc())});
+    }
     for (const ParmVarDecl *pvd : le->getCallOperator()->parameters()) {
       const VarInfo &vi = var_info(pvd);
       if (vi.tracked) {
@@ -4810,6 +5234,10 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       if ((type->isPointerType() || type->isReferenceType()) &&
           !type->getPointeeType().isConstQualified())
       {
+        const std::string slot = fn_type_param_slot(QualType(proto, 0), index - offset, false);
+        if (!slot.empty()) {
+          return {ConstResult::Dep, slot, cur_loc};
+        }
         return block("passed to function pointer with non-const parameter", cur_loc);
       }
       return {};
@@ -5584,6 +6012,12 @@ bool Extractor::is_delegated_to_sink(const Expr *e)
     if (const auto *ce = dyn_cast<CallExpr>(p)) {
       const FunctionDecl *callee = callee_of(ce);
       if (callee == nullptr) {
+        /* Call through a function pointer. */
+        for (unsigned i = 0; i < ce->getNumArgs(); i++) {
+          if (ce->getArg(i) == cur) {
+            return !fn_type_call_slot(ce, i, true).empty();
+          }
+        }
         return false;
       }
       unsigned offset = 0;
@@ -5922,6 +6356,19 @@ void Extractor::ref_use(const DeclRefExpr *dre, const VarInfo &vi)
         if (ce->getArg(i) == cur && i - offset < callee->getNumParams() &&
             callee->getParamDecl(i - offset)->getType()->isReferenceType())
         {
+          block_ref(vi.key, "passed by reference to pointer", loc);
+          return;
+        }
+      }
+    }
+    else if (!fn_type_key(ce->getCallee()->IgnoreParenImpCasts()->getType()->getPointeeType()).empty()) {
+      const auto *proto = ce->getCallee()
+                              ->IgnoreParenImpCasts()
+                              ->getType()
+                              ->getPointeeType()
+                              ->getAs<FunctionProtoType>();
+      for (unsigned i = 0; i < ce->getNumArgs() && i < proto->getNumParams(); i++) {
+        if (ce->getArg(i) == cur && proto->getParamType(i)->isReferenceType()) {
           block_ref(vi.key, "passed by reference to pointer", loc);
           return;
         }

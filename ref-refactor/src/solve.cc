@@ -268,6 +268,13 @@ struct Solver::Impl {
   std::unordered_set<std::string> config_signatures;
   void resolve_lexical_calls();
   void index_skipped_names();
+  /** Function pointer types with names of fields, variables and typedefs of that type. */
+  struct FnTypeName {
+    std::string fkey;
+    std::string name;
+    std::string class_name;
+  };
+  std::vector<FnTypeName> fn_type_names;
   /** Overloads by scope, name and arity, with their signatures. */
   std::map<std::string, std::map<std::string, std::vector<std::string>>> overloads;
   /** File of overloads with internal linkage, which don't overload those of other files. */
@@ -485,6 +492,9 @@ void Solver::Impl::add_line(const std::string &line)
   }
   else if (type == "FB") {
     function_blocks[str(1)].push_back({str(2), str(3)});
+  }
+  else if (type == "FTN") {
+    fn_type_names.push_back({str(1), str(2), str(3)});
   }
   else if (type == "E" && f.size() >= 6) {
     EditFact e;
@@ -1155,6 +1165,25 @@ void Solver::Impl::prepare()
       }
     }
   }
+  /* Function pointers named in inactive code, which may assign functions to
+   * them or call them, like an operator only defined on Windows. */
+  for (const FnTypeName &ftn : fn_type_names) {
+    Slot named;
+    named.fname = ftn.name;
+    named.class_name = ftn.class_name;
+    const std::string region = in_inactive_code(named);
+    if (region.empty()) {
+      continue;
+    }
+    for (const int i : function_slots[ftn.fkey]) {
+      const Reason reason{"function pointer " + ftn.name + " appears in inactive preprocessor "
+                          "code or unparsed file",
+                          region};
+      slots[i].const_blocks.push_back(reason);
+      slots[i].ref_blocks.push_back(reason);
+    }
+  }
+
   for (const auto &[i, other_fkey] : overload_blocks) {
     if (slots[i].kind == 'R') {
       continue; /* Pointer or reference return in one overload, value in the other. */
