@@ -201,8 +201,12 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     const bool is_directory = (RNA_struct_find_property(op->ptr, "directory") != nullptr);
     const bool is_relative_path = (RNA_struct_find_property(op->ptr, "relative_path") != nullptr);
 
-    params->filter_id = file_select_params_operator_id_type_filter(op).value_or(params->filter_id);
-
+    const std::optional<int> op_id_filter = file_select_params_operator_id_type_filter(op);
+    if (op_id_filter.has_value()) {
+      sfile->runtime->update_filter_id_preferences_on_close = false;
+      params->filter_id = *op_id_filter;
+      params->filter |= FILE_TYPE_BLENDERLIB;
+    }
     BLI_strncpy_utf8(
         params->title, WM_operatortype_name(op->type, op->ptr).c_str(), sizeof(params->title));
 
@@ -724,9 +728,12 @@ void ED_fileselect_set_params_from_userdef(SpaceFile *sfile)
   params->details_flags = sfile_udata->details_flags;
   params->filter_id = sfile_udata->filter_id;
 
-  params->filter_id = file_select_params_operator_id_type_filter(op).value_or(
-      sfile_udata->filter_id);
-
+  const std::optional<int> op_id_filter = file_select_params_operator_id_type_filter(op);
+  if (op_id_filter.has_value()) {
+    sfile->runtime->update_filter_id_preferences_on_close = false;
+    params->filter_id = *op_id_filter;
+    params->filter |= FILE_TYPE_BLENDERLIB;
+  }
   /* Combine flags we take from params with the flags we take from userdef. */
   params->flag = (params->flag & ~PARAMS_FLAGS_REMEMBERED) |
                  (sfile_udata->flag & PARAMS_FLAGS_REMEMBERED);
@@ -750,8 +757,12 @@ void ED_fileselect_params_to_userdef(SpaceFile *sfile)
   sfile_udata_new->thumbnail_size = params->thumbnail_size;
   sfile_udata_new->details_flags = params->details_flags;
   sfile_udata_new->flag = params->flag & PARAMS_FLAGS_REMEMBERED;
-  sfile_udata_new->filter_id = params->filter_id;
-
+  if (sfile->runtime->update_filter_id_preferences_on_close) {
+    sfile_udata_new->filter_id = params->filter_id;
+  }
+  else {
+    sfile_udata_new->filter_id = sfile_udata_old.filter_id;
+  }
   /* In some rare cases, operators ask for a specific display or sort type (e.g. chronological
    * sorting for "Recover Auto Save"). So the settings are optimized for a specific operation.
    * Don't let that change the userdef memory for more general cases. */
