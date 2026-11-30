@@ -6403,7 +6403,8 @@ void menutype_draw(bContext *C, MenuType *mt, Layout *layout)
   }
   const bContextStore *previous_context_store = CTX_store_get(C);
   if (previous_context_store) {
-    context_store.entries.extend(previous_context_store->entries);
+    /* Copy to include entries from parent stores. */
+    context_store.entries.extend(bContextStore(*previous_context_store).entries);
   }
   CTX_store_set(C, &context_store);
 

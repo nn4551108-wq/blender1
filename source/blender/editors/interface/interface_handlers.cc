@@ -13390,8 +13390,8 @@ static bool button_references_srna(Button &button, const StructRNA *srna)
       return true;
     }
   }
-  if (button.context) {
-    for (const bContextStoreEntry &entry : button.context->entries) {
+  for (const bContextStore *store = button.context; store; store = store->parent) {
+    for (const bContextStoreEntry &entry : store->entries) {
       if (const PointerRNA *ptr = std::get_if<PointerRNA>(&entry.value)) {
         if (RNA_struct_is_a(ptr->type, srna)) {
           return true;
