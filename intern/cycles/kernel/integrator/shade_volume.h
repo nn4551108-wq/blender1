@@ -1845,14 +1845,27 @@ volume_scatter_probability_homogeneous(KernelGlobals kg,
 
 // MARK: - Segmented Spotlight Cone
 
-/* TODO(Tri): Candidate distances can be steered towards the spot-light cones. Light tree scenes
- * are not handled, the guide set would need the tree's per-segment importance for each light. */
-#  define RESTIR_VOLUME_MAX_CONE_SEGMENTS 4
+// TODO(Tri): Light-tree scenes are not handled
+#  define RESTIR_VOLUME_MAX_CONE_SEGMENTS 8
 // TODO(Tri): expose in the UI?
 /* Probability of drawing the distance from a spot cone rather than from the full segment.
  * Must stay below 1, so the full segment always keeps non-zero density (keeps the estimator
  * unbiased even if a cone is useless). */
 #  define RESTIR_VOLUME_CONE_MIX 0.5f
+
+/* Importance of one cone segment: light intensity times segment length, falling off with the
+ * squared distance from the light to the segment midpoint. Only the relative sizes matter. */
+ccl_device_inline float restir_volume_cone_importance(const ccl_global KernelLight *klight,
+                                                      const ccl_private Ray *ray,
+                                                      const Interval<float> segment)
+{
+  const float intensity = fmaxf(
+      klight->strength[0], fmaxf(klight->strength[1], klight->strength[2]));
+  const float3 mid = ray->P + ray->D * (0.5f * (segment.min + segment.max));
+  const float distance_squared = fmaxf(len_squared(mid - klight->co), 1e-4f);
+
+  return fmaxf(intensity * (segment.max - segment.min) / distance_squared, 1e-8f);
+}
 
 /* Collects the parts of the ray that spot lights can illuminate, relative to ray->tmin and
  * clipped to the integration interval (absolute ray distances). Returns how many were found. */
@@ -1860,6 +1873,7 @@ ccl_device_inline int restir_volume_cone_segments(KernelGlobals kg,
                                                   const ccl_private Ray *ccl_restrict ray,
                                                   const Interval<float> interval,
                                                   ccl_private Interval<float> *segments,
+                                                  ccl_private float *weights,
                                                   const bool debug)
 {
   if (kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_TREE) {
@@ -1868,10 +1882,7 @@ ccl_device_inline int restir_volume_cone_segments(KernelGlobals kg,
 
   int count = 0;
   int num_flagged = 0; // !!!: DEBUG ONLY
-  for (int lamp = 0; lamp < kernel_data.integrator.num_lights &&
-                     count < RESTIR_VOLUME_MAX_CONE_SEGMENTS;
-       lamp++)
-  {
+  for (int lamp = 0; lamp < kernel_data.integrator.num_lights; lamp++) {
     const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
     if ((LightType)klight->type != LIGHT_SPOT || !klight->spot.volume_distance_guide ||
         (klight->shader_id & SHADER_EXCLUDE_SCATTER))
@@ -1883,68 +1894,115 @@ num_flagged++;
 
     /* Narrows `segment` to the cone, so it also stays inside the interval. */
     Interval<float> segment = interval;
-    if (!spot_light_valid_ray_segment(kg, klight, ray->P, ray->D, &segment) ||
-        segment.is_empty())
+    if (!spot_light_valid_ray_segment(kg, klight, ray->P, ray->D, &segment) || segment.is_empty())
     {
       continue;
     }
 
-    segments[count++] = {
+    const float importance = restir_volume_cone_importance(klight, ray, segment);
+    /* Segments are stored relative to ray->tmin, like the full range. */
+    const Interval<float> relative = {
         segment.min - ray->tmin,
         segment.max - ray->tmin
     };
+
+    if (count < RESTIR_VOLUME_MAX_CONE_SEGMENTS) {
+      segments[count] = relative;
+      weights[count++] = importance;
+    }
+    else {
+      /* Full: the least important cone makes room for a better one. */
+      int weakest = 0;
+      for (int k = 1; k < count; k++) {
+        if (weights[k] < weights[weakest]) {
+          weakest = k;
+        }
+      }
+      if (importance > weights[weakest]) {
+        segments[weakest] = relative;
+        weights[weakest] = importance;
+      }
+    }
+  }
+
+  /* Normalise the weight, so it sums to 1. */
+  float weight_sum = 0.0f;
+  for (int k = 0; k < count; k++) {
+    weight_sum += weights[k];
+  }
+  for (int k = 0; k < count; k++) {
+    weights[k] /= weight_sum;
   }
 
   if (debug) {
-    ccl_debug_printf("restir_volume_cone_segments(): num_lights=%d flagged=%d valid=%d interval=[%f,%f]\n",
+    ccl_debug_printf("restir_volume_cone_segments(): num_lights=%d flagged=%d valid=%d interval=[%f,%f] weight_sum=%.2f\n",
                      kernel_data.integrator.num_lights, num_flagged, count,
-                     (double)interval.min, (double)interval.max);
+                     (double)interval.min, (double)interval.max, (double)weight_sum);
   }
+
   return count;
 }
 
-/* Draws a distance from the mixture: the full range with probability 1 - m, otherwise one of
- * the cone segments with equal probability. The random number is remapped, never reused. */
-ccl_device_inline float restir_volume_mixture_sample(const float rand,
-                                                     const float sigma,
-                                                     const Interval<float> full,
-                                                     const ccl_private Interval<float> *segments,
-                                                     const int count)
+/* Draws a distance from the mixture: the full segment with probability 1 - m, otherwise one
+ * cone picked in proportion to its importance weight. */
+ccl_device float restir_volume_mixture_sample(const float rand,
+                                              const float sigma,
+                                              const Interval<float> full,
+                                              const ccl_private Interval<float> *segments,
+                                              const ccl_private float *weights,
+                                              const int count)
 {
-  if (count == 0) {
-    return sample_exponential_distribution(rand, sigma, full);
+  float u = rand;
+  Interval<float> segment = full;
+
+  if (count > 0) {
+    const float full_probability = 1.0f - RESTIR_VOLUME_CONE_MIX;
+    if (u < full_probability) {
+      u /= full_probability;
+    }
+    else {
+      u = (u - full_probability) / RESTIR_VOLUME_CONE_MIX;
+
+      int k = 0;
+      float upper = weights[0];
+      while (k < count - 1 && u >= upper) {
+        upper += weights[++k];
+      }
+
+      /* Remap into [0, 1) inside the chosen component. */
+      u = (u - (upper - weights[k])) / weights[k];
+      segment = segments[k];
+    }
+    u = fminf(fmaxf(u, 0.0f), 0.99999994f);
   }
 
-  const float p_full = 1.0f - RESTIR_VOLUME_CONE_MIX;
-  if (rand < p_full) {
-    return sample_exponential_distribution(rand / p_full, sigma, full);
-  }
-
-  const float v = (rand - p_full) / RESTIR_VOLUME_CONE_MIX * (float)count;
-  const int k = min((int)v, count - 1);
-  return sample_exponential_distribution(v - (float)k, sigma, segments[k]);
+  return sample_exponential_distribution(u, sigma, segment);
 }
 
-/* Per channel density of the same mixture at `dt`. */
-ccl_device_inline Spectrum restir_volume_mixture_pdf(const Spectrum sigma_t,
-                                                     const float dt,
-                                                     const Interval<float> full,
-                                                     const ccl_private Interval<float> *segments,
-                                                     const int count)
+/* Per-channel mixture density at dt. Must use the same weights as the sampler. Every component
+ * is range-checked because pdf_exponential_distribution() clamps instead of returning 0. */
+ccl_device Spectrum restir_volume_mixture_pdf(const Spectrum sigma_t,
+                                              const float dt,
+                                              const Interval<float> full,
+                                              const ccl_private Interval<float> *segments,
+                                              const ccl_private float *weights,
+                                              const int count)
 {
-  if (count == 0) {
-    return pdf_exponential_distribution(dt, sigma_t, full);
+  const float full_probability = (count > 0) ? 1.0f - RESTIR_VOLUME_CONE_MIX : 1.0f;
+  Spectrum pdf = zero_spectrum();
+
+  if (dt >= full.min && dt <= full.max) {
+    pdf = full_probability * pdf_exponential_distribution(dt, sigma_t, full);
   }
 
-  Spectrum pdf = pdf_exponential_distribution(dt, sigma_t, full) *
-                 (1.0f - RESTIR_VOLUME_CONE_MIX);
   for (int k = 0; k < count; k++) {
-    /* A segment has zero density outside itself. */
-    if (dt >= segments[k].min && dt <= segments[k].max) {
-      pdf += pdf_exponential_distribution(dt, sigma_t, segments[k]) *
-             (RESTIR_VOLUME_CONE_MIX / (float)count);
+    if (dt < segments[k].min || dt > segments[k].max) {
+      continue;
     }
+    pdf += (RESTIR_VOLUME_CONE_MIX * weights[k]) *
+           pdf_exponential_distribution(dt, sigma_t, segments[k]);
   }
+
   return pdf;
 }
 
@@ -2089,25 +2147,26 @@ ccl_device_forceinline void volume_integrate_homogeneous(KernelGlobals kg,
   if (vstate.direct_sample_method == VOLUME_SAMPLE_DISTANCE) {
     const float sigma = volume_channel_get(coeff.sigma_t, channel);
 
-    const uint32_t cone_px = INTEGRATOR_STATE(state, path, render_pixel_index);
-    const bool cone_debug = (cone_px % 61) == 0; // !!!: DEBUG ONLY
+const uint32_t cone_px = INTEGRATOR_STATE(state, path, render_pixel_index);
+const bool cone_debug = (cone_px % 61) == 0; // !!!: DEBUG ONLY
 
     /* Draw the distance from a mixture of the full segment and the cones of guide spot lights (ReSTIR candidates only).
      * `vstate.distance_pdf` is the mixture density at the drawn distance, so the estimator
      * below stays unbiased. */
     Interval<float> cone_segments[RESTIR_VOLUME_MAX_CONE_SEGMENTS];
+    float cone_weights[RESTIR_VOLUME_MAX_CONE_SEGMENTS];
     int num_cone_segments = 0;
     if (!vstate.use_mis && restir_volume_slot_available(kg, state, render_buffer)) {
-      // num_cone_segments = restir_volume_cone_segments(kg, ray, interval, cone_segments);
-      num_cone_segments = restir_volume_cone_segments(kg, ray, interval, cone_segments, cone_debug);
+      num_cone_segments = restir_volume_cone_segments(kg, ray, interval, cone_segments, cone_weights, cone_debug);
     }
 
     const float dt = restir_volume_mixture_sample(
-        vstate.rscatter, sigma, t_range, cone_segments, num_cone_segments);
+        vstate.rscatter, sigma, t_range, cone_segments, cone_weights, num_cone_segments);
+
     result.direct_t = ray->tmin + dt;
 
     const Spectrum distance_pdf = restir_volume_mixture_pdf(
-        coeff.sigma_t, dt, t_range, cone_segments, num_cone_segments);
+        coeff.sigma_t, dt, t_range, cone_segments, cone_weights, num_cone_segments);
     vstate.distance_pdf = dot(distance_pdf, channel_pdf);
 
     if (cone_debug) {
