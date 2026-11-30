@@ -112,3 +112,22 @@ int read_bag(Strip &strip)
   Bag *bag = strip.bag(0);
   return bag->value;
 }
+
+/* The const overload returns a reference, the non-const one a pointer. */
+struct Mixed {
+  Bag bags[2];
+  const Bag &bag(int index) const
+  {
+    return bags[index];
+  }
+  Bag *bag(int index)
+  {
+    return &bags[index];
+  }
+};
+
+int read_mixed(Mixed &mixed)
+{
+  Bag *bag = mixed.bag(0);
+  return bag->value;
+}

@@ -17,23 +17,23 @@ struct Owner {
 
   /* A const and a non-const overload: making the non-const one const would
    * leave two functions differing only in return type. */
-  const Item *child(const Item *parent) const
+  const Item *child(const Item &parent) const
   {
-    return items[parent->value];
+    return items[parent.value];
   }
-  Item *child(Item *parent)
+  Item *child(Item &parent)
   {
-    return items[parent->value];
+    return items[parent.value];
   }
 
   /* Both could become const methods with a const parameter. */
-  int count(const Item *parent) const
+  int count(const Item &parent) const
   {
-    return parent->value;
+    return parent.value;
   }
-  int count(Item *parent)
+  int count(Item &parent)
   {
-    return parent->value + 1;
+    return parent.value + 1;
   }
 
   /* Declared with "int", defined with "const int". */
@@ -60,9 +60,9 @@ inline Item &Owner::get(const int index)
 int use(Owner &owner, Item &item)
 {
   const Owner &cowner = owner;
-  return owner.child(&item)->value + cowner.child(&item)->value + owner.get(0).value +
+  return owner.child(item)->value + cowner.child(item)->value + owner.get(0).value +
          cowner.get(1).value + owner.at(0).value +
-         owner.count(&item);
+         owner.count(item);
 }
 
 /* Overloads that become ambiguous when a parameter becomes const, as the
@@ -110,5 +110,24 @@ struct Strip {
 int read_bag(const Strip &strip)
 {
   const Bag &bag = strip.bag(0);
+  return bag.value;
+}
+
+/* The const overload returns a reference, the non-const one a pointer. */
+struct Mixed {
+  Bag bags[2];
+  const Bag &bag(int index) const
+  {
+    return bags[index];
+  }
+  Bag &bag(int index)
+  {
+    return bags[index];
+  }
+};
+
+int read_mixed(Mixed &mixed)
+{
+  const Bag &bag = mixed.bag(0);
   return bag.value;
 }

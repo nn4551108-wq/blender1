@@ -983,6 +983,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
   bool VisitParenListExpr(ParenListExpr *ple);
+  void finish_macro_edits();
 
  private:
   /* Output. */
@@ -1008,8 +1009,9 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   /* Locations and keys. */
   std::string file_path(FileID fid);
   std::string loc_str(SourceLocation loc);
-  SourceLocation resolve_file_loc(SourceLocation loc, bool at_end);
-  bool macro_arg_expanded_once(SourceLocation loc);
+  SourceLocation resolve_file_loc(SourceLocation loc, bool at_end, int *r_expansions = nullptr);
+  int macro_arg_uses(SourceLocation loc);
+  void emit_edit(SourceLocation loc, int expansions, std::vector<std::string> fields);
   bool resolve_edit_loc(SourceLocation loc, bool at_end, std::string &r_file, unsigned &r_offset);
   std::string function_key(const FunctionDecl *fd);
   std::string param_key(const FunctionDecl *fd, unsigned index)
@@ -1156,8 +1158,17 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::set<std::string> &facts_;
 
   std::unordered_map<unsigned, std::string> file_paths_;
-  /** Per macro argument expansion FileID, see macro_arg_expanded_once(). */
-  std::unordered_map<unsigned, bool> macro_arg_once_;
+  /** Per macro argument expansion FileID, see macro_arg_uses(). */
+  std::unordered_map<unsigned, int> macro_arg_uses_;
+  /**
+   * Edits in macro arguments expanded more than once, by file location: the
+   * number of expansions, and the edits made for each expansion.
+   */
+  struct MacroArgEdits {
+    std::set<int> expansions;
+    std::map<unsigned, std::set<std::vector<std::string>>> by_expansion;
+  };
+  std::map<std::pair<std::string, unsigned>, MacroArgEdits> macro_arg_edits_;
   std::unordered_map<const FunctionDecl *, std::string> function_keys_;
   std::unordered_map<const VarDecl *, VarInfo> var_infos_;
   std::set<const FunctionDecl *> declared_functions_;
@@ -1249,16 +1260,27 @@ std::string Extractor::loc_str(SourceLocation loc)
  * Find the file location to edit for a token. Tokens written in macro
  * arguments can be edited, tokens from macro bodies can not. A location at
  * the start (or end) of a macro expansion maps to the macro invocation.
+ *
+ * Editing an argument expanded more than once changes all its uses. Without
+ * #r_expansions that is not possible, with it the number of expansions is
+ * returned, and all of them must make the same edit.
  */
-SourceLocation Extractor::resolve_file_loc(SourceLocation loc, bool at_end)
+SourceLocation Extractor::resolve_file_loc(SourceLocation loc, bool at_end, int *r_expansions)
 {
   if (loc.isInvalid()) {
     return {};
   }
+  if (r_expansions) {
+    *r_expansions = 1;
+  }
   while (loc.isMacroID()) {
     if (sm_.isMacroArgExpansion(loc)) {
-      if (!macro_arg_expanded_once(loc)) {
+      const int uses = macro_arg_uses(loc);
+      if (uses == 0 || (uses > 1 && r_expansions == nullptr)) {
         return {};
+      }
+      if (r_expansions) {
+        *r_expansions *= uses;
       }
       loc = sm_.getImmediateSpellingLoc(loc);
       continue;
@@ -1281,13 +1303,14 @@ SourceLocation Extractor::resolve_file_loc(SourceLocation loc, bool at_end)
 }
 
 /**
- * Whether the macro argument containing the token is expanded once, without
- * "#" or "##". Editing the argument text changes all its uses, like
- * "&base" in "#define BASE_SELECTED(v3d, base) (visible(v3d, base) && (base)->flag)".
+ * Number of times the macro argument containing the token is expanded, zero
+ * when it is used with "#" or "##" or the macro is unknown. Editing the
+ * argument text changes all its uses, like "&base" in
+ * "#define BASE_SELECTED(v3d, base) (visible(v3d, base) && (base)->flag)".
  */
-bool Extractor::macro_arg_expanded_once(const SourceLocation loc)
+int Extractor::macro_arg_uses(const SourceLocation loc)
 {
-  const auto [it, inserted] = macro_arg_once_.try_emplace(sm_.getFileID(loc).getHashValue(), false);
+  const auto [it, inserted] = macro_arg_uses_.try_emplace(sm_.getFileID(loc).getHashValue(), 0);
   if (!inserted) {
     return it->second;
   }
@@ -1303,7 +1326,7 @@ bool Extractor::macro_arg_expanded_once(const SourceLocation loc)
   IdentifierInfo *ii = pp_.getIdentifierInfo(name);
   const MacroInfo *mi = pp_.getMacroDefinitionAtLoc(ii, sm_.getExpansionLoc(loc)).getMacroInfo();
   if (mi == nullptr) {
-    return false;
+    return 0;
   }
 
   int uses = 0;
@@ -1316,12 +1339,54 @@ bool Extractor::macro_arg_expanded_once(const SourceLocation loc)
     const bool pasted = (i > 0 && tokens[i - 1].isOneOf(tok::hash, tok::hashhash)) ||
                         (i + 1 < tokens.size() && tokens[i + 1].is(tok::hashhash));
     if (pasted) {
-      return false;
+      return 0;
     }
     uses++;
   }
-  it->second = uses == 1;
-  return it->second;
+  it->second = uses;
+  return uses;
+}
+
+/**
+ * Edit fact, or for a location in a macro argument expanded more than once,
+ * an edit that is checked by finish_macro_edits().
+ */
+void Extractor::emit_edit(const SourceLocation loc, const int expansions, std::vector<std::string> fields)
+{
+  if (expansions <= 1 || fields[1].empty()) {
+    fact(std::move(fields));
+    return;
+  }
+  MacroArgEdits &edits = macro_arg_edits_[{fields[1], unsigned(std::stoul(fields[2]))}];
+  edits.expansions.insert(expansions);
+  edits.by_expansion[sm_.getFileID(loc).getHashValue()].insert(std::move(fields));
+}
+
+/**
+ * Edits in macro arguments expanded more than once are possible when every
+ * expansion makes the same edits, like "p->data" to "p.data" in
+ * "#define MEM_SAFE_FREE(v) if (v) { MEM_freeN(v); v = nullptr; }".
+ */
+void Extractor::finish_macro_edits()
+{
+  for (const auto &[location, edits] : macro_arg_edits_) {
+    const auto &first = edits.by_expansion.begin()->second;
+    bool same = edits.expansions.size() == 1 &&
+                int(edits.by_expansion.size()) == *edits.expansions.begin();
+    for (const auto &[expansion, expansion_edits] : edits.by_expansion) {
+      same &= expansion_edits == first;
+    }
+    for (const auto &[expansion, expansion_edits] : edits.by_expansion) {
+      for (std::vector<std::string> fields : expansion_edits) {
+        if (!same) {
+          fields[1].clear();
+          fields[2] = "0";
+        }
+        fact(std::move(fields));
+      }
+    }
+  }
+  macro_arg_edits_.clear();
 }
 
 bool Extractor::resolve_edit_loc(SourceLocation loc,
@@ -1346,15 +1411,16 @@ void Extractor::edit(SourceLocation loc,
 {
   std::string file;
   unsigned offset = 0;
-  if (!resolve_edit_loc(loc, false, file, offset)) {
-    file.clear();
-    offset = 0;
+  int expansions = 1;
+  const SourceLocation file_loc = resolve_file_loc(loc, false, &expansions);
+  if (file_loc.isValid()) {
+    const auto [fid, file_offset] = sm_.getDecomposedLoc(file_loc);
+    file = file_path(fid);
+    offset = file_offset;
   }
   /* Replaced text must be written there, not at the start of a macro
    * expansion, like "&" in "#define GETPROP(prop, i) &(array(prop)[i])". */
-  if (length > 0 && loc.isMacroID() &&
-      resolve_file_loc(loc, false) != sm_.getSpellingLoc(loc))
-  {
+  if (length > 0 && loc.isMacroID() && file_loc != sm_.getSpellingLoc(loc)) {
     file.clear();
     offset = 0;
   }
@@ -1362,7 +1428,7 @@ void Extractor::edit(SourceLocation loc,
       "E", file, std::to_string(offset), std::to_string(length), text, loc_str(loc)};
   fields.insert(fields.end(), lits.begin(), lits.end());
   fields.insert(fields.end(), extra_edit_lits_.begin(), extra_edit_lits_.end());
-  fact(std::move(fields));
+  emit_edit(loc, expansions, std::move(fields));
 }
 
 /** Insert text before an expression, with parentheses around it when needed for "*". */
@@ -1391,7 +1457,8 @@ void Extractor::insert_before(const Expr *e, const std::string &text, std::vecto
   /* Closing parenthesis after the last token. */
   std::string file;
   unsigned offset = 0;
-  const SourceLocation end = resolve_file_loc(e->getEndLoc(), true);
+  int expansions = 1;
+  const SourceLocation end = resolve_file_loc(e->getEndLoc(), true, &expansions);
   if (end.isValid()) {
     const SourceLocation after = Lexer::getLocForEndOfToken(end, 0, sm_, ctx_.getLangOpts());
     const auto [fid, after_offset] = sm_.getDecomposedLoc(after);
@@ -1401,7 +1468,8 @@ void Extractor::insert_before(const Expr *e, const std::string &text, std::vecto
   std::vector<std::string> fields = {
       "E", file, std::to_string(offset), "0", ")", loc_str(e->getEndLoc())};
   fields.insert(fields.end(), lits.begin(), lits.end());
-  fact(std::move(fields));
+  fields.insert(fields.end(), extra_edit_lits_.begin(), extra_edit_lits_.end());
+  emit_edit(e->getEndLoc(), expansions, std::move(fields));
 }
 
 std::string Extractor::function_key(const FunctionDecl *fd)
@@ -3725,6 +3793,14 @@ Extractor::ConstResult Extractor::const_method(const CXXMethodDecl *md,
   if (const CXXMethodDecl *other = const_overload(md)) {
     /* The const overload is used instead, follow its result. */
     const QualType rt = other->getReturnType();
+    const QualType md_rt = md->getReturnType();
+    if (rt->isPointerType() != md_rt->isPointerType() ||
+        rt->isReferenceType() != md_rt->isReferenceType())
+    {
+      return {ConstResult::Block,
+              "const overload of " + md->getNameAsString() + " returns different type",
+              call->getExprLoc()};
+    }
     if (rt->isLValueReferenceType() && rt->getPointeeType().isConstQualified()) {
       r_next = call;
       r_level = Level::Obj;
@@ -5893,6 +5969,7 @@ class ExtractConsumer : public ASTConsumer {
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
     extractor.remaining_lexical_calls();
+    extractor.finish_macro_edits();
 
     for (const SkippedRange &range : skipped_) {
       if (range.covered) {

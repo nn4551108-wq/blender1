@@ -1080,20 +1080,39 @@ void Solver::Impl::prepare()
     }
   }
 
-  /* Const and non-const overloads, like "const T *get() const" and "T *get()":
-   * return the same kind, as making a variable const changes which is called. */
+  /* Overloads with the same name and number of parameters could collide or
+   * become ambiguous. Parameters with the same type in the same position are
+   * decided together, so the overloads stay as distinct as they were, like
+   * "f(Mesh *, int)" and "f(Mesh *, float)". When only one of them can change,
+   * like "f(const Outliner &, ...)" and "f(Outliner &, ...)", neither does.
+   *
+   * Returns of const and non-const overloads, like "const T *get() const" and
+   * "T *get()", are decided together too, as making a variable const changes
+   * which one is called. */
+  std::vector<std::pair<int, std::string>> overload_blocks;
   for (const auto &[name, signatures] : overloads) {
     for (const auto &[fkey, types] : signatures) {
       for (const auto &[other_fkey, other_types] : signatures) {
-        if (other_fkey == fkey || unrelated_overloads(fkey, other_fkey) ||
-            !std::equal(types.begin(), types.end() - 1, other_types.begin()))
-        {
+        if (other_fkey == fkey || unrelated_overloads(fkey, other_fkey)) {
           continue;
         }
-        auto a = slot_index.find(fkey + "#ret");
-        auto b = slot_index.find(other_fkey + "#ret");
-        if (a != slot_index.end() && b != slot_index.end()) {
-          links.emplace_back(a->second, b->second);
+        auto link = [&](const std::string &suffix) {
+          auto a = slot_index.find(fkey + suffix);
+          auto b = slot_index.find(other_fkey + suffix);
+          if (a != slot_index.end() && b != slot_index.end()) {
+            links.emplace_back(a->second, b->second);
+          }
+          else if (a != slot_index.end()) {
+            overload_blocks.emplace_back(a->second, other_fkey);
+          }
+        };
+        for (size_t i = 0; i + 1 < types.size(); i++) {
+          if (types[i] == other_types[i]) {
+            link("#" + std::to_string(i));
+          }
+        }
+        if (std::equal(types.begin(), types.end() - 1, other_types.begin())) {
+          link("#ret");
         }
       }
     }
@@ -1136,35 +1155,13 @@ void Solver::Impl::prepare()
       }
     }
   }
-  /* Overloads that could collide or become ambiguous: block parameters with
-   * the same type in another overload, or everything for the same signature. */
-  for (const auto &[name, signatures] : overloads) {
-    if (signatures.size() < 2) {
-      continue;
+  for (const auto &[i, other_fkey] : overload_blocks) {
+    if (slots[i].kind == 'R') {
+      continue; /* Pointer or reference return in one overload, value in the other. */
     }
-    for (const auto &[fkey, types] : signatures) {
-      for (const auto &[other_fkey, other_types] : signatures) {
-        if (other_fkey == fkey || unrelated_overloads(fkey, other_fkey)) {
-          continue;
-        }
-        const bool same = types == other_types;
-        for (const int i : function_slots[fkey]) {
-          const Slot &s = slots[i];
-          const size_t hash = s.key.rfind('#');
-          const std::string index = s.key.substr(hash + 1);
-          if (!same) {
-            if (s.kind != 'P' || index.empty() || !std::isdigit(index[0]) ||
-                types[std::stoul(index)] != other_types[std::stoul(index)])
-            {
-              continue;
-            }
-          }
-          const Reason reason{"overloaded with a similar signature", location(i)};
-          slots[i].const_blocks.push_back(reason);
-          slots[i].ref_blocks.push_back(reason);
-        }
-      }
-    }
+    const Reason reason{"overloaded with a similar signature", location(i)};
+    slots[i].const_blocks.push_back(reason);
+    slots[i].ref_blocks.push_back(reason);
   }
   for (Slot &s : slots) {
     if (!s.fname.empty() && (s.kind == 'P' || s.kind == 'R' || s.kind == 'T')) {
