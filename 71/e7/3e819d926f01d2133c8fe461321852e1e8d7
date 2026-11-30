@@ -1,3 +1,4 @@
 Referenced by issue #166071, Regression: Alt click tool prompt causes an error
 Referenced by issue #165695, Range-select is broken for grease pencil animation channels (multiple objects selected)
 Referenced by issue #165641, Ctrl+Shift+Click on Animation Channels group is sometimes broken
+Referenced by issue #167427, Vague error message "Numeric input evaluation"
