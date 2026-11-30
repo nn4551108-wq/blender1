@@ -1,1 +1,2 @@
 Referenced by commit 4d213353afef5e458281beb821aebd7065d6f3db, Fix: Overlay: Edit curve normal shader not compiling on intel opengl
+Referenced by commit 93044e114a5ba9a8faa154882ad3f6b4e4d2d95c, Fix: Anti-aliasing artifacts around NURBS surface handles in edit mode
