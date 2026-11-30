@@ -191,6 +191,12 @@ enum GHOST_TCapabilityFlag {
    * their own should open in the existing window instead.
    */
   GHOST_kCapabilityMultipleWindows = (1 << 15),
+  /**
+   * An on-screen keyboard is shown for text input (touch devices), see
+   * #GHOST_IWindow::popupOnScreenKeyboard and #GHOST_IWindow::setOnScreenKeyInput.
+   * Opt-in, not part of #GHOST_CAPABILITY_FLAG_ALL.
+   */
+  GHOST_kCapabilityOnScreenKeyboard = (1 << 16),
 };
 
 /**
@@ -1483,8 +1489,6 @@ enum GHOST_NDOF_ButtonT {
 
   GHOST_NDOF_BUTTON_USER = 0x10000
 };
-/* Until Android has it*/
-#if defined(IOS) || defined(ANDROID)
 
 /** How to set up the on-screen keyboard for editing a text button. */
 struct GHOST_KeyboardProperties {
@@ -1501,5 +1505,3 @@ struct GHOST_KeyboardProperties {
   int text_ymin;
   int text_ymax;
 };
-
-#endif

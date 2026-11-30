@@ -3709,9 +3709,11 @@ const wmIMEData *button_ime_data_get(Button *but)
 }
 #endif /* WITH_INPUT_IME */
 
-#ifdef IOS
 void button_onscreen_keyboard_update(Button *but)
 {
+  if (!(GHOST_ISystem::getSystem()->getCapabilities() & GHOST_kCapabilityOnScreenKeyboard)) {
+    return;
+  }
   HandleButtonData *data = but->semi_modal_state ? but->semi_modal_state : but->active;
   if (!data) {
     return;
@@ -3731,7 +3733,6 @@ void button_onscreen_keyboard_update(Button *but)
   static_cast<GHOST_IWindow *>(data->window->runtime->ghostwin)
       ->popupOnScreenKeyboard(keyboard_properties);
 }
-#endif
 
 std::optional<StringRef> button_edit_unit_hint_get(const Button &but)
 {
@@ -3964,9 +3965,8 @@ static void textedit_begin(bContext *C, Button *but, HandleButtonData *data)
      * that region to ensure it is in view can't work and causes issues. #97530 */
     but_ensure_in_view(C, data->region, but);
   }
-#ifdef IOS
+
   button_onscreen_keyboard_update(but);
-#endif
 
   /* Text buttons already shows text exit cursor. */
   if (but->type != ButtonType::TextBox) {
@@ -3991,10 +3991,8 @@ static void textedit_end(bContext *C, Button *but, HandleButtonData *data)
 
   ED_workspace_status_text(C, nullptr);
 
-#ifdef IOS
   /* The on-screen keyboard sends key events, so the text is already in the button. */
   static_cast<GHOST_IWindow *>(win->runtime->ghostwin)->hideOnScreenKeyboard();
-#endif
 
   if (but) {
     if (but_is_utf8(but)) {

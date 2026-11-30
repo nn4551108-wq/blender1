@@ -3916,7 +3916,7 @@ static ARegion *region_event_inside(bContext *C, const int xy[2])
   return nullptr;
 }
 
-#if defined(IOS) && defined(WITH_INPUT_IME)
+#ifdef WITH_INPUT_IME
 /**
  * Show or hide the on-screen keyboard for regions taking key input (see #ARegionType::cursor_ime).
  * Touch has no hover, so a tap is what gives a region keyboard focus: a tap shows the keyboard
@@ -3926,6 +3926,9 @@ static ARegion *region_event_inside(bContext *C, const int xy[2])
  */
 static void wm_event_onscreen_key_input_update(bContext *C, wmWindow *win, const wmEvent *event)
 {
+  if (!(GHOST_ISystem::getSystem()->getCapabilities() & GHOST_kCapabilityOnScreenKeyboard)) {
+    return;
+  }
   const bool is_tap = event->type == LEFTMOUSE;
   GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
   int ghost_xy[2] = {event->xy[0], event->xy[1]};
@@ -4406,7 +4409,7 @@ void wm_event_do_handlers(bContext *C)
 
       wm_region_mouse_co(C, event);
 
-#if defined(IOS) && defined(WITH_INPUT_IME)
+#ifdef WITH_INPUT_IME
       /* Before the handlers, which may change the layout or load a file, so the tapped region is
        * the one checked. */
       if ((event->type == LEFTMOUSE) && (event->val == KM_RELEASE) &&
@@ -4513,7 +4516,7 @@ void wm_event_do_handlers(bContext *C)
         }
       }
 
-#if defined(IOS) && defined(WITH_INPUT_IME)
+#ifdef WITH_INPUT_IME
       /* After the handlers, to see a key that made the region stop accepting text. */
       if (ISKEYBOARD(event->type) && (event->val == KM_PRESS)) {
         wm_event_onscreen_key_input_update(C, &win, event);

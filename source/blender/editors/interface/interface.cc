@@ -2425,12 +2425,10 @@ void block_draw(const bContext *C, Block *block)
       draw_button(C, region, &style, &but, &rect);
     }
 
-#ifdef IOS
     /* The button may have moved since editing began, e.g. scrolled into view. */
     if (but.editstr) {
       button_onscreen_keyboard_update(&but);
     }
-#endif
   }
 
   widgetbase_draw_cache_end();

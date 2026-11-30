@@ -233,6 +233,10 @@ class GHOST_IWindow {
   virtual unsigned int getDefaultFramebuffer() = 0;
 
   /**
+   * On-screen keyboard, only when the system has #GHOST_kCapabilityOnScreenKeyboard.
+   */
+
+  /**
    * Show the on-screen keyboard while a text button is edited with typing sent as key events.
    * Call again when the button moves (e.g. on each draw) so it can be kept clear of the keyboard.
    */

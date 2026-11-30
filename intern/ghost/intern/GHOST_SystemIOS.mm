@@ -835,7 +835,8 @@ GHOST_TCapabilityFlag GHOST_SystemIOS::getCapabilities() const
    * NOTE: #GHOST_kCapabilityWindowDecorationStyles only colors the window behind the view, which
    * shows while the view slides up above the on-screen keyboard. */
   return GHOST_TCapabilityFlag(GHOST_kCapabilityGPUReadFrontBuffer | GHOST_kCapabilityInputIME |
-                               GHOST_kCapabilityWindowDecorationStyles);
+                               GHOST_kCapabilityWindowDecorationStyles |
+                               GHOST_kCapabilityOnScreenKeyboard);
 }
 
 #pragma mark Event handlers
