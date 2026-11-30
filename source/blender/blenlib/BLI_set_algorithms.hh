@@ -73,8 +73,12 @@ template<typename Set> void union_inplace(Set &a, const Set &b)
  */
 template<typename Set> [[nodiscard]] Set union_new(const Set &a, const Set &b)
 {
-  Set the_union;
-  union_inplace(the_union, a);
+  /* Starting by copying the large set, and then inserting the small set, is the most efficient. */
+  if (b.size() > a.size()) {
+    return union_new(b, a);
+  }
+
+  Set the_union(a);
   union_inplace(the_union, b);
   return the_union;
 }
