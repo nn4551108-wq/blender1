@@ -58,6 +58,12 @@ class GList {
 
   using DataVariant = std::variant<ArrayData, SingleData>;
 
+  /** The kind of data currently stored in #DataVariant. */
+  enum class StorageType : int8_t {
+    Array,
+    Single,
+  };
+
  private:
   const CPPType *cpp_type_;
   DataVariant data_;
@@ -87,6 +93,7 @@ class GList {
   int64_t size() const;
   bool is_empty() const;
   IndexRange index_range() const;
+  StorageType storage_type() const;
 
   /**
    * Access values stored in the list. This is a variant because lists support different storage
@@ -250,6 +257,23 @@ inline bool GList::is_empty() const
 inline IndexRange GList::index_range() const
 {
   return IndexRange(size_);
+}
+
+inline GList::StorageType GList::storage_type() const
+{
+  return std::visit(
+      []<typename T>(const T & /*data*/) {
+        if constexpr (std::is_same_v<T, ArrayData>) {
+          return StorageType::Array;
+        }
+        else if constexpr (std::is_same_v<T, SingleData>) {
+          return StorageType::Single;
+        }
+        else {
+          BLI_assert_unreachable_static_t(T);
+        }
+      },
+      data_);
 }
 
 template<typename T> inline const List<T> &GList::typed() const
