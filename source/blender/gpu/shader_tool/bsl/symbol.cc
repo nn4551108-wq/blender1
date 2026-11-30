@@ -877,6 +877,7 @@ struct SymbolParser : NodeErrorHandler {
       }
       else {
         error(id, Diag::UnknownFunction, id.str());
+        return table.err_func;
       }
     }
 
@@ -910,7 +911,7 @@ struct SymbolParser : NodeErrorHandler {
       fn->arg_types.clear();
       fn->arg_defaults.clear();
       /* Also reset the identifier. */
-      fn->identifier = id.name().str();
+      fn->identifier = operator_resolved_identifier(id.name());
 
       if (fn->is_pure_virtual) {
         error(id.name(), Diag::UnsupportedPureVirtualFunctionBody);
@@ -927,6 +928,10 @@ struct SymbolParser : NodeErrorHandler {
        * instantiation. */
       fn = &table.fun_arena.alloc(scope, *table.err_cls, func, suffix);
 
+      if (!fn->is_method() && fn->is_operator()) {
+        error(id.name(), Diag::UnsupportedFreestandingOperator);
+        return fn;
+      }
       is_overload = scope.function_emplace(fn);
     }
 

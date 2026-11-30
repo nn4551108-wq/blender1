@@ -304,16 +304,17 @@ struct CodegenContext : NodeErrorHandler {
         }
 
         /* Call subscript operator */
-        if (left.type->operator_subscript) {
-#if 0 /* Future operator overloading */
-          if (true) {
-            left.str = string(SymbolTable::subscript_operator_id) + '(' + left.str + ',' +
-                       param.str + ')';
-            return {left.str, left.type->operator_subscript->return_type};
+        auto op = left.type->lookup_operator(
+            ctx.table, t, OperatorType::Subscript, SymbolClass::LHS, *param.type);
+        if (!op.err.has_value()) {
+          const SymbolFunction &fn_op = *op.unwrap(&ctx);
+          if (fn_op.is_builtin) {
+            /* Builtin operators are passthrough. */
+            left.str += string(front) + param.str + string(back);
+            return {left.str, *fn_op.return_type};
           }
-#endif
-          left.str += string(front) + param.str + string(back);
-          return {left.str, *left.type->operator_subscript->return_type};
+          left.str = fn_op.identifier + '(' + left.str + ',' + param.str + ')';
+          return {left.str, *fn_op.return_type};
         }
       }
       ctx.error(t, Diag::InvalidSubscript);
@@ -369,8 +370,22 @@ struct CodegenContext : NodeErrorHandler {
           ctx.error(t, Diag::OperatorBitfieldInvalid);
         }
       }
-      ClassId type = unary_prefix_operator_return_type(op_type, *rhs.type);
-      return {string(t.str_full()) + rhs.str, ctx.table.to_class(type)};
+
+      if (ClassId type = unary_prefix_operator_return_type(op_type, *rhs.type); type != Invalid) {
+        /* Builtin operator. */
+        return {string(t.str_full()) + rhs.str, ctx.table.to_class(type)};
+      }
+
+      OperatorType op_t = operator_id_from_token(op_type);
+      auto op = rhs.type->lookup_operator(
+          ctx.table, t, op_t, SymbolClass::LHS, *ctx.table.err_cls);
+      if (!op.err.has_value()) {
+        const SymbolFunction &fn_op = *op.unwrap(&ctx);
+        rhs.str = fn_op.identifier + '(' + rhs.str + ')';
+        return {rhs.str, *fn_op.return_type};
+      }
+      ctx.error(t, Diag::InvalidUnaryOperand, to_str(op_type), rhs.type->identifier);
+      return {"", *ctx.table.err_cls};
     }
 
     CodegenResult suffix(CodegenResult lhs, const ast::Node &t)
@@ -383,14 +398,29 @@ struct CodegenContext : NodeErrorHandler {
         return lhs;
       }
 
-      ClassId type = unary_suffix_operator_return_type(*lhs.type, op_type);
+      const bool is_incr_or_decr = op_type == Increment || op_type == Decrement;
 
       if (lhs.is_bitfield) {
-        if (op_type == Increment || op_type == Decrement) {
+        if (is_incr_or_decr) {
           ctx.error(t, Diag::OperatorBitfieldInvalid);
         }
       }
-      return {lhs.str + string(t.str_full()), ctx.table.to_class(type)};
+
+      if (ClassId type = unary_suffix_operator_return_type(*lhs.type, op_type); type != Invalid) {
+        /* Builtin operator. */
+        return {lhs.str + string(t.str_full()), ctx.table.to_class(type)};
+      }
+
+      OperatorType op_t = operator_id_from_token(op_type);
+      SymbolClass &arg_type = is_incr_or_decr ? *ctx.table.int_cls : *ctx.table.err_cls;
+      auto op = lhs.type->lookup_operator(ctx.table, t, op_t, SymbolClass::LHS, arg_type);
+      if (!op.err.has_value()) {
+        const SymbolFunction &fn_op = *op.unwrap(&ctx);
+        lhs.str = fn_op.identifier + '(' + lhs.str + ')';
+        return {lhs.str, *fn_op.return_type};
+      }
+      ctx.error(t, Diag::InvalidUnaryOperand, to_str(op_type), lhs.type->identifier);
+      return {"", *ctx.table.err_cls};
     }
 
     CodegenResult comma(CodegenResult lhs, const ast::Node &t, BindingPower p)
@@ -429,13 +459,45 @@ struct CodegenContext : NodeErrorHandler {
         }
       }
 
-#if 0 /* Future operator overloading */
-      if (true) {
-        const string op_name = ctx.table.binary_type_to_id.find(op_type)->second;
-        return {op_name + '(' + lhs.str + ',' + rhs.str + ')', type};
+      if (type != Invalid) {
+        return {lhs.str + string(t.str_full()) + rhs.str, ctx.table.to_class(type)};
       }
-#endif
-      return {lhs.str + string(t.str_full()) + rhs.str, ctx.table.to_class(type)};
+
+      /* Try operator overloading. */
+      OperatorType op_t = operator_id_from_token(op_type);
+      auto op_lhs = lhs.type->lookup_operator(ctx.table, t, op_t, SymbolClass::LHS, *rhs.type);
+      auto op_rhs = rhs.type->lookup_operator(ctx.table, t, op_t, SymbolClass::RHS, *lhs.type);
+      /* If both sides are invalid, use neither. */
+      if (op_lhs.err.has_value() && op_rhs.err.has_value()) {
+        op_lhs.unwrap(&ctx);
+        return rhs;
+      }
+      /* If left side op is invalid, use right. */
+      if (op_lhs.err.has_value()) {
+        const SymbolFunction &op = *op_rhs.unwrap(&ctx);
+        return {op.identifier + '(' + lhs.str + ',' + rhs.str + ')', *op.return_type};
+      }
+      /* If right side op is invalid, use left. */
+      if (op_rhs.err.has_value()) {
+        const SymbolFunction &op = *op_lhs.unwrap(&ctx);
+        return {op.identifier + '(' + lhs.str + ',' + rhs.str + ')', *op.return_type};
+      }
+      /* If both sides are valid, do tie break. */
+      const SymbolFunction &fn_lhs = *op_lhs.unwrap(&ctx);
+      const SymbolFunction &fn_rhs = *op_rhs.unwrap(&ctx);
+      const SymbolFunction &op = *SymbolFunction::tie_break(
+                                      t, ctx.table, fn_lhs, fn_rhs, {lhs.type, rhs.type})
+                                      .unwrap(&ctx);
+      if (!op.is_error) {
+        return {op.identifier + '(' + lhs.str + ',' + rhs.str + ')', *op.return_type};
+      }
+
+      ctx.error(t,
+                Diag::InvalidBinaryOperands,
+                lhs.type->identifier,
+                to_str(op_type),
+                rhs.type->identifier);
+      return {"", *ctx.table.err_cls};
     }
 
     CodegenResult ternary(CodegenResult left,

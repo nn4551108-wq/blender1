@@ -7,6 +7,7 @@
  */
 
 #include "symbol_class.hh"
+#include "symbol_table.hh"
 
 namespace bsl {
 
@@ -113,6 +114,28 @@ optional<TokenException> SymbolClass::get_flat_members_recursive(const SymbolCla
     }
   }
   return {};
+}
+
+Result<SymbolFunction *> SymbolClass::lookup_operator(const SymbolTable &table,
+                                                      ast::Node op_tok,
+                                                      OperatorType type,
+                                                      OperatorSide this_side,
+                                                      const SymbolClass &other) const
+{
+  if ((overloaded_operators & (uint64_t(1) << uint64_t(type))) == 0) {
+    return {table.err_func, AstNodeException{op_tok, Diag::InvalidBinaryOperands}};
+  }
+
+  SymbolFunction &fn_base = *lookup_function(operator_id(type));
+  if (other.is_error) {
+    return fn_base.lookup_overload(op_tok, table, {});
+  }
+  if (this_side == LHS) {
+    return fn_base.lookup_overload(op_tok, table, {&other});
+  }
+  /* TODO(fclem): For now, friend operator are not supported. */
+  // return fn_base.lookup_overload(op_tok, table, {&other, this});
+  return {table.err_func, AstNodeException{op_tok, Diag::InvalidBinaryOperands}};
 }
 
 void SymbolClass::ensure_size_and_align(NodeErrorHandler *err_handler, bool check_st430)

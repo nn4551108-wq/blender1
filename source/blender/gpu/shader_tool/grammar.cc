@@ -285,7 +285,15 @@ struct ScopeParser {
           break;
         case Operator: /* For C++ operators. */
           next();      /* Match operator keyword. */
-          next();      /* Match operator type token. */
+          if (match_if('(')) {
+            match(')');
+          }
+          else if (match_if('[')) {
+            match(']');
+          }
+          else {
+            next(); /* Match operator type token. */
+          }
           break;
         default:
           error("Unexpected token \"" + to_str(peek()) + "\"");

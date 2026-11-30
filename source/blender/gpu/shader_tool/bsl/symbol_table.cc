@@ -7,7 +7,6 @@
  */
 
 #include "symbol_table.hh"
-#include "expression.hh"
 
 #include <bit>
 #include <cmath>
@@ -357,10 +356,12 @@ void SymbolTable::register_builtins(LocalScope node)
     cls.is_std430_compatible = cls.is_std140_compatible;
 
     SymbolFunction &sub_op = fun_arena.alloc(
-        cls, tok, base, subscript_operator_id, SymbolFunction::MEMBER);
+        cls, tok, base, operator_id(OperatorType::Subscript), SymbolFunction::MEMBER);
+    sub_op.add_argument(false, *int_cls);
+    sub_op.is_builtin = true;
+    sub_op.op_type = OperatorType::Subscript;
 
-    cls.operator_subscript = &sub_op;
-    cls.functions.emplace(subscript_operator_id, &sub_op);
+    cls.function_emplace(&sub_op, false);
     cls.comp_len = t.comp * base.comp_len;
 
     for (int i = 0; i < t.comp && do_swizzle; i++) {

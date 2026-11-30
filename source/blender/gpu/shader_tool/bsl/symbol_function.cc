@@ -55,6 +55,15 @@ static string to_str(const vector<const SymbolClass *> &types)
   return "(" + parameters.substr(2) + ")";
 }
 
+string SymbolFunction::printable_overload_identifier() const
+{
+  string cls_name;
+  if (const SymbolClass *cls = this->parent_class(); cls) {
+    cls_name = cls->original + "::";
+  }
+  return this->return_type->original + " " + cls_name + this->original + to_str(this->arg_types);
+}
+
 optional<vector<MatchRank>> SymbolFunction::get_match_ranks(
     const SymbolTable &table, const vector<const SymbolClass *> &param_types) const
 {
@@ -102,7 +111,7 @@ static bool is_strictly_better(const std::vector<MatchRank> &candidate,
 }
 
 Result<SymbolFunction *> SymbolFunction::lookup_overload(
-    IdQualified id, const SymbolTable &table, const vector<const SymbolClass *> &arg_types)
+    ast::Node id, const SymbolTable &table, const vector<const SymbolClass *> &arg_types)
 {
   SymbolFunction *best_fn = nullptr;
   vector<MatchRank> best_ranks;
@@ -168,18 +177,59 @@ Result<SymbolFunction *> SymbolFunction::lookup_overload(
   string candidates;
   for (const SymbolFunction *fn = this; fn; fn = fn->overload_next) {
     if (fn->is_complete) {
-      string cls_name;
-      if (const SymbolClass *cls = fn->parent_class(); cls) {
-        cls_name = cls->original + "::";
-      }
-      candidates += "\ncandidate: " + fn->return_type->original + " " + cls_name + fn->original +
-                    to_str(fn->arg_types);
+      candidates += "\ncandidate: " + fn->printable_overload_identifier();
     }
   }
 
   Diag error_type = is_ambiguous ? Diag::OverloadAmbiguous : Diag::OverloadNotFound;
   return {table.root.lookup_function(SymbolTable::err_symbol),
           AstNodeException(id, error_type, original, to_str(arg_types), candidates)};
+}
+
+Result<const SymbolFunction *> SymbolFunction::tie_break(
+    ast::Node id,
+    const SymbolTable &table,
+    const SymbolFunction &fn_a,
+    const SymbolFunction &fn_b,
+    const vector<const SymbolClass *> &arg_types)
+{
+  const vector<MatchRank> ranks_a = *fn_a.get_match_ranks(table, arg_types);
+  const vector<MatchRank> ranks_b = *fn_a.get_match_ranks(table, arg_types);
+
+  const bool a_is_better = is_strictly_better(ranks_a, ranks_b);
+  const bool b_is_better = is_strictly_better(ranks_b, ranks_a);
+
+  if (a_is_better) {
+    return {&fn_a, {}};
+  }
+  if (b_is_better) {
+    return {&fn_b, {}};
+  }
+  /* Tie-Breaker: Neither is strictly better based on argument match ranks. */
+
+  /* C++ Rule: Prefer non-template functions over template functions. */
+  const bool a_is_template = fn_a.is_specialization;
+  const bool b_is_template = fn_b.is_specialization;
+
+  if (!a_is_template && b_is_template) {
+    return {&fn_a, {}};
+  }
+  if (a_is_template && !b_is_template) {
+    return {&fn_b, {}};
+  }
+
+  /* List all candidates inside the error message. */
+  string candidates;
+  if (fn_a.is_complete) {
+    candidates += "\ncandidate: " + fn_a.printable_overload_identifier();
+  }
+  if (fn_b.is_complete) {
+    candidates += "\ncandidate: " + fn_b.printable_overload_identifier();
+  }
+
+  return {
+      table.root.lookup_function(SymbolTable::err_symbol),
+      AstNodeException(id, Diag::OverloadAmbiguous, fn_a.original, to_str(arg_types), candidates)};
 }
 
 void SymbolFunction::add_overload(SymbolFunction *fn)
@@ -253,6 +303,16 @@ std::string to_str(SymbolFunction::EntryPointType type)
       return "compute";
   }
   return "Unknown";
+}
+
+string operator_resolved_identifier(ast::Id id)
+{
+  if (id.front() == Operator) {
+    TokenType type = id.child_first().front().type();
+    OperatorType op_type = operator_id_from_token(type);
+    return string(operator_id(op_type));
+  }
+  return string(id.str());
 }
 
 }  // namespace bsl

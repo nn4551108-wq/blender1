@@ -461,10 +461,10 @@ struct ExpressionTypeParser
   {
     /* Subscript operator. */
     if (ast::Subscript sub = t; sub.is_valid()) {
+      ExpressionResult arg = subscript_parameter(sub);
+
       /* Array index first, then pointer dereference, matching codegen. */
       if (left.array_dim > 0 || left.is_ptr) {
-        ExpressionResult arg = subscript_parameter(sub);
-
         if (!(table.get_conversion_rank(*arg.type, *table.int_cls) >= MatchRank::Promotion ||
               table.get_conversion_rank(*arg.type, *table.uint_cls) >= MatchRank::Promotion))
         {
@@ -483,15 +483,19 @@ struct ExpressionTypeParser
         }
         return left;
       }
+
       /* Call subscript operator */
-      if (left.type->operator_subscript) {
-        ExpressionResult arg = subscript_parameter(sub);
-        if (!(table.get_conversion_rank(*arg.type, *table.int_cls) >= MatchRank::Promotion ||
+      auto op = left.type->lookup_operator(
+          table, t, OperatorType::Subscript, SymbolClass::LHS, *arg.type);
+      if (!op.err.has_value()) {
+        const SymbolFunction &fn_op = *op.unwrap(err);
+        if (fn_op.is_builtin &&
+            !(table.get_conversion_rank(*arg.type, *table.int_cls) >= MatchRank::Promotion ||
               table.get_conversion_rank(*arg.type, *table.uint_cls) >= MatchRank::Promotion))
         {
           error(t, Diag::SubscriptNotInt);
         }
-        return *left.type->operator_subscript->return_type;
+        return *fn_op.return_type;
       }
     }
     error(t, Diag::InvalidSubscript);

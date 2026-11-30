@@ -1331,60 +1331,60 @@ struct BSLParser {
     {
       NODE(Id);
       match(Operator);
-    }
-    {
-      NODE(Id);
-      switch (peek().type()) {
-        case Plus:
-        case Minus:
-        case Star:
-        case Divide:
-        case Modulo:
-        case Caret:
-        case Ampersand:
-        case Pipe:
-        case BitwiseNot:
-        case Not:
-        case Assign:
-        case LThan:
-        case GThan:
-        case AssignAdd:
-        case AssignSub:
-        case AssignMul:
-        case AssignDiv:
-          /* Missing. */
-        // case %=:
-        // case ^=:
-        // case &=:
-        // case |=:
-        case LShift:
-        case RShift:
-        case AssignLShift:
-        case AssignRShift:
-        case Equal:
-        case NotEqual:
-        case LEqual:
-        case GEqual:
-        case LogicalOr:
-        case LogicalAnd:
-        case Increment:
-        case Decrement:
-        case Comma:
-        case Deref:
-          next();
-          break;
-        case ParOpen:
-          match(ParOpen);
-          match(ParClose);
-          break;
-        case SquareOpen:
-          match(SquareOpen);
-          match(SquareClose);
-          break;
-        default:
-          error("Unexpected token \"" + to_str(peek().type()) +
-                "\", expected overload compatible operator");
-          return false;
+      {
+        NODE(Id);
+        switch (peek().type()) {
+            /* Missing. */
+            // case %=:
+            // case ^=:
+            // case &=:
+            // case |=:
+          case Plus:
+          case Minus:
+          case Star:
+          case Divide:
+          case Modulo:
+          case Caret:
+          case Ampersand:
+          case Pipe:
+          case BitwiseNot:
+          case Not:
+          case Assign:
+          case LThan:
+          case GThan:
+          case AssignAdd:
+          case AssignSub:
+          case AssignMul:
+          case AssignDiv:
+          case LShift:
+          case RShift:
+          case AssignLShift:
+          case AssignRShift:
+          case Equal:
+          case NotEqual:
+          case LEqual:
+          case GEqual:
+          case LogicalOr:
+          case LogicalAnd:
+          case Increment:
+          case Decrement:
+          case Comma:
+          case Deref:
+            next();
+            break;
+          case ParOpen:
+            match(ParOpen);
+            match(ParClose);
+            break;
+          case SquareOpen:
+            match(SquareOpen);
+            match(SquareClose);
+            break;
+          default:
+            error("Unexpected token \"" + to_str(peek().type()) +
+                  "\", expected overload compatible operator");
+            return false;
+        }
       }
     }
     /* Check that operator id are followed by parenthesis. */

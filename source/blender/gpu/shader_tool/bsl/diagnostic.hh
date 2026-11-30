@@ -201,6 +201,7 @@ enum class Diag {
 
   InliningNoDefinition,
 
+  InvalidUnaryOperand,
   InvalidBinaryOperands,
   InvalidExprTypeChecker,
   InvalidExprTypeCodegen,
@@ -329,6 +330,7 @@ enum class Diag {
   UnsupportedDoubleLiteral,
   UnsupportedPureVirtualFunctionBody,
   UnsupportedDefaultMemberInitializerInUnion,
+  UnsupportedFreestandingOperator,
 
   UsingNamespaceNotSupported,
 };
@@ -498,6 +500,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Cannot inline function '{}' without a definition";
     case Diag::InliningRecursive:
       return "Cannot inline recursive call";
+    case Diag::InvalidUnaryOperand:
+      return "Invalid operands to unary expression ({} '{}')";
     case Diag::InvalidBinaryOperands:
       return "Invalid operands to binary expression ('{}' {} '{}')";
     case Diag::InvalidExprTypeCodegen:
@@ -731,6 +735,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Pure virtual function with body are not supported";
     case Diag::UnsupportedDefaultMemberInitializerInUnion:
       return "Default member initializers are not supported in unions";
+    case Diag::UnsupportedFreestandingOperator:
+      return "Operator declarations are not supported outside of classes";
     case Diag::UsingNamespaceNotSupported:
       return "Using namespace statements are not supported";
   }

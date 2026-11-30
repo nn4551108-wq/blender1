@@ -303,7 +303,8 @@ T *SymbolScope::lookup_generic_nested(const SymbolTable &table,
   }
 
   if constexpr (is_same_v<T, SymbolFunction>) {
-    if (auto it = functions.find(string(id.str())); it != functions.end()) {
+    const string id_str = operator_resolved_identifier(id);
+    if (auto it = functions.find(id_str); it != functions.end()) {
       if (it->second.first <= loc) {
         LOOKUP_LOG("[Nested] Found function match: " << it->second.second->identifier << "\n")
         return it->second.second;
@@ -402,6 +403,14 @@ const SymbolFunction *SymbolScope::parent_function() const
 bool SymbolScope::function_emplace(SymbolFunction *fn, bool builtin)
 {
   bool result = false;
+
+  if (fn->is_operator()) {
+    /* Operator can only be added to classes. */
+    assert(this->as_class());
+    SymbolClass &cls = *this->as_class();
+    cls.overloaded_operators |= uint64_t(1) << uint64_t(fn->op_type);
+  }
+
   if (auto it = functions.emplace(fn); !it.second) {
     /* If the function is a builtin and the new overload by not a builtin, we have to discard
      * all builtin overloads of this function. This is to emulate the GLSL and MSL overload

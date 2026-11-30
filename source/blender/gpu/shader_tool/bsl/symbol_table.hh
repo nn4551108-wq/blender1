@@ -111,8 +111,6 @@ struct SymbolTable {
 
   unordered_map<int, string> image_formats;
 
-  static constexpr const char *subscript_operator_id = "arr_op_";
-
   SymbolScope &root;
 
   SymbolTable(ParserBase &builtin_parser);

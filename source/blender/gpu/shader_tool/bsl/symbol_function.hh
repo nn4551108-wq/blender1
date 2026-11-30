@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "symbol_operator.hh"
 #include "symbol_scope.hh"
 #include "symbol_template.hh"
 
@@ -84,6 +85,9 @@ struct SymbolFunction : SymbolScope {
   vector<const SymbolClass *> arg_types;
   vector<ast::Expr> arg_defaults;
 
+  /* Type of operator if this function is an operator. */
+  OperatorType op_type = OperatorType::Invalid;
+
   bool is_error = false;
   /* False if this is a template root and is not a symbol to match on. */
   bool is_complete = true;
@@ -130,6 +134,12 @@ struct SymbolFunction : SymbolScope {
         fn_type(decl.is_method() ? (decl.is_static() ? STATIC : MEMBER) : GLOBAL),
         entry_point_type(EntryPointType::NONE)
   {
+    if (decl.identifier().name().front() == Operator) {
+      TokenType type = decl.identifier().name().child_first().front().type();
+      this->op_type = operator_id_from_token(type);
+      this->identifier = string(operator_id(this->op_type)) + suffix;
+    }
+
     if (decl.is_method()) {
       loc = decl.parent(ast::NodeType::ClassDecl).front();
     }
@@ -190,6 +200,11 @@ struct SymbolFunction : SymbolScope {
     return override_next;
   }
 
+  bool is_operator() const
+  {
+    return op_type != OperatorType::Invalid;
+  }
+
   /* This uses GLSL rules for comparing signature: references and pointers are not taken into
    * account.
    * Note that we do not compare array extents as overloading based on them has different
@@ -209,9 +224,16 @@ struct SymbolFunction : SymbolScope {
   }
 
   /* To be called on the first registered overload. */
-  Result<SymbolFunction *> lookup_overload(ast::IdQualified id,
+  Result<SymbolFunction *> lookup_overload(ast::Node id,
                                            const SymbolTable &table,
                                            const vector<const SymbolClass *> &arg_types);
+
+  /* Tie break between two functions. */
+  static Result<const SymbolFunction *> tie_break(ast::Node id,
+                                                  const SymbolTable &table,
+                                                  const SymbolFunction &fn_a,
+                                                  const SymbolFunction &fn_b,
+                                                  const vector<const SymbolClass *> &arg_types);
 
   void add_overload(SymbolFunction *fn);
   void add_argument(bool is_const, const SymbolClass &type, ast::Expr default_value = {});
@@ -227,6 +249,8 @@ struct SymbolFunction : SymbolScope {
                                                           const SymbolScope &scope,
                                                           ast::FuncArgList list);
 
+  string printable_overload_identifier() const;
+
  private:
   /* Returning empty indicates this is not a viable candidate */
   optional<vector<MatchRank>> get_match_ranks(
@@ -234,5 +258,6 @@ struct SymbolFunction : SymbolScope {
 };
 
 std::string to_str(SymbolFunction::EntryPointType type);
+std::string operator_resolved_identifier(ast::Id id);
 
 }  // namespace bsl

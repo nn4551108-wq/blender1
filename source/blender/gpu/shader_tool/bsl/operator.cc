@@ -10,7 +10,7 @@
 
 namespace bsl {
 
-enum OperatorType : uint16_t {
+enum OperatorKind : uint16_t {
   /* clang-format off */
   /* Operand Constraints (Bits 11..13) */
   OP_NUMERIC = 0b0000'1000'0000'0000,
@@ -31,58 +31,58 @@ enum OperatorType : uint16_t {
   OP_INVALID = 0b1111'1111'1111'1111,
 };
 
-static OperatorType to_operator_type(TokenType tok_type)
+static OperatorKind to_operator_kind(TokenType tok_type)
 {
   switch (tok_type) {
     case Plus:
-      return OperatorType(OP_NUMERIC | OP_ARITHMETIC);
+      return OperatorKind(OP_NUMERIC | OP_ARITHMETIC);
     case Minus:
-      return OperatorType(OP_NUMERIC | OP_ARITHMETIC);
+      return OperatorKind(OP_NUMERIC | OP_ARITHMETIC);
     case Multiply:
-      return OperatorType(OP_NUMERIC | OP_ARITHMETIC);
+      return OperatorKind(OP_NUMERIC | OP_ARITHMETIC);
     case Divide:
-      return OperatorType(OP_NUMERIC | OP_ARITHMETIC);
+      return OperatorKind(OP_NUMERIC | OP_ARITHMETIC);
     case Increment:
-      return OperatorType(OP_NUMERIC);
+      return OperatorKind(OP_NUMERIC);
     case Decrement:
-      return OperatorType(OP_NUMERIC);
+      return OperatorKind(OP_NUMERIC);
 
     case Modulo:
-      return OperatorType(OP_INTEGER | OP_ARITHMETIC);
+      return OperatorKind(OP_INTEGER | OP_ARITHMETIC);
     case And:
-      return OperatorType(OP_INTEGER | OP_BITWISE);
+      return OperatorKind(OP_INTEGER | OP_BITWISE);
     case Or:
-      return OperatorType(OP_INTEGER | OP_BITWISE);
+      return OperatorKind(OP_INTEGER | OP_BITWISE);
     case Xor:
-      return OperatorType(OP_INTEGER | OP_BITWISE);
+      return OperatorKind(OP_INTEGER | OP_BITWISE);
     case BitwiseNot:
-      return OperatorType(OP_INTEGER);
+      return OperatorKind(OP_INTEGER);
 
     case LShift:
-      return OperatorType(OP_INTEGER | OP_SHIFT);
+      return OperatorKind(OP_INTEGER | OP_SHIFT);
     case RShift:
-      return OperatorType(OP_INTEGER | OP_SHIFT);
+      return OperatorKind(OP_INTEGER | OP_SHIFT);
 
     case Equal:
-      return OperatorType(OP_EQUALITY);
+      return OperatorKind(OP_EQUALITY);
     case NotEqual:
-      return OperatorType(OP_EQUALITY);
+      return OperatorKind(OP_EQUALITY);
 
     case LThan:
-      return OperatorType(OP_NUMERIC | OP_RELATIONAL);
+      return OperatorKind(OP_NUMERIC | OP_RELATIONAL);
     case GThan:
-      return OperatorType(OP_NUMERIC | OP_RELATIONAL);
+      return OperatorKind(OP_NUMERIC | OP_RELATIONAL);
     case LEqual:
-      return OperatorType(OP_NUMERIC | OP_RELATIONAL);
+      return OperatorKind(OP_NUMERIC | OP_RELATIONAL);
     case GEqual:
-      return OperatorType(OP_NUMERIC | OP_RELATIONAL);
+      return OperatorKind(OP_NUMERIC | OP_RELATIONAL);
 
     case Not:
-      return OperatorType(OP_BOOL);
+      return OperatorKind(OP_BOOL);
     case LogicalAnd:
-      return OperatorType(OP_BOOL | OP_LOGICAL);
+      return OperatorKind(OP_BOOL | OP_LOGICAL);
     case LogicalOr:
-      return OperatorType(OP_BOOL | OP_LOGICAL);
+      return OperatorKind(OP_BOOL | OP_LOGICAL);
 
     case Assign:
     case AssignAdd:
@@ -91,7 +91,7 @@ static OperatorType to_operator_type(TokenType tok_type)
     case AssignDiv:
     case AssignLShift:
     case AssignRShift:
-      return OperatorType(OP_ASSIGN);
+      return OperatorKind(OP_ASSIGN);
     default:
       return OP_INVALID;
   }
@@ -173,7 +173,7 @@ ClassId binary_operator_return_type(const SymbolClass &lhs, TokenType op, const 
 
   const uint16_t l = uint16_t(lhs.builtin_class);
   const uint16_t r = uint16_t(rhs.builtin_class);
-  const OperatorType o = to_operator_type(op);
+  const OperatorKind o = to_operator_kind(op);
 
   if (o == OP_ASSIGN) {
     /* A matrix compound assignment must be a valid matrix operation keeping the left type.
@@ -258,7 +258,7 @@ ClassId unary_prefix_operator_return_type(TokenType op, const SymbolClass &rhs)
 {
   using namespace builtin;
   const uint16_t r = uint16_t(rhs.builtin_class);
-  const OperatorType o = to_operator_type(op);
+  const OperatorKind o = to_operator_kind(op);
 
   if (r == ClassId::Invalid) {
     return ClassId::Invalid;
@@ -284,7 +284,7 @@ ClassId unary_suffix_operator_return_type(const SymbolClass &lhs, TokenType op)
 {
   using namespace builtin;
   const uint16_t l = uint16_t(lhs.builtin_class);
-  const OperatorType o = to_operator_type(op);
+  const OperatorKind o = to_operator_kind(op);
 
   if (l == ClassId::Invalid) {
     return ClassId::Invalid;
@@ -574,6 +574,165 @@ vector<SymbolTable::BuiltinType> SymbolTable::generate_builtin_types()
       {uint4_cls, uint_cls}, {half4_cls, half_cls},   {float4_cls, float_cls},
   };
   return types;
+}
+
+const char *operator_id(OperatorType type)
+{
+  switch (type) {
+    case OperatorType::Add:
+      return "add_op_";
+    case OperatorType::Sub:
+      return "sub_op_";
+    case OperatorType::Mul:
+      return "mul_op_";
+    case OperatorType::Div:
+      return "div_op_";
+    case OperatorType::Mod:
+      return "mod_op_";
+    case OperatorType::Xor:
+      return "xor_op_";
+    case OperatorType::And:
+      return "and_op_";
+    case OperatorType::Or:
+      return "or_op_";
+    case OperatorType::LeftShift:
+      return "lsh_op_";
+    case OperatorType::RightShift:
+      return "rsh_op_";
+    case OperatorType::BitwiseNot:
+      return "bnot_op_";
+    case OperatorType::Not:
+      return "not_op_";
+    case OperatorType::LessThan:
+      return "lt_op_";
+    case OperatorType::GreaterThan:
+      return "gt_op_";
+    case OperatorType::Assign:
+      return "ass_op_";
+    case OperatorType::AssignAdd:
+      return "ass_add_op_";
+    case OperatorType::AssignSub:
+      return "ass_sub_op_";
+    case OperatorType::AssignMul:
+      return "ass_mul_op_";
+    case OperatorType::AssignDiv:
+      return "ass_div_op_";
+    case OperatorType::AssignMod:
+      return "ass_mod_op_";
+    case OperatorType::AssignXor:
+      return "ass_xor_op_";
+    case OperatorType::AssignAnd:
+      return "ass_and_op_";
+    case OperatorType::AssignOr:
+      return "ass_or_op_";
+    case OperatorType::AssignLeftShift:
+      return "ass_lsh_op_";
+    case OperatorType::AssignRightShift:
+      return "ass_rsh_op_";
+    case OperatorType::Equal:
+      return "eq_op_";
+    case OperatorType::NotEqual:
+      return "neq_op_";
+    case OperatorType::LessEqual:
+      return "lte_op_";
+    case OperatorType::GreaterEqual:
+      return "gte_op_";
+    case OperatorType::LogicOr:
+      return "lor_op_";
+    case OperatorType::LogicAnd:
+      return "land_op_";
+    case OperatorType::Increment:
+      return "inc_op_";
+    case OperatorType::Decrement:
+      return "dec_op_";
+    case OperatorType::Deref:
+      return "drf_op_";
+    case OperatorType::FunctionCall:
+      return "fn_op_";
+    case OperatorType::Subscript:
+      return "arr_op_";
+    case OperatorType::Invalid:
+      return "";
+  }
+}
+
+OperatorType operator_id_from_token(lexit::TokenType type)
+{
+  switch (type) {
+    default:
+      return OperatorType::Invalid;
+    case Plus:
+      return OperatorType::Add;
+    case Minus:
+      return OperatorType::Sub;
+    case Multiply:
+      return OperatorType::Mul;
+    case Divide:
+      return OperatorType::Div;
+    case Modulo:
+      return OperatorType::Mod;
+    case Xor:
+      return OperatorType::Xor;
+    case And:
+      return OperatorType::And;
+    case Or:
+      return OperatorType::Or;
+    case LShift:
+      return OperatorType::LeftShift;
+    case RShift:
+      return OperatorType::RightShift;
+    case BitwiseNot:
+      return OperatorType::BitwiseNot;
+    case Not:
+      return OperatorType::Not;
+    case LThan:
+      return OperatorType::LessThan;
+    case GThan:
+      return OperatorType::GreaterThan;
+    case Assign:
+      return OperatorType::Assign;
+    case AssignAdd:
+      return OperatorType::AssignAdd;
+    case AssignSub:
+      return OperatorType::AssignSub;
+    case AssignMul:
+      return OperatorType::AssignMul;
+    case AssignDiv:
+      return OperatorType::AssignDiv;
+      /* TODO. */
+    // case AssignMod:
+    //   return OperatorType::AssignMod;
+    // case AssignXor:
+    //   return OperatorType::AssignXor;
+    // case AssignAnd:
+    //   return OperatorType::AssignAnd;
+    // case AssignOr:
+    //   return OperatorType::AssignOr;
+    case AssignLShift:
+      return OperatorType::AssignLeftShift;
+    case AssignRShift:
+      return OperatorType::AssignRightShift;
+    case Equal:
+      return OperatorType::Equal;
+    case NotEqual:
+      return OperatorType::NotEqual;
+    case LEqual:
+      return OperatorType::LessEqual;
+    case GEqual:
+      return OperatorType::GreaterEqual;
+    case LogicalOr:
+      return OperatorType::LogicOr;
+    case LogicalAnd:
+      return OperatorType::LogicAnd;
+    case Increment:
+      return OperatorType::Increment;
+    case Decrement:
+      return OperatorType::Decrement;
+    case SquareOpen:
+      return OperatorType::Subscript;
+    case ParOpen:
+      return OperatorType::FunctionCall;
+  }
 }
 
 }  // namespace bsl

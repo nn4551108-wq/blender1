@@ -9,6 +9,7 @@
 #pragma once
 
 #include "resource.hh"
+#include "symbol_operator.hh"
 #include "symbol_scope.hh"
 #include "symbol_template.hh"
 
@@ -124,10 +125,10 @@ struct SymbolClass : SymbolScope {
 
   SymbolClassTemplate *template_data = nullptr;
 
-  SymbolFunction *operator_subscript = nullptr;
-
   int size = -1;  /* -1 is for not computed yet. */
   int align = -1; /* -1 is for not computed yet. */
+
+  uint64_t overloaded_operators = 0;
 
   builtin::ClassId builtin_class = builtin::ClassId::Invalid;
 
@@ -161,6 +162,14 @@ struct SymbolClass : SymbolScope {
   }
 
   void ensure_size_and_align(NodeErrorHandler *err_handler = nullptr, bool check_st430 = false);
+
+  enum OperatorSide { LHS, RHS };
+
+  Result<SymbolFunction *> lookup_operator(const SymbolTable &table,
+                                           ast::Node op_tok,
+                                           OperatorType type,
+                                           OperatorSide this_side,
+                                           const SymbolClass &other) const;
 
   bool has_inheritance() const
   {
