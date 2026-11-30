@@ -507,9 +507,8 @@ void free(bMotionPath *mpath)
                                              mpath->runtime->target);
     bke::motionpath::async_eval_free(*mpath);
   }
-  MEM_delete(mpath->runtime);
-  free_cache(mpath);
 
+  free_cache(mpath);
   MEM_delete(mpath->runtime);
   MEM_delete(mpath);
 }

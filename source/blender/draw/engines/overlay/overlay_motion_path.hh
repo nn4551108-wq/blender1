@@ -344,7 +344,7 @@ class MotionPath : Overlay {
     }
     GPUVertFormat format = {0};
     GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-    GPU_vertformat_attr_add(&format, "flag", gpu::VertAttrType::SINT_32);
+    GPU_vertformat_attr_add(&format, "data", gpu::VertAttrType::SINT_32);
     mpath.runtime->vbo_preview = GPU_vertbuf_create_with_format(format);
     GPU_vertbuf_data_alloc(*mpath.runtime->vbo_preview, 2);
 
@@ -357,11 +357,13 @@ class MotionPath : Overlay {
     if (mpath_index >= 0 && mpath_index < mpath.length) {
       copy_v3_v3(mpath.runtime->vbo_preview->data<bMotionPathVert>()[0].co,
                  mpath.runtime->preview_location);
+      mpath.runtime->vbo_preview->data<bMotionPathVert>()[0].flag = MOTIONPATH_VERT_EVALUATED;
       /* The given matrix is expected to project the point into world space. If the point is
        * already in world space, the matrix should be an identity matrix. */
       const float3 mpath_point = float3(mpath.points[mpath_index].co);
       const float3 projected_point = math::project_point(camera_matrix, mpath_point);
       copy_v3_v3(mpath.runtime->vbo_preview->data<bMotionPathVert>()[1].co, projected_point);
+      mpath.runtime->vbo_preview->data<bMotionPathVert>()[1].flag = MOTIONPATH_VERT_EVALUATED;
     }
     return mpath.runtime->vbo_preview;
   }
