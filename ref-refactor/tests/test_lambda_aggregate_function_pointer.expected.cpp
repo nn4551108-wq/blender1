@@ -23,3 +23,15 @@ void test(int *dst, Scope &scope)
   make(dst).set(dst, scope);
   make_typed(dst).set(dst, scope);
 }
+
+/* Stored in a variable first. */
+void set_loader(void (*fn)(Scope *scope), Scope *scope)
+{
+  fn(scope);
+}
+
+void load(Scope *scope)
+{
+  auto loader = [](Scope *scope) { (void)scope; };
+  set_loader(loader, scope);
+}

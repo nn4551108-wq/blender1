@@ -976,6 +976,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitInitListExpr(InitListExpr *ile);
   bool VisitMemberExpr(MemberExpr *me);
   bool VisitLambdaExpr(LambdaExpr *le);
+  bool converted_to_function_pointer(const Expr *e, const Expr *&r_top);
   bool VisitCXXThisExpr(CXXThisExpr *te);
   bool TraverseDecl(Decl *d);
   bool VisitUnresolvedLookupExpr(UnresolvedLookupExpr *e);
@@ -1349,6 +1350,14 @@ void Extractor::edit(SourceLocation loc,
     file.clear();
     offset = 0;
   }
+  /* Replaced text must be written there, not at the start of a macro
+   * expansion, like "&" in "#define GETPROP(prop, i) &(array(prop)[i])". */
+  if (length > 0 && loc.isMacroID() &&
+      resolve_file_loc(loc, false) != sm_.getSpellingLoc(loc))
+  {
+    file.clear();
+    offset = 0;
+  }
   std::vector<std::string> fields = {
       "E", file, std::to_string(offset), std::to_string(length), text, loc_str(loc)};
   fields.insert(fields.end(), lits.begin(), lits.end());
@@ -1359,7 +1368,18 @@ void Extractor::edit(SourceLocation loc,
 /** Insert text before an expression, with parentheses around it when needed for "*". */
 void Extractor::insert_before(const Expr *e, const std::string &text, std::vector<std::string> lits)
 {
-  const Expr *inner = e->IgnoreParenImpCasts();
+  /* Look through implicit conversions, including conversion operators. */
+  const Expr *inner = e;
+  while (true) {
+    inner = inner->IgnoreImplicit();
+    const auto *mce = dyn_cast<CXXMemberCallExpr>(inner);
+    if (mce == nullptr || !isa_and_nonnull<CXXConversionDecl>(mce->getMethodDecl()) ||
+        mce->getExprLoc() != mce->getImplicitObjectArgument()->getExprLoc())
+    {
+      break;
+    }
+    inner = mce->getImplicitObjectArgument();
+  }
   const bool parens = text == "*" &&
                       (isa<BinaryOperator>(inner) || isa<AbstractConditionalOperator>(inner));
   if (!parens) {
@@ -1890,6 +1910,10 @@ void Extractor::declare_function(const FunctionDecl *fd)
       fact({"FB", fkey, "operator new or delete", loc_str(sf->getLocation())});
       break;
     case OO_None:
+      /* The type converted to is the name of a conversion operator. */
+      if (isa<CXXConversionDecl>(sf)) {
+        block_ref(return_key(sf), "conversion operator", sf->getLocation());
+      }
       break;
     default:
       /* Operator syntax and rules (operator-> returns a pointer) fix the
@@ -3075,6 +3099,18 @@ void Extractor::scan_instantiations(TranslationUnitDecl *tu)
         }
       }
       const bool instantiation = fd && fd->isTemplateInstantiation();
+      if (instantiation && ex.is_slot_function(fd)) {
+        /* "const T *" can't be deduced from a function pointer. */
+        for (unsigned i = 0; i < fd->getNumParams(); i++) {
+          const QualType type = fd->getParamDecl(i)->getType();
+          if (type->isPointerType() && type->getPointeeType()->isFunctionType()) {
+            ex.fact({"CB",
+                     ex.param_key(fd, i),
+                     "function pointer in instantiation",
+                     ex.loc_str(fd->getPointOfInstantiation())});
+          }
+        }
+      }
       if (instantiation && fd->doesThisDeclarationHaveABody()) {
         if (const FunctionDecl *pattern = fd->getTemplateInstantiationPattern()) {
           ex.fact({"DI", ex.pattern_key(pattern)});
@@ -3336,6 +3372,50 @@ bool Extractor::VisitBinaryOperator(BinaryOperator *bo)
   return true;
 }
 
+/** Expression of lambda type converted to a function pointer, #r_top is the outermost wrapper. */
+bool Extractor::converted_to_function_pointer(const Expr *e, const Expr *&r_top)
+{
+  const Stmt *cur = e;
+  r_top = e;
+  bool to_function_pointer = false;
+  for (int depth = 0; depth < 10; depth++) {
+    const Stmt *p = parent_stmt(cur);
+    if (p == nullptr) {
+      break;
+    }
+    if (const auto *me = dyn_cast<MemberExpr>(p)) {
+      to_function_pointer = isa<CXXConversionDecl>(me->getMemberDecl());
+      break;
+    }
+    /* Aggregate initialization, the conversion is in the semantic form. */
+    if (const auto *ile = dyn_cast<InitListExpr>(p)) {
+      const InitListExpr *semantic = ile->isSemanticForm() ? ile : ile->getSemanticForm();
+      for (unsigned i = 0; semantic && i < semantic->getNumInits(); i++) {
+        const Expr *init = semantic->getInit(i);
+        if (init && init->getBeginLoc() == e->getBeginLoc() && init->getType()->isPointerType()) {
+          to_function_pointer = true;
+        }
+      }
+      if (to_function_pointer) {
+        break;
+      }
+    }
+    /* Use resolved in template instantiations, like "ot->exec = [](...) {...};". */
+    if (const auto *pe = dyn_cast<Expr>(p); pe && pe->isTypeDependent() && !isa<ParenExpr>(p)) {
+      to_function_pointer = true;
+      break;
+    }
+    if (!isa<ImplicitCastExpr>(p) && !isa<MaterializeTemporaryExpr>(p) &&
+        !isa<CXXBindTemporaryExpr>(p) && !isa<ParenExpr>(p))
+    {
+      break;
+    }
+    cur = p;
+    r_top = cast<Expr>(p);
+  }
+  return to_function_pointer;
+}
+
 bool Extractor::VisitLambdaExpr(LambdaExpr *le)
 {
   /* Copy captures of a pointer that becomes a reference would copy the
@@ -3381,41 +3461,32 @@ bool Extractor::VisitLambdaExpr(LambdaExpr *le)
   }
 
   /* Lambda converted to a function pointer must keep its signature. */
-  const Stmt *cur = le;
-  bool to_function_pointer = false;
-  for (int depth = 0; depth < 10; depth++) {
-    const Stmt *p = parent_stmt(cur);
-    if (p == nullptr) {
-      break;
-    }
-    if (const auto *me = dyn_cast<MemberExpr>(p)) {
-      to_function_pointer = isa<CXXConversionDecl>(me->getMemberDecl());
-      break;
-    }
-    /* Aggregate initialization, the conversion is in the semantic form. */
-    if (const auto *ile = dyn_cast<InitListExpr>(p)) {
-      const InitListExpr *semantic = ile->isSemanticForm() ? ile : ile->getSemanticForm();
-      for (unsigned i = 0; semantic && i < semantic->getNumInits(); i++) {
-        const Expr *init = semantic->getInit(i);
-        if (init && init->getBeginLoc() == le->getBeginLoc() && init->getType()->isPointerType()) {
-          to_function_pointer = true;
+  const Expr *top = le;
+  bool to_function_pointer = converted_to_function_pointer(le, top);
+
+  /* Lambda stored in a variable, like "auto fn = [](...) {...}; set_callback(fn);". */
+  if (!to_function_pointer) {
+    const auto *vd = parent(DynTypedNode::create(*static_cast<const Stmt *>(top))).get<VarDecl>();
+    const auto *fd = vd ? dyn_cast_or_null<FunctionDecl>(vd->getParentFunctionOrMethod()) : nullptr;
+    if (fd && fd->hasBody()) {
+      struct Finder : public RecursiveASTVisitor<Finder> {
+        const VarDecl *vd;
+        std::vector<const DeclRefExpr *> found;
+        bool VisitDeclRefExpr(DeclRefExpr *dre)
+        {
+          if (dre->getDecl() == vd) {
+            found.push_back(dre);
+          }
+          return true;
         }
+      } finder;
+      finder.vd = vd;
+      finder.TraverseStmt(fd->getBody());
+      for (const DeclRefExpr *dre : finder.found) {
+        const Expr *unused = nullptr;
+        to_function_pointer |= converted_to_function_pointer(dre, unused);
       }
-      if (to_function_pointer) {
-        break;
-      }
     }
-    /* Use resolved in template instantiations, like "ot->exec = [](...) {...};". */
-    if (const auto *e = dyn_cast<Expr>(p); e && e->isTypeDependent() && !isa<ParenExpr>(p)) {
-      to_function_pointer = true;
-      break;
-    }
-    if (!isa<ImplicitCastExpr>(p) && !isa<MaterializeTemporaryExpr>(p) &&
-        !isa<CXXBindTemporaryExpr>(p) && !isa<ParenExpr>(p))
-    {
-      break;
-    }
-    cur = p;
   }
   if (to_function_pointer) {
     for (const ParmVarDecl *pvd : le->getCallOperator()->parameters()) {
@@ -4245,7 +4316,9 @@ Extractor::ConstResult Extractor::const_walk(const Expr *start, Level level, uns
       }
       const QualType type = member->getType();
       if (level == Level::Ptr) {
-        if (type->isPointerType() && !type->getPointeeType().isConstQualified()) {
+        /* Also references to pointers, like "T *&&" in std::tuple. */
+        const QualType value_type = type.getNonReferenceType();
+        if (value_type->isPointerType() && !value_type->getPointeeType().isConstQualified()) {
           return block("stored in non-const member " + member->getNameAsString(), cur_loc);
         }
         return {};
@@ -5117,6 +5190,9 @@ void Extractor::sink(const Expr *arg,
   if (inner->isNullPointerConstant(ctx_, Expr::NPC_ValueDependentIsNotNull) !=
       Expr::NPCK_NotNull)
   {
+    /* Can't be passed to a reference, even if the callee dereferences it
+     * unconditionally, like in unreachable code. */
+    block_ref(slot, "null passed", arg->getExprLoc());
     return;
   }
   if (const auto *ce = dyn_cast<CallExpr>(inner)) {

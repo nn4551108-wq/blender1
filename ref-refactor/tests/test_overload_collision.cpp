@@ -88,3 +88,27 @@ int visit_all(Owner &owner)
 {
   return visit(owner, [](Item & /*item*/) {});
 }
+
+/* Calling the const overload after making a variable const must not change
+ * the return type. */
+struct Bag {
+  int value;
+};
+
+struct Strip {
+  Bag bags[2];
+  const Bag *bag(int index) const
+  {
+    return &bags[index];
+  }
+  Bag *bag(int index)
+  {
+    return &bags[index];
+  }
+};
+
+int read_bag(Strip &strip)
+{
+  Bag *bag = strip.bag(0);
+  return bag->value;
+}

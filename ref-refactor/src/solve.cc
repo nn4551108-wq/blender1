@@ -1071,6 +1071,25 @@ void Solver::Impl::prepare()
     }
   }
 
+  /* Const and non-const overloads, like "const T *get() const" and "T *get()":
+   * return the same kind, as making a variable const changes which is called. */
+  for (const auto &[name, signatures] : overloads) {
+    for (const auto &[fkey, types] : signatures) {
+      for (const auto &[other_fkey, other_types] : signatures) {
+        if (other_fkey == fkey ||
+            !std::equal(types.begin(), types.end() - 1, other_types.begin()))
+        {
+          continue;
+        }
+        auto a = slot_index.find(fkey + "#ret");
+        auto b = slot_index.find(other_fkey + "#ret");
+        if (a != slot_index.end() && b != slot_index.end()) {
+          links.emplace_back(a->second, b->second);
+        }
+      }
+    }
+  }
+
   /* Groups. */
   parent.resize(slots.size());
   for (size_t i = 0; i < slots.size(); i++) {
