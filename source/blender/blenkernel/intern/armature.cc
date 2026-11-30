@@ -538,9 +538,9 @@ static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
       bcoll->child_count = 0;
     }
 
-    /* FIXME: this currently does NOT call BLO_read_data_invalidate() as that inhibits loading the
-     * file (even for appending data from it), making the above sanitation pass useless. */
-    // BLO_read_data_invalidate(reader, "Corrupt .blend file, invalid bone collection hierarchy");
+    /* This currently does NOT call BLO_read_data_invalidate() as that inhibits loading the file
+     * (even for appending data from it), making it impossible to recover anything from this
+     * corruption. */
     BKE_reportf(BLO_read_data_reports(reader)->reports,
                 RPT_ERROR,
                 "Corrupt .blend file, invalid bone collection hierarchy in armature %s",
