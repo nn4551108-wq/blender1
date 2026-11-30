@@ -1,1 +1,2 @@
 Referenced by commit 8f95d95879457f67ecba36e77100873dc0857d31, Fix: GPU: Shader Tool: Crash in initializer list diagnostic
+Referenced by commit b8d131ee159f564f600fdb2d4f1c80719d96034c, Fix: GPU: Shader Tool: Invalid code for designated init of unsupported
