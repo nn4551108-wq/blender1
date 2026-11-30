@@ -270,6 +270,14 @@ struct Solver::Impl {
   void index_skipped_names();
   /** Overloads by scope, name and arity, with their signatures. */
   std::map<std::string, std::map<std::string, std::vector<std::string>>> overloads;
+  /** File of overloads with internal linkage, which don't overload those of other files. */
+  std::unordered_map<std::string, std::string> overload_files;
+  bool unrelated_overloads(const std::string &a, const std::string &b) const
+  {
+    const std::string &file_a = overload_files.at(a);
+    const std::string &file_b = overload_files.at(b);
+    return !file_a.empty() && !file_b.empty() && file_a != file_b;
+  }
   std::vector<std::pair<int, int>> links;
   std::unordered_map<std::string, int> declaration_locations;
 
@@ -529,7 +537,8 @@ void Solver::Impl::add_line(const std::string &line)
         types.push_back(signature.substr(begin, end - begin));
       }
       types.push_back(signature.substr(begin));
-      overloads[str(1) + "\t" + str(4) + "\t" + std::to_string(types.size())][str(3)] = types;
+      overloads[str(1) + "\t" + std::to_string(types.size())][str(3)] = types;
+      overload_files[str(3)] = str(4);
     }
     const std::string qualname = str(1);
     const size_t scope = qualname.rfind("::");
@@ -1076,7 +1085,7 @@ void Solver::Impl::prepare()
   for (const auto &[name, signatures] : overloads) {
     for (const auto &[fkey, types] : signatures) {
       for (const auto &[other_fkey, other_types] : signatures) {
-        if (other_fkey == fkey ||
+        if (other_fkey == fkey || unrelated_overloads(fkey, other_fkey) ||
             !std::equal(types.begin(), types.end() - 1, other_types.begin()))
         {
           continue;
@@ -1135,7 +1144,7 @@ void Solver::Impl::prepare()
     }
     for (const auto &[fkey, types] : signatures) {
       for (const auto &[other_fkey, other_types] : signatures) {
-        if (other_fkey == fkey) {
+        if (other_fkey == fkey || unrelated_overloads(fkey, other_fkey)) {
           continue;
         }
         const bool same = types == other_types;
