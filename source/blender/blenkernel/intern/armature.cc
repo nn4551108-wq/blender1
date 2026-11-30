@@ -538,13 +538,12 @@ static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
       bcoll->child_count = 0;
     }
 
-    /* This currently does NOT call BLO_read_data_invalidate() as that inhibits loading the file
-     * (even for appending data from it), making it impossible to recover anything from this
-     * corruption. */
-    BKE_reportf(BLO_read_data_reports(reader)->reports,
-                RPT_ERROR,
-                "Corrupt .blend file, invalid bone collection hierarchy in armature %s",
-                arm->id.name + 2);
+    /* This does not call BLO_read_data_invalidate(), as that inhibits loading the file (even for
+     * appending data from it), making it impossible to recover anything from this corruption. */
+    BLO_reportf_wrap(BLO_read_data_reports(reader),
+                     RPT_ERROR,
+                     "Error loading .blend file, invalid bone collection hierarchy in armature %s",
+                     arm->id.name + 2);
   }
 
   /* We don't need the listbase or prev/next pointers because the
