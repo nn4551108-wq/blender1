@@ -128,8 +128,6 @@ source/blender/blenkernel/intern/grease_pencil.*        @filedescriptor
 # --------------------------------------------------
 # Geometry Nodes.
 source/blender/functions/.*                @JacquesLucke
-source/blender/nodes/NOD_geometry_nodes.*  @JacquesLucke
-source/blender/nodes/geometry/.*           @JacquesLucke
 
 scripts/startup/bl_ui/node_add_menu_geometry.py     @zazizizou
 
@@ -208,7 +206,8 @@ intern/opensubdiv/internal/evaluator/gpu.*              @Jeroen-Bakker
 intern/opensubdiv/internal/evaluator/shaders/.*         @Jeroen-Bakker
 source/blender/gpu/vulkan/.*                            @Jeroen-Bakker
 source/blender/python/gpu/.*                            @Jeroen-Bakker
-source/blender/eevee/.*                                 @fclem
+source/blender/draw/engines/eevee/.*                    @fclem @not_mark
+source/blender/draw/engines/overlay/.*                  @not_mark
 source/blender/gpu/opengl/.*                            @fclem
 source/blender/gpu/shader_tool/.*                       @fclem
 source/blender/gpu/shaders/.*                           @fclem
