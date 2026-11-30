@@ -1,3 +1,4 @@
 Referenced by commit 1eb4abbf497, Fix: GPU: Shader Tool: Inlined base class method accesses wrong members
 Referenced by commit 2bd8b80ad78, Fix: GPU: Shader Tool: Various fixes
 Referenced by issue #165599, Fix: GPU: Shader Tool: Various fixes
+Referenced by commit 8fddc4bed2dcfd57f5c7d024c3031b03203edb3a, Fix: GPU: Shader Tool: False redefinition error for nested class
