@@ -242,6 +242,7 @@ class BoneCollectionTest(unittest.TestCase):
         armature = bpy.data.armatures['Armature']
         self.assertEqual(['Root'], armature.collections_all.keys())
 
+
 class ArmatureCreationTest(unittest.TestCase):
     arm_ob: Object
     arm: Armature
