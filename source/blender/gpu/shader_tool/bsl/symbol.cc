@@ -708,6 +708,11 @@ struct SymbolParser : NodeErrorHandler {
         }
         var.set_offset(parent_class.is_union(), offset);
 
+        if (parent_class.is_union() && cls.is_default_initialized) {
+          /* The union constructor only zero initializes its storage. */
+          error(decl, Diag::UnsupportedDefaultMemberInitializerInUnion);
+        }
+
         SymbolClass *parent_cls = scope.as_class();
         if (parent_cls && !parent_cls->is_union) {
           parent_cls->is_default_initialized |= cls.is_default_initialized;
@@ -877,6 +882,9 @@ struct SymbolParser : NodeErrorHandler {
 
     const bool is_template = !suffix.empty();
 
+    /* Default arguments of the forward declaration, which the definition doesn't repeat. */
+    vector<Expr> fwd_arg_defaults;
+
     bool is_overload = false;
     SymbolScope &scope = ns ? *ns : def_scope;
     if (auto [fdecl, fn_ptr] = scope.lookup_function_forward_decl(func);
@@ -885,6 +893,10 @@ struct SymbolParser : NodeErrorHandler {
         !is_template && fdecl.is_valid())
     {
       fn = fn_ptr;
+      /* Save arg defaults from the forward declaration since they are not repeated in the
+       * definition. */
+      fwd_arg_defaults = std::move(fn->arg_defaults);
+
       /* Modify symbol location if it is forward declared. */
       fn->loc = fdecl.front();
       fn->is_defined = true;
@@ -954,6 +966,13 @@ struct SymbolParser : NodeErrorHandler {
     std::string fn_prefix = ns ? scope_prefix(*ns) : prefix;
 
     parse_scope(*fn, func.body(), fn_prefix + fn->identifier + ns_sep, temp_params);
+
+    /* Merge forward declaration default arguments with the one on the definition.  */
+    for (size_t i = 0; i < fn->arg_defaults.size() && i < fwd_arg_defaults.size(); ++i) {
+      if (!fn->arg_defaults[i].is_valid() && fwd_arg_defaults[i].is_valid()) {
+        fn->arg_defaults[i] = fwd_arg_defaults[i];
+      }
+    }
 
     if (is_overload) {
       check_overload_validity(func.identifier(), *fn, scope);
@@ -1096,9 +1115,15 @@ struct SymbolParser : NodeErrorHandler {
     else {
       SymbolClass &cls = table.cls_arena.alloc(scope, decl.decl());
       cls.template_data = &table.tmp_cls_arena.alloc(decl);
-      if (!scope.classes.emplace(&cls).second) {
-        ClassDecl cls_decl(decl.decl());
-        error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+      if (auto [cls_ptr, inserted] = scope.classes.emplace(&cls); !inserted) {
+        if (cls_ptr->parent == &scope) {
+          ClassDecl cls_decl(decl.decl());
+          error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+        }
+        else {
+          /* Inherited class subclass hiding. */
+          scope.classes.insert_override(&cls);
+        }
       }
     }
   }
@@ -1491,14 +1516,26 @@ struct SymbolParser : NodeErrorHandler {
 
       if (cls && !sym.is_static) {
         /* Non-empty initializer lists are not supported by the default constructor. Empty ones
-         * are equivalent to the default zero initialization. */
+         * are equivalent to the default zero initialization. Both `T a = {...}` and `T a{...}`
+         * forms are checked. */
         InitializerList list = decl.initial_value().initializer_list();
+        if (!list.is_valid()) {
+          list = decl.initializer_list();
+        }
+
         if (list.is_valid() && !list.is_empty()) {
-          error(decl.initial_value(), Diag::UnsupportedDefaultMemberInitializerNotExpression);
+          error(list, Diag::UnsupportedDefaultMemberInitializerNotExpression);
         }
         else if (list.is_valid()) {
           cls->is_default_initialized = true;
         }
+      }
+
+      if (cls && cls->is_union && !sym.is_static &&
+          (sym.default_value.is_valid() || type.is_default_initialized))
+      {
+        /* The union constructor only zero initializes its storage. */
+        error(decl, Diag::UnsupportedDefaultMemberInitializerInUnion);
       }
 
       if (sym.is_ptr) {
