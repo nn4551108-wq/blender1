@@ -209,6 +209,26 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 11)) {
+    for (Object &ob : bmain->objects) {
+      if (bMotionPath *mpath = ob.mpath) {
+        for (const int i : IndexRange(mpath->length)) {
+          mpath->points[i].flag |= MOTIONPATH_VERT_EVALUATED;
+        }
+      }
+      /* bones motion path */
+      if (ob.pose) {
+        for (bPoseChannel &pchan : ob.pose->chanbase) {
+          if (bMotionPath *mpath = pchan.mpath) {
+            for (const int i : IndexRange(mpath->length)) {
+              mpath->points[i].flag |= MOTIONPATH_VERT_EVALUATED;
+            }
+          }
+        }
+      }
+    }
+  }
+
   /* Enable scene strip range for playback by default. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 11)) {
     for (WorkSpace &workspace : bmain->workspaces) {

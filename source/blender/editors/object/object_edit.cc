@@ -1300,14 +1300,14 @@ void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects
   }
   for (MPathTarget &target : targets) {
     StringRefNull bone_name = target.pchan ? target.pchan->name : "";
-    motionpath::register_motionpath_async(*bmain,
-                                          *CTX_wm_manager(C),
-                                          *CTX_wm_window(C),
-                                          *scene,
-                                          *view_layer,
-                                          *target.mpath,
-                                          *target.ob,
-                                          bone_name);
+    blender::motionpath::register_motionpath_async(*bmain,
+                                                   *CTX_wm_manager(C),
+                                                   *CTX_wm_window(C),
+                                                   *scene,
+                                                   *view_layer,
+                                                   *target.mpath,
+                                                   *target.ob,
+                                                   bone_name);
   }
 }
 

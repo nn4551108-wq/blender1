@@ -35,9 +35,9 @@
 
 #include "MEM_guardedalloc.h"
 
-namespace blender {
+namespace blender::bke {
 
-namespace bke::animviz {
+namespace animviz {
 
 struct TargetData {
   EvaluationTarget target;
@@ -373,20 +373,9 @@ void background_eval_deregister(wmWindowManager &wm,
   }
 }
 
-}  // namespace bke::animviz
+}  // namespace animviz
 
-namespace bke::motionpath {
-
-struct Runtime {
-  /* Heap allocated data for the worker thread to write to. */
-  /* TODO maybe not required to heap allocate. */
-  WorkerBuffer *worker_buffer;
-  /* Async animviz job data. Used to deregister from the job. */
-  wmWindowManager *wm;
-  wmWindow *window;
-  Scene *job_owner;
-  bke::animviz::EvaluationTarget target;
-};
+namespace motionpath {
 
 void async_eval_allocate(bMotionPath &motion_path,
                          wmWindowManager &wm,
@@ -434,7 +423,7 @@ WorkerBuffer *get_worker_buffer(const bMotionPath &motion_path)
   return motion_path.runtime->worker_buffer;
 }
 
-}  // namespace bke::motionpath
+}  // namespace motionpath
 
 /* ******************************************************************** */
 /* Animation Visualization */

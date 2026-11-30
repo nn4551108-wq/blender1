@@ -94,12 +94,12 @@ void background_eval_deregister(wmWindowManager &wm,
                                 Scene &scene,
                                 const EvaluationTarget &target);
 
-}  // namespace animviz
-
 /**
  * Initialize the default settings for animation visualization.
  */
 void settings_init(struct bAnimVizSettings *avs);
+
+}  // namespace animviz
 
 namespace motionpath {
 
@@ -134,7 +134,6 @@ WorkerBuffer *get_worker_buffer(const bMotionPath &motion_path);
 
 }  // namespace motionpath
 
-
 /* ---------------------------------------------------- */
 /* Motion Path */
 
@@ -148,6 +147,15 @@ struct Runtime {
   bool show_preview = false;
   gpu::Batch *batch_preview = nullptr;
   gpu::VertBuf *vbo_preview = nullptr;
+
+  /* Heap allocated data for the worker thread to write to. */
+  /* TODO maybe not required to heap allocate. */
+  WorkerBuffer *worker_buffer;
+  /* Async animviz job data. Used to deregister from the job. */
+  wmWindowManager *wm;
+  wmWindow *window;
+  Scene *job_owner;
+  bke::animviz::EvaluationTarget target;
 };
 
 /* The following functions have to use C-style float3 because the file is still a C header and the
