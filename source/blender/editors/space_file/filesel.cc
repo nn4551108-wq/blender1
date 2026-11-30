@@ -780,6 +780,7 @@ void ED_fileselect_params_to_userdef(SpaceFile *sfile)
   if (memcmp(sfile_udata_new, &sfile_udata_old, sizeof(sfile_udata_old)) != 0) {
     U.runtime.is_dirty = true;
   }
+  sfile->runtime->update_filter_id_preferences_on_close = true;
 }
 
 void fileselect_file_set(bContext *C, SpaceFile *sfile, const int index)
