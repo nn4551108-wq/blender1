@@ -958,21 +958,36 @@ static void vfont_text_run_shape(VFont *vfont,
   }
 
   if (use_char_offset) {
-    hb_buffer_t *buffer_chars = buffer_shape(HB_BUFFER_CLUSTER_LEVEL_MONOTONE_CHARACTERS);
+    /* A mark composed into its base's glyph (e.g. `A` + U+0308 as `Adieresis`)
+     * and has no glyph of its own, so it uses the base's material.
+     d*/
+    hb_buffer_t *buffer_chars = buffer_shape(HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
     uint glyph_chars_num = 0;
     const hb_glyph_info_t *infos_chars = hb_buffer_get_glyph_infos(buffer_chars, &glyph_chars_num);
 
-    if (glyph_chars_num == glyph_num) {
-      for (uint buf_index = 0; buf_index < glyph_num; buf_index++) {
-        const GlyphDst &dst = glyph_dsts[buf_index];
-        const int char_owner = int(infos[buf_index].cluster);
-        const int char_index = int(infos_chars[buf_index].cluster);
-        if ((dst.index != -1) &&
-            (infos_chars[buf_index].codepoint == infos[buf_index].codepoint) &&
-            (char_index > char_owner) && (char_index < dst.char_end))
-        {
-          shape_data.glyphs[dst.index].char_offset = char_index - char_owner;
+    for (uint buf_index = 0; buf_index < glyph_num; buf_index++) {
+      const GlyphDst &dst = glyph_dsts[buf_index];
+      if (dst.index == -1) {
+        continue;
+      }
+      const int char_owner = int(infos[buf_index].cluster);
+      int char_index = char_owner;
+      if ((glyph_chars_num == glyph_num) &&
+          (infos_chars[buf_index].codepoint == infos[buf_index].codepoint))
+      {
+        char_index = int(infos_chars[buf_index].cluster);
+      }
+      if (!((char_index > char_owner) && (char_index < dst.char_end))) {
+        char_index = char_owner;
+        for (int i = char_owner + 1; i < dst.char_end; i++) {
+          if (char_glyphs[i] == infos[buf_index].codepoint) {
+            char_index = i;
+            break;
+          }
         }
+      }
+      if (char_index > char_owner) {
+        shape_data.glyphs[dst.index].char_offset = char_index - char_owner;
       }
     }
     hb_buffer_destroy(buffer_chars);
