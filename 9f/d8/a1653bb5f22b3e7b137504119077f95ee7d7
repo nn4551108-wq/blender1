@@ -1,4 +1,4 @@
 Referenced by commit b6acf2d562e, Cleanup: Remove dead path from GLStorageBuf::read
 Referenced by issue #148882, Cleanup: Remove dead path from GLStorageBuf::read
-Referenced by issue #148551, Triangle glitch in graph editor at certain sizes/positions (OpenGL)
+Referenced by issue #148551, OpenGL: Triangle glitch in graph editor at certain sizes/positions
 Referenced by issue #146681, [Compositor] Node clicking + dragging and inserting behavior is inconsistent or not working
