@@ -2289,7 +2289,7 @@ void apply_brush_texture(const SculptSession &ss,
   if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     /* Get strength by feeding the vertex location directly into a texture. */
     *r_value = BKE_brush_sample_tex_3d(
-        cache.paint, &brush, &mtex, point, r_rgba, thread_id, ss.tex_pool);
+        cache.paint, &brush, &mtex, point, thread_id, ss.tex_pool, r_rgba);
   }
   else {
     /* If the active area is being applied for symmetry, flip it
@@ -2328,7 +2328,7 @@ void apply_brush_texture(const SculptSession &ss,
           cache.vc->region, symm_point, cache.projection_mat);
       const float point_3d[3] = {point_2d[0], point_2d[1], 0.0f};
       *r_value = BKE_brush_sample_tex_3d(
-          cache.paint, &brush, &mtex, point_3d, r_rgba, thread_id, ss.tex_pool);
+          cache.paint, &brush, &mtex, point_3d, thread_id, ss.tex_pool, r_rgba);
     }
   }
 }
@@ -4788,8 +4788,8 @@ static void brush_init_tex(const Sculpt &sd, SculptSession &ss)
 /** Creates stroke-level toggle settings, modifies the current active brush if needed */
 static StrokeToggleSettings create_toggle_settings(const wmOperator &op, Main &bmain, Paint &paint)
 {
-  const BrushStrokeMode stroke_mode = BrushStrokeMode(RNA_enum_get(op.ptr, "mode"));
-  const BrushSwitchMode brush_switch_mode = BrushSwitchMode(RNA_enum_get(op.ptr, "brush_toggle"));
+  const BrushStrokeMode stroke_mode = RNA_enum_get<BrushStrokeMode>(op.ptr, "mode");
+  const BrushSwitchMode brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op.ptr, "brush_toggle");
   const bool pen_flip = RNA_boolean_get(op.ptr, "pen_flip");
 
   StrokeToggleSettings toggle_settings;

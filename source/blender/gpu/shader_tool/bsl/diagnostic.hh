@@ -106,6 +106,7 @@ enum class Diag {
   ArrayNeedsSizeOrInitializer,
   ArraySizeMustBeGreaterThanZero,
   ArraySizeNotConstantExpression,
+  ArraySizeNotConstantForDefaultInitialization,
   ArrayTypeOperand,
 
   AttributeOnlyEntryPointsCanUseIn,
@@ -190,8 +191,13 @@ enum class Diag {
   ImplicitPaddingAtEndOfStruct,
   ImplicitPaddingBeforeMember,
 
-  InitializerListRequiresExplicitType,
+  InitializerListAnonymous,
+  InitializerListArray,
+  InitializerListBitfield,
+  InitializerListEmptyBaseClass,
   InitializerListNoSelfReference,
+  InitializerListRequiresExplicitType,
+  InitializerListUnion,
 
   InliningNoDefinition,
 
@@ -318,8 +324,11 @@ enum class Diag {
   UnsupportedSymbolInExpr,
   UnsupportedDecltypeInExpr,
   UnsupportedDefaultedBody,
+  UnsupportedDefaultMemberInitializerNotExpression,
   UnsupportedDeletedBody,
+  UnsupportedDoubleLiteral,
   UnsupportedPureVirtualFunctionBody,
+  UnsupportedDefaultMemberInitializerInUnion,
 
   UsingNamespaceNotSupported,
 };
@@ -339,6 +348,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Array size must be greater than zero";
     case Diag::ArraySizeNotConstantExpression:
       return "Array size is not a constant expression";
+    case Diag::ArraySizeNotConstantForDefaultInitialization:
+      return "Array of type '{}' with default member initializers needs a constant size";
     case Diag::ArrayTypeOperand:
       return "Invalid operand of array type";
     case Diag::AttributeNotAllowedInComp:
@@ -468,6 +479,20 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Implicit {} bytes padding before '{}', add manual padding";
     case Diag::InitializerListRequiresExplicitType:
       return "Initializer list requires explicit type";
+    case Diag::InitializerListAnonymous:
+      return "Initializer list is not supported on '{}' because it contains an anonymous member, "
+             "use designated initializer list instead";
+    case Diag::InitializerListArray:
+      return "Initializer list is not supported on '{}' because it contains the array member "
+             "'{}', use designated initializer list instead";
+    case Diag::InitializerListBitfield:
+      return "Initializer list is not supported on '{}' because it contains bitfield '{}', "
+             "use designated initializer list instead";
+    case Diag::InitializerListUnion:
+      return "Initializer list is not supported on union '{}'";
+    case Diag::InitializerListEmptyBaseClass:
+      return "Initializer list is not supported on '{}' because it inherit empty base class '{}', "
+             "use designated initializer list instead";
     case Diag::InitializerListNoSelfReference:
       return "Initializer list cannot call methods or access members";
     case Diag::InliningNoDefinition:
@@ -697,10 +722,16 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Unsupported symbol '{}' inside {}";
     case Diag::UnsupportedDefaultedBody:
       return "Defaulted body are not supported";
+    case Diag::UnsupportedDefaultMemberInitializerNotExpression:
+      return "Default member initializer must be an expression, not an initializer list";
     case Diag::UnsupportedDeletedBody:
       return "Deleted functions are not supported";
+    case Diag::UnsupportedDoubleLiteral:
+      return "Double literals are not supported, add 'f' suffix";
     case Diag::UnsupportedPureVirtualFunctionBody:
       return "Pure virtual function with body are not supported";
+    case Diag::UnsupportedDefaultMemberInitializerInUnion:
+      return "Default member initializers are not supported in unions";
     case Diag::UsingNamespaceNotSupported:
       return "Using namespace statements are not supported";
   }
