@@ -204,6 +204,15 @@ support for blend files."
   )
 endif()
 
+if(UNIX AND NOT APPLE)
+  option(WITH_BLENDER_BROKER "\
+Build the \"blender-broker\" executable that launches Blender as a sub-process \
+(requires Cargo)."
+    OFF
+  )
+  mark_as_advanced(WITH_BLENDER_BROKER)
+endif()
+
 option(WITH_INTERNATIONAL "Enable I18N (UI translation)" ON)
 
 option(WITH_PYTHON "Enable Embedded Python API (only disable for development)" ON)
@@ -1682,6 +1691,7 @@ endif()
 
 # Not currently supported due to different required Python link flags.
 set_and_warn_incompatible(WITH_PYTHON_MODULE WITH_GTESTS OFF)
+set_and_warn_incompatible(WITH_PYTHON_MODULE WITH_BLENDER_BROKER OFF)
 
 
 # -----------------------------------------------------------------------------

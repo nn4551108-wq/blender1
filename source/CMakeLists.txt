@@ -17,3 +17,7 @@ if(WITH_CLANG_TIDY AND NOT MSVC)
 endif()
 
 add_subdirectory(blender)
+
+if(WITH_BLENDER_BROKER)
+  add_subdirectory(broker)
+endif()
