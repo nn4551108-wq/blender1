@@ -532,7 +532,7 @@ std::optional<float3> ExperimentalTexturePaintStroke::get_location(float2 mouse,
  * Whether brush dabs accumulate on top of each other. Otherwise the contribution of the brush to
  * a pixel over the whole stroke is limited by the brush strength.
  */
-static bool brush_use_accumulate(const Paint &paint, const Brush &brush)
+static bool brush_use_accumulate(const Brush &brush)
 {
   if (!ELEM(brush.image_brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_CLONE)) {
     return true;
@@ -581,8 +581,7 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
                "corresponding mask tile will ignore the stencil mask.");
   }
 
-  texture_paint_data->image_data->limit_stroke_opacity = !brush_use_accumulate(*this->paint,
-                                                                               *this->brush);
+  texture_paint_data->image_data->limit_stroke_opacity = !brush_use_accumulate(*this->brush);
 
   mode_data_ = std::move(texture_paint_data);
 
