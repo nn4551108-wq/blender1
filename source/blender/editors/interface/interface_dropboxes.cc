@@ -194,6 +194,7 @@ static void workspace_draw_drop_overlay(bContext *C,
   immUnbindProgram();
 }
 
+/* Use alongside with drop indicator? */
 static std::string workspace_drop_tooltip(bContext *C,
                                           wmDrag *drag,
                                           const int xy[2],
@@ -263,7 +264,7 @@ void dropboxes_ui()
                  drop_material_tooltip);
 
   dropbox = WM_dropbox_add(
-      lb, "WORKSPACE_OT_drop", workspace_drop_poll, nullptr, nullptr, workspace_drop_tooltip);
+      lb, "WORKSPACE_OT_drop", workspace_drop_poll, nullptr, nullptr, nullptr);
   dropbox->draw_in_view = workspace_draw_drop_overlay;
 }
 
