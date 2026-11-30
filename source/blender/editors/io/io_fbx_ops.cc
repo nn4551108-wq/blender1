@@ -435,7 +435,7 @@ static void wm_fbx_export_draw(bContext *C, wmOperator *op)
   }
 }
 
-static bool wm_fbx_export_check(bContext *C, wmOperator *op)
+static bool wm_fbx_export_check(bContext * /*C*/, wmOperator *op)
 {
   bool changed = false;
   char filepath[FILE_MAX];
