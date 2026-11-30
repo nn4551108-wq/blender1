@@ -1,2 +1,3 @@
 Referenced by issue #166995, Geometry Nodes Image Texture node ignores Image Color Space setting
 Referenced by pull request #167068, Fix #166995: Geometry Nodes Image Texture node wrong byte image colorspace
+Referenced by commit f3c3ee4e13b89d58b89ac14dbb46582a3e9de7b4, Fix #166995: Geometry Nodes Image Texture node wrong byte image colorspace
