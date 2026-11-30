@@ -229,7 +229,7 @@ static void ctx_store_add_all_unique(bContextStore *dest_context, const bContext
     }
     src_context = src_context->parent;
   }
-  dest_context->entries.reserve(unique_entries.size());
+  dest_context->entries.reserve(dest_context->entries.size() + unique_entries.size());
   for (const bContextStoreEntry *entry : std::views::reverse(unique_entries)) {
     dest_context->entries.append(*entry);
   }
@@ -246,6 +246,9 @@ bContextStore *CTX_store_add_all(Vector<std::unique_ptr<bContextStore>> &context
 
 bContextStore &bContextStore::operator=(const bContextStore &other)
 {
+  if (this == &other) {
+    return *this;
+  }
   this->~bContextStore();
   new (this) bContextStore();
   ctx_store_add_all_unique(this, &other);
