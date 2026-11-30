@@ -6,3 +6,4 @@ Referenced by commit 9a0437e592d1fc6436deab323f3f4a991d508191, Fix: GPU: Shader 
 Referenced by commit 5b4f304220c1f053678cafc5d3c2d1301c36d7e7, Fix: GPU: Shader Tool: Default member values in unions are ignored
 Referenced by commit a7dae92e797e0a502fa01403266f8860ec2ec241, Fix: GPU: Shader Tool: Wrong code for union and derived struct init
 Referenced by commit d7a21f02056e7080efa8146b548bfea03c90ed1f, Fix: GPU: Shader Tool: Invalid code for direct-list member initializers
+Referenced by commit ef31f207c4a607b82ebd715a891f7485a9a21504, Fix: GPU: Shader Tool: Valid default values rejected in init lists
