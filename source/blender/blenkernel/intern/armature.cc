@@ -54,6 +54,7 @@
 #include "BKE_main.hh"
 #include "BKE_object.hh"
 #include "BKE_pose.hh"
+#include "BKE_report.hh"
 #include "BKE_scene.hh"
 
 #include "ANIM_armature.hh"
@@ -67,6 +68,7 @@
 #include "BIK_api.h"
 
 #include "BLO_read_write.hh"
+#include "BLO_readfile.hh"
 
 #include "CLG_log.h"
 
@@ -529,13 +531,20 @@ static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
   }
 
   if (!bone_collections_hierarchy_is_valid(*arm)) [[unlikely]] {
-    BLO_read_data_invalidate(reader, "Corrupt .blend file, invalid bone collection hierarchy");
-    /* Make the hierarchy flat, to keep it safe to access until the file is freed. */
+    /* Sanitize the data by making the hierarchy flat, to keep it safe to access. */
     arm->collection_root_count = arm->collection_array_num;
     for (BoneCollection *bcoll : arm->collections_span()) {
       bcoll->child_index = 0;
       bcoll->child_count = 0;
     }
+
+    /* FIXME: this currently does NOT call BLO_read_data_invalidate() as that inhibits loading the
+     * file (even for appending data from it), making the above sanitation pass useless. */
+    // BLO_read_data_invalidate(reader, "Corrupt .blend file, invalid bone collection hierarchy");
+    BKE_reportf(BLO_read_data_reports(reader)->reports,
+                RPT_ERROR,
+                "Corrupt .blend file, invalid bone collection hierarchy in armature %s",
+                arm->id.name + 2);
   }
 
   /* We don't need the listbase or prev/next pointers because the
