@@ -8,3 +8,4 @@ Referenced by issue #164421, Fix: Missing link error for Light Attribute node
 Referenced by issue #164335, Memory leak during animation rendering in Vulkan
 Referenced by issue #164336, Text strip changes color of Rec.1886 background video
 Referenced by pull request #166454, Fix: Lighting nodes socker order backward compatibility (5.3)
+Referenced by commit a116b2bf48df37b45e5c399bcaf76a82a7cbe223, Fix: Lighting nodes socker order backward compatibility (5.3)
