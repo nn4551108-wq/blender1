@@ -13,3 +13,4 @@ Referenced by issue #107422, Regression: Mesh edit context menus do not open wit
 Referenced by issue #102333, Regression: Context based keyboard shortcuts missing in enum menus
 Referenced by issue #102242, Regression: Underline shortcut keys not working/appearing in sub-menu
 Referenced by pull request #165382, Fix #150446: VSE: Change Path/File broken if Input menu bound to hotkey
+Referenced by pull request #165376, Fix: UI: logic for operator call context from menus
