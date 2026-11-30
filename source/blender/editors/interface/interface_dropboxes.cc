@@ -29,9 +29,9 @@
 
 #include "UI_interface.hh"
 
-#include "GPU_vertex_format.hh"
 #include "GPU_immediate.hh"
 #include "GPU_state.hh"
+#include "GPU_vertex_format.hh"
 
 namespace blender::ui {
 
@@ -163,7 +163,10 @@ static std::string drop_material_tooltip(bContext *C,
 
 /** \} */
 
-static void workspace_draw_drop_overlay(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2])
+static void workspace_draw_drop_overlay(bContext *C,
+                                        wmWindow *win,
+                                        wmDrag * /*drag*/,
+                                        const int xy[2])
 {
   ARegion *region = CTX_wm_region(C);
   if (!region) {
