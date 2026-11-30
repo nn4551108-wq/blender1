@@ -1364,4 +1364,32 @@ IndexMask random_mask(const int64_t universe_size,
   return random_mask(selection, universe_size, random_seed, probability, memory);
 }
 
+void IndexMaskLookup::build(const int64_t universe_size,
+                            const FunctionRef<void(IndexRange ints_range)> fill_ints)
+{
+  ints_.reinitialize(int64_t(divide_ceil_ul(uint64_t(universe_size), uint64_t(bits::BitsPerInt))));
+  int_offsets_.reinitialize(ints_.size() + 1);
+  threading::parallel_for(ints_.index_range(), 1024, [&](const IndexRange range) {
+    fill_ints(range);
+    for (const int64_t i : range) {
+      int_offsets_[i] = count_bits_uint64(ints_[i]);
+    }
+  });
+  offset_indices::accumulate_counts_to_offsets(int_offsets_);
+}
+
+IndexMaskLookup IndexMaskLookup::from_mask(const IndexMask &mask, const int64_t universe_size)
+{
+  IndexMaskLookup lookup;
+  lookup.build(universe_size, [&](const IndexRange ints_range) {
+    lookup.ints_.as_mutable_span().slice(ints_range).fill(0);
+    const IndexRange bit_range = IndexRange::from_begin_end(
+        ints_range.start() * bits::BitsPerInt,
+        std::min(ints_range.one_after_last() * bits::BitsPerInt, universe_size));
+    mask.slice_content(bit_range).set_bits(MutableBitSpan(lookup.ints_.data(), bit_range),
+                                           -bit_range.start());
+  });
+  return lookup;
+}
+
 }  // namespace blender::index_mask

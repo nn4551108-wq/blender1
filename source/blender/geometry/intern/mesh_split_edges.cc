@@ -453,9 +453,8 @@ static void update_corner_edges(const OffsetIndices<int> faces,
                                 const Span<int> corner_verts,
                                 const GroupedSpan<int> vert_to_corner_map,
                                 const Span<int> corner_to_face_map,
-                                const BitSpan split_edges,
                                 const IndexMask &affected_verts,
-                                const Span<int> selected_edge_indices,
+                                const IndexMaskLookup &selected_edges,
                                 const OffsetIndices<int> new_edges_by_selected_edge,
                                 const int orig_edges_num,
                                 const Span<int2> edges,
@@ -465,7 +464,8 @@ static void update_corner_edges(const OffsetIndices<int> faces,
       [&](const int vert) {
         for (const int corner : vert_to_corner_map[vert]) {
           const int edge = corner_edges[corner];
-          if (!split_edges[edge]) {
+          const int64_t selected_edge_i = selected_edges.index_of_try(edge);
+          if (selected_edge_i == -1) {
             continue;
           }
           const OrderedEdge new_edge = edge_from_corner(
@@ -473,8 +473,8 @@ static void update_corner_edges(const OffsetIndices<int> faces,
           if (new_edge == OrderedEdge(edges[edge])) {
             continue;
           }
-          const IndexRange new_edges =
-              new_edges_by_selected_edge[selected_edge_indices[edge]].shift(orig_edges_num);
+          const IndexRange new_edges = new_edges_by_selected_edge[selected_edge_i].shift(
+              orig_edges_num);
           const Span<OrderedEdge> new_edges_data = edges.slice(new_edges).cast<OrderedEdge>();
           corner_edges[corner] = new_edges[new_edges_data.first_index(new_edge)];
         }
@@ -675,15 +675,12 @@ void split_edges(Mesh &mesh,
                           unselected_edges,
                           edges);
   /* Corner edges are updated last, edge updates above use them to find corners of each edge. */
-  Array<int> selected_edge_indices(orig_edges_num);
-  index_mask::build_reverse_map(selected_edges, selected_edge_indices.as_mutable_span());
   update_corner_edges(faces,
                       corner_verts,
                       vert_to_corner_map,
                       corner_to_face_map,
-                      selection_bits,
                       affected_verts,
-                      selected_edge_indices,
+                      IndexMaskLookup::from_mask(selected_edges, orig_edges_num),
                       new_edges_by_selected_edge,
                       orig_edges_num,
                       edges,

@@ -60,11 +60,11 @@ struct ConverterStorage : NonMovable {
    * geometry index. As in, index of element as if there were no loose edges
    * or vertices in the mesh.
    *
-   * Left empty when the mapping is the identity for all elements that are kept, which is the
+   * Unset when the mapping is the identity for all elements that are kept, which is the
    * case whenever the removed (loose) elements are already a contiguous run at the end of the
    * array. See #initialize_manifold_index_map.
    */
-  Array<int> manifold_verts;
+  std::optional<IndexMaskLookup> manifold_verts;
   /* Reverse mapping to above. */
   Array<int> manifold_vert_to_orig;
   Array<int> manifold_edge_to_orig;
@@ -93,9 +93,10 @@ static OpenSubdiv_SchemeType get_scheme_type(const Settings &settings)
  * edges) are already a contiguous run at the end of the array, see
  * #initialize_manifold_index_map. */
 
-static int original_to_manifold(const Array<int> &forward_map, const int original_index)
+static int original_to_manifold(const std::optional<IndexMaskLookup> &forward_map,
+                                const int original_index)
 {
-  return forward_map.is_empty() ? original_index : forward_map[original_index];
+  return forward_map ? forward_map->index_of(original_index) : original_index;
 }
 
 static int manifold_to_original(const Array<int> &reverse_map, const int manifold_index)
@@ -130,7 +131,7 @@ static bool unused_is_trailing_range(const IndexMask &unused_mask, const int num
  * set of coarse mesh elements (vertices or edges). Returns the number of manifold elements. */
 static int initialize_manifold_index_map(const IndexMask &unused_mask,
                                          const int num_elements,
-                                         Array<int> *r_index_forward,
+                                         std::optional<IndexMaskLookup> *r_index_forward,
                                          Array<int> *r_index_reverse)
 {
   const int num_manifold_elements = num_elements - unused_mask.size();
@@ -140,8 +141,7 @@ static int initialize_manifold_index_map(const IndexMask &unused_mask,
   IndexMaskMemory memory;
   const IndexMask used_mask = unused_mask.complement(IndexRange(num_elements), memory);
   if (r_index_forward != nullptr) {
-    r_index_forward->reinitialize(num_elements);
-    index_mask::build_reverse_map<int>(used_mask, *r_index_forward);
+    *r_index_forward = IndexMaskLookup::from_mask(used_mask, num_elements);
   }
   if (r_index_reverse != nullptr) {
     r_index_reverse->reinitialize(num_manifold_elements);
@@ -155,7 +155,7 @@ static int initialize_manifold_index_map(const IndexMask &unused_mask,
 static void initialize_manifold_edges(ConverterStorage &storage)
 {
   const Span<int2> mesh_edges = storage.mesh->edges();
-  if (storage.manifold_edge_to_orig.is_empty() && storage.manifold_verts.is_empty()) {
+  if (storage.manifold_edge_to_orig.is_empty() && !storage.manifold_verts) {
     storage.edges = mesh_edges.take_front(storage.num_manifold_edges);
     return;
   }
@@ -182,15 +182,19 @@ static void initialize_manifold_indices(ConverterStorage &storage)
 
   storage.num_manifold_vertices = initialize_manifold_index_map(
       loose_verts, mesh->verts_num, &storage.manifold_verts, &storage.manifold_vert_to_orig);
-  if (storage.manifold_verts.is_empty()) {
+  if (!storage.manifold_verts) {
     storage.corner_verts = mesh->corner_verts();
   }
   else {
+    const IndexMaskLookup &manifold_verts = *storage.manifold_verts;
     const Span<int> mesh_corner_verts = mesh->corner_verts();
     storage.corner_verts_manifold.reinitialize(mesh_corner_verts.size());
-    array_utils::gather(storage.manifold_verts.as_span(),
-                        mesh_corner_verts,
-                        storage.corner_verts_manifold.as_mutable_span());
+    MutableSpan<int> corner_verts_manifold = storage.corner_verts_manifold;
+    threading::parallel_for(mesh_corner_verts.index_range(), 4096, [&](const IndexRange range) {
+      for (const int corner : range) {
+        corner_verts_manifold[corner] = manifold_verts.index_of(mesh_corner_verts[corner]);
+      }
+    });
     storage.corner_verts = storage.corner_verts_manifold;
   }
 

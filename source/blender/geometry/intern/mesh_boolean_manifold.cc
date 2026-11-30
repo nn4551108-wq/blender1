@@ -472,12 +472,12 @@ struct MeshAssembly {
   int output_verts_num;
   /* The new output faces. */
   Vector<OutFace> new_faces;
-  /* If we have to delete vertices, this map will have non-zero size and
+  /* If we have to delete vertices, this map will be set and
    * will map the MeshGL vertex index to final vertex index.
    * Also, if this mapping happens, the vertpos array will be modified
    * accordingly.
    */
-  Vector<int> old_to_new_vert_map;
+  std::optional<IndexMaskLookup> old_to_new_vert_map;
 
   float3 vert_position(const int v) const
   {
@@ -488,7 +488,7 @@ struct MeshAssembly {
   int mapped_vert(const int v) const
   {
     if (!new_faces.is_empty()) {
-      return old_to_new_vert_map[v];
+      return old_to_new_vert_map->index_of_try(v);
     }
     return v;
   }
@@ -1383,20 +1383,15 @@ static void dissolve_valence2_verts(MeshAssembly &ma)
   IndexMask keep = IndexMask::from_bools_inverse(
       dissolve.index_range(), dissolve.as_span(), memory);
   const int new_vnum = keep.size();
-  ma.old_to_new_vert_map.reinitialize(vnum);
-  ma.old_to_new_vert_map.fill(-1);
-  index_mask::build_reverse_map<int>(keep, ma.old_to_new_vert_map);
+  ma.old_to_new_vert_map = IndexMaskLookup::from_mask(keep, vnum);
 
   /* Compress `vertpos` in place. Is there a parallel way to do this? */
   float *vpos_data = ma.vertpos.data();
   BLI_assert(ma.vertpos_stride == 3);
-  for (const int old_v : IndexRange(vnum)) {
-    const int new_v = ma.old_to_new_vert_map[old_v];
+  keep.foreach_index([&](const int old_v, const int new_v) {
     BLI_assert(new_v <= old_v);
-    if (new_v >= 0) {
-      std::copy_n(vpos_data + 3 * old_v, 3, vpos_data + 3 * new_v);
-    }
-  }
+    std::copy_n(vpos_data + 3 * old_v, 3, vpos_data + 3 * new_v);
+  });
   ma.vertpos = ma.vertpos.take_front(new_vnum * ma.vertpos_stride);
   ma.output_verts_num = new_vnum;
 
@@ -1482,7 +1477,7 @@ static MeshAssembly assemble_mesh_from_meshgl(MeshGL &mgl, const MeshOffsets &me
     timeit::ScopedTimer timer("valence-2-vertex dissolving");
 #  endif
     dissolve_valence2_verts(ma);
-    if (ma.old_to_new_vert_map.size() > 0) {
+    if (ma.old_to_new_vert_map) {
       /* We compressed ma.vertpos in place, but that really means
        * we compressed mgl.VertProperties, so we need to change its size. */
       mgl.vertProperties.resize(ma.vertpos.size());
