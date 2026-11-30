@@ -323,10 +323,7 @@ struct ReduceBody {
   }
 
   ReduceBody(ReduceBody &other, tbb::split /*unused*/)
-      : identity(other.identity),
-        value(other.identity),
-        eval(other.eval),
-        join_fn(other.join_fn)
+      : identity(other.identity), value(other.identity), eval(other.eval), join_fn(other.join_fn)
   {
   }
 
