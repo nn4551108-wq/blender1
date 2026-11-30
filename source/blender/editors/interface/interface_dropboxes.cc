@@ -29,6 +29,10 @@
 
 #include "UI_interface.hh"
 
+#include "GPU_vertex_format.hh"
+#include "GPU_immediate.hh"
+#include "GPU_state.hh"
+
 namespace blender::ui {
 
 /* -------------------------------------------------------------------- */
@@ -159,6 +163,39 @@ static std::string drop_material_tooltip(bContext *C,
 
 /** \} */
 
+static void workspace_draw_drop_overlay(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2])
+{
+  ARegion *region = CTX_wm_region(C);
+  if (!region) {
+    return;
+  }
+
+  rcti rect;
+  wmEvent *event = win->runtime->eventstate;
+  if (ui::context_mouse_over_but_get_tab_ID(C, event, rect) == nullptr) {
+    return;
+  }
+
+  GPUVertFormat *format = immVertexFormat();
+  const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+
+  const bool after = (xy[0] > (rect.xmax + rect.xmin) * 0.5f);
+  const float x = after ? rect.xmax : rect.xmin;
+
+  GPU_line_width(2.0f);
+
+  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+
+  const uchar color[4] = {255, 255, 255, 255};
+  immUniformColor4ubv(color);
+  immBegin(GPU_PRIM_LINES, 2);
+  immVertex2f(pos_id, x, rect.ymin);
+  immVertex2f(pos_id, x, rect.ymax);
+  immEnd();
+
+  immUnbindProgram();
+}
+
 static std::string workspace_drop_tooltip(bContext *C,
                                           wmDrag *drag,
                                           const int xy[2],
@@ -227,8 +264,9 @@ void dropboxes_ui()
                  WM_drag_free_imported_drag_ID,
                  drop_material_tooltip);
 
-  WM_dropbox_add(
+  dropbox = WM_dropbox_add(
       lb, "WORKSPACE_OT_drop", workspace_drop_poll, nullptr, nullptr, workspace_drop_tooltip);
+  dropbox->draw_in_view = workspace_draw_drop_overlay;
 }
 
 /** \} */

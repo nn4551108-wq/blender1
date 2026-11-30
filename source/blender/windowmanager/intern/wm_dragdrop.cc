@@ -1408,6 +1408,7 @@ void wm_drags_draw(bContext *C, wmWindow *win)
    * operator context may still override it. */
   ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, xy);
   ARegion *region = ED_area_find_region_xy_visual(area, RGN_TYPE_ANY, xy);
+
   /* Will be overridden and unset eventually. */
   BLI_assert(!CTX_wm_area(C) && !CTX_wm_region(C));
 
@@ -1421,8 +1422,10 @@ void wm_drags_draw(bContext *C, wmWindow *win)
       CTX_wm_region_set(C, drag.drop_state.region_from);
       CTX_store_set(C, drag.drop_state.ui_context.get());
 
-      if (region && drag.drop_state.active_dropbox->draw_in_view) {
-        wmViewport(&region->winrct);
+      if (drag.drop_state.active_dropbox->draw_in_view) {
+        if (region) {
+          wmViewport(&region->winrct);
+        }
         drag.drop_state.active_dropbox->draw_in_view(C, win, &drag, xy);
         wmWindowViewport(win);
       }
