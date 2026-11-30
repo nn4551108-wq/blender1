@@ -1200,12 +1200,12 @@ static bool ale_name_matches_dopesheet_filter(const bDopeSheet &ads, bAnimListEl
 /**
  * Check if F-Curve has errors and/or is disabled
  *
- * \param path_owner: Pointer to resolve the F-Curve path on. Can be a nullptr in which case the
+ * \param path_root_ptr: Pointer to resolve the F-Curve path on. Can be a nullptr in which case the
  * path resolve check will be skipped.
  *
  * \return true if F-Curve has errors/is disabled
  */
-static bool fcurve_has_errors(bAnimContext *ac, const PointerRNA *path_owner, const FCurve *fcu)
+static bool fcurve_has_errors(bAnimContext *ac, const PointerRNA *path_root_ptr, const FCurve *fcu)
 {
   /* driver? */
   if (fcu->driver) {
@@ -1237,10 +1237,10 @@ static bool fcurve_has_errors(bAnimContext *ac, const PointerRNA *path_owner, co
     }
   }
 
-  if (path_owner) {
+  if (path_root_ptr) {
     PointerRNA ptr;
     PropertyRNA *prop;
-    if (!RNA_path_resolve_property(path_owner, fcu->rna_path_parsed(), &ptr, &prop)) {
+    if (!RNA_path_resolve_property(path_root_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
       return true;
     }
   }
