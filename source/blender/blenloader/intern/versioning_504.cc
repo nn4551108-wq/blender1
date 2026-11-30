@@ -131,12 +131,11 @@ static void do_versions_idproperty_ui_data(Main *bmain)
         version_idproperty_ui_data(socket.prop);
       }
     }
-    for (bNodeSocket &socket : ntree.inputs_legacy) {
-      version_idproperty_ui_data(socket.prop);
-    }
-    for (bNodeSocket &socket : ntree.outputs_legacy) {
-      version_idproperty_ui_data(socket.prop);
-    }
+
+    /* Legacy sockets are already freed in previous versioning code, just ensure here if they're
+     * empty. */
+    BLI_assert(BLI_listbase_is_empty(&ntree.inputs_legacy));
+    BLI_assert(BLI_listbase_is_empty(&ntree.outputs_legacy));
   }
 
   for (Object &ob : bmain->objects) {
