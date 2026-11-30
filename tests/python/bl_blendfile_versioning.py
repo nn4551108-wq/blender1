@@ -59,6 +59,10 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             # Allocates a lot of memory due to invalid file, causing test failures.
             # on Windows ARM64 CI.
             "invalid_pointcache_totpoint_overflow.blend",
+
+            # invalid_blendfiles/invalid_bone_collection_root_count.blend
+            # Invalid bone collection hierarchy in armature.
+            "invalid_bone_collection_root_count.blend",
         }
 
         # Directories to exclude relative to `./tests/files/`.
@@ -137,6 +141,10 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             # Allocates a lot of memory due to invalid file, causing test failures.
             # on Windows ARM64 CI.
             "invalid_pointcache_totpoint_overflow.blend",
+
+            # invalid_blendfiles/invalid_bone_collection_root_count.blend
+            # Invalid bone collection hierarchy in armature.
+            "invalid_bone_collection_root_count.blend",
         }
 
         # Directories to exclude relative to `./tests/files/`.
