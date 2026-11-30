@@ -87,8 +87,8 @@ float sample_lobe_eval(SampleLobe lobe, LightData light, float3 L, float sin_ang
   float a2 = square(min(1.0f, lobe.alpha + 0.5f * sin_angular_radius));
   float NH2 = 0.5f + 0.5f * dot(lobe.axis, L);
   float D = a2 / (M_PI * square(1.0f + (a2 - 1.0f) * NH2));
-  /* Manual fit so that a lobe along the normal integrates to about 1 at any roughness. */
-  float norm = 1.0f / (1.0f + 3.0f * (1.0f - a2) * sqrt(1.0f - a2));
+  /* Polynomial fit so that a lobe along the normal integrates to about 1 for a small light. */
+  float norm = 0.25f + a2 * (0.33f + 0.26f * a2);
   /* Mask anything above 3. See LIGHT_TRANSLUCENT_WITH_THICKNESS. */
   return float(lobe.has_lighting) * light.power_factor[lobe.type & 3u] * horizon * D * norm;
 }
