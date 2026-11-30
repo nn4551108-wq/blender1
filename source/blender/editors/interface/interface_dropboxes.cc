@@ -168,11 +168,6 @@ static void workspace_draw_drop_overlay(bContext *C,
                                         wmDrag * /*drag*/,
                                         const int xy[2])
 {
-  ARegion *region = CTX_wm_region(C);
-  if (!region) {
-    return;
-  }
-
   rcti rect;
   wmEvent *event = win->runtime->eventstate;
   if (ui::context_mouse_over_but_get_tab_ID(C, event, rect) == nullptr) {
