@@ -983,7 +983,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   bool VisitUnresolvedMemberExpr(UnresolvedMemberExpr *e);
   bool VisitCXXDependentScopeMemberExpr(CXXDependentScopeMemberExpr *e);
   bool VisitParenListExpr(ParenListExpr *ple);
-  void finish_macro_edits();
+  void finish_macro_edits(TranslationUnitDecl *tu);
 
  private:
   /* Output. */
@@ -1011,6 +1011,7 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::string loc_str(SourceLocation loc);
   SourceLocation resolve_file_loc(SourceLocation loc, bool at_end, int *r_expansions = nullptr);
   int macro_arg_uses(SourceLocation loc);
+  const MacroInfo *macro_defined_at(SourceLocation loc);
   void emit_edit(SourceLocation loc, int expansions, std::vector<std::string> fields);
   bool resolve_edit_loc(SourceLocation loc, bool at_end, std::string &r_file, unsigned &r_offset);
   std::string function_key(const FunctionDecl *fd);
@@ -1158,14 +1159,13 @@ class Extractor : public RecursiveASTVisitor<Extractor> {
   std::set<std::string> &facts_;
 
   std::unordered_map<unsigned, std::string> file_paths_;
+  /** Macro definitions by file and offset of their body, see macro_defined_at(). */
+  std::map<std::pair<unsigned, unsigned>, std::pair<unsigned, const MacroInfo *>> macro_definitions_;
+  bool macro_definitions_built_ = false;
   /** Per macro argument expansion FileID, see macro_arg_uses(). */
   std::unordered_map<unsigned, int> macro_arg_uses_;
-  /**
-   * Edits in macro arguments expanded more than once, by file location: the
-   * number of expansions, and the edits made for each expansion.
-   */
+  /** Edits in macro arguments expanded more than once, by file location and expansion. */
   struct MacroArgEdits {
-    std::set<int> expansions;
     std::map<unsigned, std::set<std::vector<std::string>>> by_expansion;
   };
   std::map<std::pair<std::string, unsigned>, MacroArgEdits> macro_arg_edits_;
@@ -1321,10 +1321,9 @@ int Extractor::macro_arg_uses(const SourceLocation loc)
   llvm::SmallString<32> buffer;
   const StringRef param = Lexer::getSpelling(param_loc, buffer, sm_, ctx_.getLangOpts());
 
-  /* The macro, as defined where it was expanded. */
-  const StringRef name = Lexer::getImmediateMacroName(loc, sm_, ctx_.getLangOpts());
-  IdentifierInfo *ii = pp_.getIdentifierInfo(name);
-  const MacroInfo *mi = pp_.getMacroDefinitionAtLoc(ii, sm_.getExpansionLoc(loc)).getMacroInfo();
+  /* The macro whose definition contains the parameter. The name at the
+   * expansion is not reliable, like "ELEM_4" pasted in another macro. */
+  const MacroInfo *mi = macro_defined_at(param_loc);
   if (mi == nullptr) {
     return 0;
   }
@@ -1336,15 +1335,53 @@ int Extractor::macro_arg_uses(const SourceLocation loc)
     if (token_ii == nullptr || token_ii->getName() != param) {
       continue;
     }
-    const bool pasted = (i > 0 && tokens[i - 1].isOneOf(tok::hash, tok::hashhash)) ||
+    const bool pasted = (i > 0 && tokens[i - 1].is(tok::hashhash)) ||
                         (i + 1 < tokens.size() && tokens[i + 1].is(tok::hashhash));
     if (pasted) {
       return 0;
+    }
+    /* Stringized, like the message of an assert: not code. */
+    if (i > 0 && tokens[i - 1].is(tok::hash)) {
+      continue;
     }
     uses++;
   }
   it->second = uses;
   return uses;
+}
+
+/** Macro whose definition contains the spelling location, if any. */
+const MacroInfo *Extractor::macro_defined_at(const SourceLocation loc)
+{
+  if (!macro_definitions_built_) {
+    macro_definitions_built_ = true;
+    for (const auto &[ii, state] : pp_.macros(true)) {
+      for (const MacroDirective *md = pp_.getLocalMacroDirectiveHistory(ii); md;
+           md = md->getPrevious())
+      {
+        const MacroInfo *mi = md->getMacroInfo();
+        if (mi == nullptr || mi->getDefinitionLoc().isMacroID()) {
+          continue;
+        }
+        const auto [fid, begin] = sm_.getDecomposedLoc(mi->getDefinitionLoc());
+        const unsigned end = sm_.getFileOffset(mi->getDefinitionEndLoc());
+        macro_definitions_[{fid.getHashValue(), begin}] = {end, mi};
+      }
+    }
+  }
+  if (!loc.isFileID()) {
+    return nullptr;
+  }
+  const auto [fid, offset] = sm_.getDecomposedLoc(loc);
+  auto it = macro_definitions_.upper_bound({fid.getHashValue(), offset});
+  if (it == macro_definitions_.begin()) {
+    return nullptr;
+  }
+  --it;
+  if (it->first.first != fid.getHashValue() || offset > it->second.first) {
+    return nullptr;
+  }
+  return it->second.second;
 }
 
 /**
@@ -1358,23 +1395,79 @@ void Extractor::emit_edit(const SourceLocation loc, const int expansions, std::v
     return;
   }
   MacroArgEdits &edits = macro_arg_edits_[{fields[1], unsigned(std::stoul(fields[2]))}];
-  edits.expansions.insert(expansions);
   edits.by_expansion[sm_.getFileID(loc).getHashValue()].insert(std::move(fields));
 }
 
 /**
  * Edits in macro arguments expanded more than once are possible when every
- * expansion makes the same edits, like "p->data" to "p.data" in
- * "#define MEM_SAFE_FREE(v) if (v) { MEM_freeN(v); v = nullptr; }".
+ * expansion in the code makes the same edits, like "p->data" to "p.data" in
+ * "#define MEM_SAFE_FREE(v) if (v) { MEM_freeN(v); v = nullptr; }". Expansions
+ * consumed by other macros, like counting arguments in ELEM(), don't count.
  */
-void Extractor::finish_macro_edits()
+void Extractor::finish_macro_edits(TranslationUnitDecl *tu)
 {
+  if (macro_arg_edits_.empty()) {
+    return;
+  }
+
+  /* Expansions of the edited locations that are part of the code: expressions
+   * and their operators, and types. */
+  struct Observer : public RecursiveASTVisitor<Observer> {
+    Extractor &ex;
+    std::map<std::pair<std::string, unsigned>, std::set<unsigned>> observed;
+    explicit Observer(Extractor &ex) : ex(ex) {}
+
+    void add(const SourceLocation loc, const bool at_end)
+    {
+      if (loc.isInvalid() || !loc.isMacroID()) {
+        return;
+      }
+      int expansions = 1;
+      SourceLocation file_loc = ex.resolve_file_loc(loc, at_end, &expansions);
+      if (file_loc.isInvalid() || expansions <= 1) {
+        return;
+      }
+      if (at_end) {
+        file_loc = Lexer::getLocForEndOfToken(file_loc, 0, ex.sm_, ex.ctx_.getLangOpts());
+      }
+      const auto [fid, offset] = ex.sm_.getDecomposedLoc(file_loc);
+      std::pair<std::string, unsigned> key{ex.file_path(fid), offset};
+      if (ex.macro_arg_edits_.count(key)) {
+        observed[key].insert(ex.sm_.getFileID(loc).getHashValue());
+      }
+    }
+    bool VisitStmt(Stmt *st)
+    {
+      if (const auto *e = dyn_cast<Expr>(st)) {
+        add(e->getBeginLoc(), false);
+        add(e->getEndLoc(), true);
+      }
+      if (const auto *me = dyn_cast<MemberExpr>(st)) {
+        add(me->getOperatorLoc(), false);
+      }
+      if (const auto *uo = dyn_cast<UnaryOperator>(st)) {
+        add(uo->getOperatorLoc(), false);
+      }
+      return true;
+    }
+    bool VisitTypeLoc(TypeLoc tl)
+    {
+      add(tl.getBeginLoc(), false);
+      return true;
+    }
+  } observer(*this);
+  observer.TraverseDecl(tu);
+
   for (const auto &[location, edits] : macro_arg_edits_) {
-    const auto &first = edits.by_expansion.begin()->second;
-    bool same = edits.expansions.size() == 1 &&
-                int(edits.by_expansion.size()) == *edits.expansions.begin();
+    std::set<unsigned> expansions = observer.observed[location];
     for (const auto &[expansion, expansion_edits] : edits.by_expansion) {
-      same &= expansion_edits == first;
+      expansions.insert(expansion);
+    }
+    const auto &first = edits.by_expansion.begin()->second;
+    bool same = true;
+    for (const unsigned expansion : expansions) {
+      auto it = edits.by_expansion.find(expansion);
+      same &= it != edits.by_expansion.end() && it->second == first;
     }
     for (const auto &[expansion, expansion_edits] : edits.by_expansion) {
       for (std::vector<std::string> fields : expansion_edits) {
@@ -5969,7 +6062,7 @@ class ExtractConsumer : public ASTConsumer {
     extractor.scan_instantiations(ctx.getTranslationUnitDecl());
     extractor.process_hypothetical();
     extractor.remaining_lexical_calls();
-    extractor.finish_macro_edits();
+    extractor.finish_macro_edits(ctx.getTranslationUnitDecl());
 
     for (const SkippedRange &range : skipped_) {
       if (range.covered) {
