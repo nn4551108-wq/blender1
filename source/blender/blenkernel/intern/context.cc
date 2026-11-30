@@ -881,7 +881,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
   if (use_store && C->wm.store) {
     const bContextStore *store = C->wm.store;
     while (store) {
-      for (const bContextStoreEntry &entry : store) {
+      for (const bContextStoreEntry &entry : store->entries) {
         data_dir_add(&lb, entry.name.c_str(), use_all);
       }
       store = store->parent;
