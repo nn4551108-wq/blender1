@@ -1402,11 +1402,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 252, 1)) {
     for (Brush &brush : bmain->brushes) {
       if (brush.curve_distance_falloff == nullptr) {
-        BKE_brush_curve_preset(&brush, CURVE_PRESET_SHARP);
+        BKE_brush_curve_preset(&brush, CURVE_PRESET_SMOOTH);
         /* The preset call marks unsaved changes. */
         brush.has_unsaved_changes = false;
       }
-      brush.curve_distance_falloff->preset = CURVE_PRESET_SMOOTH;
+      else {
+        brush.curve_distance_falloff->preset = CURVE_PRESET_SMOOTH;
+      }
     }
 
     /* properly initialize active flag for fluidsim modifiers */
