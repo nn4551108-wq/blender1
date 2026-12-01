@@ -1138,10 +1138,11 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
           gpumat, GPU_MATFLAG_REFLECTION_MAYBE_COLORED);
       const bool colorless_refraction = !GPU_material_flag_get(
           gpumat, GPU_MATFLAG_REFRACTION_MAYBE_COLORED);
-      const bool oren_nayar = GPU_material_flag_get(gpumat, GPU_MATFLAG_DIFFUSE_ROUGHNESS);
+      const bool use_diffuse_roughness = GPU_material_flag_get(gpumat,
+                                                               GPU_MATFLAG_DIFFUSE_ROUGHNESS);
       int closure_layer_count = 0;
       if (closure_bits & CLOSURE_DIFFUSE) {
-        closure_layer_count += oren_nayar ? 2 : 1;
+        closure_layer_count += use_diffuse_roughness ? 2 : 1;
       }
       if (closure_bits & CLOSURE_SSS) {
         closure_layer_count += 2;
@@ -1390,7 +1391,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
 
     vert_gen << "#line 1 \"" __FILE__ "\"\n";
     vert_gen << "#line " STRINGIFY(__LINE__) "\n";
-    vert_gen << "float3 nodetree_displacement(KernelGlobals kg, _ref(ShadingData, sd))\n";
+    vert_gen << "float3 nodetree_displacement_vert(KernelGlobals kg, _ref(ShadingData, sd))\n";
     vert_gen << "{\n";
     vert_gen << ((use_vertex_displacement) ? codegen.displacement.serialized :
                                              "return float3(0);\n");

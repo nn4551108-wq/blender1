@@ -77,6 +77,9 @@ struct SymbolFunction : SymbolScope {
   ast::FuncForwardDecl fwd = {};
   ast::FuncDecl decl = {};
 
+  /* If virtual, the last direct override of this method. */
+  const SymbolFunction *override_next = nullptr;
+
   vector<bool> arg_const;
   vector<const SymbolClass *> arg_types;
   vector<ast::Expr> arg_defaults;
@@ -96,6 +99,12 @@ struct SymbolFunction : SymbolScope {
   bool is_inline = false;
   /* False if this function was only forward declared. */
   bool is_defined = true;
+  /* True if function is declared as virtual (makes it not callable under BSL rules). */
+  bool is_virtual = false;
+  /* True if function is declared as pure virtual (makes it not callable under BSL rules). */
+  bool is_pure_virtual = false;
+  /* True for methods with const qualifier. */
+  bool is_const = false;
 
   /* Identifier of the temporary return variable.
    * The real identifier is then specialized per instantiation. */
@@ -114,6 +123,10 @@ struct SymbolFunction : SymbolScope {
         return_type(&return_type),
         decl(decl),
         is_inline(decl.attributes().contains_attr("force_inline")),
+        /* Note: We leave to the C++ linting to catch invalid keyword usage. */
+        is_virtual(decl.virtual_qualifier().is_valid() || decl.virtual_specifier().is_valid()),
+        is_pure_virtual(decl.pure_specifier().is_valid()),
+        is_const(decl.is_const()),
         fn_type(decl.is_method() ? (decl.is_static() ? STATIC : MEMBER) : GLOBAL),
         entry_point_type(EntryPointType::NONE)
   {
@@ -134,6 +147,7 @@ struct SymbolFunction : SymbolScope {
     }
   }
 
+  /* For builtins or constructors. */
   SymbolFunction(SymbolScope &parent,
                  Token tok,
                  const SymbolClass &return_type,
@@ -171,6 +185,20 @@ struct SymbolFunction : SymbolScope {
     return is_builtin && allow_vector_promotion;
   }
 
+  bool is_overridden() const
+  {
+    return override_next;
+  }
+
+  /* This uses GLSL rules for comparing signature: references and pointers are not taken into
+   * account.
+   * Note that we do not compare array extents as overloading based on them has different
+   * behavior in GLSL and C++/MSL. */
+  bool has_same_signature(const SymbolFunction &other) const
+  {
+    return is_const == other.is_const && arg_types == other.arg_types;
+  }
+
   /* Only used for sorting purpose. Return a unique location. */
   SourceLocation decl_loc() const
   {
@@ -190,7 +218,7 @@ struct SymbolFunction : SymbolScope {
 
   void reserve_arguments(int n);
 
-  bool is_compatible(ResourceType res_type);
+  bool is_compatible(ResourceType res_type) const;
 
   static Result<vector<const SymbolClass *>> to_arg_types(const SymbolTable &table,
                                                           const SymbolScope &scope,
