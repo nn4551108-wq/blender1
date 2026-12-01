@@ -1048,12 +1048,11 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
 }
 
 /* "name" property for fcurve entries */
-static bool acf_fcurve_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_fcurve_name_prop(bAnimListElem * /* ale */,
+                                 PointerRNA * /* r_ptr */,
+                                 PropertyRNA ** /* r_prop */)
 {
-  /* Instead of editing the name we let the user edit the data path. */
-  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_FCurve, ale->data);
-  *r_prop = RNA_struct_find_property(r_ptr, "data_path");
-  return (*r_prop != nullptr);
+  return false;
 }
 
 /* check if some setting exists for this channel */
@@ -5095,10 +5094,13 @@ static bool achannel_is_broken(const bAnimListElem *ale)
     case ANIMTYPE_FCURVE:
     case ANIMTYPE_NLACURVE: {
       const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-      PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
+      /* NLA control curve paths are relative to the strip. */
+      PointerRNA owner_ptr = (ale->type == ANIMTYPE_NLACURVE) ?
+                                 RNA_pointer_create_discrete(ale->id, RNA_NlaStrip, ale->owner) :
+                                 RNA_id_pointer_create(ale->id);
       PointerRNA ptr;
       PropertyRNA *prop;
-      if (!RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+      if (!RNA_path_resolve_property(&owner_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
         return true;
       }
 
