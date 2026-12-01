@@ -1,3 +1,4 @@
 Referenced by commit c0a38666e04, Fix: VSE: Scene strip with Sequencer input occludes strips below
 Referenced by issue #162667, VSE: GPU compositor crash setting a strip with compositor as mask input of another strip with compositor
 Referenced by pull request #167438, Fix: VSE: 5.3.1 Backports
+Referenced by commit 19b0b7930252fc95be38a5089f5ffb21e37beaa1, Fix: VSE: Scene strip with Sequencer input occludes strips below
