@@ -109,6 +109,7 @@ namespace motionpath {
 struct WorkerBuffer {
   const int start_frame;
   const eMotionPath_Flag motionpath_flag;
+  /* All arrays below share the same length. */
   Array<float3> points;
   Array<eMotionPathVert_Flag> flags;
   /* Set once the worker thread has created the data to copy, unset on the main thread once the

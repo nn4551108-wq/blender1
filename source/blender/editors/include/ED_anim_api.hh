@@ -11,6 +11,7 @@
 #include "BKE_nla.hh"
 
 #include "BKE_action.hh"
+#include "BLI_bounds_types.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_sys_types.hh"
 
@@ -72,6 +73,7 @@ namespace animrig {
 class Action;
 class Slot;
 class Channelbag;
+struct KeyframeSettings;
 }  // namespace animrig
 
 namespace bke::animviz {
@@ -1425,6 +1427,54 @@ void animviz_motionpath_compute_range(Object *ob, Scene *scene);
  * Will look for pose bones as well.
  */
 void animviz_build_motionpath_targets(Object *ob, Vector<MPathTarget> &r_targets);
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Keyframe Iterator
+ * \{ */
+
+/**
+ * Iterates all frames with keys on the given FCurves in the given range. Every frame is visited in
+ * ascending order only once. Each step has to be manually triggered with `advance` and be guarded
+ * with `can_advance`.
+ */
+class KeyframeIterator {
+  Vector<const FCurve *> fcurves_;
+  Array<int> key_indices_;
+  Bounds<float> range_;
+
+  float get_next_frame() const;
+
+ public:
+  /**
+   * \param fcurves: Allowed to have nullptr entries.
+   * \param range: Interpreted as inclusive/exclusive.
+   */
+  KeyframeIterator(Span<const FCurve *> fcurves, const Bounds<float> range);
+
+  /**
+   * Returns true if there are any keyframes left to visit.
+   */
+  bool can_advance() const;
+
+  /**
+   * Advance the iterator to the next frame.
+   */
+  void advance();
+
+  /**
+   * Returns the frame of the current iteration step. If the iterator has completed it will always
+   * return 0.
+   */
+  float get_frame() const;
+
+  /**
+   * Returns the keyframe settings of the current step. The first FCurve with a key at the current
+   * frame is used for this.
+   */
+  animrig::KeyframeSettings get_keyframe_settings() const;
+};
 
 /** \} */
 
