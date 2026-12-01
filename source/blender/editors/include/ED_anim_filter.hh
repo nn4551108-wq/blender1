@@ -63,8 +63,7 @@ enum class ChannelTagType {
    * this also applies; by the nature of GP it is the GP datablock itself.
    */
   ANIMATED_ID,
-  /* While this is technically an ID, it is embedded and thus can't be
-   re-used so it can never be shared between meshes. */
+  /* While this is technically an ID, it can't be shared between meshes. */
   SHAPE_KEY,
   GREASEPENCIL_GROUP,
   /* Tags that are not used for building the channel hierarchy, but rather to pass more metadata to
