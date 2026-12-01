@@ -86,6 +86,6 @@ if(NOT APPLE)
   # Can't use CMAKE_SYSTEM_PROCESSOR here as it's not set yet,
   # so fall back to checking the env for vcvarsall's VSCMD_ARG_TGT_ARCH
   if(NOT (WIN32 AND "$ENV{VSCMD_ARG_TGT_ARCH}" STREQUAL "arm64"))
-    set(WITH_TBB_MALLOC_PROXY       ON  CACHE BOOL "" FORCE)
+    set(WITH_TBB_MALLOC_PROXY       OFF  CACHE BOOL "" FORCE)
   endif()
 endif()

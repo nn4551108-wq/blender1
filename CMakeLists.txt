@@ -798,7 +798,7 @@ Enable multi-threading. TBB is also required for features such as Cycles, OpenVD
 # - On MS-Windows.
 # - On Unix/Linux.
 if((WIN32 AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64") OR (UNIX AND NOT APPLE))
-  option(WITH_TBB_MALLOC_PROXY "Enable the TBB malloc replacement" ON)
+  option(WITH_TBB_MALLOC_PROXY "Enable the TBB malloc replacement" OFF)
 endif()
 
 option(WITH_EXPERIMENTAL_FEATURES "\
