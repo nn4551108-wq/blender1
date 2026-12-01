@@ -1001,6 +1001,7 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
   std::swap(oldbut->apply_func, but->apply_func);
 
   std::swap(oldbut->pushed_state_func, but->pushed_state_func);
+  std::swap(oldbut->context_menu_func, but->context_menu_func);
 
   /* Move tooltip from new to old. */
   std::swap(oldbut->tip_func, but->tip_func);
@@ -6143,6 +6144,11 @@ void button_func_pushed_state_set(Button *but, std::function<bool(const Button &
 {
   but->pushed_state_func = std::move(func);
   button_update(but);
+}
+
+void button_func_context_menu_set(Button *but, std::function<void(bContext &, Layout &)> func)
+{
+  but->context_menu_func = std::move(func);
 }
 
 /** \} */

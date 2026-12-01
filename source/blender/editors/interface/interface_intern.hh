@@ -362,6 +362,9 @@ struct Button : NonMovable {
 
   std::function<bool(const Button &)> pushed_state_func;
 
+  /** See #button_func_context_menu_set. */
+  std::function<void(bContext &, Layout &)> context_menu_func;
+
   /* pointer back */
   Block *block = nullptr;
 

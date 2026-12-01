@@ -42,6 +42,8 @@ struct SearchItems;
 
 void button_func_set(Button *but, std::function<void(bContext &)> func);
 void button_func_pushed_state_set(Button *but, std::function<bool(const Button &)> func);
+/** Add items specific to the button at the top of its context menu. */
+void button_func_context_menu_set(Button *but, std::function<void(bContext &, Layout &)> func);
 
 class AbstractGridView;
 class AbstractTreeView;

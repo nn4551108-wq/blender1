@@ -3020,6 +3020,18 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
       RNA_string_set(opptr, "node_name", node.name);
       RNA_string_set(opptr, "socket_identifier", socket->identifier);
       RNA_boolean_set(opptr, "is_output", socket->is_output());
+      ui::button_func_context_menu_set(
+          but,
+          [node_name = std::string(node.name),
+           identifier = socket->identifier_ustr(),
+           is_output = socket->is_output()](bContext & /*C*/, ui::Layout &layout) {
+            PointerRNA ptr = layout.op(
+                "NODE_OT_update_dynamic_socket_type", IFACE_("Keep Current Types"), ICON_NONE);
+            RNA_string_set(&ptr, "node_name", node_name.c_str());
+            RNA_string_set(&ptr, "socket_identifier", identifier.c_str());
+            RNA_boolean_set(&ptr, "is_output", is_output);
+            RNA_boolean_set(&ptr, "keep", true);
+          });
     }
   }
 }

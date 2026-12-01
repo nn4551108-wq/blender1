@@ -618,6 +618,11 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
   const bool is_disabled = but->flag & BUT_DISABLED;
 
+  if (!is_disabled && but->context_menu_func) {
+    but->context_menu_func(*C, layout);
+    layout.separator();
+  }
+
   if (is_disabled) {
     /* Suppress editing commands. */
   }
