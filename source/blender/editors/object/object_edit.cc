@@ -70,6 +70,7 @@
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
+#include "DEG_depsgraph_query.hh"
 
 #include "ED_anim_api.hh"
 #include "ED_armature.hh"
@@ -1269,44 +1270,39 @@ void OBJECT_OT_forcefield_toggle(wmOperatorType *ot)
 /** \name Calculate Motion Paths Operator
  * \{ */
 
-static bool has_object_motion_paths(Object *ob)
-{
-  return (ob->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
-}
-
-static bool has_pose_motion_paths(Object *ob)
-{
-  return ob->pose && (ob->pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
-}
-
 void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects)
 {
+  using namespace bke::animviz;
   BLI_assert(C != nullptr);
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
-  Vector<MPathTarget> targets;
+  Set<EvaluationTarget> targets;
+  Depsgraph *dg = CTX_data_ensure_evaluated_depsgraph(C);
+
   for (Object *ob : objects) {
-    /* set flag to force recalc, then grab path(s) from object */
-    if (has_object_motion_paths(ob)) {
-      ob->avs.recalc |= ANIMVIZ_RECALC_PATHS;
-    }
-
-    if (has_pose_motion_paths(ob)) {
-      ob->pose->avs.recalc |= ANIMVIZ_RECALC_PATHS;
-    }
-
-    animviz_build_motionpath_targets(ob, targets);
+    DEG_foreach_dependent_component(
+        dg,
+        &ob->id,
+        DEG_OB_COMP_TRANSFORM,
+        "",
+        [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
+          if (!blender::motionpath::deg_component_has_motion_path(*id, type, component_name)) {
+            return true;
+          }
+          targets.add({id, component_name});
+          return true;
+        });
   }
-  for (MPathTarget &target : targets) {
-    StringRefNull bone_name = target.pchan ? target.pchan->name : "";
-    blender::motionpath::register_motionpath_async(*bmain,
-                                                   *CTX_wm_manager(C),
-                                                   *CTX_wm_window(C),
-                                                   *scene,
-                                                   *view_layer,
-                                                   {{&target.ob->id, bone_name}});
+
+  Vector<EvaluationTarget> target_vector;
+  target_vector.reserve(targets.size());
+  for (const EvaluationTarget &target : targets) {
+    target_vector.append(target);
   }
+
+  blender::motionpath::register_motionpath_async(
+      *bmain, *CTX_wm_manager(C), *CTX_wm_window(C), *scene, *view_layer, target_vector);
 }
 
 /* show popup to determine settings */

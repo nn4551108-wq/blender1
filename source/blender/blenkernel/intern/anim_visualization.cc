@@ -275,8 +275,10 @@ void background_eval_register(Main &bmain,
                               UpdateCallback update_cb,
                               FinishCallback free_cb)
 {
-  /* TODO dont rebuild DG every time. Keep data around for a while before ending worker. This will
-   * mean regular updates to the same data are more efficient. */
+  if (targets.size() == 0) {
+    return;
+  }
+
   wmJob *wm_job = WM_jobs_get(
       &wm, &window, &scene, job_name, eWM_JobFlag(0), WM_JOB_TYPE_MOTION_PATH_EVAL);
 

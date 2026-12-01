@@ -647,6 +647,10 @@ void register_motionpath_async(Main &bmain,
                                ViewLayer &view_layer,
                                const Span<bke::animviz::EvaluationTarget> targets)
 {
+  if (targets.size() == 0) {
+    return;
+  }
+
   for (const bke::animviz::EvaluationTarget &target : targets) {
     bMotionPath *motion_path = get_motion_path(target);
     if (!motion_path) {
@@ -668,6 +672,29 @@ void register_motionpath_async(Main &bmain,
                                          eval_callback,
                                          update_callback,
                                          finish_callback);
+}
+
+bool deg_component_has_motion_path(ID &id, const uint8_t type, const StringRef component_name)
+{
+  if (!ELEM(type, DEG_OB_COMP_TRANSFORM, DEG_OB_COMP_BONE)) {
+    return false;
+  }
+  if (id.id_type() != ID_OB) {
+    return false;
+  }
+  Object &ob = id_cast<Object &>(id);
+  if (component_name.is_empty()) {
+    return ob.mpath != nullptr;
+  }
+  if (!ob.pose) {
+    return false;
+  }
+  bPoseChannel *pose_bone = BKE_pose_channel_find_name(ob.pose, component_name.data());
+  if (!pose_bone) {
+    return false;
+  }
+
+  return pose_bone->mpath != nullptr;
 }
 
 }  // namespace motionpath

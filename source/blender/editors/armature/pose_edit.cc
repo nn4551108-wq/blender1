@@ -172,31 +172,6 @@ static void pose_recalculate_paths(bContext *C, Scene *scene, Object *ob)
   }
 }
 
-static bool deg_component_has_motion_path(ID &id,
-                                          const eDepsObjectComponentType type,
-                                          const StringRef component_name)
-{
-  if (!ELEM(type, DEG_OB_COMP_TRANSFORM, DEG_OB_COMP_BONE)) {
-    return false;
-  }
-  if (id.id_type() != ID_OB) {
-    return false;
-  }
-  Object &ob = id_cast<Object &>(id);
-  if (component_name.is_empty()) {
-    return ob.mpath != nullptr;
-  }
-  if (!ob.pose) {
-    return false;
-  }
-  bPoseChannel *pose_bone = BKE_pose_channel_find_name(ob.pose, component_name.data());
-  if (!pose_bone) {
-    return false;
-  }
-
-  return pose_bone->mpath != nullptr;
-}
-
 void ED_pose_update_motion_paths(bContext *C)
 {
   using namespace bke::animviz;
@@ -220,7 +195,7 @@ void ED_pose_update_motion_paths(bContext *C)
           DEG_OB_COMP_BONE,
           pchan.name,
           [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
-            if (!deg_component_has_motion_path(*id, type, component_name)) {
+            if (!motionpath::deg_component_has_motion_path(*id, type, component_name)) {
               return true;
             }
             targets.add({id, component_name});

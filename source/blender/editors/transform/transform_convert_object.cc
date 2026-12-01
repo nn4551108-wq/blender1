@@ -924,7 +924,6 @@ static void special_aftertrans_update__object(bContext *C, TransInfo *t)
   const bool canceled = (t->state == TRANS_CANCEL);
 
   TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  bool motionpath_update = false;
 
   if (animrig::is_autokey_on(t->scene) && !canceled) {
     ANIM_deselect_keys_in_animation_editors(C);
@@ -969,7 +968,6 @@ static void special_aftertrans_update__object(bContext *C, TransInfo *t)
     }
 
     if (motionpath_need_update_object(t->scene, ob)) {
-      motionpath_update = true;
       MPathTarget mpt;
       mpt.mpath = ob->mpath;
       mpt.ob = ob;
@@ -986,7 +984,7 @@ static void special_aftertrans_update__object(bContext *C, TransInfo *t)
     }
   }
 
-  if (!canceled && motionpath_update) {
+  if (!canceled) {
     /* Update motion paths once for all transformed objects. */
     object::motion_paths_recalc(C, t->scene, modified_objects);
   }

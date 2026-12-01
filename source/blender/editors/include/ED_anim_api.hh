@@ -1406,6 +1406,9 @@ void register_motionpath_async(Main &bmain,
                                Scene &scene,
                                ViewLayer &view_layer,
                                Span<bke::animviz::EvaluationTarget> targets);
+
+bool deg_component_has_motion_path(ID &id, const uint8_t type, const StringRef component_name);
+
 }  // namespace motionpath
 
 /**
