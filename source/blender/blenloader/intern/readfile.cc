@@ -3523,20 +3523,45 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
    * Passing a null #Main means that not all potential runtime data (like collections' parent
    * pointers etc.) will be up-to-date. However, this should not be a problem here, since these
    * data are re-generated later in file-read process anyway. */
-  BKE_lib_id_swap_full(nullptr,
-                       id,
-                       id_old,
-                       true,
-                       (ID_REMAP_NO_ORIG_POINTERS_ACCESS | ID_REMAP_SKIP_NEVER_NULL_USAGE |
-                        ID_REMAP_SKIP_UPDATE_TAGGING | ID_REMAP_SKIP_USER_REFCOUNT |
-                        ID_REMAP_SKIP_USER_CLEAR));
+  BKE_lib_id_swap_full(nullptr, id, id_old, false, 0);
+  BLO_readfile_id_runtime_tags_for_write(*id_old).needs_linking = true;
+
+  bke::id::IDRemapper embedded_remapper_id;
+  bke::id::IDRemapper embedded_remapper_id_old;
+  BKE_idtype_id_foreach_embedded_id_pair(
+      id,
+      id_old,
+      [&embedded_remapper_id, &embedded_remapper_id_old](ID **embedded_id_p,
+                                                         ID **embedded_id_old_p) -> void {
+        if (embedded_id_p && embedded_id_old_p && *embedded_id_p && *embedded_id_old_p) {
+          embedded_remapper_id.add(*embedded_id_old_p, *embedded_id_p);
+          embedded_remapper_id_old.add(*embedded_id_p, *embedded_id_old_p);
+        }
+      });
+  if (!embedded_remapper_id_old.is_empty()) {
+    BKE_libblock_relink_multiple(main,
+                                 {id_old},
+                                 ID_REMAP_TYPE_REMAP,
+                                 embedded_remapper_id_old,
+                                 (ID_REMAP_NO_ORIG_POINTERS_ACCESS |
+                                  ID_REMAP_SKIP_NEVER_NULL_USAGE | ID_REMAP_SKIP_UPDATE_TAGGING |
+                                  ID_REMAP_SKIP_USER_REFCOUNT | ID_REMAP_SKIP_USER_CLEAR));
+  }
+  if (!embedded_remapper_id.is_empty()) {
+    BKE_libblock_relink_multiple(main,
+                                 {id},
+                                 ID_REMAP_TYPE_REMAP,
+                                 embedded_remapper_id,
+                                 (ID_REMAP_NO_ORIG_POINTERS_ACCESS |
+                                  ID_REMAP_SKIP_NEVER_NULL_USAGE | ID_REMAP_SKIP_UPDATE_TAGGING |
+                                  ID_REMAP_SKIP_USER_REFCOUNT | ID_REMAP_SKIP_USER_CLEAR));
+  }
 
   /* Special temporary usage of this pointer, necessary for the `undo_preserve` call after
    * lib-linking to restore some data that should never be affected by undo, e.g. the 3D cursor of
    * #Scene. */
   id_old->orig_id = id;
   id_old->tag |= ID_TAG_UNDO_OLD_ID_REREAD_IN_PLACE;
-  BLO_readfile_id_runtime_tags_for_write(*id_old).needs_linking = true;
 
   BLI_addtail(new_lb, id_old);
   BLI_addtail(old_lb, id);

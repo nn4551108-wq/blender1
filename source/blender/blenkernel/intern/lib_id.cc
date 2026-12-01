@@ -1082,6 +1082,7 @@ static void id_embedded_swap(Main *bmain,
       /* Cannot swap anything if one of the embedded IDs is nullptr. */
       return;
     }
+    BLI_assert((*embedded_id_a)->id_type() == (*embedded_id_b)->id_type());
 
     /* Do not remap internal references to itself here, since embedded IDs pointers also need to be
      * potentially remapped in owner ID's data, which will also handle embedded IDs data. */
@@ -1089,6 +1090,12 @@ static void id_embedded_swap(Main *bmain,
         bmain, *embedded_id_a, *embedded_id_b, do_full_id, false, remapper_id_a, remapper_id_b, 0);
     /* Manual 'remap' of owning embedded pointer in owner ID. */
     std::swap(*embedded_id_a, *embedded_id_b);
+    /* Manual 'remap' of owner pointer in embedded ID. */
+    const IDTypeInfo *idtype = BKE_idtype_get_info_from_id(*embedded_id_a);
+    BLI_assert(idtype->owner_pointer_get != nullptr);
+    ID **owner_id_a_p = idtype->owner_pointer_get(*embedded_id_a, false);
+    ID **owner_id_b_p = idtype->owner_pointer_get(*embedded_id_b, false);
+    std::swap(*owner_id_a_p, *owner_id_b_p);
 
     /* Restore internal pointers to the swapped embedded IDs in their owners' data. This also
      * includes the potential self-references inside the embedded IDs themselves. */
