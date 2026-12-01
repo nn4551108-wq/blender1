@@ -634,17 +634,15 @@ class _defs_view3d_add:
                 return
 
             props = tool.operator_properties("mesh.primitive_cone_add")
+
+            if context.mode == 'SCULPT' and not props.is_property_set("end_fill_type"):
+                props.end_fill_type = 'TRIFAN'
+
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
 
             layout.prop(props, "rings")
             layout.prop(props, "fill_segments")
-
-            if not props.is_property_set("end_fill_type"):
-                if context.mode == 'Sculpt':
-                    props.end_fill_type = 'TRIFAN'
-                else:
-                    props.end_fill_type = 'NGON'
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
@@ -671,17 +669,15 @@ class _defs_view3d_add:
                 return
 
             props = tool.operator_properties("mesh.primitive_cylinder_add")
+
+            if context.mode == 'SCULPT' and not props.is_property_set("end_fill_type"):
+                props.end_fill_type = 'TRIFAN'
+
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
 
             layout.prop(props, "rings")
             layout.prop(props, "fill_segments")
-
-            if not props.is_property_set("end_fill_type"):
-                if context.mode == 'Sculpt':
-                    props.end_fill_type = 'TRIFAN'
-                else:
-                    props.end_fill_type = 'NGON'
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
