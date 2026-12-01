@@ -144,7 +144,10 @@ bool ED_object_posemode_exit(bContext *C, Object *ob)
 /** \name Motion Paths
  * \{ */
 
-void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob)
+/**
+ * TODO calculate motion paths only on selected bones.
+ */
+static void pose_recalculate_paths(bContext *C, Scene *scene, Object *ob)
 {
   /* Transform doesn't always have context available to do update. */
   if (C == nullptr) {
@@ -196,12 +199,13 @@ static bool deg_component_has_motion_path(ID &id,
 
 void ED_pose_update_motion_paths(bContext *C)
 {
-  const Main *bmain = CTX_data_main(C);
+  using namespace bke::animviz;
+  Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   View3D *v3d = CTX_wm_view3d(C);
   Depsgraph *dg = CTX_data_ensure_evaluated_depsgraph(C);
-  Set<bke::animviz::EvaluationTarget> targets;
+  Set<EvaluationTarget> targets;
   FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
   {
     bArmature *arm = id_cast<bArmature *>(ob_iter->data);
@@ -225,6 +229,14 @@ void ED_pose_update_motion_paths(bContext *C)
     }
   }
   FOREACH_OBJECT_IN_MODE_END;
+
+  Vector<EvaluationTarget> target_vector;
+  target_vector.reserve(targets.size());
+  for (const EvaluationTarget &target : targets) {
+    target_vector.append(target);
+  }
+  motionpath::register_motionpath_async(
+      *bmain, *CTX_wm_manager(C), *CTX_wm_window(C), *scene, *view_layer, target_vector);
 }
 
 /* show popup to determine settings */
@@ -294,8 +306,7 @@ static wmOperatorStatus pose_calculate_paths_exec(bContext *C, wmOperator *op)
 #endif
 
   /* Calculate the bones that now have motion-paths. */
-  /* TODO: only make for the selected bones? */
-  ED_pose_recalculate_paths(C, scene, ob);
+  pose_recalculate_paths(C, scene, ob);
 
 #ifdef DEBUG_TIME
   TIMEIT_END(recalc_pose_paths);
@@ -378,7 +389,7 @@ static wmOperatorStatus pose_update_paths_exec(bContext *C, wmOperator *op)
 
   /* Calculate the bones that now have motion-paths. */
   /* TODO: only make for the selected bones? */
-  ED_pose_recalculate_paths(C, scene, ob);
+  pose_recalculate_paths(C, scene, ob);
 
   /* notifiers for updates */
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW_ANIMVIZ, ob);
