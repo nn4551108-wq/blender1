@@ -532,6 +532,105 @@ class FBXExportTest(unittest.TestCase):
         wag_paths = {fcurve.data_path for fcurve in wag_fcurves}
         self.assertIn('pose.bones["Head"].location', wag_paths)
 
+    def test_action_takes_include_driven_shape_keys(self):
+        # A shape key driven by a bone (e.g. a corrective shape) is animated by the armature's
+        # Action, even though the shape keys have no Action of their own.
+        rig = self.armature_object('Rig', [('Jaw', None, (0, 0, 0), (0, 0, 1))])
+        face = self.mesh_object('Face', parent=rig)
+        face.shape_key_add(name='Basis')
+        face.shape_key_add(name='Open').data[1].co.z = 1
+        fcurve = face.data.shape_keys.key_blocks['Open'].driver_add('value')
+        driver = fcurve.driver
+        driver.type = 'AVERAGE'
+        variable = driver.variables.new()
+        variable.type = 'TRANSFORMS'
+        target = variable.targets[0]
+        target.id = rig
+        target.bone_target = 'Jaw'
+        target.transform_type = 'LOC_X'
+        target.transform_space = 'LOCAL_SPACE'
+        jaw = rig.pose.bones['Jaw']
+        for frame, x in ((1, 0.0), (5, 1.0)):
+            jaw.location.x = x
+            jaw.keyframe_insert(data_path='location', index=0, frame=frame)
+        rig.animation_data.action.name = 'Talk'
+
+        text = self.export(ascii=True, animation_mode='ACTIONS')
+        self.assertIn('"AnimCurveNode::DeformPercent"', text)
+
+        self.import_exported(anim_offset=0)
+        keys = bpy.data.objects['Face'].data.shape_keys
+        self.assertEqual(keys.animation_data.action.name, 'Talk')
+        for frame, weight in ((0, 0.0), (2, 0.5), (4, 1.0)):
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assertAlmostEqual(keys.key_blocks['Open'].value, weight, places=4)
+
+    def test_action_takes_single_frame_and_zero_shapes(self):
+        obj = self.mesh_object('Face')
+        obj.shape_key_add(name='Basis')
+        smile = obj.shape_key_add(name='Smile')
+        smile.data[1].co.z = 1
+        idle = obj.shape_key_add(name='Idle')
+        idle.data[2].co.z = 1
+        idle.value = 0.0
+        # A pose: an Action with keys on a single frame.
+        smile.value = 0.5
+        smile.keyframe_insert(data_path='value', frame=3)
+        obj.data.shape_keys.animation_data.action.name = 'Pose'
+
+        text = self.export(ascii=True, animation_mode='ACTIONS')
+        ticks_per_frame = 46186158000 // 24
+        self.assertIn(f'"LocalStop", "KTime", "Time", "",{ticks_per_frame}', text)
+        # Shapes that stay at zero (like their static weight) are not keyed in the take.
+        self.assertIn(';AnimCurveNode::DeformPercent, SubDeformer::Smile', text)
+        self.assertNotIn(';AnimCurveNode::DeformPercent, SubDeformer::Idle', text)
+        self.assertNotIn('"AnimCurveNode::Idle"', text)
+        # Smile on the shape channel and on the mesh property, each a two frame pose.
+        self.assertEqual(key_counts(text), [2, 2])
+
+    def test_action_takes_include_driven_bones_and_cameras(self):
+        # A bone and a camera lens driven by a property that only the Control's Action animates.
+        control = self.empty('Control')
+        control['wag'] = 0.0
+        rig = self.armature_object('Rig', [('Root', None, (0, 0, 0), (0, 0, 1)),
+                                           ('Tail', 'Root', (0, 0, 1), (0, 0, 2))])
+        camera = bpy.data.cameras.new('Lens')
+        self.add_object('Cam', camera)
+
+        def drive(datablock, path, index, offset, factor):
+            fcurve = datablock.driver_add(path, index) if index >= 0 else datablock.driver_add(path)
+            fcurve.driver.type = 'AVERAGE'
+            variable = fcurve.driver.variables.new()
+            variable.targets[0].id = control
+            variable.targets[0].data_path = '["wag"]'
+            fcurve.modifiers.new('GENERATOR').coefficients = (offset, factor)
+
+        rig.pose.bones['Tail'].rotation_mode = 'XYZ'
+        drive(rig.pose.bones['Tail'], 'rotation_euler', 2, 0.0, 1.0)
+        drive(camera, 'lens', -1, 20.0, 30.0)
+        for frame, wag in ((1, 0.0), (3, 1.0)):
+            control['wag'] = wag
+            control.keyframe_insert(data_path='["wag"]', frame=frame)
+        control.animation_data.action.name = 'Wag'
+        bpy.context.scene.frame_set(1)
+
+        text = self.export(ascii=True, animation_mode='ACTIONS')
+        self.assertEqual(re.findall(r'AnimationStack: \d+, "AnimStack::([^"]*)"', text), ['Wag'])
+        self.assertIn(';AnimCurveNode::R, Model::Tail', text)
+        self.assertIn(';AnimCurveNode::FocalLength, NodeAttribute::Lens', text)
+
+        self.import_exported(anim_offset=0)
+        lens = bpy.data.objects['Cam'].data
+        tail = bpy.data.objects['Rig'].pose.bones['Tail']
+        rest = tail.bone.matrix_local
+        for frame, focal, angle in ((0, 20.0, 0.0), (2, 50.0, 1.0)):
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assertAlmostEqual(lens.lens, focal, places=3)
+                rotation = rest.to_3x3().inverted() @ tail.matrix.to_3x3()
+                self.assertAlmostEqual(rotation.to_quaternion().angle, angle, places=3)
+
     def test_action_takes_keep_action_time(self):
         obj = self.empty('Animated')
         key_location_x(obj, ((10, 1), (12, 5)))
@@ -563,7 +662,8 @@ class FBXExportTest(unittest.TestCase):
         self.assertEqual(follow.animation_data.action.name, 'FollowAction')
         # Constant channels are kept, but only keyed at the take start and end. The changing
         # properties (Lead translation, Follow rotation) are linear, so they need no middle key.
-        self.assertEqual(key_counts(text), [2] * 18)
+        # The Lead take also moves Follow through its constraint, so it has its translation.
+        self.assertEqual(key_counts(text), [2] * 21)
 
         self.import_exported(anim_offset=0)
         follow = bpy.data.objects['Follow']
@@ -575,6 +675,14 @@ class FBXExportTest(unittest.TestCase):
                 bpy.context.scene.frame_set(frame)
                 self.assertAlmostEqual(follow.matrix_world.translation.x, 6, places=4)
                 self.assertAlmostEqual(follow.rotation_euler.z, math.radians(angle), places=4)
+        lead_action = bpy.data.actions['LeadAction']
+        self.assertEqual({slot.identifier for slot in lead_action.slots}, {'OBLead', 'OBFollow'})
+        follow.animation_data.action = lead_action
+        follow.animation_data.action_slot = lead_action.slots['OBFollow']
+        for frame, x in ((0, 0), (1, 3), (2, 6)):
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assertAlmostEqual(follow.matrix_world.translation.x, x, places=4)
 
     def test_action_takes_start_from_static_pose(self):
         obj = self.empty('Blink')

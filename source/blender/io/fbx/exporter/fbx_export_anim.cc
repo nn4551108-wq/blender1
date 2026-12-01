@@ -43,12 +43,18 @@
 
 namespace blender::io::fbx {
 
+/* Note: in an Action take, tracks of the IDs the take animates are "bound": they record constant
+ * channels too, so that each take is independent of the static pose. Other tracks only record
+ * channels that change (e.g. through drivers or constraints). */
+
 struct TransformTrack {
   int64_t object_index;
   ufbxw_node node;
   const Bone *bone;
+  /* Static transform, as written to the file. */
   FbxNodeTransform initial;
   Vector<FbxNodeTransform> samples;
+  bool bound = false;
 };
 
 struct CameraTrack {
@@ -56,6 +62,20 @@ struct CameraTrack {
   ufbxw_camera camera;
   Vector<float> focal_lengths;
   Vector<float> focus_distances;
+  bool bound = false;
+};
+
+struct ShapeTrack {
+  const Key *key;
+  MutableSpan<FbxExportShape> channels;
+  bool bound = false;
+};
+
+/* Everything that can be animated. */
+struct AnimTracks {
+  Vector<TransformTrack> transforms;
+  Vector<CameraTrack> cameras;
+  Vector<ShapeTrack> shapes;
 };
 
 /* Call \a fn for each sample index that needs a key. Skips samples that are linear between
@@ -367,8 +387,7 @@ struct IsolatedAnimData {
   ActionBinding graph_binding;
 };
 
-/**
- * Temporarily overrides animation assignments of the original IDs in the export depsgraph, so that
+/* Temporarily overrides animation assignments of the original IDs in the export depsgraph, so that
  * only the bindings of one take are evaluated. Everything else (including the NLA) is disabled and
  * stays at its static pose, which is also what importers show for nodes that a take does not
  * animate. Slot ownership and user counts are left untouched; everything is restored at the end.
@@ -437,7 +456,7 @@ class ActionIsolation : NonCopyable, NonMovable {
     return built;
   }
 
-  /** Returns true if anything was changed and the depsgraph needs to be re-evaluated. */
+  /* Returns true if anything was changed and the depsgraph needs to be re-evaluated. */
   bool restore()
   {
     bool rebuild = false;
@@ -466,13 +485,43 @@ class ActionIsolation : NonCopyable, NonMovable {
   }
 };
 
-/**
- * Sample the animation from \a start to \a end and write it into one take. Without \a take,
- * the whole evaluated scene goes into the default take. Returns true if the depsgraph was
- * evaluated at other frames and needs to be restored.
- */
+/* Create tracks for everything that can be animated, with the current (static) values. */
+static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
+{
+  AnimTracks tracks;
+  for (const int64_t i : ctx.nodes.index_range()) {
+    const FbxExportNode &record = ctx.nodes[i];
+    /* Skip object transform curves on skinned meshes (matches Python exporter). */
+    if (!record.skin_armatures.is_empty()) {
+      continue;
+    }
+    if (const auto *bones = ctx.armature_bones.lookup_ptr(i)) {
+      const bPose *pose = ctx.get_evaluated_object(i)->pose;
+      for (const FbxExportBone &bone : bones->bones) {
+        const float4x4 bone_local = export_bone_local_matrix(ctx, *bone.bone, pose);
+        tracks.transforms.append({i, bone.node, bone.bone, decompose_transform(bone_local), {}});
+      }
+    }
+    const float4x4 local = export_local_matrix(ctx, record);
+    tracks.transforms.append({i, record.fnode, nullptr, decompose_transform(local), {}});
+  }
+  for (const auto item : ctx.cameras.items()) {
+    tracks.cameras.append({item.key, item.value, {}, {}});
+  }
+  for (FbxExportShapeKey &shape_key : ctx.shape_keys) {
+    if (!shape_key.channels.is_empty()) {
+      tracks.shapes.append({shape_key.key, shape_key.channels});
+    }
+  }
+  return tracks;
+}
+
+/* Sample all tracks from start to end and write the animated ones into one take. Without a
+ * take, the whole evaluated scene goes into the default take. Returns true if the depsgraph was
+ * evaluated at other frames and needs to be restored. */
 static bool bake_animation(FbxExportContext &ctx,
                            FbxHierarchyIterator &iterator,
+                           AnimTracks &tracks,
                            Scene &scene,
                            const double start,
                            const double end,
@@ -481,41 +530,30 @@ static bool bake_animation(FbxExportContext &ctx,
                            const ActionTake *take,
                            ActionIsolation *isolation)
 {
-  const auto matches_action = [take](const ID &id) {
-    return !take || take->bindings.contains(&id);
-  };
   const bAction *action = take ? take->action : nullptr;
-
-  Vector<TransformTrack> tracks;
-  for (const int64_t i : ctx.nodes.index_range()) {
-    const FbxExportNode &record = ctx.nodes[i];
-    /* Skip object transform curves on skinned meshes (matches Python exporter). */
-    if (!record.skin_armatures.is_empty() || !matches_action(record.object->id)) {
-      continue;
-    }
-    if (const auto *bones = ctx.armature_bones.lookup_ptr(i)) {
-      const bPose *pose = ctx.get_evaluated_object(i)->pose;
-      for (const FbxExportBone &bone : bones->bones) {
-        const float4x4 bone_local = export_bone_local_matrix(ctx, *bone.bone, pose);
-        tracks.append({i, bone.node, bone.bone, decompose_transform(bone_local), {}});
-      }
-    }
-    const float4x4 local = export_local_matrix(ctx, record);
-    tracks.append({i, record.fnode, nullptr, decompose_transform(local), {}});
+  const auto is_bound = [take](const ID &id) { return take && take->bindings.contains(&id); };
+  bool any_bound = false;
+  for (TransformTrack &track : tracks.transforms) {
+    track.bound = is_bound(ctx.nodes[track.object_index].object->id);
+    track.samples.clear();
+    any_bound |= track.bound;
   }
-  Vector<CameraTrack> camera_tracks;
-  for (const auto item : ctx.cameras.items()) {
-    if (matches_action(*ctx.nodes[item.key].object->data)) {
-      camera_tracks.append({item.key, item.value, {}, {}});
-    }
+  for (CameraTrack &track : tracks.cameras) {
+    track.bound = is_bound(*static_cast<const ID *>(ctx.nodes[track.object_index].object->data));
+    track.focal_lengths.clear();
+    track.focus_distances.clear();
+    any_bound |= track.bound;
   }
-  Vector<std::pair<const Key *, MutableSpan<FbxExportShape>>> shape_tracks;
-  for (FbxExportShapeKey &shape_key : ctx.shape_keys) {
-    if (matches_action(shape_key.key->id) && !shape_key.channels.is_empty()) {
-      shape_tracks.append({shape_key.key, shape_key.channels});
+  for (ShapeTrack &track : tracks.shapes) {
+    track.bound = is_bound(track.key->id);
+    for (FbxExportShape &shape : track.channels) {
+      shape.samples.clear();
     }
+    any_bound |= track.bound;
   }
-  if (tracks.is_empty() && camera_tracks.is_empty() && shape_tracks.is_empty()) {
+  const bool empty = tracks.transforms.is_empty() && tracks.cameras.is_empty() &&
+                     tracks.shapes.is_empty();
+  if (empty || (take && !any_bound)) {
     return false;
   }
   if (take && !isolation->isolate(*take)) {
@@ -535,7 +573,7 @@ static bool bake_animation(FbxExportContext &ctx,
     BKE_scene_frame_set(&scene, float(frame));
     DEG_evaluate_on_framechange(ctx.depsgraph, float(frame));
     iterator.update_nodes();
-    for (TransformTrack &track : tracks) {
+    for (TransformTrack &track : tracks.transforms) {
       const float4x4 local = track.bone ? export_bone_local_matrix(
                                               ctx,
                                               *track.bone,
@@ -545,15 +583,16 @@ static bool bake_animation(FbxExportContext &ctx,
                                                                    track.samples.last().rotation;
       track.samples.append(decompose_transform(local, &previous_rotation));
     }
-    for (CameraTrack &track : camera_tracks) {
+    for (CameraTrack &track : tracks.cameras) {
       const Object &object = *ctx.get_evaluated_object(track.object_index);
       const Camera &camera = *id_cast<const Camera *>(object.data);
       track.focal_lengths.append(camera.lens);
       track.focus_distances.append(BKE_camera_object_dof_distance(&object) *
                                    ctx.params.global_scale);
     }
-    for (const auto &[key, channels] : shape_tracks) {
-      sample_shape_channels(*DEG_get_evaluated(ctx.depsgraph, key), channels, shape_weights);
+    for (ShapeTrack &track : tracks.shapes) {
+      sample_shape_channels(
+          *DEG_get_evaluated(ctx.depsgraph, track.key), track.channels, shape_weights);
     }
   }
 
@@ -567,22 +606,17 @@ static bool bake_animation(FbxExportContext &ctx,
   if (action) {
     ufbxw_set_name(ctx.fbx, layer.id, "BaseLayer");
   }
-  /* Keep constant channels in Action takes so each take is independent of the static pose. */
-  const bool force = action != nullptr;
-  for (const TransformTrack &track : tracks) {
+  for (const TransformTrack &track : tracks.transforms) {
     for (const TransformChannel &channel : transform_channels) {
-      write_transform_channel(ctx.fbx, layer, track, times, channel, force);
+      write_transform_channel(ctx.fbx, layer, track, times, channel, track.bound);
     }
   }
-  for (const auto &[key, channels] : shape_tracks) {
-    write_shape_channels(ctx.fbx, layer, times, channels, force);
-    for (FbxExportShape &shape : channels) {
-      shape.samples.clear();
-    }
+  for (const ShapeTrack &track : tracks.shapes) {
+    write_shape_channels(ctx.fbx, layer, times, track.channels, track.bound);
   }
-  for (const CameraTrack &track : camera_tracks) {
+  for (const CameraTrack &track : tracks.cameras) {
     write_camera_channel(
-        ctx.fbx, track.camera, layer, "FocalLength", times, track.focal_lengths, force);
+        ctx.fbx, track.camera, layer, "FocalLength", times, track.focal_lengths, track.bound);
     /* Match the Python exporter by multiplying animated focus distances by 1000. */
     write_camera_channel(ctx.fbx,
                          track.camera,
@@ -590,7 +624,7 @@ static bool bake_animation(FbxExportContext &ctx,
                          "FocusDistance",
                          times,
                          track.focus_distances,
-                         force,
+                         track.bound,
                          1000.0);
   }
   return true;
@@ -666,8 +700,10 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
 
   if (ctx.params.animation_mode == eFBXAnimationMode::Scene) {
     if (scene.r.sfra <= scene.r.efra) {
+      AnimTracks tracks = collect_anim_tracks(ctx);
       evaluated = bake_animation(ctx,
                                  iterator,
+                                 tracks,
                                  scene,
                                  scene.r.sfra,
                                  scene.r.efra,
@@ -722,6 +758,8 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   std::stable_sort(takes.begin(), takes.begin() + active_takes, by_name);
   std::stable_sort(takes.begin() + active_takes, takes.end(), by_name);
 
+  /* Collect the static values before any take is evaluated. */
+  AnimTracks tracks = collect_anim_tracks(ctx);
   /* Actions are evaluated in their own time, without scene time remapping. */
   scene.r.framelen = 1.0f;
   for (const ActionTake &take : takes) {
@@ -738,8 +776,16 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
      * previous take. */
     reset_matrices();
     const double time_origin = ctx.params.animation_slide_to_zero ? range.x : 0.0;
-    evaluated |= bake_animation(
-        ctx, iterator, scene, range.x, range.y, time_origin, ticks_per_frame, &take, &isolation);
+    evaluated |= bake_animation(ctx,
+                                iterator,
+                                tracks,
+                                scene,
+                                range.x,
+                                range.y,
+                                time_origin,
+                                ticks_per_frame,
+                                &take,
+                                &isolation);
   }
 }
 
