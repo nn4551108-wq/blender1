@@ -18,6 +18,7 @@
 #include "BKE_mesh_mapping.hh"
 #include "BKE_mesh_tangent.hh"
 #include "BKE_mesh_types.hh"
+#include "BLI_array.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_color.hh"
 #include "BLI_hash.hh"
@@ -45,14 +46,38 @@ static Mesh *triangulate_mesh(const Mesh &mesh)
     return nullptr;
   }
 
-  /* Carry decoded corner normals through triangulation to preserve the original shading. */
   Mesh *source = BKE_mesh_copy_for_eval(mesh);
-  const StringRef normal_attribute = ".fbx_triangulate_normal";
-  bke::SpanAttributeWriter<float3> normals =
-      source->attributes_for_write().lookup_or_add_for_write_only_span<float3>(
-          normal_attribute, bke::AttrDomain::Corner);
-  normals.span.copy_from(mesh.corner_normals());
-  normals.finish();
+  bke::MutableAttributeAccessor attributes = source->attributes_for_write();
+  const std::optional<bke::AttributeMetaData> custom_normals = attributes.lookup_meta_data(
+      "custom_normal");
+  if (custom_normals) {
+    if (bke::mesh::is_corner_fan_normals(*custom_normals)) {
+      /* Carry the original normals as free custom normals. */
+      bke::mesh_custom_normals_to_free(*source);
+    }
+  }
+  else {
+    switch (mesh.normals_domain()) {
+      case bke::MeshNormalDomain::Point:
+        attributes.add<float3>(
+            "custom_normal",
+            bke::AttrDomain::Point,
+            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.vert_normals())));
+        break;
+      case bke::MeshNormalDomain::Face:
+        attributes.add<float3>(
+            "custom_normal",
+            bke::AttrDomain::Face,
+            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.face_normals())));
+        break;
+      case bke::MeshNormalDomain::Corner:
+        attributes.add<float3>(
+            "custom_normal",
+            bke::AttrDomain::Corner,
+            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.corner_normals())));
+        break;
+    }
+  }
 
   Mesh *result = geometry::mesh_triangulate(*source,
                                             IndexMask(source->faces_num),
@@ -61,13 +86,6 @@ static Mesh *triangulate_mesh(const Mesh &mesh)
                                             {})
                      .value();
   BKE_id_free(nullptr, source);
-
-  bke::MutableAttributeAccessor attributes = result->attributes_for_write();
-  bke::SpanAttributeWriter<float3> result_normals = attributes.lookup_for_write_span<float3>(
-      normal_attribute);
-  bke::mesh_set_custom_normals_normalized(*result, result_normals.span);
-  result_normals.finish();
-  attributes.remove(normal_attribute);
   return result;
 }
 
@@ -150,7 +168,7 @@ static UVIndexedBuffer uv_span_to_buffer(ufbxw_scene *fscene,
 static void export_normals(ufbxw_scene *fscene,
                            ufbxw_mesh fmesh,
                            const Mesh &mesh,
-                           const Span<int> loose_vertices,
+                           const Span<int> loose_edge_verts,
                            const bool has_shape_keys,
                            const float3x3 *transform)
 {
@@ -159,12 +177,12 @@ static void export_normals(ufbxw_scene *fscene,
   const bool use_corners = mesh.normals_domain() != bke::MeshNormalDomain::Point;
   Span<float3> normals = use_corners ? mesh.corner_normals() : mesh.vert_normals();
   Array<float3> expanded_normals;
-  if (use_corners && !loose_vertices.is_empty()) {
-    expanded_normals.reinitialize(normals.size() + loose_vertices.size());
+  if (use_corners && !loose_edge_verts.is_empty()) {
+    expanded_normals.reinitialize(normals.size() + loose_edge_verts.size());
     expanded_normals.as_mutable_span().take_front(normals.size()).copy_from(normals);
     const Span<float3> vertex_normals = mesh.vert_normals();
-    for (const int64_t i : loose_vertices.index_range()) {
-      expanded_normals[normals.size() + i] = vertex_normals[loose_vertices[i]];
+    for (const int64_t i : loose_edge_verts.index_range()) {
+      expanded_normals[normals.size() + i] = vertex_normals[loose_edge_verts[i]];
     }
     normals = expanded_normals;
   }
@@ -292,20 +310,50 @@ static void export_smoothing(ufbxw_scene *fscene,
   ufbxw_mesh_set_attribute(fscene, fmesh, UFBXW_MESH_ATTRIBUTE_SMOOTHING, 0, &desc);
 }
 
+static void export_uvs(ufbxw_scene *fscene,
+                       ufbxw_mesh fmesh,
+                       const Mesh &mesh,
+                       const Span<StringRefNull> uv_names,
+                       const Span<int> corners)
+{
+  if (corners.is_empty()) {
+    return;
+  }
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  for (const int i : uv_names.index_range()) {
+    const VArraySpan uv_map = *attributes.lookup<float2>(uv_names[i], bke::AttrDomain::Corner);
+    Span<float2> uvs = uv_map;
+    Array<float2> expanded_uvs;
+    if (corners.size() > uvs.size()) {
+      expanded_uvs.reinitialize(corners.size());
+      expanded_uvs.as_mutable_span().take_front(uvs.size()).copy_from(uvs);
+      /* Set loose edge corners to zero UVs. */
+      expanded_uvs.as_mutable_span().drop_front(uvs.size()).fill(float2(0));
+      uvs = expanded_uvs;
+    }
+    const UVIndexedBuffer buffer = uv_span_to_buffer(fscene, uvs, corners);
+    ufbxw_mesh_set_uvs_indexed(
+        fscene, fmesh, i, buffer.values, buffer.indices, UFBXW_ATTRIBUTE_MAPPING_POLYGON_VERTEX);
+    ufbxw_mesh_set_attribute_name(fscene, fmesh, UFBXW_MESH_ATTRIBUTE_UV, i, uv_names[i].c_str());
+  }
+}
+
 static void export_tangents(ufbxw_scene *fscene,
                             ufbxw_mesh fmesh,
                             const Mesh &mesh,
-                            const Span<VArraySpan<float2>> uv_maps,
                             const Span<StringRefNull> uv_names,
                             const int loose_corners,
                             const float3x3 *transform)
 {
-  if (uv_maps.is_empty() || mesh.corner_tris().is_empty()) {
+  if (uv_names.is_empty() || mesh.corner_tris().is_empty()) {
     return;
   }
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  Vector<VArraySpan<float2>> uv_maps;
   Vector<Span<float2>> uv_spans;
-  for (const VArraySpan<float2> &uv_map : uv_maps) {
-    uv_spans.append(uv_map);
+  for (const StringRefNull name : uv_names) {
+    uv_maps.append(*attributes.lookup<float2>(name, bke::AttrDomain::Corner));
+    uv_spans.append(uv_maps.last());
   }
   const VArraySpan sharp_faces = *mesh.attributes().lookup_or_default<bool>(
       "sharp_face", bke::AttrDomain::Face, false);
@@ -544,23 +592,26 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
   const Span<float3> positions = mesh->vert_positions();
   Span<int> corners = mesh->corner_verts();
   Span<int> face_offsets = mesh->face_offsets();
-  Vector<int> loose_edges;
-  Vector<int> loose_vertices;
+  Array<int> loose_edges;
+  Array<int> loose_edge_verts;
   Vector<int> expanded_corners;
   Vector<int> expanded_offsets;
   if (params.export_loose_edges) {
+    const IndexMask &loose_mask = mesh->loose_edges();
+    loose_edges.reinitialize(loose_mask.size());
+    loose_mask.to_indices(loose_edges.as_mutable_span());
+    loose_edge_verts.reinitialize(loose_edges.size() * 2);
     const Span<int2> edges = mesh->edges();
-    mesh->loose_edges().foreach_index([&](const int edge) {
-      loose_edges.append(edge);
-      const int2 vertices = edges[edge];
-      loose_vertices.append(vertices.x);
-      loose_vertices.append(vertices.y);
-    });
+    for (const int64_t i : loose_edges.index_range()) {
+      const int2 edge = edges[loose_edges[i]];
+      loose_edge_verts[i * 2 + 0] = edge.x;
+      loose_edge_verts[i * 2 + 1] = edge.y;
+    }
   }
   if (!loose_edges.is_empty()) {
     /* FBX represents loose edges as two-corner polygons appended after the faces. */
     expanded_corners.extend(corners);
-    expanded_corners.extend(loose_vertices);
+    expanded_corners.extend(loose_edge_verts);
     expanded_offsets.extend(face_offsets);
     if (expanded_offsets.is_empty()) {
       expanded_offsets.append(0);
@@ -577,7 +628,7 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
   ufbxw_mesh_set_vertices(fscene, fmesh, vertex_buffer);
 
   export_normals(
-      fscene, fmesh, *mesh, loose_vertices, shape_keys != nullptr, directions_transform);
+      fscene, fmesh, *mesh, loose_edge_verts, shape_keys != nullptr, directions_transform);
 
   ufbxw_int_buffer indices_buf = ufbxw_view_int_array(fscene, corners.data(), corners.size());
   ufbxw_int_buffer offsets_buf = ufbxw_view_int_array(
@@ -590,47 +641,23 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
   /* Attributes */
   Vector<ufbxw_vec4_buffer> color_buffers;
   Vector<StringRefNull> color_names;
-  Vector<UVIndexedBuffer> uv_buffers;
-  Vector<VArraySpan<float2>> uv_maps;
-  Vector<StringRefNull> uv_names;
   const bke::AttributeAccessor attributes = mesh->attributes();
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (iter.name[0] == '.' || iter.domain == bke::AttrDomain::Edge) {
       return;
     }
-    if (iter.domain == bke::AttrDomain::Corner && iter.data_type == bke::AttrType::Float2) {
-      /* UV coordinate. */
-      VArraySpan attr_data = *iter.get<float2>(bke::AttrDomain::Corner);
-      if (attr_data.is_empty() && loose_vertices.is_empty()) {
-        return;
-      }
-      Span<float2> uvs = attr_data;
-      Array<float2> expanded_uvs;
-      if (!loose_vertices.is_empty()) {
-        expanded_uvs.reinitialize(corners.size());
-        expanded_uvs.as_mutable_span().take_front(uvs.size()).copy_from(uvs);
-        expanded_uvs.as_mutable_span().drop_front(uvs.size()).fill(float2(0));
-        uvs = expanded_uvs;
-      }
-      UVIndexedBuffer uv_buf = uv_span_to_buffer(fscene, uvs, corners);
-      uv_buffers.append(uv_buf);
-      if (params.export_tangents) {
-        uv_maps.append(std::move(attr_data));
-      }
-      uv_names.append(iter.name);
-    }
-    else if (ELEM(iter.data_type, bke::AttrType::ColorFloat, bke::AttrType::ColorByte) &&
-             params.vertex_colors != eFBXVertexColorMode::None)
+    if (ELEM(iter.data_type, bke::AttrType::ColorFloat, bke::AttrType::ColorByte) &&
+        params.vertex_colors != eFBXVertexColorMode::None)
     {
       /* Vertex color: always emit them at face corners, since ByVertex is not
        * properly understood by some software. */
       const VArraySpan attr_data = *iter.get<ColorGeometry4f>(bke::AttrDomain::Corner);
-      if (attr_data.is_empty() && loose_vertices.is_empty()) {
+      if (attr_data.is_empty() && loose_edge_verts.is_empty()) {
         return;
       }
       Span<ColorGeometry4f> colors = attr_data;
       Array<ColorGeometry4f> expanded_colors;
-      if (!loose_vertices.is_empty()) {
+      if (!loose_edge_verts.is_empty()) {
         expanded_colors.reinitialize(corners.size());
         expanded_colors.as_mutable_span().take_front(colors.size()).copy_from(colors);
         expanded_colors.as_mutable_span()
@@ -639,8 +666,8 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
         /* Point colors also apply to loose-edge endpoints; corner colors have no source there. */
         if (iter.domain == bke::AttrDomain::Point) {
           const VArraySpan point_colors = *iter.get<ColorGeometry4f>(bke::AttrDomain::Point);
-          for (const int64_t i : loose_vertices.index_range()) {
-            expanded_colors[colors.size() + i] = point_colors[loose_vertices[i]];
+          for (const int64_t i : loose_edge_verts.index_range()) {
+            expanded_colors[colors.size() + i] = point_colors[loose_edge_verts[i]];
           }
         }
         colors = expanded_colors;
@@ -665,18 +692,18 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
     ufbxw_mesh_set_attribute_name(
         fscene, fmesh, UFBXW_MESH_ATTRIBUTE_COLOR, i, color_names[i].c_str());
   }
-  for (int i = 0; i < uv_buffers.size(); i++) {
-    ufbxw_mesh_set_uvs_indexed(fscene,
-                               fmesh,
-                               i,
-                               uv_buffers[i].values,
-                               uv_buffers[i].indices,
-                               UFBXW_ATTRIBUTE_MAPPING_POLYGON_VERTEX);
-    ufbxw_mesh_set_attribute_name(fscene, fmesh, UFBXW_MESH_ATTRIBUTE_UV, i, uv_names[i].c_str());
+
+  /* UV maps, skipping internal ones. */
+  Vector<StringRefNull> uv_names;
+  for (const StringRefNull name : mesh->uv_map_names()) {
+    if (name[0] != '.') {
+      uv_names.append(name);
+    }
   }
+  export_uvs(fscene, fmesh, *mesh, uv_names, corners);
+
   if (params.export_tangents) {
-    export_tangents(
-        fscene, fmesh, *mesh, uv_maps, uv_names, loose_vertices.size(), directions_transform);
+    export_tangents(fscene, fmesh, *mesh, uv_names, loose_edge_verts.size(), directions_transform);
   }
 
   export_material_indices(fscene, fmesh, *mesh, loose_edges.size());
