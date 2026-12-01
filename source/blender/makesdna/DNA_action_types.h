@@ -1138,8 +1138,6 @@ struct bAction {
 /* ************************************************ */
 /* Action/Dope-sheet Editor */
 
-/* Ugly prefixes due to lack of namespaces */
-
 enum class AnimationChannelType : int8_t {
   UNKNOWN = 0,
   DATA,
