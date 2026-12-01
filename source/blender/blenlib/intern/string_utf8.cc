@@ -212,29 +212,9 @@ ptrdiff_t BLI_str_utf8_invalid_byte(const char *str, size_t str_len)
         }
         /* Some special cases, see section 5 of UTF8 decoder stress-test by Markus Kuhn
          * (https://www.cl.cam.ac.uk/~mgk25/ucs/examples/UTF-8-test.txt). */
-        /* From section 5.1 (and 5.2) */
-        if (c == 0xed) {
-          if (*p == 0xa0 && *(p + 1) == 0x80) {
-            goto utf8_error;
-          }
-          if (*p == 0xad && *(p + 1) == 0xbf) {
-            goto utf8_error;
-          }
-          if (*p == 0xae && *(p + 1) == 0x80) {
-            goto utf8_error;
-          }
-          if (*p == 0xaf && *(p + 1) == 0xbf) {
-            goto utf8_error;
-          }
-          if (*p == 0xb0 && *(p + 1) == 0x80) {
-            goto utf8_error;
-          }
-          if (*p == 0xbe && *(p + 1) == 0x80) {
-            goto utf8_error;
-          }
-          if (*p == 0xbf && *(p + 1) == 0xbf) {
-            goto utf8_error;
-          }
+        /* From section 5.1 (and 5.2), UTF16 surrogates `U+D800` to `U+DFFF`. */
+        if (c == 0xed && *p >= 0xa0) {
+          goto utf8_error;
         }
         /* From section 5.3 */
         if (c == 0xef) {

@@ -388,6 +388,10 @@ TEST(string, Utf8InvalidBytesSubstitutePatterns)
   TEST_SIMPLE(ARRAY_ARG({0xf5, 0x80, 0x80, 0x80, 0x0}), 4, "????");
   TEST_SIMPLE(ARRAY_ARG({0xf6, 0x80, 0x80, 0x80, 0x0}), 4, "????");
 
+  /* UTF16 surrogates (between the boundary values tested in section 5.1). */
+  TEST_SIMPLE(ARRAY_ARG({0xed, 0xa0, 0x81, 0x0}), 3, "???");
+  TEST_SIMPLE(ARRAY_ARG({0xed, 0xbf, 0xbe, 0x0}), 3, "???");
+
 #undef ARRAY_ARG
 #undef TEST_SIMPLE
 }
