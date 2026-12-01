@@ -4,4 +4,4 @@ License: SPDX:MIT
 Copyright: "Copyright (c) 2025 Samuli Raivio"
 Upstream version: c686ef7, 2026-11-28
 Local modifications:
-* None
+* Add subdivision and creases (upstream PR #60)
