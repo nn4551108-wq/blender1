@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "BLI_mutex.hh"
+#include "BLI_session_uid.hh"
 #include "BLI_set.hh"
 #include "BLI_sub_frame.hh"
 
@@ -67,6 +68,9 @@ struct PrevCache {
  * Baked data that corresponds to either a Simulation Output or Bake node.
  */
 struct NodeBakeCache {
+  /** Distinguish loaded frames from previous bakes, including rebakes to the same path. */
+  SessionUID cache_uid = BLI_session_uid_generate();
+
   /** All cached frames sorted by frame. */
   Vector<std::unique_ptr<FrameCache>> frames;
 
@@ -75,8 +79,11 @@ struct NodeBakeCache {
   /** Where to load blobs from disk when loading the baked data lazily from disk. */
   std::optional<std::string> blobs_dir;
 
-  /** Used to avoid reading blobs multiple times for different frames. */
-  std::unique_ptr<BlobReadSharing> blob_sharing;
+  /**
+   * Used to avoid reading blobs multiple times for different frames. Shared with loaded frames in
+   * the global memory cache so that they can release unused buffers when evicted.
+   */
+  std::shared_ptr<BlobReadSharing> blob_sharing;
   /** Used to avoid checking if a bake exists many times. */
   bool failed_finding_bake = false;
 

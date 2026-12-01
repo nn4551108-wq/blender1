@@ -226,7 +226,8 @@ void VolumeGridData::count_memory(MemoryCounter &memory) const
     return;
   }
   memory.add_shared(tree_sharing_info_.get(), [&](MemoryCounter &shared_memory) {
-    shared_memory.add(this->size_in_bytes());
+    /* The grid mutex is already locked, so do not call #size_in_bytes here. */
+    shared_memory.add(grid_->baseTree().memUsage());
   });
 }
 

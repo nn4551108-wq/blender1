@@ -15,10 +15,14 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_generic_key_string.hh"
 #include "BLI_listbase.hh"
+#include "BLI_memory_cache_file_load.hh"
+#include "BLI_memory_counter.hh"
 #include "BLI_multi_value_map.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
+#include "BLI_task.hh"
 #include "BLI_utildefines.hh"
 
 #include "DNA_array_utils.hh"
@@ -997,14 +1001,13 @@ static void take_unused_disk_bake_frames(bake::NodeBakeCache &bake_cache,
 
 /** Keep a small window of disk-backed frames around the current evaluation time. */
 static void free_unused_disk_bake_frames(bake::ModifierCache &modifier_cache,
-                                         const SubFrame current_frame,
-                                         const bool use_simulation_cache)
+                                         const SubFrame current_frame)
 {
   Vector<bake::BakeValues> values_to_free;
   {
     std::lock_guard lock{modifier_cache.mutex};
     for (const auto &node_cache : modifier_cache.simulation_cache_by_id.values()) {
-      if (!use_simulation_cache && node_cache->cache_status == bake::CacheStatus::Baked) {
+      if (node_cache->cache_status == bake::CacheStatus::Baked) {
         take_unused_disk_bake_frames(node_cache->bake, current_frame, values_to_free);
       }
     }
@@ -1022,17 +1025,43 @@ static void free_unused_disk_bake_frames(bake::ModifierCache &modifier_cache,
       bake_cache.blob_sharing->free_unused();
     }
   };
-  if (!use_simulation_cache) {
-    for (const auto &node_cache : modifier_cache.simulation_cache_by_id.values()) {
-      free_buffers(node_cache->bake);
-    }
+  for (const auto &node_cache : modifier_cache.simulation_cache_by_id.values()) {
+    free_buffers(node_cache->bake);
   }
   for (const auto &node_cache : modifier_cache.bake_cache_by_id.values()) {
     free_buffers(node_cache->bake);
   }
 }
 
-static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache, bake::FrameCache &frame_cache)
+/** Disk-backed frames share the application's memory budget instead of being kept indefinitely. */
+class CachedBakeValues : public memory_cache::CachedValue {
+ public:
+  std::shared_ptr<bake::BlobReadSharing> blob_sharing;
+  bake::BakeValues values;
+
+  ~CachedBakeValues() override
+  {
+    values.clear();
+    /* Release buffers even if the owning modifier is not being evaluated anymore. */
+    blob_sharing->free_unused();
+  }
+
+  void count_memory(MemoryCounter &memory) const override
+  {
+    memory.add(sizeof(*this));
+    for (const bake::BakeValues::Item &item : values.values_by_id().values()) {
+      memory.add(sizeof(item));
+      if (item.name) {
+        memory.add(item.name->capacity());
+      }
+      item.value.count_memory(memory);
+    }
+  }
+};
+
+static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache,
+                               bake::FrameCache &frame_cache,
+                               const bool use_memory_cache = true)
 {
   if (!frame_cache.values.is_empty()) {
     return;
@@ -1061,14 +1090,37 @@ static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache, bake::FrameCache
   if (!meta_path) {
     return;
   }
-  bake::DiskBlobReader blob_reader{*bake_cache.blobs_dir};
-  fstream meta_file{*meta_path};
-  std::optional<bake::BakeValues> bake_values = bake::deserialize_bake(
-      meta_file, blob_reader, *bake_cache.blob_sharing);
-  if (!bake_values.has_value()) {
-    return;
+  struct ReadError {};
+  auto load = [&]() {
+    auto result = std::make_unique<CachedBakeValues>();
+    result->blob_sharing = bake_cache.blob_sharing;
+    bake::DiskBlobReader blob_reader{*bake_cache.blobs_dir};
+    fstream meta_file{*meta_path};
+    std::optional<bake::BakeValues> values = bake::deserialize_bake(
+        meta_file, blob_reader, *bake_cache.blob_sharing);
+    if (!values) {
+      throw ReadError{};
+    }
+    result->values = std::move(*values);
+    return result;
+  };
+  try {
+    if (use_memory_cache) {
+      const std::string key_string = fmt::format("Geometry Nodes Bake {}",
+                                                 bake_cache.cache_uid.hash());
+      const GenericStringKey key{key_string};
+      /* Cache eviction may free grids in parallel while the modifier cache mutex is locked. */
+      const auto cached_values = threading::isolate_task(
+          [&]() { return memory_cache::get_loaded<CachedBakeValues>(key, {*meta_path}, load); });
+      frame_cache.values = cached_values->values;
+    }
+    else {
+      frame_cache.values = load()->values;
+    }
   }
-  frame_cache.values = std::move(*bake_values);
+  catch (const ReadError &) {
+    /* Do not cache failed reads so they can be retried when the bake becomes available. */
+  }
 }
 
 static bool try_find_baked_data(const NodesModifierBake &bake,
@@ -1116,7 +1168,7 @@ static bool try_find_baked_data(const NodesModifierBake &bake,
     {
       bake_cache.memory_blob_reader->add(blob_file.name, blob_file.data());
     }
-    bake_cache.blob_sharing = std::make_unique<bake::BlobReadSharing>();
+    bake_cache.blob_sharing = std::make_shared<bake::BlobReadSharing>();
     return true;
   }
 
@@ -1136,7 +1188,7 @@ static bool try_find_baked_data(const NodesModifierBake &bake,
     bake_cache.frames.append(std::move(frame_cache));
   }
   bake_cache.blobs_dir = bake_path->blobs_dir;
-  bake_cache.blob_sharing = std::make_unique<bake::BlobReadSharing>();
+  bake_cache.blob_sharing = std::make_shared<bake::BlobReadSharing>();
   return true;
 }
 
@@ -1459,7 +1511,7 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
                    nodes::SimulationZoneBehavior &zone_behavior) const
   {
     bake::FrameCache &frame_cache = *node_cache.bake.frames[frame_index];
-    ensure_bake_loaded(node_cache.bake, frame_cache);
+    ensure_bake_loaded(node_cache.bake, frame_cache, use_frame_cache_);
     auto &read_single_info = zone_behavior.output.emplace<sim_output::ReadSingle>();
     read_single_info.values = frame_cache.values;
   }
@@ -1471,8 +1523,8 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
   {
     bake::FrameCache &prev_frame_cache = *node_cache.bake.frames[prev_frame_index];
     bake::FrameCache &next_frame_cache = *node_cache.bake.frames[next_frame_index];
-    ensure_bake_loaded(node_cache.bake, prev_frame_cache);
-    ensure_bake_loaded(node_cache.bake, next_frame_cache);
+    ensure_bake_loaded(node_cache.bake, prev_frame_cache, use_frame_cache_);
+    ensure_bake_loaded(node_cache.bake, next_frame_cache, use_frame_cache_);
     auto &read_interpolated_info = zone_behavior.output.emplace<sim_output::ReadInterpolated>();
     read_interpolated_info.mix_factor = (float(current_frame_) - float(prev_frame_cache.frame)) /
                                         (float(next_frame_cache.frame) -
@@ -1899,10 +1951,7 @@ static void modifyGeometry(ModifierData *md,
       tree, properties_ptr, modifier_compute_context, call_data, std::move(geometry_set));
 
   if (nmd->runtime->cache) {
-    /* The simulation cache setting does not affect Bake nodes. */
-    free_unused_disk_bake_frames(*nmd->runtime->cache,
-                                 SubFrame{DEG_get_ctime(ctx->depsgraph)},
-                                 ctx->object->flag & OB_FLAG_USE_SIMULATION_CACHE);
+    free_unused_disk_bake_frames(*nmd->runtime->cache, SubFrame{DEG_get_ctime(ctx->depsgraph)});
   }
 
   if (logging_enabled(ctx)) {
