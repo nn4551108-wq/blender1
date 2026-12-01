@@ -587,11 +587,6 @@ void ChannelSettingState::merge(const ChannelSettingState &other)
   }
 }
 
-ChannelSettings::ChannelSettings()
-{
-  states_.reinitialize(int(ChannelSettingKey::_MAX));
-}
-
 void ChannelSettings::merge(const ChannelSettings &other)
 {
   for (const int key : IndexRange(int(ChannelSettingKey::_MAX))) {

@@ -296,11 +296,11 @@ struct ChannelSettingState {
 };
 
 class ChannelSettings {
-  /* Array the length of `ChannelSettingKey::_MAX`. */
-  Array<ChannelSettingState> states_;
+  ChannelSettingState states_[size_t(ChannelSettingKey::_MAX)];
 
  public:
-  ChannelSettings();
+  ChannelSettings() = default;
+
   void merge(const ChannelSettings &other);
   ChannelSettingState get_state(ChannelSettingKey key) const;
   void set_state(ChannelSettingKey key, bool value);
