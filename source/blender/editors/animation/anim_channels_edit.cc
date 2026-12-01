@@ -2557,7 +2557,7 @@ static wmOperatorStatus animchannels_group_exec(bContext *C, wmOperator *op)
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
@@ -3740,7 +3740,7 @@ static wmOperatorStatus animchannels_selectall_exec(bContext *C, wmOperator *op)
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
@@ -3982,7 +3982,7 @@ static wmOperatorStatus animchannels_box_select_exec(bContext *C, wmOperator *op
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
@@ -5178,7 +5178,7 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
@@ -5320,7 +5320,7 @@ static wmOperatorStatus graphkeys_channel_view_pick_invoke(bContext *C,
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
@@ -6151,7 +6151,7 @@ namespace ed::animfilter {
 void setting_button_pushed(bContext *C, void *setting_key, void * /*arg2*/)
 {
   using namespace ed::animfilter;
-  ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+  ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
   if (!arena.has_value()) {
     return;
   }

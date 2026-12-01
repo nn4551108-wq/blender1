@@ -911,7 +911,7 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
       return CTX_RESULT_OK;
     }
 
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
 
     if (set_active_only) {
       /* The active Action is defined as the Action related to the active animation channel. */
@@ -1099,7 +1099,7 @@ static eContextResult screen_ctx_active_editable_fcurve(const bContext *C,
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
 
-    ChannelArenaHandle arena = get_summary_tree_for_context(*C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     AnimationChannel *active_chan = arena->active_channel();
     if (!active_chan || !active_chan->source_is_type(RNA_FCurve)) {
       return CTX_RESULT_NO_DATA;

@@ -1248,7 +1248,7 @@ void channel_state_trim(ChannelUIStateMap &channel_states);
 /**
  * Container for either a reference or an owned copy a ChannelArena.
  */
-class ChannelArenaHandle {
+class ChannelArenaMaybeOwner {
   /* Allow std::monostate so that this type can be default-initialised. All instances returned by
    * #get_summary_tree_for_context() are expected to have a non-monostate value. */
   using variant = std::variant<std::monostate, std::reference_wrapper<ChannelArena>, ChannelArena>;
@@ -1256,7 +1256,7 @@ class ChannelArenaHandle {
 
   /** Constructor that ensures in-place construction of an owned ChannelArena. */
   template<typename T, typename... Args>
-  explicit ChannelArenaHandle(std::in_place_type_t<T> /*in_place*/, Args &&...args)
+  explicit ChannelArenaMaybeOwner(std::in_place_type_t<T> /*in_place*/, Args &&...args)
       : storage_(std::in_place_type<T>, std::forward<Args>(args)...)
   {
   }
@@ -1265,14 +1265,14 @@ class ChannelArenaHandle {
 
  public:
   /**
-   * Wrap a ChannelArena that is cached somewhere, i.e. not owned by this ChannelArenaHAndle.
+   * Wrap a ChannelArena that is cached somewhere, i.e. not owned by this ChannelArenaMaybeOwner.
    */
-  static ChannelArenaHandle from_cached(ChannelArena &arena);
+  static ChannelArenaMaybeOwner from_cached(ChannelArena &arena);
   /**
-   * Wrap a ChannelArena that is owned by this ChannelArenaHandle, and thus will be destructed
-   * along with this ChannelArenaHandle.
+   * Wrap a ChannelArena that is owned by this ChannelArenaMaybeOwner, and thus will be destructed
+   * along with this ChannelArenaMaybeOwner.
    */
-  static ChannelArenaHandle from_temporary(ChannelArena &&arena);
+  static ChannelArenaMaybeOwner from_temporary(ChannelArena &&arena);
 
   ChannelArena *operator->();
   ChannelArena &operator*();
@@ -1281,7 +1281,7 @@ class ChannelArenaHandle {
 
   /**
    * Return true when this is a borrowed reference, i.e. when the ChannelArena is not owned by this
-   * ChannelArenaHandle.
+   * ChannelArenaMaybeOwner.
    */
   bool is_borrowed() const;
 };
@@ -1290,10 +1290,10 @@ class ChannelArenaHandle {
  * Get the animation channels as hierarchy with summary channels (i.e. not only data channels).
  *
  * Depending on the current space of the context, this may return a borrowed reference to the
- * cached-on-the-space channels, or a copy that's owned by the caller. The ChannelArenaHandle type
- * transparently handles those.
+ * cached-on-the-space channels, or a copy that's owned by the caller. The ChannelArenaMaybeOwner
+ * type transparently handles those.
  */
-ChannelArenaHandle get_summary_tree_for_context(const bContext &C);
+ChannelArenaMaybeOwner get_summary_tree_for_context(const bContext &C);
 
 /**
  * Syncs flags responsible for channel display from one dopesheet to the other.

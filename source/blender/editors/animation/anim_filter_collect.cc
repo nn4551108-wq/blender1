@@ -981,9 +981,9 @@ bool do_sync_channel_selection_to_secondary(const CollectionFilters &filters)
   return !filters.only_selected;
 }
 
-/* -------- ChannelArenaHandle ---------- */
+/* -------- ChannelArenaMaybeOwner ---------- */
 
-ChannelArena *ChannelArenaHandle::get_ptr(variant &variant)
+ChannelArena *ChannelArenaMaybeOwner::get_ptr(variant &variant)
 {
   return std::visit(
       [](auto &x) -> ChannelArena * {
@@ -1000,51 +1000,51 @@ ChannelArena *ChannelArenaHandle::get_ptr(variant &variant)
       variant);
 }
 
-ChannelArenaHandle ChannelArenaHandle::from_cached(ChannelArena &arena)
+ChannelArenaMaybeOwner ChannelArenaMaybeOwner::from_cached(ChannelArena &arena)
 {
-  return ChannelArenaHandle{std::in_place_type<std::reference_wrapper<ChannelArena>>, arena};
+  return ChannelArenaMaybeOwner{std::in_place_type<std::reference_wrapper<ChannelArena>>, arena};
 }
 
-ChannelArenaHandle ChannelArenaHandle::from_temporary(ChannelArena &&arena)
+ChannelArenaMaybeOwner ChannelArenaMaybeOwner::from_temporary(ChannelArena &&arena)
 {
-  return ChannelArenaHandle{std::in_place_type<ChannelArena>, std::move(arena)};
+  return ChannelArenaMaybeOwner{std::in_place_type<ChannelArena>, std::move(arena)};
 }
 
-ChannelArena *ChannelArenaHandle::operator->()
+ChannelArena *ChannelArenaMaybeOwner::operator->()
 {
   return get_ptr(storage_);
 }
-ChannelArena &ChannelArenaHandle::operator*()
+ChannelArena &ChannelArenaMaybeOwner::operator*()
 {
-  return *ChannelArenaHandle::get_ptr(storage_);
+  return *ChannelArenaMaybeOwner::get_ptr(storage_);
 }
-bool ChannelArenaHandle::has_value() const
+bool ChannelArenaMaybeOwner::has_value() const
 {
   return !std::holds_alternative<std::monostate>(storage_);
 }
-bool ChannelArenaHandle::is_borrowed() const
+bool ChannelArenaMaybeOwner::is_borrowed() const
 {
   return std::holds_alternative<std::reference_wrapper<ChannelArena>>(storage_);
 }
 
-ChannelArenaHandle get_summary_tree_for_context(const bContext &C)
+ChannelArenaMaybeOwner get_summary_tree_for_context(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(&C);
   if (!area) {
     // TODO: maybe this should just return the default/global view of the animation data
     BLI_assert_unreachable();
-    return ChannelArenaHandle::from_temporary(ChannelArena{});
+    return ChannelArenaMaybeOwner::from_temporary(ChannelArena{});
   }
 
   switch (area->spacetype) {
     case SPACE_ACTION:
-      return ChannelArenaHandle::from_cached(action::get_summary_tree(C));
+      return ChannelArenaMaybeOwner::from_cached(action::get_summary_tree(C));
     case SPACE_GRAPH:
-      return ChannelArenaHandle::from_cached(graph::get_summary_tree(C));
+      return ChannelArenaMaybeOwner::from_cached(graph::get_summary_tree(C));
     case SPACE_NLA:
       // TODO: figure out how to deal with operators asking for animation data in the NLA.
       BLI_assert_unreachable();
-      return ChannelArenaHandle::from_temporary(ChannelArena{});
+      return ChannelArenaMaybeOwner::from_temporary(ChannelArena{});
     case SPACE_EMPTY:
     case SPACE_VIEW3D:
     case SPACE_OUTLINER:
@@ -1065,11 +1065,11 @@ ChannelArenaHandle get_summary_tree_for_context(const bContext &C)
     case SPACE_PROJECT:
       // TODO: return the default/global view of the animation data.
       BLI_assert_unreachable();
-      return ChannelArenaHandle::from_temporary(ChannelArena{});
+      return ChannelArenaMaybeOwner::from_temporary(ChannelArena{});
   }
 
   BLI_assert_unreachable();
-  return ChannelArenaHandle::from_temporary(ChannelArena{});
+  return ChannelArenaMaybeOwner::from_temporary(ChannelArena{});
 }
 
 }  // namespace blender::ed::animfilter

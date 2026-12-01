@@ -406,7 +406,8 @@ void ANIM_sync_data_to_animchannels(const bContext *C)
      * - The ActionGroup syncing is mostly a workaround for the lack of actual bone groups.
      */
 
-    ed::animfilter::ChannelArenaHandle channels = ed::animfilter::get_summary_tree_for_context(*C);
+    ed::animfilter::ChannelArenaMaybeOwner channels = ed::animfilter::get_summary_tree_for_context(
+        *C);
     if (!channels->root()) {
       return;
     }
