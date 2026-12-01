@@ -205,6 +205,9 @@ bool SocketValueVariantTypeInfo::try_convert_fn(const CPPType &dst_type,
               BLI_assert(dst_elem != nullptr);
               dst_base_type.move_construct(dst_elem, dst_values[i]);
             }
+            if (array_data->sharing_info) {
+              array_data->sharing_info->tag_ensured_mutable();
+            }
           }
           else {
             Span src_span(static_cast<const SocketValueVariant *>(array_data->data), size);
