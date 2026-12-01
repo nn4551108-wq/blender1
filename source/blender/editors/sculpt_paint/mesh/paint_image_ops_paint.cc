@@ -26,6 +26,7 @@
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_undo_system.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "ED_image.hh"
 #include "ED_paint.hh"
@@ -111,7 +112,7 @@ struct ImagePaintStroke final : public PaintStroke {
 
  private:
   void *stroke_handle_ = nullptr;
-  wmPaintCursor *cursor_ = nullptr;
+  wmCursorOverlay *cursor_ = nullptr;
 
  public:
   ImagePaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -262,11 +263,11 @@ bool ImagePaintStroke::test_start(wmOperator *op, const float2 mouse)
   if ((brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) &&
       (brush->flag & BRUSH_USE_GRADIENT))
   {
-    this->cursor_ = WM_paint_cursor_activate(SPACE_TYPE_ANY,
-                                             RGN_TYPE_ANY,
-                                             ED_image_tools_paint_poll,
-                                             gradient_draw_line,
-                                             &this->gradient_data);
+    this->cursor_ = WM_cursor_overlay_activate(SPACE_TYPE_ANY,
+                                               RGN_TYPE_ANY,
+                                               ED_image_tools_paint_poll,
+                                               gradient_draw_line,
+                                               &this->gradient_data);
   }
 
   settings->imapaint.flag |= IMAGEPAINT_DRAWING;
@@ -285,7 +286,7 @@ struct TexturePaintStroke final : public PaintStroke {
 
  private:
   void *stroke_handle_ = nullptr;
-  wmPaintCursor *cursor_ = nullptr;
+  wmCursorOverlay *cursor_ = nullptr;
 
  public:
   TexturePaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -444,11 +445,11 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
   if ((brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) &&
       (brush->flag & BRUSH_USE_GRADIENT))
   {
-    cursor_ = WM_paint_cursor_activate(SPACE_TYPE_ANY,
-                                       RGN_TYPE_ANY,
-                                       ED_image_tools_paint_poll,
-                                       gradient_draw_line,
-                                       &this->gradient_data);
+    cursor_ = WM_cursor_overlay_activate(SPACE_TYPE_ANY,
+                                         RGN_TYPE_ANY,
+                                         ED_image_tools_paint_poll,
+                                         gradient_draw_line,
+                                         &this->gradient_data);
   }
 
   settings->imapaint.flag |= IMAGEPAINT_DRAWING;
@@ -463,6 +464,7 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
 
 struct TexturePaintData : public PaintModeData {
   std::unique_ptr<ImageData> image_data;
+  std::unique_ptr<ImageData> mask_data;
 };
 
 struct ExperimentalTexturePaintStroke final : public PaintStroke {
@@ -493,6 +495,13 @@ struct ExperimentalTexturePaintStroke final : public PaintStroke {
       StrokeToggleSettings toggle_settings;
 
       toggle_settings.invert = stroke_mode == BrushStrokeMode::Invert || pen_flip;
+
+      if (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK) {
+        toggle_settings.invert = toggle_settings.invert ^
+                                 ((tool_settings->imapaint.flag &
+                                   IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) != 0);
+      }
+
       ss.cache->toggle_settings = toggle_settings;
 
       /* TODO: Further toggle support */
@@ -533,10 +542,29 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
 
   std::unique_ptr<TexturePaintData> texture_paint_data = std::make_unique<TexturePaintData>();
   texture_paint_data->image_data = ImageData::init_active_image(*this->object, *settings_);
-  if (!texture_paint_data->image_data) {
+  texture_paint_data->mask_data = ImageData::init_mask_image(*settings_);
+  if (!texture_paint_data->image_data ||
+      (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK &&
+       !texture_paint_data->mask_data))
+  {
     BLI_assert(0);
     return false;
   }
+
+  const Image *canvas_image = texture_paint_data->image_data->image;
+  const Image *mask_image = texture_paint_data->mask_data ? texture_paint_data->mask_data->image :
+                                                            nullptr;
+  if (this->brush && this->brush->image_brush_type != IMAGE_PAINT_BRUSH_TYPE_MASK &&
+      (settings_->flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) != 0 && mask_image &&
+      canvas_image->source == IMA_SRC_TILED &&
+      canvas_image->tiles.count() > mask_image->tiles.count())
+  {
+    BKE_report(op->reports,
+               RPT_WARNING,
+               "Canvas image has more tiles than the stencil mask image. Canvas tiles without a "
+               "corresponding mask tile will ignore the stencil mask.");
+  }
+
   mode_data_ = std::move(texture_paint_data);
 
   if (brush_type_is_paint(this->brush->sculpt_brush_type)) {
@@ -607,8 +635,6 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   }
 
   /* TODO: Brush delta */
-
-  cache.special_rotation = paint_runtime.brush_rotation;
 }
 
 static void do_brush_action(const Depsgraph &depsgraph,
@@ -624,8 +650,15 @@ static void do_brush_action(const Depsgraph &depsgraph,
   SculptSession &ss = *ob.runtime->sculpt_session;
   IndexMaskMemory memory;
 
-  bke::pbvh::build_pixels(
-      depsgraph, ob, *mode_data->image_data->image, mode_data->image_data->image_user_get());
+  const bool is_mask_brush = brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK;
+  const bool use_stencil_mask = (image_paint_settings.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) !=
+                                0;
+  Image *image = is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image;
+  ImageUser image_user = is_mask_brush ? mode_data->mask_data->image_user_get() :
+                                         mode_data->image_data->image_user_get();
+  ImageData *mask_data = !is_mask_brush && use_stencil_mask ? mode_data->mask_data.get() : nullptr;
+
+  bke::pbvh::build_pixels(depsgraph, ob, *image, image_user);
 
   const IndexMask node_mask = gather_brush_nodes(ob, brush, memory, node_fully_masked_or_hidden);
 
@@ -651,9 +684,28 @@ static void do_brush_action(const Depsgraph &depsgraph,
   /* Main brush action */
   switch (brush.image_brush_type) {
     case IMAGE_PAINT_BRUSH_TYPE_DRAW:
-      do_3d_image_paint_brush(
-          depsgraph, image_paint_settings.paint, brush, ob, *mode_data->image_data, node_mask);
+      do_3d_image_paint_brush(depsgraph,
+                              image_paint_settings,
+                              brush,
+                              ob,
+                              *mode_data->image_data,
+                              mask_data,
+                              node_mask);
       break;
+    case IMAGE_PAINT_BRUSH_TYPE_MASK:
+      do_3d_image_mask_brush(
+          depsgraph, image_paint_settings, brush, ob, *mode_data->mask_data, node_mask);
+      break;
+    case IMAGE_PAINT_BRUSH_TYPE_SMEAR: {
+      do_3d_image_smear_brush(depsgraph,
+                              image_paint_settings,
+                              brush,
+                              ob,
+                              *mode_data->image_data,
+                              mask_data,
+                              node_mask);
+      break;
+    }
     default:
       /* TODO: Implement the rest of them... */
       BLI_assert(0);
@@ -689,10 +741,11 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   do_symmetrical_brush_actions_with_tiling_and_feathering(
       *this->depsgraph, *this->scene, *this->paint, object, do_brush_action, &mode_data);
   cache.first_time = false;
+  copy_v3_v3(ss.cache->last_location, ss.cache->location);
 
   if (this->vc.rv3d) {
     /* Mark for faster 3D viewport redraws. */
-    this->vc.rv3d->rflag |= RV3D_PAINTING;
+    this->vc.rv3d->runtime->tags |= bke::RV3D_TAG_PAINTING;
   }
   ED_region_tag_redraw(this->vc.region);
 }
@@ -713,7 +766,7 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
   }
 
   if (this->vc.rv3d) {
-    this->vc.rv3d->rflag &= ~RV3D_PAINTING;
+    this->vc.rv3d->runtime->tags &= ~bke::RV3D_TAG_PAINTING;
   }
 
   MEM_delete(ss.cache);
@@ -725,7 +778,9 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
 
   if (stroke_started) {
     TexturePaintData *mode_data = static_cast<TexturePaintData *>(mode_data_.get());
-    Image *image = mode_data->image_data->image;
+    const bool is_mask_brush = this->brush &&
+                               this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK;
+    Image *image = is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image;
 
     WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, &ob);
     WM_event_add_notifier(this->evil_C, NC_IMAGE | NA_PAINTING, image);

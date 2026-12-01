@@ -387,16 +387,6 @@ static void scene_copy_data(Main *bmain,
   scene_dst->runtime = MEM_new<SceneRuntime>(__func__);
 }
 
-static void scene_free_markers(Scene *scene, bool do_id_user)
-{
-  for (TimeMarker &marker : scene->markers.items_mutable()) {
-    if (marker.prop != nullptr) {
-      IDP_FreeProperty_ex(marker.prop, do_id_user);
-    }
-    MEM_delete(&marker);
-  }
-}
-
 static void scene_free_data(ID *id)
 {
   Scene *scene = id_cast<Scene *>(id);
@@ -418,7 +408,7 @@ static void scene_free_data(ID *id)
     BKE_rigidbody_free_world(scene);
   }
 
-  scene_free_markers(scene, do_id_user);
+  BKE_free_time_markers(scene->markers, do_id_user);
   scene->transform_spaces.free_no_destruct();
   scene->r.views.free_no_destruct();
 
@@ -720,7 +710,7 @@ static void scene_foreach_toolsettings(LibraryForeachIDData *data,
         do_undo_restore,
         scene_foreach_paint(data, paint, do_undo_restore, reader, paint_old));
 
-    /* WARNING: Handling this object pointer is fairly intricated, to support both 'regular'
+    /* WARNING: Handling this object pointer is fairly intricate, to support both 'regular'
      * foreach_id processing (in which case both sets of data, current and old, are the same), and
      * the restore-after-undo cases. It does not have a helper, because so far it is the only case
      * of having to deal with non-'paint' data in a sub-toolsett struct. */
@@ -1009,11 +999,7 @@ static bool strip_foreach_path_callback(Strip *strip, void *user_data)
     BPathForeachPathData *bpath_data = static_cast<BPathForeachPathData *>(user_data);
 
     if (ELEM(strip->type, STRIP_TYPE_MOVIE, STRIP_TYPE_SOUND) && se) {
-      BKE_bpath_foreach_path_dirfile_fixed_process(bpath_data,
-                                                   strip->data->dirpath,
-                                                   sizeof(strip->data->dirpath),
-                                                   se->filename,
-                                                   sizeof(se->filename));
+      BKE_bpath_foreach_path_dirfile_fixed_process(bpath_data, strip->data->dirpath, se->filename);
     }
     else if ((strip->type == STRIP_TYPE_IMAGE) && se) {
       /* NOTE: An option not to loop over all strips could be useful? */
@@ -1026,17 +1012,13 @@ static bool strip_foreach_path_callback(Strip *strip, void *user_data)
       }
 
       for (i = 0; i < len; i++, se++) {
-        BKE_bpath_foreach_path_dirfile_fixed_process(bpath_data,
-                                                     strip->data->dirpath,
-                                                     sizeof(strip->data->dirpath),
-                                                     se->filename,
-                                                     sizeof(se->filename));
+        BKE_bpath_foreach_path_dirfile_fixed_process(
+            bpath_data, strip->data->dirpath, se->filename);
       }
     }
     else {
       /* simple case */
-      BKE_bpath_foreach_path_fixed_process(
-          bpath_data, strip->data->dirpath, sizeof(strip->data->dirpath));
+      BKE_bpath_foreach_path_fixed_process(bpath_data, strip->data->dirpath);
     }
   }
   return true;
@@ -1093,7 +1075,8 @@ static void scene_blend_write_compositor_forward_compat(Scene &scene,
 
   temp_nodetree_copy->id.flag |= ID_FLAG_EMBEDDED_DATA;
   temp_nodetree_copy->owner_id = &scene.id;
-  temp_nodetree_copy->id.lib = scene.id.lib;
+  bke::id::id_lib_set(temp_nodetree_copy->id, scene.id.lib);
+  BKE_libblock_owner_bmain_set(temp_nodetree_copy->id, scene.id.owner_bmain_for_write(), false);
   /* Set deprecated chunksize for forward compatibility. */
   temp_nodetree_copy->chunksize = 256;
 
@@ -2707,7 +2690,7 @@ static bool check_rendered_viewport_visible(Main *bmain)
     Scene *scene = window.scene;
     RenderEngineType *type = RE_engines_find(scene->r.engine);
 
-    if (type->draw_engine || !type->render) {
+    if ((type->flag & RE_INTERNAL) || !type->render) {
       continue;
     }
 
@@ -2746,7 +2729,7 @@ static void prepare_mesh_for_viewport_render(Main *bmain,
     {
       if (check_rendered_viewport_visible(bmain)) {
         Mesh *mesh = id_cast<Mesh *>(obedit->data);
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
         BMeshToMeshParams params{};
         params.calc_object_remap = true;
         params.update_shapekey_indices = true;
@@ -2761,15 +2744,20 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 {
   Scene *scene = DEG_get_evaluated_scene(depsgraph);
   const int recalc = scene->id.recalc;
+  const bool volume_update_needed = (recalc & ID_RECALC_AUDIO_VOLUME) != 0 ||
+                                    scene->runtime->audio.volume_update_needed;
   BKE_sound_ensure_scene(scene);
+  BKE_sound_discard_outdated_audio_animation(bmain, depsgraph);
   if (recalc & ID_RECALC_FRAME_CHANGE) {
     BKE_sound_seek_scene(bmain, scene);
   }
   if (recalc & ID_RECALC_AUDIO_FPS) {
     BKE_sound_update_fps(bmain, scene);
   }
-  if (recalc & ID_RECALC_AUDIO_VOLUME) {
-    BKE_sound_set_scene_volume(scene, scene->audio.volume);
+  if (volume_update_needed) {
+    BKE_sound_set_scene_volume_at_frame(
+        scene, BKE_sound_scene_audio_frame(depsgraph, scene), scene->audio.volume);
+    scene->runtime->audio.volume_update_needed = false;
   }
   if (recalc & ID_RECALC_AUDIO_MUTE) {
     const bool is_mute = (DEG_get_mode(depsgraph) == DAG_EVAL_VIEWPORT) &&
@@ -2785,9 +2773,7 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 void BKE_scene_update_tag_audio_volume(Depsgraph * /*depsgraph*/, Scene *scene)
 {
   BLI_assert(DEG_is_evaluated(scene));
-  /* The volume is actually updated in BKE_scene_update_sound(), from either
-   * scene_graph_update_tagged() or from BKE_scene_graph_update_for_newframe(). */
-  scene->id.recalc |= ID_RECALC_AUDIO_VOLUME;
+  scene->runtime->audio.volume_update_needed = true;
 }
 
 /* TODO(sergey): This actually should become view_layer_graph or so.
@@ -3373,7 +3359,7 @@ void BKE_scene_multiview_filepath_get(const SceneRenderView *srv,
                                       char *r_filepath)
 {
   BLI_strncpy(r_filepath, filepath, FILE_MAX);
-  BLI_path_suffix(r_filepath, FILE_MAX, srv->suffix, "");
+  BLI_path_suffix(MutableCStr(r_filepath, FILE_MAX), srv->suffix, "");
 }
 
 void BKE_scene_multiview_view_filepath_get(const RenderData *rd,
@@ -3394,7 +3380,7 @@ void BKE_scene_multiview_view_filepath_get(const RenderData *rd,
   }
 
   BLI_strncpy(r_filepath, filepath, FILE_MAX);
-  BLI_path_suffix(r_filepath, FILE_MAX, suffix, "");
+  BLI_path_suffix(MutableCStr(r_filepath, FILE_MAX), suffix, "");
 }
 
 const char *BKE_scene_multiview_view_suffix_get(const RenderData *rd, const char *viewname)

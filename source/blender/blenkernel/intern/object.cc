@@ -48,7 +48,6 @@
 #include "DNA_view3d_types.h"
 
 #include "BLI_bounds.hh"
-#include "BLI_kdtree.hh"
 #include "BLI_linklist.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
@@ -515,7 +514,7 @@ static void object_foreach_path_pointcache(ListBaseT<PointCache> *ptcache_list,
 {
   for (PointCache *cache = ptcache_list->first(); cache != nullptr; cache = cache->next) {
     if (cache->flag & PTCACHE_DISK_CACHE) {
-      BKE_bpath_foreach_path_fixed_process(bpath_data, cache->path, sizeof(cache->path));
+      BKE_bpath_foreach_path_fixed_process(bpath_data, cache->path);
     }
   }
 }
@@ -543,7 +542,7 @@ static void object_foreach_path_particles(Object *ob, BPathForeachPathData *bpat
     for (PointCache &cache : psys.ptcaches) {
       /* When the 'External' checkbox is checked, the regular pointcache path is used. */
       if (cache.flag & PTCACHE_EXTERNAL) {
-        BKE_bpath_foreach_path_fixed_process(bpath_data, cache.path, sizeof(cache.path));
+        BKE_bpath_foreach_path_fixed_process(bpath_data, cache.path);
       }
       else {
         all_caches_external = false;
@@ -572,7 +571,7 @@ static void object_foreach_path_particles(Object *ob, BPathForeachPathData *bpat
      * And because it's always in the same directory, it makes sense to convert the path to a
      * blendfile-relative path. */
     BLI_path_rel(ptcache_path, blendfile_path);
-    BKE_bpath_foreach_path_fixed_process(bpath_data, ptcache_path, sizeof(ptcache_path));
+    BKE_bpath_foreach_path_fixed_process(bpath_data, ptcache_path);
   }
 }
 
@@ -586,16 +585,14 @@ static void object_foreach_path(ID *id, BPathForeachPathData *bpath_data)
       case eModifierType_Fluidsim: {
         FluidsimModifierData *fluidmd = reinterpret_cast<FluidsimModifierData *>(&md);
         if (fluidmd->fss) {
-          BKE_bpath_foreach_path_fixed_process(
-              bpath_data, fluidmd->fss->surfdataPath, sizeof(fluidmd->fss->surfdataPath));
+          BKE_bpath_foreach_path_fixed_process(bpath_data, fluidmd->fss->surfdataPath);
         }
         break;
       }
       case eModifierType_Fluid: {
         FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
         if (fmd->type & MOD_FLUID_TYPE_DOMAIN && fmd->domain) {
-          BKE_bpath_foreach_path_fixed_process(
-              bpath_data, fmd->domain->cache_directory, sizeof(fmd->domain->cache_directory));
+          BKE_bpath_foreach_path_fixed_process(bpath_data, fmd->domain->cache_directory);
         }
         break;
       }
@@ -606,12 +603,12 @@ static void object_foreach_path(ID *id, BPathForeachPathData *bpath_data)
       }
       case eModifierType_Ocean: {
         OceanModifierData *omd = reinterpret_cast<OceanModifierData *>(&md);
-        BKE_bpath_foreach_path_fixed_process(bpath_data, omd->cachepath, sizeof(omd->cachepath));
+        BKE_bpath_foreach_path_fixed_process(bpath_data, omd->cachepath);
         break;
       }
       case eModifierType_MeshCache: {
         MeshCacheModifierData *mcmd = reinterpret_cast<MeshCacheModifierData *>(&md);
-        BKE_bpath_foreach_path_fixed_process(bpath_data, mcmd->filepath, sizeof(mcmd->filepath));
+        BKE_bpath_foreach_path_fixed_process(bpath_data, mcmd->filepath);
         break;
       }
       case eModifierType_Nodes: {
@@ -1963,7 +1960,7 @@ char *BKE_object_data_editmode_flush_ptr_get(ID *id)
   const short type = id->id_type();
   switch (type) {
     case ID_ME: {
-      if (BMEditMesh *em = (id_cast<Mesh *>(id))->runtime->edit_mesh.get()) {
+      if (EditMesh *em = (id_cast<Mesh *>(id))->runtime->edit_mesh.get()) {
         return &em->needs_flush_to_id;
       }
       break;
@@ -3277,16 +3274,16 @@ static void give_parvert(const Object *par, int nr, float vec[3], const bool use
   zero_v3(vec);
 
   if (par->type == OB_MESH) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(par);
-    const Mesh *mesh_eval = (bm) ? BKE_object_get_editmesh_eval_final(par) :
-                                   BKE_object_get_evaluated_mesh(par);
+    const Mesh *mesh_eval = BKE_editmesh_bmesh_get(DEG_get_original(par)) ?
+                                BKE_object_get_editmesh_eval_final(par) :
+                                BKE_object_get_evaluated_mesh(par);
 
     if (mesh_eval) {
       const Span<float3> positions = mesh_eval->vert_positions();
       int count = 0;
       int numVerts = mesh_eval->verts_num;
 
-      if (bm && mesh_eval->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
+      if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh_eval)) {
         numVerts = bm->totvert;
         if (bm->elem_table_dirty & BM_VERT) {
 #ifdef VPARENT_THREADING_HACK
@@ -3300,10 +3297,10 @@ static void give_parvert(const Object *par, int nr, float vec[3], const bool use
 #endif
         }
         if (nr < numVerts) {
-          if (mesh_eval && mesh_eval->runtime->edit_data &&
-              !mesh_eval->runtime->edit_data->vert_positions.is_empty())
+          if (mesh_eval && mesh_eval->runtime->bmesh_wrapper_data &&
+              !mesh_eval->runtime->bmesh_wrapper_data->vert_positions.is_empty())
           {
-            add_v3_v3(vec, mesh_eval->runtime->edit_data->vert_positions[nr]);
+            add_v3_v3(vec, mesh_eval->runtime->bmesh_wrapper_data->vert_positions[nr]);
           }
           else {
             const BMVert *v = BM_vert_at_index(const_cast<BMesh *>(bm), nr);
@@ -4826,6 +4823,7 @@ bool BKE_object_shapekey_remove(Main *bmain, Object *ob, KeyBlock *kb)
   }
 
   BKE_animdata_drivers_remove_for_rna_struct(key->id, *RNA_ShapeKey, kb);
+  DEG_relations_tag_update(bmain);
 
   kb_index = BLI_findindex(&key->block, kb);
   BLI_assert(kb_index != -1);
@@ -5374,10 +5372,10 @@ void BKE_object_groups_clear(Main *bmain, Scene *scene, Object *ob)
 /** \name Object KD-Tree
  * \{ */
 
-KDTree<float3> *BKE_object_as_kdtree(Object *ob, int *r_tot)
+Vector<float3> BKE_object_positions_for_kdtree(Object *ob, Vector<int> &r_orig_indices)
 {
-  KDTree<float3> *tree = nullptr;
-  uint tot = 0;
+  Vector<float3> tree_positions;
+  r_orig_indices.clear();
 
   switch (ob->type) {
     case OB_MESH: {
@@ -5394,47 +5392,28 @@ KDTree<float3> *BKE_object_as_kdtree(Object *ob, int *r_tot)
       {
         const Span<float3> positions = mesh->vert_positions();
 
-        /* Tree over-allocates in case where some verts have #ORIGINDEX_NONE. */
-        tot = 0;
-        tree = kdtree_new<float3>(positions.size());
-
         /* We don't how many verts from the DM we can use. */
         for (i = 0; i < positions.size(); i++) {
           if (index[i] != ORIGINDEX_NONE) {
-            float co[3];
-            mul_v3_m4v3(co, ob->object_to_world().ptr(), positions[i]);
-            kdtree_insert<float3>(tree, index[i], co);
-            tot++;
+            tree_positions.append(positions[i]);
+            r_orig_indices.append(index[i]);
           }
         }
       }
       else {
-        const Span<float3> positions = mesh->vert_positions();
-
-        tot = positions.size();
-        tree = kdtree_new<float3>(tot);
-
-        for (i = 0; i < tot; i++) {
-          float co[3];
-          mul_v3_m4v3(co, ob->object_to_world().ptr(), positions[i]);
-          kdtree_insert<float3>(tree, i, co);
-        }
+        tree_positions.extend(mesh->vert_positions());
       }
-
-      kdtree_balance<float3>(tree);
       break;
     }
     case OB_CURVES_LEGACY:
     case OB_SURF: {
       /* TODO: take deformation into account */
       Curve *cu = id_cast<Curve *>(ob->data);
-      uint i, a;
+      uint a;
 
       Nurb *nu;
 
-      tot = BKE_nurbList_verts_count_without_handles(&cu->nurb);
-      tree = kdtree_new<float3>(tot);
-      i = 0;
+      tree_positions.reserve(BKE_nurbList_verts_count_without_handles(&cu->nurb));
 
       nu = cu->nurb.first();
       while (nu) {
@@ -5444,9 +5423,7 @@ KDTree<float3> *BKE_object_as_kdtree(Object *ob, int *r_tot)
           bezt = nu->bezt;
           a = nu->pntsu;
           while (a--) {
-            float co[3];
-            mul_v3_m4v3(co, ob->object_to_world().ptr(), bezt->vec[1]);
-            kdtree_insert<float3>(tree, i++, co);
+            tree_positions.append(bezt->vec[1]);
             bezt++;
           }
         }
@@ -5456,43 +5433,30 @@ KDTree<float3> *BKE_object_as_kdtree(Object *ob, int *r_tot)
           bp = nu->bp;
           a = nu->pntsu * nu->pntsv;
           while (a--) {
-            float co[3];
-            mul_v3_m4v3(co, ob->object_to_world().ptr(), bp->vec);
-            kdtree_insert<float3>(tree, i++, co);
+            tree_positions.append(bp->vec);
             bp++;
           }
         }
         nu = nu->next;
       }
-
-      kdtree_balance<float3>(tree);
       break;
     }
     case OB_LATTICE: {
       /* TODO: take deformation into account */
       Lattice *lt = id_cast<Lattice *>(ob->data);
-      BPoint *bp;
-      uint i;
-
-      tot = lt->pntsu * lt->pntsv * lt->pntsw;
-      tree = kdtree_new<float3>(tot);
-      i = 0;
-
-      for (bp = lt->def; i < tot; bp++) {
-        float co[3];
-        mul_v3_m4v3(co, ob->object_to_world().ptr(), bp->vec);
-        kdtree_insert<float3>(tree, i++, co);
+      const int tot = lt->pntsu * lt->pntsv * lt->pntsw;
+      tree_positions.reserve(tot);
+      for (const BPoint &bp : Span(lt->def, tot)) {
+        tree_positions.append(bp.vec);
       }
-
-      kdtree_balance<float3>(tree);
       break;
     }
     default:
       break;
   }
 
-  *r_tot = tot;
-  return tree;
+  math::transform_points(ob->object_to_world(), tree_positions);
+  return tree_positions;
 }
 
 /** \} */

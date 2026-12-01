@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'2cef5b8c951a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'023dcaed86e9')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 07:47+0000\n"
+"POT-Creation-Date: 2026-11-16 11:03+0000\n"
 "PO-Revision-Date: 2026-07-08 11:12+0000\n"
 "Last-Translator: Timo Hoetmer <timo@timohoetmer.nl>\n"
 "Language-Team: Dutch <https://translate.blender.org/projects/blender-ui/ui/nl/>\n"
@@ -1540,6 +1540,10 @@ msgid "Show assets from the asset libraries configured in the Preferences"
 msgstr "Toon assets van de asset-bibliotheek ingesteld in Voorkeuren"
 
 
+msgid "User Library"
+msgstr "Gebruikersbibliotheek"
+
+
 msgid "User Asset Libraries"
 msgstr "Gebruiker Asset Bibliotheken"
 
@@ -2758,6 +2762,14 @@ msgid "Collection of source libraries, i.e. blendfile paths"
 msgstr "Collectie van bron bibliotheken, d.w.z. blendbestand paden"
 
 
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "Path"
+msgstr "Pad"
+
+
 msgid "Blender RNA"
 msgstr "Blender RNA"
 
@@ -3505,14 +3517,6 @@ msgstr "Actieve Laag"
 
 msgid "Random Settings"
 msgstr "Willekeurige Instellingen"
-
-
-msgid "Mode Type"
-msgstr "Type Modus"
-
-
-msgid "Fill"
-msgstr "Vul"
 
 
 msgid "Object Path"
@@ -4693,6 +4697,10 @@ msgid "Sound"
 msgstr "Geluid"
 
 
+msgid "Dynamic"
+msgstr "Dynamisch"
+
+
 msgid "Inclusive"
 msgstr "Inclusief"
 
@@ -4755,10 +4763,6 @@ msgstr "Zijkant (Y-Z)"
 
 msgid "Top (X-Y)"
 msgstr "Bovenkant (X-Y)"
-
-
-msgid "Dynamic"
-msgstr "Dynamisch"
 
 
 msgid "Show Value"
@@ -5078,10 +5082,6 @@ msgstr "Half"
 
 msgid "Fill Caps"
 msgstr "Vul Kap"
-
-
-msgid "Path"
-msgstr "Pad"
 
 
 msgid "Follow"
@@ -5760,24 +5760,12 @@ msgid "Dots"
 msgstr "Stippen"
 
 
-msgid "Show/Hide"
-msgstr "Toon/Verberg"
+msgid "Navigation"
+msgstr "Navigatie"
 
 
 msgid "Import"
 msgstr "Importeren"
-
-
-msgid "Mirror"
-msgstr "Spiegel"
-
-
-msgid "Local View"
-msgstr "Lokale Scherm"
-
-
-msgid "Navigation"
-msgstr "Navigatie"
 
 
 msgid "Select Similar"
@@ -5790,14 +5778,6 @@ msgstr "Selecteer Aaneengesloten"
 
 msgid "Light"
 msgstr "Licht"
-
-
-msgid "Linked"
-msgstr "Gekoppeld"
-
-
-msgid "Layout"
-msgstr "Indeling"
 
 
 msgid "Add Image"
@@ -5816,8 +5796,20 @@ msgid "Quick Effects"
 msgstr "Snelle Effecten"
 
 
+msgid "Show/Hide"
+msgstr "Toon/Verberg"
+
+
 msgid "Convert"
 msgstr "Converteer"
+
+
+msgid "Linked"
+msgstr "Gekoppeld"
+
+
+msgid "Layout"
+msgstr "Indeling"
 
 
 msgid "Hooks"
@@ -5830,6 +5822,14 @@ msgstr "Maak Transformatie Leeg"
 
 msgid "Names"
 msgstr "Namen"
+
+
+msgid "Mirror"
+msgstr "Spiegel"
+
+
+msgid "Local View"
+msgstr "Lokale Scherm"
 
 
 msgctxt "MovieClip"
@@ -5894,10 +5894,6 @@ msgstr "Tekst naar 3D Object"
 
 msgid "Python"
 msgstr "Python"
-
-
-msgid "Blender"
-msgstr "Blender"
 
 
 msgid "System"
@@ -6023,6 +6019,10 @@ msgstr "Knip Randen"
 
 msgid "Grow"
 msgstr "Groeien"
+
+
+msgid "Fill"
+msgstr "Vul"
 
 
 msgctxt "Curve"
@@ -6918,6 +6918,10 @@ msgstr "Zoom Uit"
 msgctxt "Operator"
 msgid "Export"
 msgstr "Exporteren"
+
+
+msgid "Filepath"
+msgstr "Bestandspad"
 
 
 msgctxt "Operator"
@@ -8948,10 +8952,6 @@ msgid "Jump"
 msgstr "Spring"
 
 
-msgid "Filepath"
-msgstr "Bestandspad"
-
-
 msgctxt "Operator"
 msgid "Line Number"
 msgstr "Lijnnummer"
@@ -9218,10 +9218,6 @@ msgstr "Link de objecten of data-blokken in plaats van bij te voegen"
 
 msgid "Set \"Fake User\" for appended items (except objects and collections)"
 msgstr "Stel \"Neppe Gebruiker\" in voor bijgevoegde items (behalve objecten en collecties)"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "Lokaliseer alle bijgevoegde data, inclusief data direct gelinkt van andere bibliotheken"
 
 
 msgctxt "ID"
@@ -10094,10 +10090,6 @@ msgid "Show collections"
 msgstr "Keer collecties"
 
 
-msgid "Sort Alphabetically"
-msgstr "Sorteer Alfabetisch"
-
-
 msgid "Scene Properties"
 msgstr "Scene-eigenschappen"
 
@@ -10423,6 +10415,10 @@ msgid "Animation Channels"
 msgstr "Animatie Kanalen"
 
 
+msgid "Close"
+msgstr "Sluit"
+
+
 msgctxt "Operator"
 msgid "All"
 msgstr "Alles"
@@ -10435,11 +10431,6 @@ msgstr "Niets"
 
 msgid ":"
 msgstr ":"
-
-
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Een Bug Melden"
 
 
 msgid "Noise Threshold"
@@ -10513,6 +10504,11 @@ msgid "Documentation"
 msgstr "Documentatie"
 
 
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Een Bug Melden"
+
+
 msgid "File:"
 msgstr "Bestand:"
 
@@ -10555,6 +10551,11 @@ msgstr "Geen andere objecten geselecteerd"
 msgctxt "Operator"
 msgid "Open..."
 msgstr "Open..."
+
+
+msgctxt "Operator"
+msgid "Close"
+msgstr "Sluiten"
 
 
 msgctxt "Operator"
@@ -11667,11 +11668,6 @@ msgid "Hide Inactive Layers"
 msgstr "Verberg Inactieve Lagen"
 
 
-msgctxt "Operator"
-msgid "Close"
-msgstr "Sluiten"
-
-
 msgid "To 3D Cursor"
 msgstr "Naar 3D Cursor"
 
@@ -11723,17 +11719,8 @@ msgstr "Locaties"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Snel Bewerken"
-
-
-msgctxt "Operator"
 msgid "Apply"
 msgstr "Toevoegen"
-
-
-msgid "User Library"
-msgstr "Gebruikersbibliotheek"
 
 
 msgid "Documents"
@@ -12064,10 +12051,6 @@ msgid "New"
 msgstr "Nieuw"
 
 
-msgid "File Not Found"
-msgstr "Bestand Niet Gevonden"
-
-
 msgid "Today"
 msgstr "Vandaag"
 
@@ -12123,10 +12106,6 @@ msgstr "Icosphere"
 
 msgid "Seams"
 msgstr "Naden"
-
-
-msgid "Close"
-msgstr "Sluit"
 
 
 msgid "No edges selected"
@@ -12352,12 +12331,12 @@ msgid "Mask not found"
 msgstr "Masker niet gevonden"
 
 
-msgid "Mean Crease:"
-msgstr "Gemiddelde Vouw:"
-
-
 msgid "Dimensions:"
 msgstr "Dimensies:"
+
+
+msgid "Mean Crease:"
+msgstr "Gemiddelde Vouw:"
 
 
 msgid "User Perspective"
@@ -12471,12 +12450,12 @@ msgid "Don't Save"
 msgstr "Niet Opslaan"
 
 
+msgid "File Not Found"
+msgstr "Bestand Niet Gevonden"
+
+
 msgid "unable to open the file"
 msgstr "kan het bestand niet openen"
-
-
-msgid "This may lead to unexpected behavior"
-msgstr "Dit kan leiden tot onverwacht gedrag"
 
 
 msgid "Save changes before closing?"

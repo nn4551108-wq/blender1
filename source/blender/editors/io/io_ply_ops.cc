@@ -165,7 +165,7 @@ static bool wm_ply_export_check(bContext * /*C*/, wmOperator *op)
   RNA_string_get(op->ptr, "filepath", filepath);
 
   if (!BLI_path_extension_check(filepath, ".ply")) {
-    BLI_path_extension_ensure(filepath, FILE_MAX, ".ply");
+    BLI_path_extension_ensure(filepath, ".ply");
     RNA_string_set(op->ptr, "filepath", filepath);
     changed = true;
   }
@@ -217,7 +217,7 @@ void WM_OT_ply_export(wmOperatorType *ot)
   RNA_def_enum(ot->srna,
                "evaluation_mode",
                io_ply_export_evaluation_mode,
-               DAG_EVAL_RENDER,
+               DAG_EVAL_VIEWPORT,
                "Object Properties",
                "Determines properties like object visibility, modifiers etc., where they differ "
                "for Render and Viewport");

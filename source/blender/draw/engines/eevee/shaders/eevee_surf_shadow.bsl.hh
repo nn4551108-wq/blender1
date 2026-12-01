@@ -49,6 +49,7 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
                  [[in]] [[condition(is_curves)]] const VertOutCurves &curves_interp,
                  [[in]] [[condition(is_pointcloud)]] const VertOutPointcloud &ptcloud_interp,
                  [[in]] [[condition(is_gsplat)]] const VertOutGSplat &gsplat_interp,
+                 [[bary_coord]] [[condition(use_barycentric)]] const float3 bary_co,
                  [[front_facing]] const bool front_face,
                  [[frag_coord]] const float4 frag_co)
 {
@@ -58,36 +59,6 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
   if (dot(shadow_clip.vector, shadow_clip.vector) < 1.0f) {
     gpu_discard_fragment();
     return;
-  }
-
-  if (pipe.use_transparency) [[static_branch]] {
-    const ViewMatrices view = views.get(shadow_iface.shadow_view_id);
-
-    ShadingData sd = init_globals(uni, interp, view, front_face, frag_co);
-    if (pipe.is_mesh) [[static_branch]] {
-      init_globals_mesh(interp, sd);
-    }
-    else if (pipe.is_curves) [[static_branch]] {
-      init_globals_curves(interp, curves_interp, sd, view);
-    }
-    else if (pipe.is_pointcloud) [[static_branch]] {
-      init_globals_pointcloud(ptcloud_interp, sd);
-    }
-
-    nodetree_surface(kg, sd, 0.0f);
-
-    if (pipe.is_gsplat) [[static_branch]] {
-      sd.transmittance = gsplat_amend_transmittance(gsplat_interp, sd.transmittance);
-    }
-
-    float noise_offset = sampling.rng_1D_get(SAMPLING_TRANSPARENCY);
-    float random_threshold = pcg4d(float4(sd.P, noise_offset)).x;
-
-    float transparency = average(sd.transmittance);
-    if (transparency > random_threshold) {
-      gpu_discard_fragment();
-      return;
-    }
   }
 
   int2 texel_co = int2(frag_co.xy);
@@ -103,6 +74,48 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
 
   int render_page_index = shadow_render_page_index_get(view_index, tile_co);
   uint page_packed = srt.render_map_buf[render_page_index];
+
+  if (pipe.use_transparency) [[static_branch]] {
+    /* The page is not rendered by this view: reject before evaluating the material, which is
+     * the expensive part of this shader.
+     * Opaque materials have nothing to skip and keep the branch-less path below. */
+    if (page_packed >= SHADOW_MAX_PAGE) {
+      return;
+    }
+
+    const ViewMatrices view = views.get(shadow_iface.shadow_view_id);
+
+    float3 barycentric_co = float3(0.0f);
+    if (pipe.use_barycentric) [[static_branch]] {
+      barycentric_co = bary_co;
+    }
+
+    ShadingData sd = init_globals(pipe, uni, interp, view, front_face, frag_co);
+    if (pipe.is_mesh) [[static_branch]] {
+      init_globals_mesh(interp, sd, barycentric_co);
+    }
+    else if (pipe.is_curves) [[static_branch]] {
+      init_globals_curves(interp, curves_interp, sd, view);
+    }
+    else if (pipe.is_pointcloud) [[static_branch]] {
+      init_globals_pointcloud(ptcloud_interp, sd);
+    }
+
+    nodetree_surface(kg, sd, 0.0f);
+
+    if (pipe.is_gsplat) [[static_branch]] {
+      sd.transmittance = gsplat_amend_transmittance(gsplat_interp, sd.transmittance);
+    }
+
+    float noise_offset = sampling.rng_1D_get(SAMPLING_TRANSPARENCY);
+    float random_threshold = random::pcg_4d(float4(sd.P, noise_offset)).x;
+
+    float transparency = average(sd.transmittance);
+    if (transparency > random_threshold) {
+      gpu_discard_fragment();
+      return;
+    }
+  }
 
   int3 page = int3(shadow_page_unpack(page_packed));
   /* If the page index is invalid this page shouldn't be rendered,

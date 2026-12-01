@@ -35,6 +35,9 @@
 /* Enable texture atomics on older versions of metal. */
 #  define texture_atomic maybe_unused
 
+/* Disable the use of fast math when compiling this entry point (backend compilation). */
+#  define no_fast_math maybe_unused
+
 /* In a compute function, specify an input variable containing the 3-dimensional index of the local
  * work invocation within the work group that the current shader is executing in. */
 #  define local_invocation_id maybe_unused
@@ -83,6 +86,9 @@
 #  define frag_coord maybe_unused
 #  define point_coord maybe_unused
 #  define front_facing maybe_unused
+/* Builtin barycentric computation per triangle vertex.
+ * Might be emulated using geometry shaders on low-end devices. */
+#  define bary_coord maybe_unused
 
 /* Fragment shader color input index for subpass input.
  * `sampler_type` is the type of image to bind to this (e.g. usampler2DArray).
@@ -127,6 +133,9 @@
 #  define condition(cond) maybe_unused
 /* Set binding frequency of a resource (storage, uniform, image, sampler). */
 #  define frequency(freq) maybe_unused
+/* Allow to resize array at runtime using the given compilation constants.
+ * The array must be sized to its maximum size. */
+#  define capacity(const) maybe_unused
 
 /* Make a structure layout or enum shared between CPU and GPU code.
  * Required for structs defining storage and uniform buffer layout. */
@@ -144,7 +153,9 @@
  * IMPORTANT: Will discard any iteration above N.
  */
 #  define unroll_n(N) likely
-/* Force a function to be inlined during BSL compilation. */
+/* Force a function to be inlined during BSL compilation. *
+ * IMPORTANT: Return statement in the function body generates a dummy loop which can increase
+ * compilation time (see #166511). */
 #  define force_inline maybe_unused
 #else
 /* This path checks for unused variables. Disable warning about unknown attributes. */

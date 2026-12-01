@@ -153,11 +153,10 @@ static wmOperatorStatus strip_modifier_remove_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_sequencer_scene(C);
   Strip *strip = seq::select_active_get(scene);
   char name[MAX_NAME];
-  StripModifierData *smd;
 
   RNA_string_get(op->ptr, "name", name);
 
-  smd = seq::modifier_find_by_name(strip, name);
+  StripModifierData *smd = seq::modifier_find_by_name(strip, name);
   if (!smd) {
     return OPERATOR_CANCELLED;
   }
@@ -532,6 +531,7 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot)
   /* properties */
   prop = RNA_def_enum(
       ot->srna, "graphs", enum_modifier_equalizer_presets_items, 1, "Graphs", "Number of graphs");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   ot->prop = prop;
   prop = RNA_def_string(
       ot->srna, "name", "Name", MAX_NAME, "Name", "Name of modifier to redefine");

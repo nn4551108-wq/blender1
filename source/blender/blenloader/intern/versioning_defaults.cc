@@ -201,7 +201,7 @@ static void blo_update_defaults_screen(bScreen *screen,
                                     SEQ_TIMELINE_STRIP_END_THUMBNAILS;
       seq->preview_overlay.flag |= SEQ_PREVIEW_SHOW_OUTLINE_SELECTED;
       seq->cache_overlay.flag = SEQ_CACHE_SHOW | SEQ_CACHE_SHOW_FINAL_OUT;
-      seq->draw_flag |= SEQ_DRAW_TRANSFORM_PREVIEW;
+      seq->draw_flag |= SEQ_DRAW_EDIT_POINT_PREVIEW;
     }
     else if (area.spacetype == SPACE_TEXT) {
       /* Show syntax and line numbers in Script workspace text editor. */
@@ -409,6 +409,11 @@ void BLO_update_defaults_workspace(WorkSpace *workspace, const char *app_templat
       }
     }
   }
+
+  /* For Storyboarding template. */
+  if (STRPREFIX(workspace->id.name + 2, "Storyboarding")) {
+    workspace->flags |= WORKSPACE_USE_STRIP_SCENE_RANGE_FOR_PLAYBACK;
+  }
 }
 
 static void blo_update_defaults_paint(Paint *paint)
@@ -460,6 +465,8 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
   scene->r.bake.im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
 
   scene->r.compositor_device = SCE_COMPOSITOR_DEVICE_GPU;
+  scene->r.compositor_cache_flags = SCE_COMPOSITOR_CACHE_FRAMES;
+  scene->r.compositor_proxy_flags = CompositorProxyFlags::AdaptToRenderScale;
 
   /* Don't enable compositing nodes. */
   if (scene->nodetree) {
@@ -745,7 +752,7 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
   for (Scene &scene : bmain->scenes) {
     blo_update_defaults_scene(bmain, &scene);
 
-    if (app_template && STR_ELEM(app_template, "Video_Editing", "2D_Animation")) {
+    if (app_template && STR_ELEM(app_template, "Video_Editing", "2D_Animation", "Storyboarding")) {
       /* Filmic is too slow, use standard until it is optimized. */
       STRNCPY_UTF8(scene.view_settings.view_transform, "Standard");
       STRNCPY_UTF8(scene.view_settings.look, "None");

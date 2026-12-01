@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'2cef5b8c951a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'023dcaed86e9')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 07:47+0000\n"
+"POT-Creation-Date: 2026-11-16 11:03+0000\n"
 "PO-Revision-Date: 2025-07-23 15:18+0000\n"
 "Last-Translator: Aras Pranckevičius <aras@nesnausk.org>\n"
 "Language-Team: Lithuanian <https://translate.blender.org/projects/blender-ui/ui/lt/>\n"
@@ -1058,6 +1058,14 @@ msgid "Import Info"
 msgstr "Importavimo informacija"
 
 
+msgid "Blender"
+msgstr "„Blender“"
+
+
+msgid "Path"
+msgstr "Kelias"
+
+
 msgid "Avoid"
 msgstr "Vengti"
 
@@ -1285,14 +1293,6 @@ msgstr "Lygumas"
 
 msgid "Random Settings"
 msgstr "Atsitiktiniai nustatymai"
-
-
-msgid "Mode Type"
-msgstr "Veiksenos tipas"
-
-
-msgid "Fill"
-msgstr "Užpildyti"
 
 
 msgctxt "File browser"
@@ -2389,10 +2389,6 @@ msgid "Usage"
 msgstr "Naudojimas/Vartojimas"
 
 
-msgid "Path"
-msgstr "Kelias"
-
-
 msgid "Follow"
 msgstr "Sekti"
 
@@ -3069,16 +3065,8 @@ msgid "Dots"
 msgstr "Taškai"
 
 
-msgid "Show/Hide"
-msgstr "Rodyti/Slėpti"
-
-
 msgid "Import"
 msgstr "Importuoti"
-
-
-msgid "Layout"
-msgstr "Išdėstymas/Maketas"
 
 
 msgid "Apply"
@@ -3087,6 +3075,14 @@ msgstr "Pritaikyti"
 
 msgid "Track"
 msgstr "Sekti"
+
+
+msgid "Show/Hide"
+msgstr "Rodyti/Slėpti"
+
+
+msgid "Layout"
+msgstr "Išdėstymas/Maketas"
 
 
 msgid "Animals"
@@ -3115,10 +3111,6 @@ msgstr "Pridėti keitiklį"
 
 msgid "Python"
 msgstr "„Python“"
-
-
-msgid "Blender"
-msgstr "„Blender“"
 
 
 msgid "System"
@@ -3168,6 +3160,10 @@ msgstr "Nustatymai"
 msgctxt "Mesh"
 msgid "Mode"
 msgstr "Veiksena"
+
+
+msgid "Fill"
+msgstr "Užpildyti"
 
 
 msgid "Copy"
@@ -3611,6 +3607,10 @@ msgid "Modes"
 msgstr "Veiksenos"
 
 
+msgid "Font Style"
+msgstr "Šrifto stilius"
+
+
 msgctxt "WindowManager"
 msgid "Language"
 msgstr "Kalba"
@@ -3632,6 +3632,10 @@ msgid "No device - there will be no audio output"
 msgstr "Nėra įrenginio – nebus jokios garso išvesties"
 
 
+msgid "CUDA"
+msgstr "„CUDA“"
+
+
 msgid "Language"
 msgstr "Kalba"
 
@@ -3642,10 +3646,6 @@ msgstr "Kalba, naudojama vertimui"
 
 msgid "Skip Save"
 msgstr "Praleisti išsaugojimą"
-
-
-msgid "CUDA"
-msgstr "„CUDA“"
 
 
 msgid "OptiX"
@@ -4112,16 +4112,8 @@ msgid "Path Before"
 msgstr "Kelias prieš"
 
 
-msgid "Font Style"
-msgstr "Šrifto stilius"
-
-
 msgid "Font size in points"
 msgstr "Šrifto dydis taškais"
-
-
-msgid "Shadow Size"
-msgstr "Šešėlio dydis"
 
 
 msgid "Wires"
@@ -4292,6 +4284,10 @@ msgid "Apply"
 msgstr "Pritaikyti"
 
 
+msgid "Close"
+msgstr "Uždaryti"
+
+
 msgctxt "Preferences"
 msgid "Feedback"
 msgstr "Atsiliepimas/-ai"
@@ -4319,6 +4315,11 @@ msgstr "Atidaryti..."
 
 msgid "Blender is free software"
 msgstr "„Blender“ yra nemokama taikomoji programa"
+
+
+msgctxt "Operator"
+msgid "Close"
+msgstr "Uždaryti"
 
 
 msgctxt "Operator"
@@ -4441,11 +4442,6 @@ msgstr "Importuoti „OpenVDB“..."
 msgctxt "Operator"
 msgid "Object"
 msgstr "Objektas"
-
-
-msgctxt "Operator"
-msgid "Close"
-msgstr "Uždaryti"
 
 
 msgid "Saved \"%s\""
@@ -4620,10 +4616,6 @@ msgstr "„Blender“ duomenys"
 
 msgid "Import {} files"
 msgstr "Importuoti „{}“ failus"
-
-
-msgid "Close"
-msgstr "Uždaryti"
 
 
 msgctxt "Object"

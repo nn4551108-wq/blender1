@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_string_utf8.hh"
 
 #include "DNA_sequence_types.h"
@@ -31,6 +32,7 @@
 #include "ED_render.hh"
 #include "ED_scene.hh"
 #include "ED_screen.hh"
+#include "ED_sequencer.hh"
 #include "ED_util.hh"
 
 #include "SEQ_relations.hh"
@@ -110,8 +112,13 @@ bool ED_scene_replace_active_for_deletion(bContext &C, Main &bmain, Scene &scene
   /* NOTE: Usages of BPy_..._ALLOW_THREADS macros below are necessary because this code is also
    * called from RNA (and therefore BPY). */
 
-  /* Cancel animation playback. */
-  if (bScreen *screen = ED_screen_animation_playing(CTX_wm_manager(&C))) {
+  /* Cancel animation playback.
+   *
+   * Note that #ED_screen_animation_playing will also return a valid
+   * screen when user is scrubbing, in which case `bScreen::animtimer` is `nullptr`.
+   */
+  bScreen *screen = ED_screen_animation_playing(CTX_wm_manager(&C));
+  if (screen && screen->animtimer) {
     ScreenAnimData *sad = static_cast<ScreenAnimData *>(screen->animtimer->customdata);
     if (sad->scene == &scene) {
 #ifdef WITH_PYTHON
@@ -252,6 +259,9 @@ bool ED_scene_view_layer_delete(Main *bmain, Scene *scene, ViewLayer *layer, Rep
    * has a pointer to it. */
   wmWindowManager *wm = bmain->wm.first();
   ED_screen_animation_stop(bmain, wm, is_using_view_layer);
+
+  /* Kill the compositor job since it might be referencing the viewer layer to be removed. */
+  WM_jobs_kill_type(wm, scene, WM_JOB_TYPE_COMPOSITE);
 
   BLI_remlink(&scene->view_layers, layer);
   BLI_assert(scene->view_layers.is_empty() == false);
@@ -599,6 +609,46 @@ void ED_operatortypes_scene()
   WM_operatortype_append(SCENE_OT_new_sequencer_scene);
 
   WM_operatortype_append(SCENE_OT_drop_scene_asset);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Effective Playback Range
+ * \{ */
+
+ScenePlaybackRange ED_scene_get_effective_playback_range(const bContext &C, const Scene *scene)
+{
+  if (scene->r.flag & SCER_PRV_RANGE) {
+    return {scene->r.psfra, scene->r.pefra};
+  }
+
+  if (ed::vse::is_scene_frame_range_from_strip_needed(C)) {
+    if (const std::optional<ScenePlaybackRange> range = ed::vse::get_scene_strip_frame_range(C)) {
+      return *range;
+    }
+  }
+  return BKE_scene_get_playback_range(scene);
+}
+
+void ED_scene_frame_clamp_for_playback(const bContext &C,
+                                       Scene *scene,
+                                       const bool is_playing_forward)
+{
+  const ScenePlaybackRange range = ED_scene_get_effective_playback_range(C, scene);
+  if (is_playing_forward) {
+    if (scene->r.cfra > range.end_frame) {
+      scene->r.cfra = range.start_frame;
+    }
+  }
+  else {
+    if (scene->r.cfra < range.start_frame) {
+      scene->r.cfra = range.end_frame;
+    }
+  }
+  if (!(scene->r.flag & SCER_ALLOW_PREROLL)) {
+    scene->r.cfra = clamp_i(scene->r.cfra, range.start_frame, range.end_frame);
+  }
 }
 
 /** \} */

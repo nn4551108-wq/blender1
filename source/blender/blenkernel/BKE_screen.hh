@@ -57,7 +57,6 @@ struct Menu;
 struct Panel;
 struct PanelType;
 struct PanelCategoryDyn;
-struct RegionDrawCB;
 struct Scene;
 struct ScrArea;
 struct ScrAreaMap;
@@ -79,7 +78,6 @@ struct wmNotifier;
 struct wmTimer;
 struct wmWindow;
 struct wmWindowManager;
-struct RegionDrawCB;
 struct PanelType;
 struct HeaderType;
 struct ARegionType;
@@ -107,6 +105,8 @@ struct SpaceType {
   int spaceid;
   /** Icon lookup for menus. */
   int iconid;
+  /** Size of the #SpaceLink derived struct. */
+  int struct_size;
 
   /**
    * Initial allocation, after this WM will call init() too.
@@ -291,6 +291,56 @@ struct ARegionIMECursor {
   rcti rect = {0, 0, 0, 0};
   /** The size the editor draws text at, so the preview matches it. */
   int font_size = 0;
+};
+
+/** Enum for Action Zone Edges. Which edge of area is action zone. */
+enum AZEdge : int {
+  /** Region located on the left, _right_ edge is action zone.
+   * Region minimized to the top left */
+  AE_RIGHT_TO_TOPLEFT,
+  /** Region located on the right, _left_ edge is action zone.
+   * Region minimized to the top right */
+  AE_LEFT_TO_TOPRIGHT,
+  /** Region located at the bottom, _top_ edge is action zone.
+   * Region minimized to the bottom right */
+  AE_TOP_TO_BOTTOMRIGHT,
+  /** Region located at the top, _bottom_ edge is action zone.
+   * Region minimized to the top left */
+  AE_BOTTOM_TO_TOPLEFT,
+};
+
+enum AZScrollDirection {
+  AZ_SCROLL_VERT,
+  AZ_SCROLL_HOR,
+};
+
+/** For editing areas/regions. */
+struct AZone {
+  AZone *next, *prev;
+  ARegion *region;
+  int type;
+
+  union {
+    /** Region-AZone, which of the edges (only for #AZONE_REGION). */
+    AZEdge edge;
+    AZScrollDirection direction;
+  };
+  /** For drawing. */
+  short x1, y1, x2, y2;
+  /** For clip. */
+  rcti rect;
+  /** For fade in/out. */
+  float alpha;
+};
+
+/** Custom drawing callback registered for a region type, see #ED_region_draw_cb_activate. */
+struct RegionDrawCB {
+  RegionDrawCB *next, *prev;
+
+  void (*draw)(const bContext *, ARegion *, void *);
+  void *customdata;
+
+  int type;
 };
 
 struct ARegionType {
@@ -632,10 +682,15 @@ struct ARegionRuntime {
   short do_draw = 0;
 
   /** Private, cached notifier events. */
-  short do_draw_paintcursor;
+  short do_draw_cursor_overlay;
 
   /** Tag for IME cursor position refresh on next draw. */
   bool do_ime = false;
+  /**
+   * The cursor from the last draw-time IME refresh, unset when no position was reported.
+   * Used to draw the composition preview over the region, see #ED_region_do_draw.
+   */
+  std::optional<ARegionIMECursor> ime_cursor;
 
   ARegionQuadviewIndex quadview_index = ARegionQuadviewIndex::None;
 
@@ -728,6 +783,10 @@ enum class MenuTypeFlag {
    * Automatically start searching in the menu when pressing a key.
    */
   SearchOnKeyPress = (1 << 1),
+  /**
+   * Don't sort menu items alphabetically when flag is set.
+   */
+  KeepOrder = (1 << 2),
 };
 ENUM_OPERATORS(MenuTypeFlag)
 
@@ -914,6 +973,17 @@ void BKE_region_callback_refresh_tag_gizmomap_set(void (*callback)(wmGizmoMap *)
 LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel *panel,
                                                       StringRef idname,
                                                       bool default_closed);
+
+/**
+ * Get the active item state for the given identifier, creating it if it doesn't exist yet.
+ * This marks the state as used, see #uiActiveItemState::last_used.
+ */
+uiActiveItemState *BKE_region_active_item_state_ensure(ARegion *region, StringRef idname);
+/**
+ * Get the active item state for the given identifier, null when it doesn't exist.
+ */
+const uiActiveItemState *BKE_region_active_item_state_find(const ARegion *region,
+                                                           StringRef idname);
 
 /**
  * Find a region of type \a region_type in provided \a regionbase.

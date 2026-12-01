@@ -1,10 +1,10 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'2cef5b8c951a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'023dcaed86e9')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 07:47+0000\n"
-"PO-Revision-Date: 2026-02-16 18:12+0000\n"
+"POT-Creation-Date: 2026-11-16 11:03+0000\n"
+"PO-Revision-Date: 2026-11-14 15:13+0000\n"
 "Last-Translator: Deniz Jones <sdfoakes@gmail.com>\n"
 "Language-Team: English (United Kingdom) <https://translate.blender.org/projects/blender-ui/ui/en_GB/>\n"
 "Language: en_GB\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 5.15.2"
+"X-Generator: Weblate 2026.6.1"
 
 
 msgid "Shader AOV"
@@ -1504,6 +1504,10 @@ msgid "Display Mode"
 msgstr "Display Mode"
 
 
+msgid "Coordinate space that stroke is in"
+msgstr "Coordinate space that stroke is in"
+
+
 msgid "Stroke Points"
 msgstr "Stroke Points"
 
@@ -1836,12 +1840,20 @@ msgid "Show assets from the asset libraries configured in the Preferences"
 msgstr "Show assets from the asset libraries configured in the Preferences"
 
 
+msgid "User Library"
+msgstr "User Library"
+
+
 msgid "User Asset Libraries"
 msgstr "User Asset Libraries"
 
 
 msgid "Collection of user asset libraries"
 msgstr "Collection of user asset libraries"
+
+
+msgid "Active Asset Library"
+msgstr "Active Asset Library"
 
 
 msgid "Asset Library Reference"
@@ -4061,12 +4073,16 @@ msgid "Collection of source libraries, i.e. blendfile paths"
 msgstr "Collection of source libraries, i.e. blendfile paths"
 
 
-msgid "Active Asset Library"
-msgstr "Active Asset Library"
-
-
 msgid "Dirty"
 msgstr "Dirty"
+
+
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "Path"
+msgstr "Path"
 
 
 msgid "Blender RNA"
@@ -6073,6 +6089,10 @@ msgid "Check if extend lines collide with strokes"
 msgstr "Check if extend lines collide with strokes"
 
 
+msgid "Cyclic"
+msgstr "Cyclic"
+
+
 msgid "Affect Position"
 msgstr "Affect Position"
 
@@ -6229,24 +6249,8 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "Factor used to mix vertex colour to get final colour"
 
 
-msgid "Mode Type"
-msgstr "Mode Type"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "Defines how vertex colour affect to the strokes"
-
-
-msgid "Stroke"
-msgstr "Stroke"
-
-
-msgid "Fill"
-msgstr "Fill"
-
-
-msgid "Both"
-msgstr "Both"
 
 
 msgid "Byte Color Attribute Value"
@@ -7317,6 +7321,10 @@ msgid "Light linking settings of the collection object"
 msgstr "Light linking settings of the collection object"
 
 
+msgid "Sort Index"
+msgstr "Sort Index"
+
+
 msgid "Collection Children"
 msgstr "Collection Children"
 
@@ -7547,6 +7555,10 @@ msgstr "Display images consistent with most other applications, to preview image
 
 msgid "Input color space settings"
 msgstr "Input colour space settings"
+
+
+msgid "sRGB"
+msgstr "sRGB"
 
 
 msgid "Is Data"
@@ -8754,10 +8766,6 @@ msgstr "Z"
 
 msgid "Target Object (Curves only)"
 msgstr "Target Object (Curves only)"
-
-
-msgid "Cyclic"
-msgstr "Cyclic"
 
 
 msgid "Treat curve as cyclic curve (no clamping to curve bounding box)"
@@ -16621,6 +16629,10 @@ msgid "Integer Vector"
 msgstr "Integer Vector"
 
 
+msgid "Dynamic"
+msgstr "Dynamic"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyle Line Set"
 
@@ -17315,10 +17327,6 @@ msgstr "Use curve to define primitive stroke thickness"
 
 msgid "Automatically detect a good structure type based on how the socket is used"
 msgstr "Automatically detect a good structure type based on how the socket is used"
-
-
-msgid "Dynamic"
-msgstr "Dynamic"
 
 
 msgid "Socket can work with different kinds of structures"
@@ -21904,10 +21912,6 @@ msgid "Map effect of the taper object to the beveled part of the curve"
 msgstr "Map effect of the taper object to the beveled part of the curve"
 
 
-msgid "Path"
-msgstr "Path"
-
-
 msgid "Enable the curve to become a translation path"
 msgstr "Enable the curve to become a translation path"
 
@@ -23569,10 +23573,6 @@ msgid "Source library from which this archive of packed IDs was generated"
 msgstr "Source library from which this archive of packed IDs was generated"
 
 
-msgid "Path to the library .blend file"
-msgstr "Path to the library .blend file"
-
-
 msgid "Is Archive"
 msgstr "Is Archive"
 
@@ -24753,10 +24753,6 @@ msgstr "Mesh data-block defining geometric surfaces"
 
 msgid "Corner Normals"
 msgstr "Corner Normals"
-
-
-msgid "The \"slit\" normal direction of each face corner, influenced by vertex normals, sharp faces, sharp edges, and custom normals. May be empty."
-msgstr "The \"slit\" normal direction of each face corner, influenced by vertex normals, sharp faces, sharp edges, and custom normals. May be empty."
 
 
 msgid "Edges"
@@ -29622,6 +29618,10 @@ msgid "Only show add-ons"
 msgstr "Only show add-ons"
 
 
+msgid "Asset Libraries"
+msgstr "Asset Libraries"
+
+
 msgid "Themes"
 msgstr "Themes"
 
@@ -32438,22 +32438,6 @@ msgid "Type of event"
 msgstr "Type of event"
 
 
-msgid "Press"
-msgstr "Press"
-
-
-msgid "Release"
-msgstr "Release"
-
-
-msgid "Click"
-msgstr "Click"
-
-
-msgid "Double Click"
-msgstr "Double Click"
-
-
 msgid "KeyMap Items"
 msgstr "KeyMap Items"
 
@@ -33180,6 +33164,10 @@ msgstr "All the selected objects of this layer"
 
 msgid "Read-only external reference to a linked data-block and its library file"
 msgstr "Read-only external reference to a linked data-block and its library file"
+
+
+msgid "Path to the library .blend file"
+msgstr "Path to the library .blend file"
 
 
 msgid "ID name"
@@ -34674,100 +34662,8 @@ msgid "Editor menu containing buttons"
 msgstr "Editor menu containing buttons"
 
 
-msgid "Read"
-msgstr "Read"
-
-
-msgid "Sample"
-msgstr "Sample"
-
-
-msgid "Show/Hide"
-msgstr "Show/Hide"
-
-
 msgid "Write"
 msgstr "Write"
-
-
-msgid "Clean Up"
-msgstr "Clean Up"
-
-
-msgid "Primitives"
-msgstr "Primitives"
-
-
-msgid "Pivot Point"
-msgstr "Pivot Point"
-
-
-msgid "Gizmo"
-msgstr "Gizmo"
-
-
-msgid "Snap"
-msgstr "Snap"
-
-
-msgid "Instances"
-msgstr "Instances"
-
-
-msgid "Proportional Editing Falloff"
-msgstr "Proportional Editing Falloff"
-
-
-msgid "Mask Edit"
-msgstr "Mask Edit"
-
-
-msgid "Automasking"
-msgstr "Automasking"
-
-
-msgid "Face Sets Edit"
-msgstr "Face Sets Edit"
-
-
-msgid "Vertex Group Locks"
-msgstr "Vertex Group Locks"
-
-
-msgid "Import"
-msgstr "Import"
-
-
-msgid "Render Preview"
-msgstr "Render Preview"
-
-
-msgid "Utilities"
-msgstr "Utilities"
-
-
-msgid "Deprecated"
-msgstr "Deprecated"
-
-
-msgid "Math"
-msgstr "Maths"
-
-
-msgid "UV"
-msgstr "UV"
-
-
-msgid "Mirror"
-msgstr "Mirror"
-
-
-msgid "UV Mapping"
-msgstr "UV Mapping"
-
-
-msgid "Local View"
-msgstr "Local View"
 
 
 msgid "Viewpoint"
@@ -34778,8 +34674,16 @@ msgid "Navigation"
 msgstr "Navigation"
 
 
+msgid "Primitives"
+msgstr "Primitives"
+
+
 msgid "Align View"
 msgstr "Align View"
+
+
+msgid "Import"
+msgstr "Import"
 
 
 msgid "Align View to Active"
@@ -34798,8 +34702,16 @@ msgid "Select Similar"
 msgstr "Select Similar"
 
 
+msgid "Utilities"
+msgstr "Utilities"
+
+
 msgid "Select All by Trait"
 msgstr "Select All by Trait"
+
+
+msgid "Deprecated"
+msgstr "Deprecated"
 
 
 msgid "Select Linked"
@@ -34808,6 +34720,30 @@ msgstr "Select Linked"
 
 msgid "Select Loops"
 msgstr "Select Loops"
+
+
+msgid "Math"
+msgstr "Maths"
+
+
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Read"
+msgstr "Read"
+
+
+msgid "Render Preview"
+msgstr "Render Preview"
+
+
+msgid "Sample"
+msgstr "Sample"
+
+
+msgid "Stroke"
+msgstr "Stroke"
 
 
 msgid "Assign Material"
@@ -34824,14 +34760,6 @@ msgstr "Light"
 
 msgid "Light Probe"
 msgstr "Light Probe"
-
-
-msgid "Linked"
-msgstr "Linked"
-
-
-msgid "Layout"
-msgstr "Layout"
 
 
 msgid "Add Image"
@@ -34854,16 +34782,16 @@ msgid "Track"
 msgstr "Track"
 
 
-msgid "Adjust"
-msgstr "Adjust"
-
-
 msgid "Quick Effects"
 msgstr "Quick Effects"
 
 
-msgid "Keying"
-msgstr "Keying"
+msgid "Show/Hide"
+msgstr "Show/Hide"
+
+
+msgid "Clean Up"
+msgstr "Clean Up"
 
 
 msgid "Asset"
@@ -34874,10 +34802,6 @@ msgid "Make Single User"
 msgstr "Make Single User"
 
 
-msgid "Tracking"
-msgstr "Tracking"
-
-
 msgid "Convert"
 msgstr "Convert"
 
@@ -34886,12 +34810,20 @@ msgid "Link/Transfer Data"
 msgstr "Link/Transfer Data"
 
 
+msgid "Linked"
+msgstr "Linked"
+
+
+msgid "Layout"
+msgstr "Layout"
+
+
 msgid "Hooks"
 msgstr "Hooks"
 
 
-msgid "Creative"
-msgstr "Creative"
+msgid "Vertex Group Locks"
+msgstr "Vertex Group Locks"
 
 
 msgid "Trim/Add"
@@ -34910,6 +34842,10 @@ msgid "Random Mask"
 msgstr "Random Mask"
 
 
+msgid "Adjust"
+msgstr "Adjust"
+
+
 msgid "Clear Transform"
 msgstr "Clear Transform"
 
@@ -34918,8 +34854,16 @@ msgid "In-Betweens"
 msgstr "In-Betweens"
 
 
+msgid "Keying"
+msgstr "Keying"
+
+
 msgid "Propagate"
 msgstr "Propagate"
+
+
+msgid "Tracking"
+msgstr "Tracking"
 
 
 msgid "Bone Collections"
@@ -34940,6 +34884,10 @@ msgstr "Enable Bone Options"
 
 msgid "Disable Bone Options"
 msgstr "Disable Bone Options"
+
+
+msgid "Creative"
+msgstr "Creative"
 
 
 msgid "Mesh Select Mode"
@@ -34972,6 +34920,50 @@ msgstr "Kerning"
 
 msgid "Bone Roll"
 msgstr "Bone Roll"
+
+
+msgid "Pivot Point"
+msgstr "Pivot Point"
+
+
+msgid "Snap"
+msgstr "Snap"
+
+
+msgid "Proportional Editing Falloff"
+msgstr "Proportional Editing Falloff"
+
+
+msgid "Mask Edit"
+msgstr "Mask Edit"
+
+
+msgid "Automasking"
+msgstr "Automasking"
+
+
+msgid "Face Sets Edit"
+msgstr "Face Sets Edit"
+
+
+msgid "Gizmo"
+msgstr "Gizmo"
+
+
+msgid "Mirror"
+msgstr "Mirror"
+
+
+msgid "Instances"
+msgstr "Instances"
+
+
+msgid "UV Mapping"
+msgstr "UV Mapping"
+
+
+msgid "Local View"
+msgstr "Local View"
 
 
 msgid "Keyframe Insert Pie"
@@ -35414,10 +35406,6 @@ msgstr "Open Shading Language"
 
 msgid "Python"
 msgstr "Python"
-
-
-msgid "Blender"
-msgstr "Blender"
 
 
 msgid "System"
@@ -38840,6 +38828,10 @@ msgstr "Modify fill and stroke colours"
 
 msgid "Modify stroke color only"
 msgstr "Modify stroke colour only"
+
+
+msgid "Fill"
+msgstr "Fill"
 
 
 msgid "Modify fill color only"
@@ -43915,16 +43907,8 @@ msgid "Limit speed of tracking to make visual feedback easier (this does not aff
 msgstr "Limit speed of tracking to make visual feedback easier (this does not affect the tracking quality)"
 
 
-msgid "Fastest"
-msgstr "Fastest"
-
-
 msgid "Track as fast as possible"
 msgstr "Track as fast as possible"
-
-
-msgid "Double"
-msgstr "Double"
 
 
 msgid "Track with double speed"
@@ -43937,10 +43921,6 @@ msgstr "Track with realtime speed"
 
 msgid "Track with half of realtime speed"
 msgstr "Track with half of realtime speed"
-
-
-msgid "Quarter"
-msgstr "Quarter"
 
 
 msgid "Track with quarter of realtime speed"
@@ -48570,6 +48550,10 @@ msgid "Set color and opacity attributes on Grease Pencil geometry"
 msgstr "Set colour and opacity attributes on Grease Pencil geometry"
 
 
+msgid "Both"
+msgstr "Both"
+
+
 msgid "Set Grease Pencil Depth"
 msgstr "Set Grease Pencil Depth"
 
@@ -48786,18 +48770,44 @@ msgid "Store grid data in a volume geometry with the specified name"
 msgstr "Store grid data in a volume geometry with the specified name"
 
 
+msgctxt "Volume"
+msgid "Data Type"
+msgstr "Data Type"
+
+
 msgid "Type of grid data"
 msgstr "Type of grid data"
+
+
+msgctxt "Volume"
+msgid "Boolean"
+msgstr "Boolean"
+
+
+msgctxt "Volume"
+msgid "Float"
+msgstr "Float"
 
 
 msgid "Single precision float"
 msgstr "Single precision float"
 
 
+msgctxt "Volume"
+msgid "Double"
+msgstr "Double"
+
+
 msgid "Double precision"
 msgstr "Double precision"
 
 
+msgctxt "Volume"
+msgid "Integer"
+msgstr "Integer"
+
+
+msgctxt "Volume"
 msgid "Integer 64-bit"
 msgstr "Integer 64-bit"
 
@@ -48806,14 +48816,25 @@ msgid "64-bit integer"
 msgstr "64-bit integer"
 
 
+msgctxt "Volume"
+msgid "Mask"
+msgstr "Mask"
+
+
 msgid "No data, boolean mask of active voxels"
 msgstr "No data, boolean mask of active voxels"
+
+
+msgctxt "Volume"
+msgid "Vector"
+msgstr "Vector"
 
 
 msgid "3D float vector"
 msgstr "3D float vector"
 
 
+msgctxt "Volume"
 msgid "Double Vector"
 msgstr "Double Vector"
 
@@ -48822,10 +48843,16 @@ msgid "3D double vector"
 msgstr "3D double vector"
 
 
+msgctxt "Volume"
+msgid "Integer Vector"
+msgstr "Integer Vector"
+
+
 msgid "3D integer vector"
 msgstr "3D integer vector"
 
 
+msgctxt "Volume"
 msgid "Points (Unsupported)"
 msgstr "Points (Unsupported)"
 
@@ -48834,6 +48861,7 @@ msgid "Points grid, currently unsupported by volume objects"
 msgstr "Points grid, currently unsupported by volume objects"
 
 
+msgctxt "Volume"
 msgid "Unknown"
 msgstr "Unknown"
 
@@ -49084,6 +49112,10 @@ msgstr "Combine multiple socket values into one."
 
 msgid "This node defines a bundle signature that should be used by other nodes"
 msgstr "This node defines a bundle signature that should be used by other nodes"
+
+
+msgid "Comment"
+msgstr "Comment"
 
 
 msgid "Enable Output"
@@ -52758,15 +52790,6 @@ msgid "Unassign Slot"
 msgstr "Unassign Slot"
 
 
-msgid "Update f-curves/drivers affecting Transform constraints (use it with files from 2.70 and earlier)"
-msgstr "Update f-curves/drivers affecting Transform constraints (use it with files from 2.70 and earlier)"
-
-
-msgctxt "Operator"
-msgid "Update Animated Transform Constraints"
-msgstr "Update Animated Transform Constraints"
-
-
 msgctxt "Operator"
 msgid "Version Bone Hide Property"
 msgstr "Version Bone Hide Property"
@@ -54551,11 +54574,6 @@ msgstr "Load and apply a Blender XML theme file"
 msgctxt "Operator"
 msgid "Install Theme..."
 msgstr "Install Theme..."
-
-
-msgctxt "Operator"
-msgid "Add Asset Library"
-msgstr "Add Asset Library"
 
 
 msgid "Add or remove a white balance preset"
@@ -56929,18 +56947,6 @@ msgstr "Set Start Frame"
 
 msgid "Set the current frame as the preview or scene start frame"
 msgstr "Set the current frame as the preview or scene start frame"
-
-
-msgid "Convert to Radians"
-msgstr "Convert to Radians"
-
-
-msgid ""
-"Convert f-curves/drivers affecting rotations to radians.\n"
-"Warning: Use this only once"
-msgstr ""
-"Convert f-curves/drivers affecting rotations to radians.\n"
-"Warning: Use this only once"
 
 
 msgid "Moves any F-Curves for the `hide` property of selected armatures into the action of the object. This will only operate on the first layer and strip of the action"
@@ -59324,6 +59330,10 @@ msgid "Remove exporter from the exporter list"
 msgstr "Remove exporter from the exporter list"
 
 
+msgid "Filepath"
+msgstr "Filepath"
+
+
 msgctxt "Operator"
 msgid "Add Selected to Active Object's Collection"
 msgstr "Add Selected to Active Object's Collection"
@@ -60342,10 +60352,6 @@ msgid "Time Extend"
 msgstr "Time Extend"
 
 
-msgid "Bake Time"
-msgstr "Bake Time"
-
-
 msgid "Edge Slide"
 msgstr "Edge Slide"
 
@@ -61234,10 +61240,6 @@ msgid "Do not export color attributes"
 msgstr "Do not export colour attributes"
 
 
-msgid "sRGB"
-msgstr "sRGB"
-
-
 msgid "Export colors in sRGB color space"
 msgstr "Export colours in sRGB colour space"
 
@@ -61501,8 +61503,8 @@ msgid "Export visible objects only"
 msgstr "Export visible objects only"
 
 
-msgid "Export at Collection Center"
-msgstr "Export at Collection Centre"
+msgid "Center of Mass"
+msgstr "Centre of Mass"
 
 
 msgid "Export at Collection center of mass of root objects of the collection"
@@ -61901,14 +61903,6 @@ msgid "Export full hierarchy, including intermediate collections"
 msgstr "Export full hierarchy, including intermediate collections"
 
 
-msgid "Create WebP"
-msgstr "Create WebP"
-
-
-msgid "Creates WebP textures for every texture. For already WebP textures, nothing happens"
-msgstr "Creates WebP textures for every texture. For already WebP textures, nothing happens"
-
-
 msgid "Output format for images. PNG is lossless and generally preferred, but JPEG might be preferable for web applications due to the smaller file size. Alternatively they can be omitted if they are not needed"
 msgstr "Output format for images. PNG is lossless and generally preferred, but JPEG might be preferable for web applications due to the smaller file size. Alternatively they can be omitted if they are not needed"
 
@@ -61943,14 +61937,6 @@ msgstr "Image Quality"
 
 msgid "Quality of image export"
 msgstr "Quality of image export"
-
-
-msgid "WebP Fallback"
-msgstr "WebP Fallback"
-
-
-msgid "For all WebP textures, create a PNG fallback texture"
-msgstr "For all WebP textures, create a PNG fallback texture"
 
 
 msgid "Lighting Mode"
@@ -62409,6 +62395,14 @@ msgid "Store glTF export settings in the Blender project"
 msgstr "Store glTF export settings in the Blender project"
 
 
+msgid "Package ID"
+msgstr "Package ID"
+
+
+msgid "Repo Index"
+msgstr "Repo Index"
+
+
 msgid "Do Legacy Replace"
 msgstr "Do Legacy Replace"
 
@@ -62421,16 +62415,8 @@ msgid "Enable after installing"
 msgstr "Enable after installing"
 
 
-msgid "Package ID"
-msgstr "Package ID"
-
-
 msgid "Repo Directory"
 msgstr "Repo Directory"
-
-
-msgid "Repo Index"
-msgstr "Repo Index"
 
 
 msgid "URL"
@@ -65767,6 +65753,11 @@ msgstr "Number of points to select from the start"
 
 msgid "Select all curves in a fill"
 msgstr "Select all curves in a fill"
+
+
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "Select Linked Pick"
 
 
 msgid "Selects random points from the current strokes selection"
@@ -71673,6 +71664,10 @@ msgid "The 2D view location for the center of the new nodes, or unchanged if not
 msgstr "The 2D view location for the centre of the new nodes, or unchanged if not set"
 
 
+msgid "Use Active"
+msgstr "Use Active"
+
+
 msgid "Connect active node to the active output node of the node tree"
 msgstr "Connect active node to the active output node of the node tree"
 
@@ -72292,10 +72287,6 @@ msgid "Dissolve all muted nodes with reconnect"
 msgstr "Dissolve all muted nodes with reconnect"
 
 
-msgid "Change factors of Mix nodes and Mix Shader nodes"
-msgstr "Change factors of Mix nodes and Mix Shader nodes"
-
-
 msgid "Merge selected nodes"
 msgstr "Merge selected nodes"
 
@@ -72436,30 +72427,14 @@ msgid "Join Geometry"
 msgstr "Join Geometry"
 
 
-msgid "Join Geometry Mode"
-msgstr "Join Geometry Mode"
-
-
 msgctxt "NodeTree"
 msgid "Intersect"
 msgstr "Intersect"
 
 
-msgid "Intersect Mode"
-msgstr "Intersect Mode"
-
-
 msgctxt "NodeTree"
 msgid "Union"
 msgstr "Union"
-
-
-msgid "Union Mode"
-msgstr "Union Mode"
-
-
-msgid "Difference Mode"
-msgstr "Difference Mode"
 
 
 msgid "Add to End"
@@ -76587,10 +76562,6 @@ msgid "New Collection"
 msgstr "New Collection"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Add a new collection inside selected collection"
-
-
 msgid "Nested"
 msgstr "Nested"
 
@@ -76862,10 +76833,6 @@ msgstr "Rename"
 
 msgid "Rename the active element"
 msgstr "Rename the active element"
-
-
-msgid "Use Active"
-msgstr "Use Active"
 
 
 msgid "Rename the active item, rather than the one the mouse is over"
@@ -77403,11 +77370,6 @@ msgstr "Also deselect faces that only touch on a corner"
 
 msgid "Select linked faces"
 msgstr "Select linked faces"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "Select Linked Pick"
 
 
 msgid "Select linked faces under the cursor"
@@ -78949,10 +78911,6 @@ msgid "Select Constraint Target"
 msgstr "Select Constraint Target"
 
 
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "Select bones used as targets for the currently selected bones"
-
-
 msgid "Select all visible bones grouped by similar properties"
 msgstr "Select all visible bones grouped by similar properties"
 
@@ -79120,6 +79078,11 @@ msgstr "Module name of the add-on to remove"
 
 msgid "Remove existing template with the same ID"
 msgstr "Remove existing template with the same ID"
+
+
+msgctxt "Operator"
+msgid "Add Asset Library"
+msgstr "Add Asset Library"
 
 
 msgid "Add a directory to be used by the Asset Browser as source of assets"
@@ -80625,10 +80588,6 @@ msgid "Edit and save themes installed via Extensions"
 msgstr "Edit and save themes installed via Extensions"
 
 
-msgid "Asset Libraries"
-msgstr "Asset Libraries"
-
-
 msgid "Keymap"
 msgstr "Keymap"
 
@@ -81959,10 +81918,6 @@ msgid "Start frame of the strip"
 msgstr "Start frame of the strip"
 
 
-msgid "Move Strips"
-msgstr "Move Strips"
-
-
 msgid "Automatically begin translating strips with the mouse after adding them to the timeline"
 msgstr "Automatically begin translating strips with the mouse after adding them to the timeline"
 
@@ -81975,12 +81930,12 @@ msgid "Don't correct overlap on new strips"
 msgstr "Don't correct overlap on new strips"
 
 
-msgid "Override Overlap Shuffle Behavior"
-msgstr "Override Overlap Shuffle Behaviour"
+msgid "Overlap Mode"
+msgstr "Overlap Mode"
 
 
-msgid "Use the overlap_mode tool settings to determine how to shuffle overlapping strips"
-msgstr "Use the overlap_mode tool settings to determine how to shuffle overlapping strips"
+msgid "Shuffle"
+msgstr "Shuffle"
 
 
 msgid "Replace Selection"
@@ -82010,10 +81965,6 @@ msgstr "Don't propagate split to connected strips"
 
 msgid "Ignore Selection"
 msgstr "Ignore Selection"
-
-
-msgid "In box blade mode, make cuts to all strips, even if they are not selected"
-msgstr "In box blade mode, make cuts to all strips, even if they are not selected"
 
 
 msgid "In box blade mode, close gaps between cut strips, rippling later strips on the same channel"
@@ -83074,24 +83025,12 @@ msgid "Split the selected strips in two"
 msgstr "Split the selected strips in two"
 
 
-msgid "Channel in which strip will be cut"
-msgstr "Channel in which strip will be cut"
-
-
 msgid "Frame where selected strips will be split"
 msgstr "Frame where selected strips will be split"
 
 
-msgid "Make cut even if strip is not selected preserving selection state after cut"
-msgstr "Make cut even if strip is not selected preserving selection state after cut"
-
-
 msgid "The side that remains selected after splitting"
 msgstr "The side that remains selected after splitting"
-
-
-msgid "Split at position of the cursor instead of current frame"
-msgstr "Split at position of the cursor instead of current frame"
 
 
 msgid "Set a color tag for the selected strips"
@@ -83150,28 +83089,21 @@ msgid "Redefine equalizer graphs"
 msgstr "Redefine equaliser graphs"
 
 
-msgid "Graphs"
-msgstr "Graphs"
-
-
 msgid "Number of graphs"
 msgstr "Number of graphs"
-
-
-msgid "Unique"
-msgstr "Unique"
 
 
 msgid "One unique graphical definition"
 msgstr "One unique graphical definition"
 
 
+msgctxt "Sequence"
+msgid "Double"
+msgstr "Double"
+
+
 msgid "Graphical definition in 2 sections"
 msgstr "Graphical definition in 2 sections"
-
-
-msgid "Triplet"
-msgstr "Triplet"
 
 
 msgid "Graphical definition in 3 sections"
@@ -83755,10 +83687,6 @@ msgid "Toggle Comments"
 msgstr "Toggle Comments"
 
 
-msgid "Comment"
-msgstr "Comment"
-
-
 msgid "Un-Comment"
 msgstr "Un-Comment"
 
@@ -83852,10 +83780,6 @@ msgstr "Column"
 
 msgid "Column to jump to"
 msgstr "Column to jump to"
-
-
-msgid "Filepath"
-msgstr "Filepath"
 
 
 msgid "Line to jump to"
@@ -84404,6 +84328,14 @@ msgstr "Select transformation orientation"
 msgctxt "Operator"
 msgid "Sequence Slide"
 msgstr "Sequence Slide"
+
+
+msgid "Insert"
+msgstr "Insert"
+
+
+msgid "How to resolve overlap after transformation"
+msgstr "How to resolve overlap after transformation"
 
 
 msgid "Restore Handle Selection"
@@ -87513,14 +87445,6 @@ msgstr "Link the objects or data-blocks rather than appending"
 
 msgid "Set \"Fake User\" for appended items (except objects and collections)"
 msgstr "Set \"Fake User\" for appended items (except objects and collections)"
-
-
-msgid "Localize All"
-msgstr "Localise All"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "Localise all appended data, including those indirectly linked from other libraries"
 
 
 msgid "Type of data to rename"
@@ -90875,72 +90799,12 @@ msgid "Panel containing UI elements"
 msgstr "Panel containing UI elements"
 
 
-msgid "Active Tool"
-msgstr "Active Tool"
-
-
-msgid "View Lock"
-msgstr "View Lock"
-
-
-msgid "Selectability & Visibility"
-msgstr "Selectability & Visibility"
-
-
-msgid "Shadow Settings"
-msgstr "Shadow Settings"
-
-
-msgid "SSAO Settings"
-msgstr "SSAO Settings"
-
-
-msgid "Cavity"
-msgstr "Cavity"
-
-
-msgid "Render Pass"
-msgstr "Render Pass"
-
-
-msgid "Overlays"
-msgstr "Overlays"
-
-
-msgid "Guides"
-msgstr "Guides"
-
-
-msgid "Viewer Node"
-msgstr "Viewer Node"
-
-
-msgid "Motion Tracking"
-msgstr "Motion Tracking"
-
-
-msgid "Mesh Edit Mode"
-msgstr "Mesh Edit Mode"
-
-
-msgid "Measurement"
-msgstr "Measurement"
-
-
 msgid "Curve Edit Mode"
 msgstr "Curve Edit Mode"
 
 
 msgid "Curves Edit Mode"
 msgstr "Curves Edit Mode"
-
-
-msgid "glTF Variants"
-msgstr "glTF Variants"
-
-
-msgid "glTF Material Variants"
-msgstr "glTF Material Variants"
 
 
 msgid "Transform Orientations"
@@ -90953,6 +90817,10 @@ msgstr "Stroke Placement"
 
 msgid "Drawing Plane"
 msgstr "Drawing Plane"
+
+
+msgid "Guides"
+msgstr "Guides"
 
 
 msgid "Grease Pencil Options"
@@ -90969,14 +90837,6 @@ msgstr "Onion Skin"
 
 msgid "Stereoscopy"
 msgstr "Stereoscopy"
-
-
-msgid "glTF"
-msgstr "glTF"
-
-
-msgid "glTF Animations"
-msgstr "glTF Animations"
 
 
 msgid "Multi Frame"
@@ -91009,6 +90869,70 @@ msgstr "VR"
 
 msgid "VR Info"
 msgstr "VR Info"
+
+
+msgid "glTF Variants"
+msgstr "glTF Variants"
+
+
+msgid "glTF Material Variants"
+msgstr "glTF Material Variants"
+
+
+msgid "glTF"
+msgstr "glTF"
+
+
+msgid "glTF Animations"
+msgstr "glTF Animations"
+
+
+msgid "Active Tool"
+msgstr "Active Tool"
+
+
+msgid "View Lock"
+msgstr "View Lock"
+
+
+msgid "Selectability & Visibility"
+msgstr "Selectability & Visibility"
+
+
+msgid "Shadow Settings"
+msgstr "Shadow Settings"
+
+
+msgid "SSAO Settings"
+msgstr "SSAO Settings"
+
+
+msgid "Cavity"
+msgstr "Cavity"
+
+
+msgid "Render Pass"
+msgstr "Render Pass"
+
+
+msgid "Overlays"
+msgstr "Overlays"
+
+
+msgid "Viewer Node"
+msgstr "Viewer Node"
+
+
+msgid "Motion Tracking"
+msgstr "Motion Tracking"
+
+
+msgid "Mesh Edit Mode"
+msgstr "Mesh Edit Mode"
+
+
+msgid "Measurement"
+msgstr "Measurement"
 
 
 msgid "Import Settings"
@@ -91812,6 +91736,10 @@ msgid "High Viscosity Solver"
 msgstr "High Viscosity Solver"
 
 
+msgid "Splash Screen"
+msgstr "Splash Screen"
+
+
 msgid "Show options for the properties editor"
 msgstr "Show options for the properties editor"
 
@@ -92095,6 +92023,10 @@ msgid "Text Rendering"
 msgstr "Text Rendering"
 
 
+msgid "Font Style"
+msgstr "Font Style"
+
+
 msgctxt "WindowManager"
 msgid "Language"
 msgstr "Language"
@@ -92122,10 +92054,6 @@ msgstr "3D Mouse Settings"
 
 msgid "Save Preferences"
 msgstr "Save Preferences"
-
-
-msgid "Auto Run Python Scripts"
-msgstr "Auto Run Python Scripts"
 
 
 msgid "Blend Files"
@@ -92264,10 +92192,6 @@ msgid "Toolbar / Sidebar"
 msgstr "Toolbar / Sidebar"
 
 
-msgid "Text Style"
-msgstr "Text Style"
-
-
 msgid "User Interface"
 msgstr "User Interface"
 
@@ -92278,10 +92202,6 @@ msgstr "Gradient Colours"
 
 msgid "VR Navigation"
 msgstr "VR Navigation"
-
-
-msgid "Global Transform"
-msgstr "Global Transform"
 
 
 msgid "Fix to Camera"
@@ -94165,6 +94085,10 @@ msgid "Automatically offset the following or previous nodes in a chain when inse
 msgstr "Automatically offset the following or previous nodes in a chain when inserting a new node"
 
 
+msgid "Noodle Curving"
+msgstr "Noodle Curving"
+
+
 msgid "Align Object To"
 msgstr "Align Object To"
 
@@ -94885,6 +94809,10 @@ msgstr "Load user interface setup when loading .blend files"
 
 msgid "Default relative path option for the file selector, when no path is defined yet"
 msgstr "Default relative path option for the file selector, when no path is defined yet"
+
+
+msgid "Auto Run Python Scripts"
+msgstr "Auto Run Python Scripts"
 
 
 msgid "Allow any .blend file to run scripts automatically (unsafe with blend files from an untrusted source)"
@@ -95863,6 +95791,10 @@ msgid "Time since last access of a GL vertex buffer object in seconds after whic
 msgstr "Time since last access of a GL vertex buffer object in seconds after which it is freed (set to 0 to keep VBO allocated)"
 
 
+msgid "CUDA"
+msgstr "CUDA"
+
+
 msgid "Viewport Anti-Aliasing"
 msgstr "Viewport Anti-Aliasing"
 
@@ -96185,10 +96117,6 @@ msgstr "German - Deutsch"
 
 msgid "Greek - Ελληνικά"
 msgstr "Greek - Ελληνικά"
-
-
-msgid "Locale code: el_GR. Translation progress: 1%"
-msgstr "Locale code: el_GR. Translation progress: 1%"
 
 
 msgid "Hebrew - תירִבְעִ"
@@ -97612,10 +97540,6 @@ msgid "CPU"
 msgstr "CPU"
 
 
-msgid "CUDA"
-msgstr "CUDA"
-
-
 msgid "OptiX"
 msgstr "OptiX"
 
@@ -97752,10 +97676,6 @@ msgstr "Use equiangular sampling, best for volumes with low density with light i
 
 msgid "Multiple Importance"
 msgstr "Multiple Importance"
-
-
-msgid "Combine distance and equi-angular sampling for volumes where neither method is ideal"
-msgstr "Combine distance and equi-angular sampling for volumes where neither method is ideal"
 
 
 msgid "Step Rate"
@@ -103098,30 +103018,6 @@ msgid "Scale fit method"
 msgstr "Scale fit method"
 
 
-msgid "Overlap Mode"
-msgstr "Overlap Mode"
-
-
-msgid "How to resolve overlap after transformation"
-msgstr "How to resolve overlap after transformation"
-
-
-msgid "Move strips so transformed strips fit"
-msgstr "Move strips so transformed strips fit"
-
-
-msgid "Trim or split strips to resolve overlap"
-msgstr "Trim or split strips to resolve overlap"
-
-
-msgid "Shuffle"
-msgstr "Shuffle"
-
-
-msgid "Move transformed strips to nearest free space to resolve overlap"
-msgstr "Move transformed strips to nearest free space to resolve overlap"
-
-
 msgid "Rotation or scaling pivot point"
 msgstr "Rotation or scaling pivot point"
 
@@ -103761,10 +103657,6 @@ msgstr "Gravitation"
 
 msgid "Apply gravitation to point movement"
 msgstr "Apply gravitation to point movement"
-
-
-msgid "Center of Mass"
-msgstr "Centre of Mass"
 
 
 msgid "Location of center of mass"
@@ -105354,10 +105246,6 @@ msgid "Show all the view layers"
 msgstr "Show all the view layers"
 
 
-msgid "Sort Alphabetically"
-msgstr "Sort Alphabetically"
-
-
 msgid "Sync Outliner Selection"
 msgstr "Sync Outliner Selection"
 
@@ -105694,14 +105582,6 @@ msgstr "Show overexposed areas with zebra stripes"
 
 msgid "Show Overlays"
 msgstr "Show Overlays"
-
-
-msgid "Transform Preview"
-msgstr "Transform Preview"
-
-
-msgid "Show a preview of the start or end frame of a strip while transforming its respective handle"
-msgstr "Show a preview of the start or end frame of a strip while transforming its respective handle"
 
 
 msgid "Limit View to Contents"
@@ -107699,11 +107579,6 @@ msgstr "Single"
 
 
 msgctxt "Sequence"
-msgid "Double"
-msgstr "Double"
-
-
-msgctxt "Sequence"
 msgid "Iris"
 msgstr "Iris"
 
@@ -109014,6 +108889,10 @@ msgid "Active Theme Area"
 msgstr "Active Theme Area"
 
 
+msgid "Text Style"
+msgstr "Text Style"
+
+
 msgid "Theme Bone Color Set"
 msgstr "Theme Bone Colour Set"
 
@@ -109446,10 +109325,6 @@ msgid "Overlay color on every other row"
 msgstr "Overlay colour on every other row"
 
 
-msgid "Font Style"
-msgstr "Font Style"
-
-
 msgid "Theme settings for Font"
 msgstr "Theme settings for Font"
 
@@ -109464,38 +109339,6 @@ msgstr "Weight of the characters. 100-900, 400 is normal."
 
 msgid "Font size in points"
 msgstr "Font size in points"
-
-
-msgid "Shadow Size"
-msgstr "Shadow Size"
-
-
-msgid "Shadow type (0 none, 3, 5 blur, 6 outline)"
-msgstr "Shadow type (0 none, 3, 5 blur, 6 outline)"
-
-
-msgid "Shadow Alpha"
-msgstr "Shadow Alpha"
-
-
-msgid "Shadow X Offset"
-msgstr "Shadow X Offset"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Shadow offset in pixels"
-
-
-msgid "Shadow Y Offset"
-msgstr "Shadow Y Offset"
-
-
-msgid "Shadow Brightness"
-msgstr "Shadow Brightness"
-
-
-msgid "Shadow color in gray value"
-msgstr "Shadow colour in grey value"
 
 
 msgid "Theme Background Color"
@@ -109902,14 +109745,6 @@ msgid "Node Selected"
 msgstr "Node Selected"
 
 
-msgid "Noodle Curving"
-msgstr "Noodle Curving"
-
-
-msgid "Curving of the noodle"
-msgstr "Curving of the noodle"
-
-
 msgid "Repeat Zone"
 msgstr "Repeat Zone"
 
@@ -110104,10 +109939,6 @@ msgstr "Theme Strip Colour"
 
 msgid "Theme settings for strip colors"
 msgstr "Theme settings for strip colours"
-
-
-msgid "Theme settings for style sets"
-msgstr "Theme settings for style sets"
 
 
 msgid "Panel Title Font"
@@ -110336,6 +110167,10 @@ msgstr "Panel Text"
 
 msgid "Panel Title"
 msgstr "Panel Title"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Shadow offset in pixels"
 
 
 msgid "Primary Color"
@@ -112028,10 +111863,6 @@ msgid "Determine how the asset will be imported, unless overridden by the Asset 
 msgstr "Determine how the asset will be imported, unless overridden by the Asset Browser"
 
 
-msgid "Path to a directory with .blend files to use as an asset library"
-msgstr "Path to a directory with .blend files to use as an asset library"
-
-
 msgid "Use relative path when linking assets from this asset library"
 msgstr "Use relative path when linking assets from this asset library"
 
@@ -112042,6 +111873,10 @@ msgstr "Use Remote"
 
 msgid "UUID"
 msgstr "UUID"
+
+
+msgid "Path to a directory with .blend files to use as an asset library"
+msgstr "Path to a directory with .blend files to use as an asset library"
 
 
 msgid "Extension Repository"
@@ -113595,68 +113430,8 @@ msgid "Number of dimensions of the grid data type"
 msgstr "Number of dimensions of the grid data type"
 
 
-msgctxt "Volume"
-msgid "Data Type"
-msgstr "Data Type"
-
-
 msgid "Data type of voxel values"
 msgstr "Data type of voxel values"
-
-
-msgctxt "Volume"
-msgid "Boolean"
-msgstr "Boolean"
-
-
-msgctxt "Volume"
-msgid "Float"
-msgstr "Float"
-
-
-msgctxt "Volume"
-msgid "Double"
-msgstr "Double"
-
-
-msgctxt "Volume"
-msgid "Integer"
-msgstr "Integer"
-
-
-msgctxt "Volume"
-msgid "Integer 64-bit"
-msgstr "Integer 64-bit"
-
-
-msgctxt "Volume"
-msgid "Mask"
-msgstr "Mask"
-
-
-msgctxt "Volume"
-msgid "Vector"
-msgstr "Vector"
-
-
-msgctxt "Volume"
-msgid "Double Vector"
-msgstr "Double Vector"
-
-
-msgctxt "Volume"
-msgid "Integer Vector"
-msgstr "Integer Vector"
-
-
-msgctxt "Volume"
-msgid "Points (Unsupported)"
-msgstr "Points (Unsupported)"
-
-
-msgctxt "Volume"
-msgid "Unknown"
-msgstr "Unknown"
 
 
 msgid "Is Loaded"
@@ -114128,8 +113903,16 @@ msgid "Haptic application mode"
 msgstr "Haptic application mode"
 
 
+msgid "Press"
+msgstr "Press"
+
+
 msgid "Apply haptics on button press"
 msgstr "Apply haptics on button press"
+
+
+msgid "Release"
+msgstr "Release"
 
 
 msgid "Apply haptics on button release"
@@ -117579,6 +117362,10 @@ msgid "Legacy Add-on"
 msgstr "Legacy Add-on"
 
 
+msgid "Close"
+msgstr "Close"
+
+
 msgid "The dropped extension comes from an unknown repository."
 msgstr "The dropped extension comes from an unknown repository."
 
@@ -117724,10 +117511,6 @@ msgid "Unable to install from disk, no paths were defined"
 msgstr "Unable to install from disk, no paths were defined"
 
 
-msgid "Theme \"{:s}\" is already installed!"
-msgstr "Theme \"{:s}\" is already installed!"
-
-
 msgid "Name: {:s}"
 msgstr "Name: {:s}"
 
@@ -117758,6 +117541,10 @@ msgstr "Repository: {:s}"
 
 msgid "Size: {:s}"
 msgstr "Size: {:s}"
+
+
+msgid "Theme \"{:s}\" is already installed!"
+msgstr "Theme \"{:s}\" is already installed!"
 
 
 msgid "Age: {:s}"
@@ -117901,11 +117688,6 @@ msgstr "Force Unlock Repository..."
 
 msgid "No visible tags."
 msgstr "No visible tags."
-
-
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Report a Bug"
 
 
 msgid "Blender's extension repository must be enabled to install extensions!"
@@ -118381,6 +118163,10 @@ msgid "Render Bounces"
 msgstr "Render Bounces"
 
 
+msgid "Motion"
+msgstr "Motion"
+
+
 msgid "Scatter"
 msgstr "Scatter"
 
@@ -118480,16 +118266,6 @@ msgid "Unable to parse XML, %s:%s for file %r"
 msgstr "Unable to parse XML, %s:%s for file %r"
 
 
-msgctxt "Operator"
-msgid "FBX (.fbx) (Legacy)"
-msgstr "FBX (.fbx) (Legacy)"
-
-
-msgctxt "Operator"
-msgid "FBX (.fbx)"
-msgstr "FBX (.fbx)"
-
-
 msgid "Limit to"
 msgstr "Limit to"
 
@@ -118572,11 +118348,6 @@ msgstr "Extra Animations"
 
 msgid "gltfpack"
 msgstr "gltfpack"
-
-
-msgctxt "Operator"
-msgid "glTF 2.0 (.glb/.gltf)"
-msgstr "glTF 2.0 (.glb/.gltf)"
 
 
 msgid "Bones & Skin"
@@ -119411,6 +119182,11 @@ msgid "Documentation"
 msgstr "Documentation"
 
 
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Report a Bug"
+
+
 msgid " (not installed)"
 msgstr " (not installed)"
 
@@ -120153,12 +119929,12 @@ msgid "Removed {:d} of {:d} bone collections"
 msgstr "Removed {:d} of {:d} bone collections"
 
 
+msgid "Modified the animation of {:d} armatures"
+msgstr "Modified the animation of {:d} armatures"
+
+
 msgid "Nothing to bake"
 msgstr "Nothing to bake"
-
-
-msgid "Complete report available on '{:s}' text data-block"
-msgstr "Complete report available on '{:s}' text data-block"
 
 
 msgid "No active bone to copy from"
@@ -120961,6 +120737,11 @@ msgstr "Continue"
 
 
 msgctxt "Operator"
+msgid "Close"
+msgstr "Close"
+
+
+msgctxt "Operator"
 msgid "More..."
 msgstr "More..."
 
@@ -121288,6 +121069,10 @@ msgstr "Rotation"
 
 msgid "New Group"
 msgstr "New Group"
+
+
+msgid "Unknown"
+msgstr "Unknown"
 
 
 msgid "Switch Stereo View"
@@ -122249,10 +122034,6 @@ msgstr "Lock Unused"
 msgctxt "Operator"
 msgid "Copy All Materials to Selected"
 msgstr "Copy All Materials to Selected"
-
-
-msgid "Flip Colors"
-msgstr "Flip Colours"
 
 
 msgid "Clip Image"
@@ -124889,6 +124670,11 @@ msgid "Disable in Render"
 msgstr "Disable in Render"
 
 
+msgctxt "Collection"
+msgid "New"
+msgstr "New"
+
+
 msgctxt "Operator"
 msgid "Instance to Scene"
 msgstr "Instance to Scene"
@@ -124923,11 +124709,6 @@ msgstr "Hide One Level"
 msgctxt "Operator"
 msgid "Relocate"
 msgstr "Relocate"
-
-
-msgctxt "Collection"
-msgid "New"
-msgstr "New"
 
 
 msgctxt "Operator"
@@ -125154,10 +124935,6 @@ msgid "Render Sequencer Image"
 msgstr "Render Sequencer Image"
 
 
-msgid "Preview During Transform"
-msgstr "Preview During Transform"
-
-
 msgctxt "Operator"
 msgid "Fit Preview in Window"
 msgstr "Fit Preview in Window"
@@ -125341,6 +125118,11 @@ msgid "Stretch To Fill"
 msgstr "Stretch To Fill"
 
 
+msgctxt "Sequence"
+msgid "Split"
+msgstr "Split"
+
+
 msgctxt "Operator"
 msgid "Clear Fade"
 msgstr "Clear Fade"
@@ -125375,16 +125157,6 @@ msgstr "Move/Extend from Current Frame"
 msgctxt "Operator"
 msgid "Remove Gaps (All)"
 msgstr "Remove Gaps (All)"
-
-
-msgctxt "Sequence"
-msgid "Split"
-msgstr "Split"
-
-
-msgctxt "Sequence"
-msgid "Hold Split"
-msgstr "Hold Split"
 
 
 msgctxt "Operator"
@@ -125836,36 +125608,6 @@ msgstr "Load Factory Blender Settings"
 
 
 msgctxt "Operator"
-msgid "Alembic (.abc)"
-msgstr "Alembic (.abc)"
-
-
-msgctxt "Operator"
-msgid "Universal Scene Description (.usd*)"
-msgstr "Universal Scene Description (.usd*)"
-
-
-msgctxt "Operator"
-msgid "SVG as Grease Pencil"
-msgstr "SVG as Grease Pencil"
-
-
-msgctxt "Operator"
-msgid "Wavefront (.obj)"
-msgstr "Wavefront (.obj)"
-
-
-msgctxt "Operator"
-msgid "Stanford PLY (.ply)"
-msgstr "Stanford PLY (.ply)"
-
-
-msgctxt "Operator"
-msgid "STL (.stl)"
-msgstr "STL (.stl)"
-
-
-msgctxt "Operator"
 msgid "Render Image"
 msgstr "Render Image"
 
@@ -125944,10 +125686,6 @@ msgid "Revert to Saved Preferences"
 msgstr "Revert to Saved Preferences"
 
 
-msgid "Splash Screen"
-msgstr "Splash Screen"
-
-
 msgid "User Tooltips"
 msgstr "User Tooltips"
 
@@ -125962,6 +125700,11 @@ msgstr "Subpixel Anti-Aliasing"
 
 msgid "Hinting"
 msgstr "Hinting"
+
+
+msgctxt "Text"
+msgid "Weight"
+msgstr "Weight"
 
 
 msgctxt "Preferences"
@@ -126172,15 +125915,6 @@ msgstr "B"
 
 msgid "View Align"
 msgstr "View Align"
-
-
-msgctxt "Text"
-msgid "Weight"
-msgstr "Weight"
-
-
-msgid "Shadow Offset X"
-msgstr "Shadow Offset X"
 
 
 msgid "Temporary Files"
@@ -126529,11 +126263,6 @@ msgstr "Bone Selection Set"
 
 
 msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Constraint Target"
-
-
-msgctxt "Operator"
 msgid "Roots"
 msgstr "Roots"
 
@@ -126626,6 +126355,10 @@ msgstr "First"
 msgctxt "Operator"
 msgid "Last"
 msgstr "Last"
+
+
+msgid "Scale Thickness"
+msgstr "Scale Thickness"
 
 
 msgctxt "Operator"
@@ -127457,10 +127190,6 @@ msgid "Set Caps"
 msgstr "Set Caps"
 
 
-msgid "Scale Thickness"
-msgstr "Scale Thickness"
-
-
 msgctxt "Operator"
 msgid "Convert Type"
 msgstr "Convert Type"
@@ -127676,6 +127405,11 @@ msgstr "Previous Block"
 msgctxt "Operator"
 msgid "Next Block"
 msgstr "Next Block"
+
+
+msgctxt "Operator"
+msgid "Paste by Layer"
+msgstr "Paste by Layer"
 
 
 msgctxt "Operator"
@@ -128143,16 +127877,6 @@ msgstr "Hide Active Layer"
 msgctxt "Operator"
 msgid "Hide Inactive Layers"
 msgstr "Hide Inactive Layers"
-
-
-msgctxt "Operator"
-msgid "Paste by Layer"
-msgstr "Paste by Layer"
-
-
-msgctxt "Operator"
-msgid "Close"
-msgstr "Close"
 
 
 msgid "To 3D Cursor"
@@ -128664,11 +128388,6 @@ msgstr "Multi-Paint"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Quick Edit"
-
-
-msgctxt "Operator"
 msgid "Apply"
 msgstr "Apply"
 
@@ -128863,10 +128582,6 @@ msgid "Named Layer node"
 msgstr "Named Layer node"
 
 
-msgid "User Library"
-msgstr "User Library"
-
-
 msgid "Attempt to set action on non-animatable ID"
 msgstr "Attempt to set action on non-animatable ID"
 
@@ -128881,6 +128596,14 @@ msgstr ", cannot have single-frame paths"
 
 msgid "Motion path frame extents invalid for %s (%d to %d)%s"
 msgstr "Motion path frame extents invalid for %s (%d to %d)%s"
+
+
+msgid "GP_Layer"
+msgstr "GP_Layer"
+
+
+msgid "annotations"
+msgstr "annotations"
 
 
 msgid "Documents"
@@ -129311,14 +129034,6 @@ msgstr "ID / Index"
 
 msgid "True Normal"
 msgstr "True Normal"
-
-
-msgid "GP_Layer"
-msgstr "GP_Layer"
-
-
-msgid "annotations"
-msgstr "annotations"
 
 
 msgid "grease_pencils"
@@ -130231,12 +129946,12 @@ msgid "Library '%s' ('%s') is an archive storage for packed data, but has no rea
 msgstr "Library '%s' ('%s') is an archive storage for packed data, but has no real library parent."
 
 
-msgid "LIB: .blend file %s seems corrupted, no owner 'Library' data found for the linked data-block '%s'. Try saving the file again."
-msgstr "LIB: .blend file %s seems corrupted, no owner 'Library' data found for the linked data-block '%s'. Try saving the file again."
-
-
 msgid "LIB: Data refers to main .blend file: '%s' from %s"
 msgstr "LIB: Data refers to main .blend file: '%s' from %s"
+
+
+msgid "LIB: .blend file %s seems corrupted, no owner 'Library' data found for the linked data-block '%s'. Try saving the file again."
+msgstr "LIB: .blend file %s seems corrupted, no owner 'Library' data found for the linked data-block '%s'. Try saving the file again."
 
 
 msgid "LIB: .blend file %s seems corrupted, no owner 'Library' data found for the packed linked data-block %s. Try saving the file again."
@@ -131730,10 +131445,6 @@ msgid "Control point belongs to another spline"
 msgstr "Control point belongs to another spline"
 
 
-msgid "Insert"
-msgstr "Insert"
-
-
 msgid "Unicode codepoint hex value"
 msgstr "Unicode codepoint hex value"
 
@@ -131992,10 +131703,6 @@ msgstr "Active object is not a selected Grease Pencil"
 
 msgid "There is no layer '%s'"
 msgstr "There is no layer '%s'"
-
-
-msgid "'%s' Layer is locked"
-msgstr "'%s' Layer is locked"
 
 
 msgid "Copied %d selected curve(s)"
@@ -132822,14 +132529,6 @@ msgid "Reset Curve"
 msgstr "Reset Curve"
 
 
-msgid "H"
-msgstr "H"
-
-
-msgid "S"
-msgstr "S"
-
-
 msgid "Edit Curve Map"
 msgstr "Edit Curve Map"
 
@@ -133427,10 +133126,6 @@ msgid "Operator cannot redo"
 msgstr "Operator cannot redo"
 
 
-msgid "File Not Found"
-msgstr "File Not Found"
-
-
 msgid "Today"
 msgstr "Today"
 
@@ -133773,10 +133468,6 @@ msgid "No intersections found"
 msgstr "No intersections found"
 
 
-msgid "Close"
-msgstr "Close"
-
-
 msgid "Stop"
 msgstr "Stop"
 
@@ -134063,14 +133754,6 @@ msgstr "Cannot remove more polys than the mesh contains"
 
 msgid "Cannot add more than %i UV maps"
 msgstr "Cannot add more than %i UV maps"
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s mirrored, %d failed"
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s mirrored"
 
 
 msgid "Cannot join while in edit mode"
@@ -134592,10 +134275,6 @@ msgstr "Calculating simulation..."
 
 msgid "Baking nodes..."
 msgstr "Baking nodes..."
-
-
-msgid "Remove exporter?"
-msgstr "Remove exporter?"
 
 
 msgid "No file handlers available"
@@ -136067,6 +135746,10 @@ msgid "Unable to remove material slot in edit mode"
 msgstr "Unable to remove material slot in edit mode"
 
 
+msgid "Clear Texture Cache?"
+msgstr "Clear Texture Cache?"
+
+
 msgid "Blender Render"
 msgstr "Blender Render"
 
@@ -137122,10 +136805,6 @@ msgstr "Catalog cannot be dropped into itself"
 
 msgid "Catalog is already placed inside this catalog"
 msgstr "Catalog is already placed inside this catalog"
-
-
-msgid "Only assets from this current file can be moved between catalogs"
-msgstr "Only assets from this current file can be moved between catalogs"
 
 
 msgid "Catalogs cannot be edited in this asset library"
@@ -138700,10 +138379,6 @@ msgstr ""
 " • Shift to set inside collections and objects"
 
 
-msgid "Number of users"
-msgstr "Number of users"
-
-
 msgid "Item is protected from deletion"
 msgstr "Item is protected from deletion"
 
@@ -138730,6 +138405,10 @@ msgid ""
 msgstr ""
 "Item has no users and will be removed.\n"
 "Click to protect from deletion"
+
+
+msgid "Number of users"
+msgstr "Number of users"
 
 
 msgid "Another object has this shared data in edit mode"
@@ -138857,10 +138536,6 @@ msgstr "Library path is not editable, use the Relocate operation"
 
 msgid "No active item to rename"
 msgstr "No active item to rename"
-
-
-msgid "No selected data-blocks to copy"
-msgstr "No selected data-blocks to copy"
 
 
 msgid "There is no active data-block"
@@ -139244,6 +138919,10 @@ msgstr "(empty)"
 
 msgid "Strip None"
 msgstr "Strip None"
+
+
+msgid "There is no asset library to remove"
+msgstr "There is no asset library to remove"
 
 
 msgid "Cannot reload with running modal operators"
@@ -139786,10 +139465,6 @@ msgid "Extension operator not found \"%s\""
 msgstr "Extension operator not found \"%s\""
 
 
-msgid "There is no asset library to remove"
-msgstr "There is no asset library to remove"
-
-
 msgid "There is no extension repository to remove"
 msgstr "There is no extension repository to remove"
 
@@ -139824,6 +139499,10 @@ msgstr "Z:"
 
 msgid "W:"
 msgstr "W:"
+
+
+msgid "Dimensions:"
+msgstr "Dimensions:"
 
 
 msgid "Vertex Data:"
@@ -139904,10 +139583,6 @@ msgstr "Weight:"
 
 msgid "Mean Weight:"
 msgstr "Mean Weight:"
-
-
-msgid "Dimensions:"
-msgstr "Dimensions:"
 
 
 msgid "4L"
@@ -140091,14 +139766,6 @@ msgid "Synchronization"
 msgstr "Synchronization"
 
 
-msgid "fps: %.2f"
-msgstr "fps: %.2f"
-
-
-msgid "fps: %i"
-msgstr "fps: %i"
-
-
 msgid "Create object instance from object-data"
 msgstr "Create object instance from object-data"
 
@@ -140158,10 +139825,6 @@ msgstr "Cannot navigate when the view offset is locked"
 
 msgid "Depth too large"
 msgstr "Depth too large"
-
-
-msgid "No objects selected to copy"
-msgstr "No objects selected to copy"
 
 
 msgid "No objects to paste"
@@ -140379,22 +140042,6 @@ msgid "Scale X: %s   Y: %s  Z: %s%s %s"
 msgstr "Scale X: %s   Y: %s  Z: %s%s %s"
 
 
-msgid "Time: +%s %s"
-msgstr "Time: +%s %s"
-
-
-msgid "Time: %s %s"
-msgstr "Time: %s %s"
-
-
-msgid "Time: +%.3f %s"
-msgstr "Time: +%.3f %s"
-
-
-msgid "Time: %.3f %s"
-msgstr "Time: %.3f %s"
-
-
 msgid "ScaleB: %s%s %s"
 msgstr "ScaleB: %s%s %s"
 
@@ -140437,10 +140084,6 @@ msgstr "Shrink/Fatten: %s"
 
 msgid "Shrink/Fatten: %3f"
 msgstr "Shrink/Fatten: %3f"
-
-
-msgid "Sequence Slide: %s%s"
-msgstr "Sequence Slide: %s%s"
 
 
 msgid "Snap Invert"
@@ -140898,10 +140541,6 @@ msgstr "Realised curves data has too many elements."
 
 msgid "Realized grease pencil has too many layers."
 msgstr "Realised grease pencil has too many layers."
-
-
-msgid "Error writing frame"
-msgstr "Error writing frame"
 
 
 msgid "No valid formats found"
@@ -141520,10 +141159,6 @@ msgstr "Linked data-blocks cannot be renamed"
 
 msgid "Built-in fonts cannot be renamed"
 msgstr "Built-in fonts cannot be renamed"
-
-
-msgid "Data-blocks not in global Main data-base cannot be renamed"
-msgstr "Data-blocks not in global Main data-base cannot be renamed"
 
 
 msgid "Cannot edit 'runtime' status of non-blendfile data-blocks, as they are by definition always runtime"
@@ -142603,14 +142238,6 @@ msgid "Unable to move sockets in built-in node"
 msgstr "Unable to move sockets in built-in node"
 
 
-msgid "Unable to locate item in node"
-msgstr "Unable to locate item in node"
-
-
-msgid "Unable to create item with this socket type"
-msgstr "Unable to create item with this socket type"
-
-
 msgid "Registering node tree class: '%s' is too long, maximum length is %d"
 msgstr "Registering node tree class: '%s' is too long, maximum length is %d"
 
@@ -142673,6 +142300,14 @@ msgstr "Cannot pair zone input node %s with %s because it does not have the same
 
 msgid "The output node %s is already paired with %s"
 msgstr "The output node %s is already paired with %s"
+
+
+msgid "Unable to locate item in node"
+msgstr "Unable to locate item in node"
+
+
+msgid "Unable to create item with this socket type"
+msgstr "Unable to create item with this socket type"
 
 
 msgid "Unable to locate item '%s' in node"
@@ -144221,10 +143856,6 @@ msgstr "Cannot find '%s' grid"
 
 msgid "Could not generate mesh from grid"
 msgstr "Could not generate mesh from grid"
-
-
-msgid "Motion"
-msgstr "Motion"
 
 
 msgid "Along Normals"
@@ -145850,6 +145481,10 @@ msgid "The string to find in the input string"
 msgstr "The string to find in the input string"
 
 
+msgid "S"
+msgstr "S"
+
+
 msgid "Matrix to decompose, only the 3x3 part is used"
 msgstr "Matrix to decompose, only the 3x3 part is used"
 
@@ -146039,14 +145674,6 @@ msgid "Cannot access object's transforms because it's not evaluated yet. This ca
 msgstr "Cannot access object's transforms because it's not evaluated yet. This can happen when there is a dependency cycle"
 
 
-msgid "Armature object to retrieve the bone information from"
-msgstr "Armature object to retrieve the bone information from"
-
-
-msgid "Name of the bone to retrieve"
-msgstr "Name of the bone to retrieve"
-
-
 msgid "Evaluated final transform of the bone in armature space"
 msgstr "Evaluated final transform of the bone in armature space"
 
@@ -146061,6 +145688,14 @@ msgstr "Matrix representing the bone's location, rotation, and scale properties"
 
 msgid "Original transform of the bone in armature space, defined in edit mode"
 msgstr "Original transform of the bone in armature space, defined in edit mode"
+
+
+msgid "Armature object to retrieve the bone information from"
+msgstr "Armature object to retrieve the bone information from"
+
+
+msgid "Name of the bone to retrieve"
+msgstr "Name of the bone to retrieve"
 
 
 msgid "An input was not manifold"
@@ -146677,10 +146312,6 @@ msgid "Point Index in Curve"
 msgstr "Point Index in Curve"
 
 
-msgid "Sort Index"
-msgstr "Sort Index"
-
-
 msgid "The curve to retrieve data from. Defaults to the curve from the context"
 msgstr "The curve to retrieve data from. Defaults to the curve from the context"
 
@@ -146897,12 +146528,24 @@ msgid "Index of the face group inside each boundary edge region"
 msgstr "Index of the face group inside each boundary edge region"
 
 
-msgid "This node should be linked to the group output node"
-msgstr "This node should be linked to the group output node"
-
-
 msgid "Invalid Output Link"
 msgstr "Invalid Output Link"
+
+
+msgid "Conversion not supported when evaluating closure"
+msgstr "Conversion not supported when evaluating closure"
+
+
+msgid "Implicit type conversion when evaluating closure"
+msgstr "Implicit type conversion when evaluating closure"
+
+
+msgid "Closure does not have output: \"{}\""
+msgstr "Closure does not have output: \"{}\""
+
+
+msgid "Closure does not have input: \"{}\""
+msgstr "Closure does not have input: \"{}\""
 
 
 msgid "Offset Scale"
@@ -149036,22 +148679,6 @@ msgid "No named attributes used"
 msgstr "No named attributes used"
 
 
-msgid "Conversion not supported when evaluating closure"
-msgstr "Conversion not supported when evaluating closure"
-
-
-msgid "Implicit type conversion when evaluating closure"
-msgstr "Implicit type conversion when evaluating closure"
-
-
-msgid "Closure does not have input: \"{}\""
-msgstr "Closure does not have input: \"{}\""
-
-
-msgid "Closure does not have output: \"{}\""
-msgstr "Closure does not have output: \"{}\""
-
-
 msgid "Input geometry has no elements in the iteration domain."
 msgstr "Input geometry has no elements in the iteration domain."
 
@@ -150119,10 +149746,6 @@ msgid "An extra multiplier to tune the magnitude of octaves"
 msgstr "An extra multiplier to tune the magnitude of octaves"
 
 
-msgid "Sun disc not available in EEVEE"
-msgstr "Sun disc not available in EEVEE"
-
-
 msgid "The number of Voronoi layers to sum"
 msgstr "The number of Voronoi layers to sum"
 
@@ -150309,6 +149932,10 @@ msgstr "W4"
 
 msgid "iScale"
 msgstr "iScale"
+
+
+msgid "H"
+msgstr "H"
 
 
 msgid ""
@@ -150621,6 +150248,10 @@ msgid "Don't Save"
 msgstr "Don't Save"
 
 
+msgid "File Not Found"
+msgstr "File Not Found"
+
+
 msgid "Modified"
 msgstr "Modified"
 
@@ -150633,10 +150264,6 @@ msgid "Reload file with execution of Python scripts enabled"
 msgstr "Reload file with execution of Python scripts enabled"
 
 
-msgid "Enable scripts"
-msgstr "Enable scripts"
-
-
 msgid "Continue using file without Python scripts"
 msgstr "Continue using file without Python scripts"
 
@@ -150647,14 +150274,6 @@ msgstr "unable to open the file"
 
 msgid "For security reasons, automatic execution of Python scripts in this file was disabled:"
 msgstr "For security reasons, automatic execution of Python scripts in this file was disabled:"
-
-
-msgid "This may lead to unexpected behavior"
-msgstr "This may lead to unexpected behaviour"
-
-
-msgid "Permanently allow execution of scripts"
-msgstr "Permanently allow execution of scripts"
 
 
 msgid "Unable to Load File"
@@ -150815,18 +150434,6 @@ msgstr "Saved copy as \"%s\""
 
 msgid "Saved as \"%s\""
 msgstr "Saved as \"%s\""
-
-
-msgid ""
-"To match renders with the previous working space as closely as possible,\n"
-"colors in all materials, lights and geometry must be converted.\n"
-"\n"
-"Some nodes graphs cannot be converted accurately and may need manual fix-ups."
-msgstr ""
-"To match renders with the previous working space as closely as possible,\n"
-"colours in all materials, lights and geometry must be converted.\n"
-"\n"
-"Some nodes graphs cannot be converted accurately and may need manual fix-ups."
 
 
 msgid "Can't change working space while jobs are running"

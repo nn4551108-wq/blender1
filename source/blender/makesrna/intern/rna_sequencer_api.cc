@@ -79,8 +79,6 @@ static void rna_Strips_move_strip_to_meta(
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
 
-  seq::strip_lookup_invalidate(scene->ed);
-
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
 }
 
@@ -272,7 +270,7 @@ static Strip *rna_Strips_new_image(ID *id,
   }
 
   char dirpath[FILE_MAX], filename[FILE_MAXFILE];
-  BLI_path_split_dir_file(file, dirpath, sizeof(dirpath), filename, sizeof(filename));
+  BLI_path_split_dir_file(file, dirpath, filename);
   seq::add_image_set_directory(strip, dirpath);
   seq::add_image_load_file(scene, strip, 0, filename);
   seq::add_image_init_alpha_mode(bmain, scene, strip);

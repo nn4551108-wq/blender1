@@ -29,6 +29,7 @@
 #  include "BLI_path_utils.hh"
 #  include "BLI_string.hh"
 #  include "BLI_string_utf8.hh"
+#  include "BLI_string_utils.hh"
 #  include "BLI_system.hh"
 #  include "BLI_threads.hh"
 #  include "BLI_utildefines.hh"
@@ -103,7 +104,6 @@ struct BuildDefs {
   bool with_opengl_backend;
   bool with_renderdoc;
   bool with_input_ndof;
-  bool with_vulkan_backend;
   bool with_xr_openxr;
 };
 
@@ -145,9 +145,6 @@ static void build_defs_init(BuildDefs *build_defs, bool force_all)
 #  endif
 #  ifdef WITH_INPUT_NDOF
   build_defs->with_input_ndof = true;
-#  endif
-#  ifdef WITH_VULKAN_BACKEND
-  build_defs->with_vulkan_backend = true;
 #  endif
 #  ifdef WITH_XR_OPENXR
   build_defs->with_xr_openxr = true;
@@ -781,9 +778,7 @@ static void print_help(bArgs *ba, bool all)
   if (defs.with_renderdoc) {
     BLI_args_print_arg_doc(ba, "--debug-gpu-renderdoc");
   }
-  if (defs.with_vulkan_backend) {
-    BLI_args_print_arg_doc(ba, "--debug-gpu-vulkan-local-read");
-  }
+  BLI_args_print_arg_doc(ba, "--debug-gpu-no-hw-raytracing");
   BLI_args_print_arg_doc(ba, "--debug-wm");
   if (defs.with_xr_openxr) {
     BLI_args_print_arg_doc(ba, "--debug-xr");
@@ -1446,20 +1441,20 @@ static const char arg_handle_debug_mode_generic_set_doc_depsgraph_uid[] =
 static const char arg_handle_debug_mode_generic_set_doc_gpu_force_workarounds[] =
     "\n\t"
     "Enable workarounds for typical GPU issues and disable all GPU extensions.";
-static const char arg_handle_debug_mode_generic_set_doc_gpu_force_vulkan_local_read[] =
-    "\n\t"
-    "Force Vulkan dynamic rendering local read when supported by device.";
 static const char arg_handle_debug_mode_generic_set_doc_gpu_device_no_fallback[] =
     "\n\t"
     "Fail instead of falling back when '--gpu-device' does not match a usable Vulkan device.";
 static const char arg_handle_debug_mode_generic_set_doc_gpu_backend_no_fallback[] =
     "\n\t"
-    "Fail instead of falling back to another GPU backend when the selected one is not supported. "
-    "Skips the GPU backend support check.";
+    "Fail instead of falling back to another GPU backend when the selected one is not supported.\n"
+    "\tSkips the GPU backend support check.";
+static const char arg_handle_debug_mode_generic_set_doc_gpu_no_hw_raytracing_set_doc[] =
+    "\n\t"
+    "Force disable hardware raytracing support (Vulkan only).";
 
 static int arg_handle_debug_mode_generic_set(int /*argc*/, const char ** /*argv*/, void *data)
 {
-  G.debug |= POINTER_AS_INT(data);
+  G.debug |= reinterpret_cast<uint64_t>(data);
   return 0;
 }
 
@@ -1575,7 +1570,7 @@ static const char arg_handle_debug_gpu_scope_capture_set_doc[] =
 static int arg_handle_debug_gpu_scope_capture_set(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_scope_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_scope_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a scope name to capture.\n");
@@ -1590,7 +1585,7 @@ static const char arg_handle_debug_gpu_shader_source_doc[] =
 static int arg_handle_debug_gpu_shader_source(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_shader_source_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_shader_source_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a shader name to capture.\n");
@@ -2746,7 +2741,7 @@ static int arg_handle_python_file_run(int argc, const char **argv, void *data)
     /* Make the path absolute because its needed for relative linked blends to be found. */
     char filepath[FILE_MAX];
     STRNCPY(filepath, argv[1]);
-    BLI_path_canonicalize_native(filepath, sizeof(filepath));
+    BLI_path_canonicalize_native(filepath);
 
     bool ok;
     BPY_CTX_SETUP(ok = BPY_run_filepath(C, filepath, nullptr));
@@ -2916,17 +2911,14 @@ static int arg_handle_addons_set(int argc, const char **argv, void *data)
   /* Workaround for scripts not getting a `bpy.context.scene`, causes internal errors elsewhere. */
   if (argc > 1) {
 #  ifdef WITH_PYTHON
-    const char script_str[] =
+    char *str = BLI_string_joinN(
         "from _bpy_internal.addons.cli import set_from_cli\n"
-        "set_from_cli('%s')";
-    const int slen = strlen(argv[1]) + (sizeof(script_str) - 2);
-    char *str = static_cast<char *>(malloc(slen));
+        "set_from_cli('",
+        argv[1],
+        "')");
     bContext *C = static_cast<bContext *>(data);
-    BLI_snprintf(str, slen, script_str, argv[1]);
-
-    BLI_assert(strlen(str) + 1 == slen);
     BPY_CTX_SETUP(BPY_run_string_exec(C, nullptr, str));
-    free(str);
+    MEM_delete(str);
 #  else
     UNUSED_VARS(argv, data);
 #  endif /* WITH_PYTHON */
@@ -2955,7 +2947,9 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
   /* Make the path absolute because its needed for relative linked blends to be found. */
   char filepath[FILE_MAX];
   STRNCPY(filepath, filepath_arg);
-  BLI_path_canonicalize_native(filepath, sizeof(filepath));
+  BLI_path_canonicalize_native(filepath);
+
+  const bool is_directory = BLI_is_dir(filepath);
 
   /* Load the file. */
   ReportList reports;
@@ -2965,7 +2959,9 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
    * Instead, enabling auto-execution via `--enable-autoexec` causes the auto-execution
    * check to be skipped (if it's set), so it's fine to always enable the check here. */
   const bool use_scripts_autoexec_check = true;
-  const bool success = WM_file_read(C, filepath, use_scripts_autoexec_check, &reports);
+  const bool success = !is_directory ?
+                           WM_file_read(C, filepath, use_scripts_autoexec_check, &reports) :
+                           WM_file_read_project(C, filepath, &reports);
 
   wmWindowManager *wm = CTX_wm_manager(C);
   WM_reports_from_reports_move(wm, &reports);
@@ -2976,55 +2972,59 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
       /* Ensure we use 'C->data.scene' for background render. */
       CTX_wm_window_set(C, nullptr);
     }
+    return true;
   }
-  else {
-    /* Failed to load file, stop processing arguments if running in background mode. */
-    if (G.background) {
-      /* Set `is_break` if running in the background mode so
-       * blender will return non-zero exit code which then
-       * could be used in automated script to control how
-       * good or bad things are. */
-      G.is_break = true;
-      return false;
-    }
 
-    const char *error_msg_generic = "file could not be loaded";
-    const char *error_msg = nullptr;
-
-    if (load_empty_file == false) {
-      error_msg = error_msg_generic;
-    }
-    else if (!BKE_blendfile_extension_check(filepath)) {
-      /* Non-blend. Continue loading and give warning. */
-      G_MAIN->is_read_invalid = true;
-      return true;
-    }
-    else if (BLI_exists(filepath)) {
-      /* When a file is found but can't be loaded, handling it as a new file
-       * could cause it to be unintentionally overwritten (data loss).
-       * Further this is almost certainly not that a user would expect or want.
-       * If they do, they can delete the file beforehand. */
-      error_msg = error_msg_generic;
-    }
-
-    if (error_msg) {
-      fprintf(stderr, "Error: %s, exiting! %s\n", error_msg, filepath);
-      WM_exit(C, EXIT_FAILURE);
-      /* Unreachable, return for clarity. */
-      return false;
-    }
-
-    /* Behave as if a file was loaded, calling "Save" will write to the `filepath` from the CLI.
-     *
-     * WARNING: The path referenced may be incorrect, no attempt is made to validate the path
-     * here or check that writing to it will work. If the users enters the path of a directory
-     * that doesn't exist (for example) saving will fail.
-     * Attempting to create the file at this point is possible but likely to cause more
-     * trouble than it's worth (what with network drives), removable devices ... etc. */
-
-    STRNCPY(G_MAIN->filepath, filepath);
-    printf("... opened default scene instead; saving will write to: %s\n", filepath);
+  /* Failed to load file, stop processing arguments if running in background mode. */
+  if (G.background) {
+    /* Set `is_break` if running in the background mode so
+     * blender will return non-zero exit code which then
+     * could be used in automated script to control how
+     * good or bad things are. */
+    G.is_break = true;
+    return false;
   }
+
+  if (is_directory) {
+    return false;
+  }
+
+  const char *error_msg_generic = "file could not be loaded";
+  const char *error_msg = nullptr;
+
+  if (load_empty_file == false) {
+    error_msg = error_msg_generic;
+  }
+  else if (!BKE_blendfile_extension_check(filepath)) {
+    /* Non-blend. Continue loading and give warning. */
+    G_MAIN->is_read_invalid = true;
+    return true;
+  }
+  else if (BLI_exists(filepath)) {
+    /* When a file is found but can't be loaded, handling it as a new file
+     * could cause it to be unintentionally overwritten (data loss).
+     * Further this is almost certainly not that a user would expect or want.
+     * If they do, they can delete the file beforehand. */
+    error_msg = error_msg_generic;
+  }
+
+  if (error_msg) {
+    fprintf(stderr, "Error: %s, exiting! %s\n", error_msg, filepath);
+    WM_exit(C, EXIT_FAILURE);
+    /* Unreachable, return for clarity. */
+    return false;
+  }
+
+  /* Behave as if a file was loaded, calling "Save" will write to the `filepath` from the CLI.
+   *
+   * WARNING: The path referenced may be incorrect, no attempt is made to validate the path
+   * here or check that writing to it will work. If the users enters the path of a directory
+   * that doesn't exist (for example) saving will fail.
+   * Attempting to create the file at this point is possible but likely to cause more
+   * trouble than it's worth (what with network drives), removable devices ... etc. */
+
+  STRNCPY(G_MAIN->filepath, filepath);
+  printf("... opened default scene instead; saving will write to: %s\n", filepath);
 
   return true;
 }
@@ -3356,13 +3356,11 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                "--debug-gpu-force-workarounds",
                CB_EX(arg_handle_debug_mode_generic_set, gpu_force_workarounds),
                reinterpret_cast<void *>(G_DEBUG_GPU_FORCE_WORKAROUNDS));
-  if (defs.with_vulkan_backend) {
-    BLI_args_add(ba,
-                 nullptr,
-                 "--debug-gpu-vulkan-local-read",
-                 CB_EX(arg_handle_debug_mode_generic_set, gpu_force_vulkan_local_read),
-                 reinterpret_cast<void *>(G_DEBUG_GPU_FORCE_VULKAN_LOCAL_READ));
-  }
+  BLI_args_add(ba,
+               nullptr,
+               "--debug-gpu-no-hw-raytracing",
+               CB_EX(arg_handle_debug_mode_generic_set, gpu_no_hw_raytracing_set_doc),
+               reinterpret_cast<void *>(G_DEBUG_GPU_NO_HW_RAYTRACING));
   BLI_args_add(ba, nullptr, "--debug-exit-on-error", CB(arg_handle_debug_exit_on_error), nullptr);
 
   BLI_args_add(ba, nullptr, "--verbose", CB(arg_handle_verbosity_set), nullptr);

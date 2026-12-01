@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'2cef5b8c951a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'023dcaed86e9')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 07:47+0000\n"
+"POT-Creation-Date: 2026-11-16 11:03+0000\n"
 "PO-Revision-Date: 2025-07-23 15:10+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: Serbian <https://translate.blender.org/projects/blender-ui/ui/sr/>\n"
@@ -1055,6 +1055,10 @@ msgid "Dirty"
 msgstr "Прљаво"
 
 
+msgid "Path"
+msgstr "Путања"
+
+
 msgid "Blender RNA"
 msgstr "Блендер РНК"
 
@@ -1546,16 +1550,8 @@ msgid "Active Layer"
 msgstr "Активни слој"
 
 
-msgid "Stroke"
-msgstr "Потез"
-
-
-msgid "Fill"
-msgstr "Испуна"
-
-
-msgid "Both"
-msgstr "Обе"
+msgid "Cyclic"
+msgstr "Кружно"
 
 
 msgid "Background Image"
@@ -2441,10 +2437,6 @@ msgstr "Y"
 
 msgid "Z"
 msgstr "Z"
-
-
-msgid "Cyclic"
-msgstr "Кружно"
 
 
 msgid "Head/Tail"
@@ -4629,6 +4621,10 @@ msgid "Sound"
 msgstr "Звук"
 
 
+msgid "Dynamic"
+msgstr "Динамичко"
+
+
 msgid "Freestyle Line Set"
 msgstr "Збирка слободоручних линија"
 
@@ -4751,10 +4747,6 @@ msgstr "Радијално"
 
 msgid "Grid"
 msgstr "Мрежа"
-
-
-msgid "Dynamic"
-msgstr "Динамичко"
 
 
 msgid "Items"
@@ -5431,10 +5423,6 @@ msgid "Fill caps for beveled curves"
 msgstr "Попуни крајеве искошене криве"
 
 
-msgid "Path"
-msgstr "Путања"
-
-
 msgid "Follow"
 msgstr "Прати"
 
@@ -5937,10 +5925,6 @@ msgstr "Група темена под утицајем кавеза"
 
 msgid "External .blend file from which data is linked"
 msgstr "Екстерна .blend датотека из поје су повезани подаци"
-
-
-msgid "Path to the library .blend file"
-msgstr "Путања до .blend датотеке збирке"
 
 
 msgid "Light color"
@@ -8017,22 +8001,6 @@ msgid "Type of event"
 msgstr "Врста догађаја"
 
 
-msgid "Press"
-msgstr "Притисак"
-
-
-msgid "Release"
-msgstr "Отпуштање"
-
-
-msgid "Click"
-msgstr "Клик"
-
-
-msgid "Double Click"
-msgstr "Дупли клик"
-
-
 msgid "Left Handle"
 msgstr "Лева ручка"
 
@@ -8155,6 +8123,10 @@ msgstr "Активан објекат"
 
 msgid "Selected Objects"
 msgstr "Прикажи све изабране објекте"
+
+
+msgid "Path to the library .blend file"
+msgstr "Путања до .blend датотеке збирке"
 
 
 msgid "Modifier Name"
@@ -8498,16 +8470,20 @@ msgid "Material slot name"
 msgstr "Назив слота материјала"
 
 
-msgid "Show/Hide"
-msgstr "Прикажи/сакриј"
+msgid "Navigation"
+msgstr "Навигација"
 
 
-msgid "Snap"
-msgstr "Лепљење"
+msgid "Align View"
+msgstr "Поравнај поглед"
 
 
 msgid "Import"
 msgstr "Увоз"
+
+
+msgid "Select Linked"
+msgstr "Изабери повезано"
 
 
 msgid "Math"
@@ -8518,28 +8494,8 @@ msgid "UV"
 msgstr "UV"
 
 
-msgid "Mirror"
-msgstr "Огледало"
-
-
-msgid "UV Mapping"
-msgstr "UV Мапирање"
-
-
-msgid "Local View"
-msgstr "Локални поглед"
-
-
-msgid "Navigation"
-msgstr "Навигација"
-
-
-msgid "Align View"
-msgstr "Поравнај поглед"
-
-
-msgid "Select Linked"
-msgstr "Изабери повезано"
+msgid "Stroke"
+msgstr "Потез"
 
 
 msgid "Metaball"
@@ -8548,10 +8504,6 @@ msgstr "Мета лопта"
 
 msgid "Light"
 msgstr "Светлост"
-
-
-msgid "Linked"
-msgstr "Повезано"
 
 
 msgid "Relations"
@@ -8574,12 +8526,12 @@ msgid "Quick Effects"
 msgstr "Брзи ефекти"
 
 
-msgid "Keying"
-msgstr "Збирка тастера"
+msgid "Show/Hide"
+msgstr "Прикажи/сакриј"
 
 
-msgid "Tracking"
-msgstr "Праћење"
+msgid "Linked"
+msgstr "Повезано"
 
 
 msgid "Hooks"
@@ -8594,8 +8546,16 @@ msgid "In-Betweens"
 msgstr "У међувремену"
 
 
+msgid "Keying"
+msgstr "Збирка тастера"
+
+
 msgid "Propagate"
 msgstr "Пренеси"
+
+
+msgid "Tracking"
+msgstr "Праћење"
 
 
 msgid "Names"
@@ -8628,6 +8588,22 @@ msgstr "Специјални знаци"
 
 msgid "Bone Roll"
 msgstr "Ролна костију"
+
+
+msgid "Snap"
+msgstr "Лепљење"
+
+
+msgid "Mirror"
+msgstr "Огледало"
+
+
+msgid "UV Mapping"
+msgstr "UV Мапирање"
+
+
+msgid "Local View"
+msgstr "Локални поглед"
 
 
 msgid "Basic"
@@ -9495,6 +9471,10 @@ msgid "Grow"
 msgstr "Раст"
 
 
+msgid "Fill"
+msgstr "Испуна"
+
+
 msgid "Hook Modifier"
 msgstr "Модификатор удице"
 
@@ -10354,14 +10334,6 @@ msgid "Distance between two bundles used for object scaling"
 msgstr "Растојање између два објекта или кости"
 
 
-msgid "Fastest"
-msgstr "Најбрже"
-
-
-msgid "Double"
-msgstr "Дупло"
-
-
 msgid "Use Blue Channel"
 msgstr "Користи плави канал"
 
@@ -10786,12 +10758,12 @@ msgid "Object Info"
 msgstr "Информације о објекту"
 
 
+msgid "Both"
+msgstr "Обе"
+
+
 msgid "Tangent Space"
 msgstr "Циљни простор"
-
-
-msgid "Unknown"
-msgstr "Непознато"
 
 
 msgid "Selection"
@@ -12683,6 +12655,10 @@ msgstr "Вредност увећања, 1.0 је 1:1, више је прибл�
 msgctxt "Operator"
 msgid "Export"
 msgstr "Извоз"
+
+
+msgid "Filepath"
+msgstr "Путање датотеке"
 
 
 msgid "Clear text by type"
@@ -17790,10 +17766,6 @@ msgid "Line number to jump to"
 msgstr "Број линије за пребацивање"
 
 
-msgid "Filepath"
-msgstr "Путање датотеке"
-
-
 msgctxt "Operator"
 msgid "Line Number"
 msgstr "Број линије"
@@ -19044,12 +19016,12 @@ msgid "Restrict"
 msgstr "Ограничи"
 
 
-msgid "Motion Tracking"
-msgstr "Праћење покрета"
-
-
 msgid "Transform Orientations"
 msgstr "Трансформација оријентација"
+
+
+msgid "Motion Tracking"
+msgstr "Праћење покрета"
 
 
 msgid "Bone Constraints"
@@ -19260,12 +19232,12 @@ msgid "Development"
 msgstr "Развој"
 
 
+msgid "Font Style"
+msgstr "Стил фонта"
+
+
 msgid "Walk"
 msgstr "Шетња"
-
-
-msgid "Auto Run Python Scripts"
-msgstr "Ауто-покретајуће Python скрипте"
 
 
 msgid "Theme Space"
@@ -19905,6 +19877,10 @@ msgstr "Компресуј датотеку"
 
 msgid "Enable file compression when saving .blend files"
 msgstr "Користи компресовање приликом чувања .blend датотека"
+
+
+msgid "Auto Run Python Scripts"
+msgstr "Ауто-покретајуће Python скрипте"
 
 
 msgid "Allow any .blend file to run scripts automatically (unsafe with blend files from an untrusted source)"
@@ -21717,34 +21693,6 @@ msgid "Color of summary channel"
 msgstr "Боја канала резимеа"
 
 
-msgid "Font Style"
-msgstr "Стил фонта"
-
-
-msgid "Shadow Size"
-msgstr "Величина сенке"
-
-
-msgid "Shadow Alpha"
-msgstr "Провидност сенке"
-
-
-msgid "Shadow X Offset"
-msgstr "X одстојање сенке"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Одстојање сенке у пикселима"
-
-
-msgid "Shadow Y Offset"
-msgstr "Y одстојање сенке"
-
-
-msgid "Shadow Brightness"
-msgstr "Светлина сенке"
-
-
 msgid "Theme Background Color"
 msgstr "Боја позадине теме"
 
@@ -21907,6 +21855,10 @@ msgstr "Тема корисничког окружења"
 
 msgid "Icon Alpha"
 msgstr "Провидност иконица"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Одстојање сенке у пикселима"
 
 
 msgid "Menu Item Colors"
@@ -22281,6 +22233,14 @@ msgid "Use Mist"
 msgstr "Користи маглу"
 
 
+msgid "Press"
+msgstr "Притисак"
+
+
+msgid "Release"
+msgstr "Отпуштање"
+
+
 msgid "Operator Properties"
 msgstr "Особине оператора"
 
@@ -22504,11 +22464,6 @@ msgid "All"
 msgstr "Све"
 
 
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Пријава грешке"
-
-
 msgid "Object Index"
 msgstr "Индекс објекта"
 
@@ -22549,6 +22504,11 @@ msgstr "Верзија:"
 
 msgid "Warning:"
 msgstr "Упозорење:"
+
+
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Пријава грешке"
 
 
 msgid "File:"
@@ -22625,6 +22585,10 @@ msgstr "Локација"
 msgctxt "Operator"
 msgid "Rotation"
 msgstr "Окретање"
+
+
+msgid "Unknown"
+msgstr "Непознато"
 
 
 msgid "Frame Numbers"
@@ -23335,11 +23299,6 @@ msgstr "Изабери мустру ..."
 
 
 msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Предмет ограничења"
-
-
-msgctxt "Operator"
 msgid "Roots"
 msgstr "Корење"
 
@@ -23710,11 +23669,6 @@ msgstr "Вишеструко бојење"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Брза измена"
-
-
-msgctxt "Operator"
 msgid "Apply"
 msgstr "Примени"
 
@@ -24038,14 +23992,6 @@ msgstr "Прошири водоравно"
 
 msgid "Reset Curve"
 msgstr "Ресетуј криву"
-
-
-msgid "H"
-msgstr "Т"
-
-
-msgid "S"
-msgstr "З"
 
 
 msgid "Zoom in"
@@ -24924,10 +24870,6 @@ msgid "UV Vertex"
 msgstr "UV теме"
 
 
-msgid "Error writing frame"
-msgstr "Грешка при упису кадра"
-
-
 msgid "No valid formats found"
 msgstr "Није пронађен исправан формат"
 
@@ -25058,6 +25000,10 @@ msgstr "Поставља број додатних бљесова"
 
 msgid "Val"
 msgstr "Вр."
+
+
+msgid "S"
+msgstr "З"
 
 
 msgid "Old"
@@ -25222,6 +25168,10 @@ msgstr "W3"
 
 msgid "W4"
 msgstr "W4"
+
+
+msgid "H"
+msgstr "Т"
 
 
 msgid "Image too small"

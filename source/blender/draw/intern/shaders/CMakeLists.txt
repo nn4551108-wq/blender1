@@ -14,18 +14,9 @@ set(INC_GLSL
   ../../../gpu/shaders
   ../../../gpu/shaders/common
   ../../../gpu/shaders/compat
-  ../../../gpu/shaders/compat
 
   # For grease pencil.
   ../../engines/gpencil
-)
-
-set(SRC_GLSL_VERT
-  draw_debug_draw_display_vert.glsl
-)
-
-set(SRC_GLSL_FRAG
-  draw_debug_draw_display_frag.glsl
 )
 
 set(SRC_BSL
@@ -34,10 +25,5 @@ set(SRC_BSL
 
 # Compile shaders with shader code.
 if(WITH_GPU_SHADER_CPP_COMPILATION)
-  # TODO Remove
-  add_definitions(-DUSE_GPU_SHADER_CREATE_INFO)
-
-  compile_sources_as_cpp(draw_cpp_shaders_vert "${SRC_GLSL_VERT}" "GPU_VERTEX_SHADER")
-  compile_sources_as_cpp(draw_cpp_shaders_frag "${SRC_GLSL_FRAG}" "GPU_FRAGMENT_SHADER")
   compile_sources_as_cpp(draw_cpp_shaders_bsl  "${SRC_BSL}" "")
 endif()

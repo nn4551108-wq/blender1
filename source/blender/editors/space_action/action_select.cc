@@ -13,6 +13,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_array.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_listbase.hh"
 #include "BLI_utildefines.hh"
@@ -295,7 +296,7 @@ static void deselect_action_keys(bAnimContext *ac, short test, eEditKeyframes_Se
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc test_cb, sel_cb;
 
   /* determine type-based settings */
@@ -446,11 +447,11 @@ enum {
 } /*eActKeys_BoxSelect_Mode*/;
 
 struct BoxSelectData {
-  bAnimContext *ac;
-  short selectmode;
+  bAnimContext *ac = nullptr;
+  eEditKeyframes_Select selectmode = SELECT_REPLACE;
 
-  KeyframeEditData ked;
-  KeyframeEditFunc ok_cb, select_cb;
+  KeyframeEditData ked{};
+  KeyframeEditFunc ok_cb = nullptr, select_cb = nullptr;
 };
 
 static void box_select_elem(
@@ -558,7 +559,7 @@ static void box_select_action(bAnimContext *ac,
   }
 
   /* init editing data */
-  memset(&sel_data.ked, 0, sizeof(KeyframeEditData));
+  sel_data.ked = {};
 
   float ymax = ANIM_UI_get_first_channel_top(v2d);
   const float channel_step = ANIM_UI_get_channel_step();
@@ -723,12 +724,12 @@ void ACTION_OT_select_box(wmOperatorType *ot)
  * \{ */
 
 struct RegionSelectData {
-  bAnimContext *ac;
-  short mode;
-  short selectmode;
+  bAnimContext *ac = nullptr;
+  eEditKeyframes_Validate mode = BEZT_NOT_OK;
+  eEditKeyframes_Select selectmode = SELECT_REPLACE;
 
-  KeyframeEditData ked;
-  KeyframeEditFunc ok_cb, select_cb;
+  KeyframeEditData ked{};
+  KeyframeEditFunc ok_cb = nullptr, select_cb = nullptr;
 };
 
 static void region_select_elem(RegionSelectData *sel_data, bAnimListElem *ale, bool summary)
@@ -813,7 +814,7 @@ static void region_select_elem(RegionSelectData *sel_data, bAnimListElem *ale, b
 
 static void region_select_action_keys(bAnimContext *ac,
                                       const rctf *rectf_view,
-                                      short mode,
+                                      const eEditKeyframes_Validate mode,
                                       eEditKeyframes_Select selectmode,
                                       void *data)
 {
@@ -841,7 +842,7 @@ static void region_select_action_keys(bAnimContext *ac,
   sel_data.ok_cb = ANIM_editkeyframes_ok(mode);
 
   /* init editing data */
-  memset(&sel_data.ked, 0, sizeof(KeyframeEditData));
+  sel_data.ked = {};
   if (mode == BEZT_OK_CHANNEL_LASSO) {
     KeyframeEdit_LassoData *data_lasso = static_cast<KeyframeEdit_LassoData *>(data);
     data_lasso->rectf_scaled = &scaled_rectf;
@@ -899,7 +900,7 @@ static void region_select_action_keys(bAnimContext *ac,
     scaled_rectf.ymax = ymax;
 
     /* perform vertical suitability check (if applicable) */
-    if ((mode == ACTKEYS_BORDERSEL_FRAMERANGE) || !((ymax < rectf.ymin) || (ymin > rectf.ymax))) {
+    if ((mode == BEZT_OK_FRAME) || !((ymax < rectf.ymin) || (ymin > rectf.ymax))) {
       region_select_elem(&sel_data, ale, false);
     }
   }
@@ -1077,7 +1078,7 @@ static void markers_selectkeys_between(bAnimContext *ac)
   eAnimFilter_Flags filter;
 
   KeyframeEditFunc ok_cb, select_cb;
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   float min, max;
 
   /* get extreme markers */
@@ -1114,7 +1115,8 @@ static void markers_selectkeys_between(bAnimContext *ac)
         ED_masklayer_frames_select_box(static_cast<MaskLayer *>(ale.data), min, max, SELECT_ADD);
         break;
 
-      case ANIMTYPE_FCURVE: {
+      case ANIMTYPE_FCURVE:
+      case ANIMTYPE_NLACURVE: {
         FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
         ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, true);
         ANIM_fcurve_keyframes_loop(&ked, fcurve, ok_cb, select_cb, nullptr);
@@ -1141,7 +1143,7 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
   Scene *scene = ac->scene;
   CfraElem *ce;
   KeyframeEditFunc select_cb, ok_cb;
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
 
   /* build list of columns */
   switch (mode) {
@@ -1370,7 +1372,7 @@ static void select_moreless_action_keys(bAnimContext *ac, short mode)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc build_cb;
 
   /* init selmap building data */
@@ -1395,14 +1397,12 @@ static void select_moreless_action_keys(bAnimContext *ac, short mode)
     }
 
     /* build up map of whether F-Curve's keyframes should be selected or not */
-    ked.data = MEM_new_zeroed(fcu->totvert, "selmap actEdit more");
+    Array<char> selmap(fcu->totvert, 0);
+    ked.data = selmap.data();
     ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, build_cb, nullptr);
 
     /* based on this map, adjust the selection status of the keyframes */
     ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, bezt_selmap_flush, nullptr);
-
-    /* free the selmap used here */
-    MEM_delete_void(ked.data);
     ked.data = nullptr;
   }
 
@@ -1510,7 +1510,7 @@ static void actkeys_select_leftright(bAnimContext *ac,
   eAnimFilter_Flags filter;
 
   KeyframeEditFunc ok_cb, select_cb;
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   Scene *scene = ac->scene;
 
   /* if select mode is replace, deselect all keyframes (and channels) first */
@@ -1562,7 +1562,8 @@ static void actkeys_select_leftright(bAnimContext *ac,
             static_cast<MaskLayer *>(ale.data), ked.f1, ked.f2, select_mode);
         break;
 
-      case ANIMTYPE_FCURVE: {
+      case ANIMTYPE_FCURVE:
+      case ANIMTYPE_NLACURVE: {
         FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
         ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, true);
         ANIM_fcurve_keyframes_loop(&ked, fcurve, ok_cb, select_cb, nullptr);
@@ -1714,7 +1715,7 @@ static void actkeys_mselect_single(bAnimContext *ac,
                                    const eEditKeyframes_Select select_mode,
                                    float selx)
 {
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc select_cb, ok_cb;
 
   /* get functions for selecting keyframes */
@@ -1809,7 +1810,7 @@ static void actkeys_mselect_column(bAnimContext *ac, eEditKeyframes_Select selec
   eAnimFilter_Flags filter;
 
   KeyframeEditFunc select_cb, ok_cb;
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
 
   /* set up BezTriple edit callbacks */
   select_cb = ANIM_editkeyframes_select(select_mode);

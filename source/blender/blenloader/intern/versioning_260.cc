@@ -12,7 +12,7 @@
 #define DNA_DEPRECATED_ALLOW
 
 /* Define macros in `DNA_genfile.h`. */
-#define DNA_GENFILE_VERSIONING_MACROS
+#define DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "BKE_idprop.hh"
 #include "BLI_listbase.hh"
@@ -41,7 +41,7 @@
 #include "DNA_view3d_types.h"
 #include "DNA_world_types.h"
 
-#undef DNA_GENFILE_VERSIONING_MACROS
+#undef DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "MEM_guardedalloc.h"
 
@@ -294,8 +294,7 @@ static void ntreeCompositOutputFileUniquePath(ListBaseT<bNodeSocket> *list,
       [&](const StringRef check_name) { return unique_path_unique_check(list, sock, check_name); },
       defname,
       delim,
-      sockdata->path,
-      sizeof(sockdata->path));
+      sockdata->path);
 }
 
 /* find unique EXR layer */
@@ -331,8 +330,7 @@ static void ntreeCompositOutputFileUniqueLayer(ListBaseT<bNodeSocket> *list,
       },
       defname,
       delim,
-      sockdata->layer,
-      sizeof(sockdata->layer));
+      sockdata->layer);
 }
 
 static bNodeSocket *ntreeCompositOutputFileAddSocket(bNodeTree *ntree,
@@ -402,8 +400,7 @@ static void do_versions_nodetree_multi_file_output_format_2_62_1(Scene *sce, bNo
         char basepath[FILE_MAXDIR];
 
         /* split off filename from the old path, to be used as socket sub-path */
-        BLI_path_split_dir_file(
-            old_data->name, basepath, sizeof(basepath), filename, sizeof(filename));
+        BLI_path_split_dir_file(old_data->name, basepath, filename);
 
         STRNCPY(nimf->directory, basepath);
         nimf->format = old_data->im_format;
@@ -1112,6 +1109,7 @@ static void do_versions_nodetree_customnodes(bNodeTree *ntree, int /*is_group*/)
                        '.',
                        offsetof(bNodeSocket, identifier),
                        sizeof(sock.identifier));
+        sock.runtime->identifier_ustr = UString(sock.identifier);
       }
       for (bNodeSocket &sock : node.outputs) {
         version_node_socket_identifier_set(sock, sock.name);
@@ -1121,6 +1119,7 @@ static void do_versions_nodetree_customnodes(bNodeTree *ntree, int /*is_group*/)
                        '.',
                        offsetof(bNodeSocket, identifier),
                        sizeof(sock.identifier));
+        sock.runtime->identifier_ustr = UString(sock.identifier);
       }
     }
     for (bNodeSocket &sock : ntree->inputs_legacy) {

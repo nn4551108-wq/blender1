@@ -141,6 +141,8 @@ enum eMeshSymmetryType : char {
   ME_SYMMETRY_X = 1 << 0,
   ME_SYMMETRY_Y = 1 << 1,
   ME_SYMMETRY_Z = 1 << 2,
+  ME_SYMMETRY_XYZ = ME_SYMMETRY_X | ME_SYMMETRY_Y | ME_SYMMETRY_Z,
+  ME_SYMMETRY_RADIAL = 1 << 3,
 };
 ENUM_OPERATORS(eMeshSymmetryType)
 
@@ -229,7 +231,7 @@ struct Mesh {
    *
    * \note This is mainly stored for use in edit-mode.
    */
-  int act_face = 0;
+  int act_face = -1;
 
   /**
    * An optional mesh owned elsewhere (by #Main) that can be used to override

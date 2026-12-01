@@ -74,6 +74,14 @@ endfunction()
 
 if(WITH_UI_TESTS)
   set(_blender_headless_env_vars "BLENDER_BIN=${TEST_BLENDER_EXE}")
+  if(UNIX AND NOT APPLE)
+    if(WITH_GHOST_DBUS)
+      # Don't use the desktop session bus, system preferences shouldn't influence test behavior.
+      list(APPEND _blender_headless_env_vars
+        "DBUS_SESSION_BUS_ADDRESS=/dev/null"
+      )
+    endif()
+  endif()
   if(WITH_UI_TESTS_HEADLESS)
 
     # Currently only WAYLAND is supported, support for others may be added later.
@@ -344,6 +352,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_idprop_struct
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_idprop_struct.py
+)
+
+add_blender_test(
   script_pyapi_prop
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_prop.py
 )
@@ -388,34 +401,39 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_annotations.py
 )
 
-add_blender_test(
-  script_pyapi_blf_buffer
-  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
-  --
-  --mode=BUFFER
-)
-
-# TODO: investigate if this can be supported, as the GPU can be used for rendering.
-# Requires `gpu.init()`, not available for the build-bots for the default environment.
-if(FALSE)
+if(TEST_OPENIMAGEIO_TOOL_EXISTS)
   add_blender_test(
-    script_pyapi_blf_gpu
+    script_pyapi_blf_buffer
     --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
     --
-    --mode=GPU
+    --mode=BUFFER
+    --oiiotool "${OPENIMAGEIO_TOOL}"
+  )
+
+  # TODO: investigate if this can be supported, as the GPU can be used for rendering.
+  # Requires `gpu.init()`, not available for the build-bots for the default environment.
+  if(FALSE)
+    add_blender_test(
+      script_pyapi_blf_gpu
+      --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
+      --
+      --mode=GPU
+      --oiiotool "${OPENIMAGEIO_TOOL}"
+    )
+  endif()
+
+  add_blender_test(
+    script_pyapi_blf_vfont
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
+    --
+    --mode=VFONT
+    --oiiotool "${OPENIMAGEIO_TOOL}"
+    # Use Workbench render instead of simple GPU rasterization.
+    # Most build-bots systems fail with `gpu.init()` otherwise this could be avoided.
+    # Ideally it could be removed eventually as it's slower.
+    --use-vfont-render
   )
 endif()
-
-add_blender_test(
-  script_pyapi_blf_vfont
-  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_blf.py
-  --
-  --mode=VFONT
-  # Use Workbench render instead of simple GPU rasterization.
-  # Most build-bots systems fail with `gpu.init()` otherwise this could be avoided.
-  # Ideally it could be removed eventually as it's slower.
-  --use-vfont-render
-)
 
 
 # Build RST documentation & PYI stubs (without building the full HTML docs).
@@ -642,6 +660,12 @@ if(TEST_SRC_DIR_EXISTS)
     modifiers_armature
     ${TEST_SRC_DIR}/modeling/modifiers/armature_modifier.blend
     --python ${TEST_PYTHON_DIR}/modeling/modifiers/armature_modifier.py
+  )
+
+  add_blender_test(
+    modifiers_skin
+    ${TEST_SRC_DIR}/modeling/modifiers/skin_modifier.blend
+    --python ${TEST_PYTHON_DIR}/modeling/modifiers/skin_modifier.py
   )
 
   add_blender_test(
@@ -1298,6 +1322,7 @@ if(TEST_SRC_DIR_EXISTS)
     essentials
     foreach_geometry_element_zone
     geometry
+    geometry/delaunay_triangulation
     grease_pencil
     import
     instance
@@ -1493,6 +1518,16 @@ if(WITH_IO_STL AND TEST_SRC_DIR_EXISTS)
     --
     --testdir "${TEST_SRC_DIR}/io_tests/stl"
     --outdir "${TEST_OUT_DIR}/io_stl"
+  )
+endif()
+
+if(WITH_IO_GREASE_PENCIL AND TEST_SRC_DIR_EXISTS)
+  add_blender_test(
+    io_grease_pencil_svg_import
+    --python ${CMAKE_CURRENT_LIST_DIR}/io_grease_pencil_svg_import_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/io_tests/svg"
+    --outdir "${TEST_OUT_DIR}/io_grease_pencil_svg"
   )
 endif()
 
@@ -1714,6 +1749,13 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    bl_texture_paint_mask
+    --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_mask_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/mesh_paint"
+  )
+
+  add_blender_test(
     bl_texture_paint_undo
     --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_undo_test.py
   )
@@ -1775,8 +1817,19 @@ if(WITH_UI_TESTS)
     test_sculpt.trim_gestures
     test_sculpt.primitive_tool_add
     test_tools.sculpt_mode_toolbar
+    test_mesh_edit_draw.view3d_mesh_edit_draw_modifiers
+    test_edit_mesh_select.view3d_mesh_edit_box_select_vertex_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_occlusion
+    test_edit_mesh_select.view3d_mesh_edit_box_select_extend
+    test_edit_mesh_select.view3d_mesh_edit_box_select_face_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_mixed_mode
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_extend
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_flushes
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_active_element
     test_transform.view3d_mesh_edit_snap_to_self
     test_transform.view3d_mesh_edit_snap_to_self_shape_key
+    test_transform.view3d_mesh_edit_snap_skips_hidden
+    test_transform.view3d_mesh_edit_snap_skips_selection
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
     test_undo.text_editor_simple
@@ -1878,6 +1931,13 @@ if(WITH_UI_TESTS)
     test_info_reports.test_info_report_selection_modes
     test_info_reports.test_info_report_delete
     test_info_reports.test_info_report_operator_poll
+    test_object_type_visibility.visibility_by_own_type
+    test_object_type_visibility.selectability_by_instancer_type
+    test_object_type_visibility.pose_bone_select_with_armature_unselectable
+    test_object_type_visibility.edit_mode_element_select_with_type_unselectable
+    test_object_type_visibility.generated_geometry_by_object_type
+    test_object_type_visibility.instanced_light_by_own_type
+    test_object_type_visibility.nested_instances_by_own_type
     test_blend_autoexec.pref_enabled_drop_blend_file_untrusted
     test_blend_autoexec.pref_enabled_drop_blend_file_trusted
     test_blend_autoexec.pref_enabled_open_file_selector_trusted

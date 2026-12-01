@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'2cef5b8c951a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'023dcaed86e9')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 07:47+0000\n"
+"POT-Creation-Date: 2026-11-16 11:03+0000\n"
 "PO-Revision-Date: 2026-03-19 19:12+0000\n"
 "Last-Translator: Tamás Máté <royalpython132@gmail.com>\n"
 "Language-Team: Hungarian <https://translate.blender.org/projects/blender-ui/ui/hu/>\n"
@@ -1124,6 +1124,10 @@ msgid "Collection of window managers"
 msgstr "Ablakkezelők gyűjteménye"
 
 
+msgid "Path"
+msgstr "Útvonal"
+
+
 msgid "Speed"
 msgstr "Sebesség"
 
@@ -1275,16 +1279,16 @@ msgid "Active Layer"
 msgstr "Aktív réteg"
 
 
+msgid "Cyclic"
+msgstr "Ciklikus"
+
+
 msgid "Keep material assigned to brush"
 msgstr "Az ecsethez rendelt anyag megtartása"
 
 
 msgid "Outline"
 msgstr "Körvonal"
-
-
-msgid "Both"
-msgstr "Mindkettő"
 
 
 msgid "Stretch"
@@ -1942,10 +1946,6 @@ msgstr "Y"
 
 msgid "Target Object (Curves only)"
 msgstr "Célobjektum (csak görbék)"
-
-
-msgid "Cyclic"
-msgstr "Ciklikus"
 
 
 msgid "Treat curve as cyclic curve (no clamping to curve bounding box)"
@@ -3642,6 +3642,10 @@ msgid "Sound"
 msgstr "Hang"
 
 
+msgid "Dynamic"
+msgstr "Dinamikus"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyle vonalkészlet"
 
@@ -3986,10 +3990,6 @@ msgid "General properties for Grease Pencil stroke sculpting tools"
 msgstr "A zsírkréta vonású szobrászeszközök általános tulajdonságai"
 
 
-msgid "Dynamic"
-msgstr "Dinamikus"
-
-
 msgid "Window"
 msgstr "Ablak"
 
@@ -4278,10 +4278,6 @@ msgstr "Az aktív objektum textúraterének automatikus beállítása az objektu
 
 msgid "Map Taper"
 msgstr "Hozzárendelés típusa"
-
-
-msgid "Path"
-msgstr "Útvonal"
 
 
 msgid "Text Selected"
@@ -5825,22 +5821,6 @@ msgid "Type of event"
 msgstr "Esemény típusa"
 
 
-msgid "Press"
-msgstr "Lenyomás"
-
-
-msgid "Release"
-msgstr "Felengedés"
-
-
-msgid "Click"
-msgstr "Kattintás"
-
-
-msgid "Double Click"
-msgstr "Dupla Kattintás"
-
-
 msgid "Left Handle"
 msgstr "Bal fogantyú"
 
@@ -6602,12 +6582,12 @@ msgid "Use Material Mask"
 msgstr "Anyagmaszk használata"
 
 
-msgid "Show/Hide"
-msgstr "Mutat/Rejt"
+msgid "Navigation"
+msgstr "Navigáció"
 
 
-msgid "Clean Up"
-msgstr "Tisztítás"
+msgid "Align View"
+msgstr "Nézet igazítása"
 
 
 msgid "Import"
@@ -6616,22 +6596,6 @@ msgstr "Importálás"
 
 msgid "UV"
 msgstr "UV"
-
-
-msgid "Mirror"
-msgstr "Tükrözés"
-
-
-msgid "Local View"
-msgstr "Helyi nézet"
-
-
-msgid "Navigation"
-msgstr "Navigáció"
-
-
-msgid "Align View"
-msgstr "Nézet igazítása"
 
 
 msgid "Metaball"
@@ -6658,6 +6622,14 @@ msgid "Track"
 msgstr "Nyom"
 
 
+msgid "Show/Hide"
+msgstr "Mutat/Rejt"
+
+
+msgid "Clean Up"
+msgstr "Tisztítás"
+
+
 msgid "Keying"
 msgstr "Kulcsozás"
 
@@ -6668,6 +6640,14 @@ msgstr "Követés"
 
 msgid "Merge"
 msgstr "Összefésülés"
+
+
+msgid "Mirror"
+msgstr "Tükrözés"
+
+
+msgid "Local View"
+msgstr "Helyi nézet"
 
 
 msgctxt "MovieClip"
@@ -9286,6 +9266,10 @@ msgstr "Objektum infó"
 
 msgid "Repeat Output"
 msgstr "Kimenet ismétlése"
+
+
+msgid "Both"
+msgstr "Mindkettő"
 
 
 msgid "Set Material"
@@ -12879,10 +12863,6 @@ msgid "Menus"
 msgstr "Menük"
 
 
-msgid "Auto Run Python Scripts"
-msgstr "Python szkriptek automatikus futtatása"
-
-
 msgid "Bone Color Sets"
 msgstr "Csont színkészletek"
 
@@ -12917,10 +12897,6 @@ msgstr "Választógombok"
 
 msgid "Scroll Bar"
 msgstr "Görgetősáv"
-
-
-msgid "Text Style"
-msgstr "Szöveg stílus"
 
 
 msgid "User Interface"
@@ -13224,6 +13200,10 @@ msgstr "Fájltömörítés engedélyezése .blend fájlok mentésekor"
 
 msgid "Load user interface setup when loading .blend files"
 msgstr "Felhasználói felület beállítások betöltése .blend fájlok betöltésekor"
+
+
+msgid "Auto Run Python Scripts"
+msgstr "Python szkriptek automatikus futtatása"
 
 
 msgid "Allow any .blend file to run scripts automatically (unsafe with blend files from an untrusted source)"
@@ -14398,6 +14378,10 @@ msgid "Force Field"
 msgstr "Erőtér"
 
 
+msgid "Text Style"
+msgstr "Szöveg stílus"
+
+
 msgid "Color used for the surface of bones"
 msgstr "Csontok felületének színe"
 
@@ -14514,34 +14498,6 @@ msgid "Summary"
 msgstr "Összegzés"
 
 
-msgid "Shadow Size"
-msgstr "Árnyék méret"
-
-
-msgid "Shadow Alpha"
-msgstr "Árnyék alfa"
-
-
-msgid "Shadow X Offset"
-msgstr "Árnyék X eltolása"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Árnyék eltolása pixelben"
-
-
-msgid "Shadow Y Offset"
-msgstr "Árnyék Y eltolása"
-
-
-msgid "Shadow Brightness"
-msgstr "Árnyék fényerő"
-
-
-msgid "Shadow color in gray value"
-msgstr "Árnyék színe szürkeértékben"
-
-
 msgid "Theme Background Color"
 msgstr "Ablak háttere"
 
@@ -14608,6 +14564,10 @@ msgstr "Ikonok átlátszósága a kezelőfelületen, a kontraszt csökkentéséh
 
 msgid "Panel Title"
 msgstr "Panel cím"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Árnyék eltolása pixelben"
 
 
 msgid "Tooltip Colors"
@@ -14858,6 +14818,14 @@ msgid "Occlude objects with the environment color as they are further away"
 msgstr "Objektumok elnyelése a környezeti szín által, minnél távolabb vannak"
 
 
+msgid "Press"
+msgstr "Lenyomás"
+
+
+msgid "Release"
+msgstr "Felengedés"
+
+
 msgid "XR Data for Window Manager Event"
 msgstr "XR adat ablakkezelő eseményhez"
 
@@ -15060,11 +15028,6 @@ msgid "All"
 msgstr "Mind"
 
 
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Hiba bejelentése"
-
-
 msgid "Object Index"
 msgstr "Objektum index"
 
@@ -15072,6 +15035,10 @@ msgstr "Objektum index"
 msgctxt "Operator"
 msgid "Clear"
 msgstr "Törlés"
+
+
+msgid "Motion"
+msgstr "Mozgás"
 
 
 msgctxt "Operator"
@@ -15112,6 +15079,11 @@ msgstr "Figyelmeztetés:"
 msgctxt "Operator"
 msgid "Documentation"
 msgstr "Dokumentáció"
+
+
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Hiba bejelentése"
 
 
 msgid "File:"
@@ -15991,6 +15963,10 @@ msgid "KeyingSet"
 msgstr "Kulcskészlet"
 
 
+msgid "GP_Layer"
+msgstr "GP_Réteg"
+
+
 msgid "Const"
 msgstr "kényszer"
 
@@ -16002,10 +15978,6 @@ msgstr "Szín"
 msgctxt "Brush"
 msgid "Surface"
 msgstr "Felület"
-
-
-msgid "GP_Layer"
-msgstr "GP_Réteg"
 
 
 msgid "Basis"
@@ -16687,6 +16659,10 @@ msgid "Z:"
 msgstr "Z:"
 
 
+msgid "Dimensions:"
+msgstr "Dimenziók:"
+
+
 msgid "Crease:"
 msgstr "Domborítás:"
 
@@ -16697,10 +16673,6 @@ msgstr "Sugár:"
 
 msgid "Weight:"
 msgstr "Súly:"
-
-
-msgid "Dimensions:"
-msgstr "Dimenziók:"
 
 
 msgid "Size:"
@@ -16785,10 +16757,6 @@ msgstr "Kiterjedés"
 
 msgid "Create Along Paths"
 msgstr "Létrehozás útvonal mentén"
-
-
-msgid "Motion"
-msgstr "Mozgás"
 
 
 msgid "Global Influence:"

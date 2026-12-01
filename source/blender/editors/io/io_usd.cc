@@ -532,7 +532,7 @@ static bool wm_usd_export_check(bContext * /*C*/, wmOperator *op)
   RNA_string_get(op->ptr, "filepath", filepath);
 
   if (!BLI_path_extension_check_n(filepath, ".usd", ".usda", ".usdc", ".usdz", nullptr)) {
-    BLI_path_extension_ensure(filepath, FILE_MAX, ".usdc");
+    BLI_path_extension_ensure(filepath, ".usdc");
     RNA_string_set(op->ptr, "filepath", filepath);
     return true;
   }
@@ -1329,6 +1329,7 @@ void usd_file_handler_add()
   STRNCPY_UTF8(fh->label, "Universal Scene Description");
   STRNCPY_UTF8(fh->file_extensions_str, ".usd;.usda;.usdc;.usdz");
   fh->poll_drop = poll_file_object_drop;
+  fh->collection_import_enabled = true;
   bke::file_handler_add(std::move(fh));
 }
 }  // namespace ed::io

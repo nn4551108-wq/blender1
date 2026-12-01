@@ -61,7 +61,10 @@ void aov_clear_frag([[resource_table]] RenderPassOutput &render_passes,
   render_passes.clear_aovs(uni, int2(frag_co.xy));
 }
 
-PipelineGraphic aov_clear(fullscreen_vert, aov_clear_frag);
+PipelineGraphic aov_clear(fullscreen_vert,
+                          aov_clear_frag,
+                          LightEvalConstants{.light_closure_count_reflect = 1,
+                                             .light_closure_count_transmit = 1});
 
 /** \} */
 
@@ -145,13 +148,12 @@ void light_eval_frag([[resource_table]] LightEval &srt,
   /* Unroll light stack array assignments to avoid non-constant indexing. */
   for (uint i = 0u; i < 3; i++) [[unroll]] {
     if (lrt.constants.light_closure_eval_count_reflect > i) [[static_branch]] {
-      ctx.stack.cl[i] = closure_light_new(util_tx, gbuf.layer[i], V);
+      ctx.stack.cl[i] = light_eval_context_create(util_tx, gbuf.layer[i], V);
     }
   }
 
   ctx.P = P;
   ctx.Ng = Ng;
-  ctx.V = V;
   ctx.texel = frag_co.xy;
   ctx.thickness = thickness;
   ctx.receiver_light_set = 0;
@@ -174,8 +176,9 @@ void light_eval_frag([[resource_table]] LightEval &srt,
   if (srt.use_transmission) {
     light::EvalCtx<true> ctx_tr = light::init_from_reflect_ctx(ctx);
 
-    ClosureUndetermined cl_transmit = gbuf.layer[0];
-    ctx_tr.stack.cl[0] = closure_light_new(util_tx, cl_transmit, V, thickness);
+    BsdfClosure cl_transmit = gbuf.layer[0];
+    ctx_tr.stack.cl[0] = light_eval_context_create_transmission(
+        util_tx, cl_transmit, V, thickness);
 
     /* NOTE: Only evaluates `stack.cl[0]`. */
     lights.eval_transmission(ctx_tr, vPz);
@@ -183,7 +186,9 @@ void light_eval_frag([[resource_table]] LightEval &srt,
     if (cl_transmit.type == CLOSURE_BSSRDF_BURLEY_ID) {
       /* Apply transmission profile onto transmitted light and sum with reflected light. */
       float3 sss_profile = subsurface_transmission(
-          util_tx, to_closure_subsurface(cl_transmit).sss_radius, thickness.value());
+          util_tx,
+          to_closure_subsurface(cl_transmit.to_closure_undetermined()).sss_radius,
+          thickness.value());
       ctx.stack.cl[0].light_shadowed += ctx_tr.stack.cl[0].light_shadowed * sss_profile;
       ctx.stack.cl[0].light_unshadowed += ctx_tr.stack.cl[0].light_unshadowed * sss_profile;
     }
@@ -220,7 +225,7 @@ void light_eval_frag([[resource_table]] LightEval &srt,
     for (uint i = 0u; i < 3; i++) [[unroll]] {
       if (lrt.constants.light_closure_eval_count_reflect > i) [[static_branch]] {
         if (i < closure_count) {
-          float3 indirect_light = lightprobes.eval(samp, gbuf.layer[i], P, V, thickness);
+          float3 indirect_light = lightprobes.eval(util_tx, samp, gbuf.layer[i], P, V, thickness);
           float3 direct_light = ctx.stack.cl[i].light_shadowed;
           if (srt.use_split_indirect) {
             srt.write_radiance_indirect(bin_indices[i], texel, indirect_light);
@@ -289,11 +294,13 @@ void sphere_eval_frag([[resource_table]] LightEvalIterator &lights,
   /* Unroll needed for gbuf.layer access. */
   for (int i = 0; i < 3 /* GBUFFER_LAYER_MAX */; i++) [[unroll]] {
     if (i < closure_count) {
-      ClosureUndetermined cl = gbuf.layer[i];
+      BsdfClosure cl = gbuf.layer[i];
       switch (cl.type) {
         case CLOSURE_BSSRDF_BURLEY_ID:
         case CLOSURE_BSDF_DIFFUSE_ID:
+        case CLOSURE_BSDF_OREN_NAYAR_ID:
         case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
+        case CLOSURE_BSDF_SHEEN_ID:
           albedo_front += cl.color;
           break;
         case CLOSURE_BSDF_TRANSLUCENT_ID:
@@ -317,18 +324,17 @@ void sphere_eval_frag([[resource_table]] LightEvalIterator &lights,
   float3 V = view.world_incident_vector(P);
   float vPz = dot(view.forward(), P) - dot(view.forward(), view.position());
 
-  ClosureUndetermined cl;
+  BsdfClosure cl;
   cl.N = gbuf.surface_N();
   cl.type = CLOSURE_BSDF_DIFFUSE_ID;
 
-  ClosureUndetermined cl_transmit;
+  BsdfClosure cl_transmit;
   cl_transmit.N = gbuf.surface_N();
   cl_transmit.type = CLOSURE_BSDF_TRANSLUCENT_ID;
 
   light::EvalCtx<false> ctx;
   ctx.P = P;
   ctx.Ng = Ng;
-  ctx.V = V;
   ctx.texel = frag_co.xy;
   ctx.thickness = thickness;
   ctx.receiver_light_set = 0;
@@ -345,14 +351,14 @@ void sphere_eval_frag([[resource_table]] LightEvalIterator &lights,
   }
 
   /* Direct light. */
-  ctx.stack.cl[0] = closure_light_new(util_tx, cl, V);
+  ctx.stack.cl[0] = light_eval_context_create(util_tx, cl, V);
   lights.eval_reflection(ctx, vPz);
 
   float3 radiance_front = ctx.stack.cl[0].light_shadowed;
 
   light::EvalCtx<true> ctx_tr = light::init_from_reflect_ctx(ctx);
 
-  ctx_tr.stack.cl[0] = closure_light_new(util_tx, cl_transmit, V, thickness);
+  ctx_tr.stack.cl[0] = light_eval_context_create_transmission(util_tx, cl_transmit, V, thickness);
   lights.eval_transmission(ctx_tr, vPz);
 
   float3 radiance_back = ctx_tr.stack.cl[0].light_shadowed;
@@ -399,14 +405,14 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
   float3 albedo_front = float3(0.0f);
   float3 albedo_back = float3(0.0f);
 
-  ClosureUndetermined cl_reflect;
+  BsdfClosure cl_reflect;
   cl_reflect.type = CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID;
   cl_reflect.color = float3(0.0);
   cl_reflect.N = float3(0.0);
   cl_reflect.data = float4(0.0);
   float reflect_weight = 0.0;
 
-  ClosureUndetermined cl_refract;
+  BsdfClosure cl_refract;
   cl_refract.type = CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID;
   cl_refract.color = float3(0.0);
   cl_refract.N = float3(0.0);
@@ -416,7 +422,7 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
   /* Unroll needed for gbuf.layer access. */
   for (int i = 0; i < 3; i++) [[unroll]] {
     if (i < closure_count) {
-      ClosureUndetermined cl = gbuf.layer[i];
+      BsdfClosure cl = gbuf.layer[i];
       switch (cl.type) {
         case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID: {
           cl_reflect.color += cl.color;
@@ -429,6 +435,8 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
         }
         case CLOSURE_BSSRDF_BURLEY_ID:
         case CLOSURE_BSDF_DIFFUSE_ID:
+        case CLOSURE_BSDF_OREN_NAYAR_ID:
+        case CLOSURE_BSDF_SHEEN_ID:
           albedo_front += cl.color;
           break;
         case CLOSURE_BSDF_TRANSLUCENT_ID:
@@ -491,18 +499,17 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
   float3 V = view.world_incident_vector(P);
   float vPz = dot(view.forward(), P) - dot(view.forward(), view.position());
 
-  ClosureUndetermined cl;
+  BsdfClosure cl;
   cl.N = gbuf.surface_N();
   cl.type = CLOSURE_BSDF_DIFFUSE_ID;
 
-  ClosureUndetermined cl_transmit;
+  BsdfClosure cl_transmit;
   cl_transmit.N = gbuf.surface_N();
   cl_transmit.type = CLOSURE_BSDF_TRANSLUCENT_ID;
 
   light::EvalCtx<false> ctx;
   ctx.P = P;
   ctx.Ng = Ng;
-  ctx.V = V;
   ctx.texel = frag_co.xy;
   ctx.thickness = thickness;
   ctx.receiver_light_set = 0;
@@ -519,16 +526,16 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
   }
 
   /* Direct light. */
-  ctx.stack.cl[0] = closure_light_new(util_tx, cl, V);
-  ctx.stack.cl[1] = closure_light_new(util_tx, cl_reflect, V);
+  ctx.stack.cl[0] = light_eval_context_create(util_tx, cl, V);
+  ctx.stack.cl[1] = light_eval_context_create(util_tx, cl_reflect, V);
   lights.eval_reflection(ctx, vPz);
 
   float3 radiance_front = ctx.stack.cl[0].light_shadowed;
   float3 radiance_reflect = ctx.stack.cl[1].light_shadowed;
 
   light::EvalCtx<true> ctx_tr = light::init_from_reflect_ctx(ctx);
-  ctx_tr.stack.cl[0] = closure_light_new(util_tx, cl_transmit, V, thickness);
-  ctx_tr.stack.cl[1] = closure_light_new(util_tx, cl_refract, V, thickness);
+  ctx_tr.stack.cl[0] = light_eval_context_create_transmission(util_tx, cl_transmit, V, thickness);
+  ctx_tr.stack.cl[1] = light_eval_context_create_transmission(util_tx, cl_refract, V, thickness);
   lights.eval_transmission(ctx_tr, vPz);
 
   float3 radiance_back = ctx_tr.stack.cl[0].light_shadowed;
@@ -541,8 +548,8 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
 
   radiance_front += sh.evaluate_lambert(Ng).rgb;
   radiance_back += sh.evaluate_lambert(-Ng).rgb;
-  radiance_reflect += lightprobes.eval(samp, cl_reflect, P, V, thickness);
-  radiance_refract += lightprobes.eval(samp, cl_refract, P, V, thickness);
+  radiance_reflect += lightprobes.eval(util_tx, samp, cl_reflect, P, V, thickness);
+  radiance_refract += lightprobes.eval(util_tx, samp, cl_refract, P, V, thickness);
 
   /* Note: planar probes use transmittance and not alpha for transparency. */
   frag_out.radiance = float4(0.0f);
@@ -559,6 +566,8 @@ PipelineGraphic light_single(fullscreen_vert,
                              LightEvalConstants{
                                  .light_closure_eval_count_reflect = 1,
                                  .light_closure_eval_count_transmit = 1,
+                                 .light_closure_count_reflect = 1,
+                                 .light_closure_count_transmit = 1,
                              },
                              ShadowRenderConstants{
                                  .shadow_random = true,
@@ -569,6 +578,8 @@ PipelineGraphic light_double(fullscreen_vert,
                              LightEvalConstants{
                                  .light_closure_eval_count_reflect = 2,
                                  .light_closure_eval_count_transmit = 1,
+                                 .light_closure_count_reflect = 2,
+                                 .light_closure_count_transmit = 1,
                              },
                              ShadowRenderConstants{
                                  .shadow_random = true,
@@ -579,6 +590,8 @@ PipelineGraphic light_triple(fullscreen_vert,
                              LightEvalConstants{
                                  .light_closure_eval_count_reflect = 3,
                                  .light_closure_eval_count_transmit = 1,
+                                 .light_closure_count_reflect = 3,
+                                 .light_closure_count_transmit = 1,
                              },
                              ShadowRenderConstants{
                                  .shadow_random = true,
@@ -589,6 +602,8 @@ PipelineGraphic sphere_eval(fullscreen_vert,
                             LightEvalConstants{
                                 .light_closure_eval_count_reflect = 1,
                                 .light_closure_eval_count_transmit = 1,
+                                .light_closure_count_reflect = 1,
+                                .light_closure_count_transmit = 1,
                             },
                             ShadowRenderConstants{
                                 .shadow_random = true,
@@ -603,6 +618,8 @@ PipelineGraphic planar_eval(fullscreen_vert,
                             LightEvalConstants{
                                 .light_closure_eval_count_reflect = 2,
                                 .light_closure_eval_count_transmit = 2,
+                                .light_closure_count_reflect = 2,
+                                .light_closure_count_transmit = 2,
                             },
                             ShadowRenderConstants{
                                 .shadow_random = true,

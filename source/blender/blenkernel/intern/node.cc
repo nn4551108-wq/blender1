@@ -397,6 +397,7 @@ static void library_foreach_node_socket(bNodeSocket *sock, LibraryForeachIDData 
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
     case SOCK_INT_VECTOR:
+    case SOCK_DYNAMIC:
       break;
   }
 }
@@ -459,13 +460,13 @@ static void node_foreach_path(ID *id, BPathForeachPathData *bpath_data)
         if (node->type_legacy == SH_NODE_SCRIPT) {
           NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
           if (nss->mode == NODE_SCRIPT_EXTERNAL && nss->filepath[0]) {
-            BKE_bpath_foreach_path_fixed_process(bpath_data, nss->filepath, sizeof(nss->filepath));
+            BKE_bpath_foreach_path_fixed_process(bpath_data, nss->filepath);
           }
         }
         else if (node->type_legacy == SH_NODE_TEX_IES) {
           NodeShaderTexIES *ies = static_cast<NodeShaderTexIES *>(node->storage);
           if (ies->mode == NODE_IES_EXTERNAL && ies->filepath[0]) {
-            BKE_bpath_foreach_path_fixed_process(bpath_data, ies->filepath, sizeof(ies->filepath));
+            BKE_bpath_foreach_path_fixed_process(bpath_data, ies->filepath);
           }
         }
       }
@@ -486,8 +487,7 @@ static void node_foreach_path(ID *id, BPathForeachPathData *bpath_data)
           }
 
           /* Process the file path. */
-          BKE_bpath_foreach_path_fixed_process(
-              bpath_data, socket_value->value, sizeof(socket_value->value));
+          BKE_bpath_foreach_path_fixed_process(bpath_data, socket_value->value);
         }
       }
       break;
@@ -1232,6 +1232,7 @@ static void write_node_socket_default_value(BlendWriter *writer, const bNodeSock
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
       BLI_assert_unreachable();
       break;
   }
@@ -1495,6 +1496,7 @@ static bool is_node_socket_supported(const bNodeSocket *sock)
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
     case SOCK_INT_VECTOR:
+    case SOCK_DYNAMIC:
       return true;
   }
   return false;
@@ -1712,6 +1714,7 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
       case SOCK_GEOMETRY:
       case SOCK_BUNDLE:
       case SOCK_CLOSURE:
+      case SOCK_DYNAMIC:
         BLI_assert_unreachable();
         break;
     }
@@ -1879,12 +1882,13 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
       case SOCK_TEXT_ID:
       case SOCK_MASK:
       case SOCK_SOUND:
-        /* Those data-block types did not exist in the older version. */
+      /* Those data-block types did not exist in the older version. */
       case SOCK_SHADER:
       case SOCK_GEOMETRY:
       case SOCK_BUNDLE:
       case SOCK_CLOSURE:
       case SOCK_INT_VECTOR:
+      case SOCK_DYNAMIC:
         BLI_assert_unreachable();
         break;
     }
@@ -2112,6 +2116,9 @@ void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree 
     ntree->id.flag |= ID_FLAG_EMBEDDED_DATA;
   }
   ntree->owner_id = owner_id;
+  if (owner_id != nullptr) {
+    BKE_libblock_owner_bmain_set(ntree->id, owner_id->owner_bmain_for_write(), false);
+  }
 
   /* NOTE: writing and reading goes in sync, for speed. */
   ntree->typeinfo = nullptr;
@@ -2370,9 +2377,9 @@ static std::unique_ptr<IDProperty, idprop::IDPropertyDeleter> create_socket_meta
       const auto &value = node_interface::get_socket_data_as<bNodeSocketValueMenu>(socket);
       if (value.enum_items) {
         if (create_default_value_properties) {
-          if (std::ranges::any_of(value.enum_items->items, [&](const RuntimeNodeEnumItem &item) {
-                return item.identifier == value.value;
-              }))
+          if (std::ranges::any_of(
+                  value.enum_items->items,
+                  [&](const RuntimeNodeEnumItem &item) { return item.identifier == value.value; }))
           {
             /* Only add the default value property if it's contained in the enum items. */
             IDP_AddToGroup(socket_prop.get(),
@@ -2407,6 +2414,7 @@ static std::unique_ptr<IDProperty, idprop::IDPropertyDeleter> create_socket_meta
     case SOCK_TEXT_ID:
     case SOCK_MASK:
     case SOCK_SOUND:
+    case SOCK_DYNAMIC:
       break;
   }
   return socket_prop;
@@ -3105,8 +3113,7 @@ static bNodeSocket *make_socket(bNodeTree *ntree,
       },
       "socket",
       '_',
-      auto_identifier,
-      sizeof(auto_identifier));
+      auto_identifier);
 
   bNodeSocket *sock = MEM_new<bNodeSocket>(__func__);
   sock->runtime = MEM_new<bNodeSocketRuntime>(__func__);
@@ -3436,6 +3443,7 @@ void node_modify_socket_type(bNodeTree &ntree,
         case SOCK_BUNDLE:
         case SOCK_CLOSURE:
         case SOCK_INT_VECTOR:
+        case SOCK_DYNAMIC:
           break;
       }
     }
@@ -3700,6 +3708,8 @@ std::optional<StringRefNull> node_static_socket_type(const int type,
       return "NodeSocketBundle";
     case SOCK_CLOSURE:
       return "NodeSocketClosure";
+    case SOCK_DYNAMIC:
+      return "NodeSocketDynamic";
     case SOCK_CUSTOM:
       break;
   }
@@ -3914,6 +3924,8 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
       return "NodeTreeInterfaceSocketBundle";
     case SOCK_CLOSURE:
       return "NodeTreeInterfaceSocketClosure";
+    case SOCK_DYNAMIC:
+      return "NodeTreeInterfaceSocketDynamic";
     case SOCK_CUSTOM:
       break;
   }
@@ -3971,6 +3983,8 @@ std::optional<StringRefNull> node_static_socket_label(const int type, const int 
       return "Closure";
     case SOCK_INT_VECTOR:
       return "Integer Vector";
+    case SOCK_DYNAMIC:
+      return "Dynamic";
     case SOCK_CUSTOM:
       break;
   }
@@ -4525,6 +4539,7 @@ bNode *node_copy_with_mapping(bNodeTree *dst_tree,
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
       return false;
   }
 
@@ -4976,8 +4991,9 @@ static bNodeTree *node_tree_add_tree_do(Main *bmain,
     bNodeTree **ntree_owner_ptr = node_tree_ptr_from_id(owner_id);
     BLI_assert(ntree_owner_ptr != nullptr);
     *ntree_owner_ptr = ntree;
-    ntree->id.lib = owner_id->lib;
+    bke::id::id_lib_set(ntree->id, owner_id->lib);
     ntree->id.tag |= owner_id->tag & int(ID_TAG_EXTERN | ID_TAG_INDIRECT);
+    BKE_libblock_owner_bmain_set(ntree->id, owner_id->owner_bmain_for_write(), false);
   }
   else {
     BLI_assert(owner_id == nullptr);
@@ -5096,7 +5112,7 @@ void node_free_node(bNodeTree *ntree, bNode &node)
     }
   }
 
-  if (node.typeinfo->freefunc) {
+  if (node.typeinfo && node.typeinfo->freefunc) {
     node.typeinfo->freefunc(&node);
   }
 
@@ -5125,7 +5141,7 @@ void node_free_node(bNodeTree *ntree, bNode &node)
   if (node.runtime->declaration) {
     /* Only free if this declaration is not shared with the node type, which can happen if it does
      * not depend on any context. */
-    if (node.runtime->declaration != node.typeinfo->static_declaration) {
+    if (!node.typeinfo || node.runtime->declaration != node.typeinfo->static_declaration) {
       delete node.runtime->declaration;
     }
   }
@@ -5184,7 +5200,7 @@ void node_remove_node(
     char propname_esc[MAX_IDPROP_NAME * 2];
     char prefix[MAX_IDPROP_NAME * 2];
 
-    BLI_str_escape(propname_esc, node.name, sizeof(propname_esc));
+    BLI_str_escape(propname_esc, node.name);
     SNPRINTF_UTF8(prefix, "nodes[\"%s\"]", propname_esc);
 
     if (BKE_animdata_fix_paths_remove(&ntree.id, prefix)) {
@@ -5737,7 +5753,7 @@ std::string node_label(const bNodeTree &ntree, const bNode &node)
 
   if (node.typeinfo->labelfunc) {
     char label_buffer[MAX_NAME];
-    node.typeinfo->labelfunc(&ntree, &node, label_buffer, MAX_NAME);
+    node.typeinfo->labelfunc(&ntree, &node, MutableCStr(label_buffer));
     return label_buffer;
   }
 
@@ -6127,8 +6143,7 @@ static void unique_socket_template_identifier(bNodeSocketTemplate *list,
       },
       defname,
       delim,
-      ntemp->identifier,
-      sizeof(ntemp->identifier));
+      ntemp->identifier);
 }
 
 void node_type_socket_templates(bNodeType *ntype,

@@ -33,6 +33,7 @@
 #include "BLI_map.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
@@ -816,7 +817,7 @@ static void merged_element_search_fn_recursive(const ListBaseT<TreeElement> *tre
 
     if (tree_element_id_type_to_index(&te) == type && tselem_type == tselem->type) {
       if (BLI_strcasestr(te.name, str)) {
-        STRNCPY(name, te.name);
+        STRNCPY_UTF8(name, te.name);
 
         iconid = tree_element_get_icon(tselem, &te).icon;
         if (outliner_is_collection_tree_element(&te)) {
@@ -884,13 +885,12 @@ static ui::Block *merged_element_search_menu(bContext *C, ARegion *region, void 
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
   short menu_width = 10 * UI_UNIT_X;
-  but = uiDefSearchBut(
-      block, search, ICON_VIEWZOOM, sizeof(search), 0, 0, menu_width, UI_UNIT_Y, "");
+  but = uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, menu_width, UI_UNIT_Y, "");
   button_func_search_set(but,
                          nullptr,
                          merged_element_search_update_fn,
                          data,
-                         false,
+                         nullptr,
                          nullptr,
                          merged_element_search_exec_fn,
                          nullptr);
@@ -925,7 +925,8 @@ void merged_element_search_menu_invoke(bContext *C,
   select_data->parent_element = parent_te;
   select_data->select_element = activate_te;
 
-  popup_block_invoke(C, merged_element_search_menu, select_data, MEM_delete_void);
+  popup_block_invoke(
+      C, merged_element_search_menu, select_data, ui::but_func_argN_free<MergedSearchData>);
 }
 
 static void object_select_fn(bContext *C,

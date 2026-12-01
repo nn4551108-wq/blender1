@@ -20,8 +20,8 @@ class NODE_MT_compositor_node_input_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "CompositorNodeBokehImage")
         self.node_operator(layout, "NodeGroupInput")
         self.node_operator(layout, "CompositorNodeImage")
-        self.node_operator(layout, "CompositorNodeImageInfo")
         self.node_operator(layout, "CompositorNodeImageCoordinates")
+        self.node_operator(layout, "CompositorNodeImageInfo")
         self.node_operator(layout, "GeometryNodeImportText")
         self.node_operator(layout, "CompositorNodeMask")
         self.node_operator(layout, "CompositorNodeMovieClip")
@@ -174,9 +174,7 @@ class NODE_MT_compositor_node_filter_base(node_add_menu.NodeMenu):
         )
         self.node_operator_with_searchable_enum_socket(
             context, layout, "CompositorNodeGlare", "Type", [
-                "Bloom", "Ghosts", "Streaks", "Fog Glow", "Simple Star", "Sun Beams", "Kernel",
-            ],
-        )
+                "Ghosts", "Streaks", "Fog Glow", "Simple Star", "Sun Beams", "Kernel", ], )
 
         self.draw_assets_for_catalog(layout, self.bl_label)
 
@@ -298,6 +296,7 @@ class NODE_MT_compositor_node_utilities_base(node_add_menu.NodeMenu):
         self.draw_menu(layout, path="Utilities/Vector")
         layout.separator()
         self.draw_menu(layout, path="Utilities/Bundle")
+        self.draw_menu(layout, path="Utilities/Closure")
         self.draw_menu(layout, path="Utilities/Matrix")
         self.draw_menu(layout, path="Utilities/Rotation")
         layout.separator()
@@ -305,6 +304,7 @@ class NODE_MT_compositor_node_utilities_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "CompositorNodeLevels")
         self.node_operator(layout, "CompositorNodeNormalize")
         self.node_operator(layout, "FunctionNodeRandomValue")
+        self.repeat_zone(layout, label="Repeat")
         layout.separator()
         self.node_operator(layout, "GeometryNodeIndexSwitch")
         self.node_operator(layout, "GeometryNodeMenuSwitch")
@@ -362,15 +362,15 @@ class NODE_MT_compositor_node_math_base(node_add_menu.NodeMenu):
         self.node_operator_with_searchable_enum(context, layout, "FunctionNodeBooleanMath", "operation")
         self.node_operator(layout, "ShaderNodeClamp")
         self.node_operator(layout, "FunctionNodeCompare")
+        self.node_operator(layout, "ShaderNodeFloatCurve")
+        self.node_operator_with_searchable_enum(context, layout, "FunctionNodeFloatToInt", "rounding_mode")
+        self.node_operator(layout, "FunctionNodeHashValue")
         self.node_operator_with_searchable_enum(
             context,
             layout,
             "FunctionNodeIntegerMath",
             "operation",
             defaults_callback=node_add_menu.set_int_math_node_default_props)
-        self.node_operator_with_searchable_enum(context, layout, "FunctionNodeFloatToInt", "rounding_mode")
-        self.node_operator(layout, "ShaderNodeFloatCurve")
-        self.node_operator(layout, "FunctionNodeHashValue")
         self.node_operator(layout, "ShaderNodeMapRange")
         self.node_operator_with_searchable_enum(
             context,
@@ -426,6 +426,19 @@ class NODE_MT_compositor_utilities_bundle_base(node_add_menu.NodeMenu):
         self.draw_assets_for_catalog(layout, self.menu_path)
 
 
+class NODE_MT_compositor_utilities_closure_base(node_add_menu.NodeMenu):
+    bl_label = "Closure"
+    menu_path = "Utilities/Closure"
+
+    def draw(self, context):
+        del context
+        layout = self.layout
+        self.closure_zone(layout, label="Closure")
+        self.node_operator(layout, "NodeEvaluateClosure")
+
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
 class NODE_MT_compositor_utilities_matrix_base(node_add_menu.NodeMenu):
     bl_label = "Matrix"
     menu_path = "Utilities/Matrix"
@@ -436,8 +449,8 @@ class NODE_MT_compositor_utilities_matrix_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "FunctionNodeCombineTransform")
         self.node_operator(layout, "FunctionNodeMatrixDeterminant", label="Determinant")
         self.node_operator(layout, "FunctionNodeInvertMatrix")
-        self.node_operator(layout, "FunctionNodeMatrixMultiply")
         self.node_operator(layout, "FunctionNodeMatrixSVD")
+        self.node_operator(layout, "FunctionNodeMatrixMultiply")
         self.node_operator(layout, "FunctionNodeProjectPoint")
         self.node_operator(layout, "FunctionNodeSeparateMatrix")
         self.node_operator(layout, "FunctionNodeSeparateTransform")
@@ -463,12 +476,12 @@ class NODE_MT_compositor_node_rotation_base(node_add_menu.NodeMenu):
         ops = props.settings.add()
         ops.name = "data_type"
         ops.value = "'ROTATION'"
+        self.node_operator(layout, "FunctionNodeQuaternionToRotation")
         self.node_operator(layout, "FunctionNodeRotateRotation")
         self.node_operator(layout, "FunctionNodeRotateVector")
         self.node_operator(layout, "FunctionNodeRotationToAxisAngle")
         self.node_operator(layout, "FunctionNodeRotationToEuler")
         self.node_operator(layout, "FunctionNodeRotationToQuaternion")
-        self.node_operator(layout, "FunctionNodeQuaternionToRotation")
 
         self.draw_assets_for_catalog(layout, self.menu_path)
 
@@ -540,6 +553,7 @@ add_menus = {
     "NODE_MT_category_compositor_text": NODE_MT_compositor_node_text_base,
     "NODE_MT_category_compositor_matrix": NODE_MT_compositor_utilities_matrix_base,
     "NODE_MT_category_compositor_bundle": NODE_MT_compositor_utilities_bundle_base,
+    "NODE_MT_category_compositor_closure": NODE_MT_compositor_utilities_closure_base,
     "NODE_MT_category_compositor_rotation": NODE_MT_compositor_node_rotation_base,
     "NODE_MT_compositor_node_add_all": NODE_MT_compositor_node_all_base,
 }
@@ -572,6 +586,7 @@ swap_menus = {
     "NODE_MT_compositor_node_text_swap": NODE_MT_compositor_node_text_base,
     "NODE_MT_compositor_node_matrix_swap": NODE_MT_compositor_utilities_matrix_base,
     "NODE_MT_compositor_node_bundle_swap": NODE_MT_compositor_utilities_bundle_base,
+    "NODE_MT_compositor_node_closure_swap": NODE_MT_compositor_utilities_closure_base,
     "NODE_MT_compositor_node_rotation_swap": NODE_MT_compositor_node_rotation_base,
     "NODE_MT_compositor_node_swap_all": NODE_MT_compositor_node_all_base,
 }

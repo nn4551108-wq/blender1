@@ -163,6 +163,17 @@ struct ScopeParser {
     else {
       /* Note we allow `struct A::B` syntax because it is used during namespace lowering. */
       qualified_id();
+      if (peek() == ':') {
+        /* Base class. Allowed because of BSL. */
+        /* TODO(fclem): Make BSL not execute this path. */
+        match(':');
+        do {
+          match_if(Public);
+          match_if(Private);
+          match_if(Protected);
+          qualified_id();
+        } while (match_if(','));
+      }
       if (peek() == ';') {
         /* Allowed because of shared C++ files which have C++ code not yet rejected. */
         //  error("Forward declaration of classes is not supported");
@@ -204,6 +215,7 @@ struct ScopeParser {
           attribute_or_subscript();
           break;
         case Private:
+        case Protected:
         case Public:
           next();
           match(':');
@@ -253,6 +265,7 @@ struct ScopeParser {
         case SemiColon:
         case Colon:
         case Ampersand: /* For references. */
+        case Delete:    /* For MSL / C++. */
         case Inline:    /* For MSL / C++. */
         case Typename:  /* For MSL / C++. */
         case Number:    /* For C++ bit-flags. */
@@ -430,6 +443,10 @@ struct ScopeParser {
   {
     function_argument_list();
     match_if(Const);
+    /* Note that override and final are only keywords in this context. Match them individually. */
+    while (curr.str() == "override" || curr.str() == "final") {
+      match(Word);
+    }
     if (match_if(';')) {
       /* Template instantiation or forward declaration. */
       return;
@@ -481,6 +498,7 @@ struct ScopeParser {
         case This:
         case Default:  /* For C++ constructor. */
         case Typename: /* For MSL / C++. */
+        case Delete:   /* For MSL / C++. */
         case Word:
         case String:
         case Number:
@@ -992,7 +1010,7 @@ struct ScopeParser {
   void qualified_id()
   {
     match(Word);
-    while (peek() == ':') {
+    while (peek() == ':' && curr.next() == ':') {
       match(':');
       match(':');
       match(Word);

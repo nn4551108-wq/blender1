@@ -247,7 +247,7 @@ struct Resources {
   {
     /* Hopefully, all of these move instructions are optimized out. */
     WidgetRaw raw;
-    if (this->instanced) [[static_branch]] {
+    if (instanced) [[static_branch]] {
       for (int i = 0; i < 12; i++) [[unroll]] {
         raw.data[i] = parameters_inst[index * MAX_PARAM + i];
       }
@@ -277,7 +277,7 @@ struct Resources {
 };
 
 [[vertex]] void vert([[vertex_id]] const int vert_id,
-                     [[instance_id]] const int inst_id,
+                     [[instance_index]] const int inst_id,
                      [[resource_table]] Resources &srt,
                      [[out]] VertOut &v_out,
                      [[position]] float4 &position)

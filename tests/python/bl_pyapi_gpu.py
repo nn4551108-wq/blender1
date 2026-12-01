@@ -39,13 +39,16 @@ class TestGpuFrameBuffer(unittest.TestCase):
 
 
 class TestGpuStorageBuf(unittest.TestCase):
-    def test_create_update_read(self):
-        import struct
+    def setUp(self):
+        gpu.init()
 
         # Metal requires a GPU context with a render boundary in order to perform synchronization
         # inside ssbo.read(). Since we can't guarantee that here we bypass the test.
         if gpu.platform.backend_type_get() == "METAL":
-            return
+            self.skipTest("SSBO read requires a render boundary on Metal")
+
+    def test_create_update_read(self):
+        import struct
 
         gpu.init()
 
@@ -61,18 +64,31 @@ class TestGpuStorageBuf(unittest.TestCase):
         ssbo.clear_to_zero()
         self.assertEqual(struct.unpack("4f", bytes(ssbo.read())), (0.0, 0.0, 0.0, 0.0))
 
-    def test_compute_shader_binding(self):
+    def test_padding(self):
         import struct
 
-        # Metal requires a GPU context with a render boundary in order to perform synchronization
-        # inside ssbo.read(). Since we can't guarantee that here we bypass the test.
-        if gpu.platform.backend_type_get() == "METAL":
-            return
+        gpu.init()
+
+        # Padded to the size of a `vec4`.
+        ssbo = gpu.types.GPUStorageBuf(struct.pack("3f", 1.0, 2.0, 3.0))
+        self.assertEqual(struct.unpack("4f", bytes(ssbo.read())), (1.0, 2.0, 3.0, 0.0))
+
+        ssbo.update(struct.pack("4f", 7.0, 8.0, 9.0, 10.0))
+        self.assertEqual(struct.unpack("4f", bytes(ssbo.read())), (7.0, 8.0, 9.0, 10.0))
+        ssbo.update(struct.pack("2f", 4.0, 5.0))
+        self.assertEqual(struct.unpack("4f", bytes(ssbo.read())), (4.0, 5.0, 0.0, 0.0))
+
+        with self.assertRaises(ValueError):
+            ssbo.update(struct.pack("5f", 1.0, 2.0, 3.0, 4.0, 5.0))
+
+    def test_compute_shader_binding(self):
+        import struct
 
         gpu.init()
 
         info = gpu.types.GPUShaderCreateInfo()
-        info.storage_buf(0, {"READ", "WRITE"}, "float", "data[]")
+        # Default qualifiers allow both reading and writing.
+        info.storage_buf(0, "float", "data[]")
         info.local_group_size(4)
         info.compute_source(
             """
@@ -96,11 +112,6 @@ class TestGpuStorageBuf(unittest.TestCase):
     def test_typedef_source_struct_array(self):
         import struct
 
-        # Metal requires a GPU context with a render boundary in order to perform synchronization
-        # inside ssbo.read(). Since we can't guarantee that here we bypass the test.
-        if gpu.platform.backend_type_get() == "METAL":
-            return
-
         gpu.init()
 
         # std430 struct layout: `vec4` forces 16-byte alignment, so the struct's own
@@ -117,7 +128,7 @@ class TestGpuStorageBuf(unittest.TestCase):
 
         info = gpu.types.GPUShaderCreateInfo()
         info.typedef_source("struct Item { vec4 pos; float weight; };")
-        info.storage_buf(0, {"READ", "WRITE"}, "Item", "items[]")
+        info.storage_buf(0, "Item", "items[]", qualifiers={"READ", "WRITE"})
         info.local_group_size(len(items))
         info.compute_source(
             """
@@ -142,6 +153,92 @@ class TestGpuStorageBuf(unittest.TestCase):
             item = struct.unpack_from(item_fmt, result, i * 32)
             self.assertEqual(item[:4], (x * 2.0, y * 2.0, z * 2.0, w * 2.0))
             self.assertEqual(item[4], weight + 1.0)
+
+
+class TestGpuTextureUpdate(unittest.TestCase):
+    @staticmethod
+    def _rgba8_payload(width, height):
+        return [(index * 17 + 31) & 0xFF for index in range(width * height * 4)]
+
+    def test_update_rgba8_ubyte_buffer(self):
+        gpu.init()
+
+        payload = self._rgba8_payload(2, 2)
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA8")
+
+        tex.update(gpu.types.Buffer("UBYTE", len(payload), payload), format="UBYTE")
+
+        self.assertEqual(memoryview(tex.read()).tobytes(), bytes(payload))
+
+    def test_update_uses_ubyte_default_format(self):
+        gpu.init()
+
+        payload = self._rgba8_payload(2, 2)
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA8")
+
+        tex.update(gpu.types.Buffer("UBYTE", len(payload), payload))
+
+        self.assertEqual(memoryview(tex.read()).tobytes(), bytes(payload))
+
+    def test_update_rejects_float_buffer(self):
+        gpu.init()
+
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA8")
+        data = gpu.types.Buffer("FLOAT", 16, [0.0] * 16)
+
+        with self.assertRaises(ValueError):
+            tex.update(data, format="UBYTE")
+
+    def test_update_rejects_non_ubyte_format(self):
+        gpu.init()
+
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA8")
+        data = gpu.types.Buffer("UBYTE", 16, [0] * 16)
+
+        with self.assertRaises(ValueError):
+            tex.update(data, format="FLOAT")
+
+    def test_update_rejects_non_rgba8_texture(self):
+        gpu.init()
+
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA32F")
+        data = gpu.types.Buffer("UBYTE", 16, [0] * 16)
+
+        with self.assertRaises(ValueError):
+            tex.update(data, format="UBYTE")
+
+    def test_update_rejects_wrong_byte_count(self):
+        gpu.init()
+
+        tex = gpu.types.GPUTexture(size=(2, 2), format="RGBA8")
+        data = gpu.types.Buffer("UBYTE", 15, [0] * 15)
+
+        with self.assertRaises(ValueError):
+            tex.update(data, format="UBYTE")
+
+    def test_update_rejects_non_2d_texture(self):
+        gpu.init()
+
+        data = gpu.types.Buffer("UBYTE", 16, [0] * 16)
+        for tex in (
+            gpu.types.GPUTexture(size=4, format="RGBA8"),
+            gpu.types.GPUTexture(size=(2, 2, 2), format="RGBA8"),
+        ):
+            with self.subTest(texture=repr(tex)):
+                with self.assertRaises(ValueError):
+                    tex.update(data, format="UBYTE")
+
+    def test_update_rejects_array_and_cube_texture(self):
+        gpu.init()
+
+        data = gpu.types.Buffer("UBYTE", 16, [0] * 16)
+        for tex in (
+            gpu.types.GPUTexture(size=(2, 2), layers=2, format="RGBA8"),
+            gpu.types.GPUTexture(size=2, is_cubemap=True, format="RGBA8"),
+        ):
+            with self.subTest(texture=repr(tex)):
+                with self.assertRaises(ValueError):
+                    tex.update(data, format="UBYTE")
 
 
 if __name__ == "__main__":

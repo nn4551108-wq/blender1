@@ -92,13 +92,9 @@ bNodeSocket *node_group_find_output_socket(bNode *groupnode, const StringRef ide
   return find_matching_socket(groupnode->outputs, identifier);
 }
 
-void node_group_label(const bNodeTree * /*ntree*/,
-                      const bNode *node,
-                      char *label,
-                      int label_maxncpy)
+void node_group_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
 {
-  BLI_strncpy(
-      label, (node->id) ? node->id->name + 2 : IFACE_("Missing Data-Block"), label_maxncpy);
+  STRNCPY(label, (node->id) ? node->id->name + 2 : IFACE_("Missing Data-Block"));
 }
 
 int node_group_ui_class(const bNode *node)
@@ -428,6 +424,10 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
         decl = &b.add_socket<decl::Custom>(name, identifier, in_out)
                     .idname(io_socket.socket_type)
                     .init_socket_fn(get_init_socket_fn(tree.tree_interface, io_socket));
+        break;
+      }
+      case SOCK_DYNAMIC: {
+        decl = &b.add_socket<decl::Dynamic>(name, identifier, in_out);
         break;
       }
     }
@@ -855,24 +855,23 @@ static void node_implicit_conversion_declare(nodes::NodeDeclarationBuilder &b)
 
 static void node_implicit_conversion_label(const bNodeTree * /*ntree*/,
                                            const bNode *node,
-                                           char *label,
-                                           int label_maxncpy)
+                                           MutableCStr label)
 {
   const auto &data = *static_cast<NodeImplicitConversion *>(node->storage);
   const bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
   if (!socket_type) {
-    BLI_strncpy(label, IFACE_(node->typeinfo->ui_name.c_str()), label_maxncpy);
+    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
     return;
   }
 
   const char *name;
   bool enum_label = RNA_enum_name(rna_enum_node_socket_data_type_items, socket_type->type, &name);
   if (!enum_label) {
-    BLI_strncpy(label, IFACE_(node->typeinfo->ui_name.c_str()), label_maxncpy);
+    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
     return;
   }
 
-  BLI_snprintf_utf8(label, label_maxncpy, IFACE_("To %s"), IFACE_(name));
+  SNPRINTF_UTF8(label, IFACE_("To %s"), IFACE_(name));
 }
 
 static void node_implicit_conversion_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -927,6 +926,11 @@ class ImplicitConversionOperation : public compositor::NodeOperation {
     const Result &input = this->get_input("Value");
     Result &output = this->get_result("Value");
     output.share_data(input);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -1248,7 +1252,6 @@ static void node_comment_blend_read(bNodeTree & /*ntree*/, bNode &node, BlendDat
 {
   NodeComment *data = static_cast<NodeComment *>(node.storage);
   BLO_read_string(&reader, &data->text);
-  data->flag &= ~NodeCommentFlag::Edit;
 }
 
 void register_node_type_comment()

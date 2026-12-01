@@ -36,6 +36,7 @@
 #include "BKE_image.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -652,7 +653,12 @@ static float paint_space_stroke_spacing(const ViewContext &vc,
   if (paint_stroke_use_scene_spacing(*brush, paint_mode)) {
     /* Low pressure on size (with tablets) can cause infinite recursion in paint_space_stroke(),
      * see #129853. */
-    return max_ff(FLT_EPSILON, size_clamp * spacing / 50.0f);
+
+    /* Calculates the 3D distance that one pixel of movement would cover in object space. Using
+     * FLT_MIN can cause long lag, see #160057. */
+    const float min_spacing = paint_calc_object_space_radius(
+        vc, math::transform_point(vc.obact->world_to_object(), last_world_space_position), 1.0f);
+    return max_ff(min_spacing, size_clamp * spacing / 50.0f);
   }
   return max_ff(zoom_2d, size_clamp * spacing / 50.0f);
 }
@@ -940,7 +946,7 @@ PaintStroke::PaintStroke(bContext *C,
   paint_runtime->stroke_active = true;
 
   if (rv3d) {
-    rv3d->rflag |= RV3D_PAINTING;
+    rv3d->runtime->tags |= bke::RV3D_TAG_PAINTING;
   }
 
   /* Preserve location from last stroke while applying and resetting
@@ -990,7 +996,7 @@ void PaintStroke::done(bContext *C, const bool is_cancel)
   this->done(is_cancel, stroke_started_);
 
   if (RegionView3D *rv3d = CTX_wm_region_view3d(C)) {
-    rv3d->rflag &= ~RV3D_PAINTING;
+    rv3d->runtime->tags &= ~bke::RV3D_TAG_PAINTING;
   }
 
   bke::paint::set_overlay_brush_override(*this->paint, eOverlayFlags(0));
@@ -1003,7 +1009,7 @@ void PaintStroke::done(bContext *C, const bool is_cancel)
   }
 
   if (stroke_cursor_) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(stroke_cursor_));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(stroke_cursor_));
   }
 }
 
@@ -1497,7 +1503,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
 
       if (paint_supports_smooth_stroke(*br, mode, brush_switch_mode_)) {
 
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_smooth_cursor, this);
       }
 
@@ -1506,7 +1512,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
       }
 
       if (br->stroke_method == BRUSH_STROKE_LINE) {
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_line_cursor, this);
       }
 
@@ -1530,14 +1536,14 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     if (event->modifier & KM_SHIFT) {
       brush_switch_mode_ = BrushSwitchMode::Smooth;
       if (!stroke_cursor_) {
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_smooth_cursor, this);
       }
     }
     else {
       stroke_mode_ = BrushStrokeMode::Normal;
       if (stroke_cursor_ != nullptr) {
-        WM_paint_cursor_end(static_cast<wmPaintCursor *>(stroke_cursor_));
+        WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(stroke_cursor_));
         stroke_cursor_ = nullptr;
       }
     }
@@ -1628,7 +1634,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     ARegion *region = CTX_wm_region(C);
 
     if (region && (paint->flags & PAINT_SHOW_BRUSH)) {
-      WM_paint_cursor_tag_redraw(window, region);
+      WM_cursor_overlay_tag_redraw(window, region);
     }
   }
 

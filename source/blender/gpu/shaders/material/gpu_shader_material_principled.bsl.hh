@@ -7,9 +7,8 @@
 #include "gpu_shader_material_interface.bsl.hh"
 #include "gpu_shader_material_open_pbr_util.bsl.hh"
 #include "gpu_shader_math_vector_safe.bsl.hh"
-#include "gpu_shader_utildefines.bsl.hh"
 
-float3 principled_eval_translucent([[resource_table]] KernelGlobals &kg,
+float3 principled_eval_translucent(KernelGlobals &kg,
                                    ShadingData &sd,
                                    float3 weight,
                                    const Specular specular,
@@ -20,7 +19,6 @@ float3 principled_eval_translucent([[resource_table]] KernelGlobals &kg,
                                    const bool multiggx,
                                    ClosureReflection &reflection_data)
 {
-#if defined(MAT_REFRACTION) || defined(GLSL_CPP_STUBS)
   if (transmission.weight == 0.0f) {
     return weight;
   }
@@ -42,13 +40,12 @@ float3 principled_eval_translucent([[resource_table]] KernelGlobals &kg,
   }
 
   weight = openpbr_eval_translucent(
-      sd, weight, transmission.weight, R, T, N, specular, thin_walled, reflection_data);
-#endif
+      kg, sd, weight, transmission.weight, R, T, N, specular, thin_walled, reflection_data);
 
   return weight;
 }
 
-float3 principled_eval_gloss([[resource_table]] const KernelGlobals &kg,
+float3 principled_eval_gloss(KernelGlobals &kg,
                              ShadingData &sd,
                              const float3 weight,
                              const Specular specular,
@@ -67,7 +64,7 @@ float3 principled_eval_gloss([[resource_table]] const KernelGlobals &kg,
   reflection_data.N = N;
   reflection_data.roughness = specular.roughness;
   reflection_data.color += weight * reflectance;
-  closure_eval(sd, reflection_data);
+  closure_eval(kg, sd, reflection_data);
 
   /* Attenuate lower layers */
   return weight * max((1.0f - math_reduce_max(reflectance)), 0.0f);
@@ -82,7 +79,7 @@ void node_bsdf_principled(float4 base_color,
                           const bool thin_wall,
                           float3 N,
                           const float float_weight,
-                          const float /*diffuse_roughness*/,
+                          const float diffuse_roughness,
                           const float subsurface_weight,
                           const float3 subsurface_radius,
                           const float subsurface_scale,
@@ -110,7 +107,7 @@ void node_bsdf_principled(float4 base_color,
                           const float /*thin_film_ior*/,
                           const float do_multiscatter,
                           const float subsurface_random_walk_radius_scale,
-                          [[resource_table]] KernelGlobals &kg,
+                          KernelGlobals &kg,
                           ShadingData &sd,
                           Closure &result)
 {
@@ -163,20 +160,23 @@ void node_bsdf_principled(float4 base_color,
   const bool multiggx = thin_wall || (do_multiscatter != 0.0f);
 
   float3 weight = float3(float_weight);
-  ClosureDiffuse diffuse_data;
+  ClosureDiffuse diffuse_data = {.color = float3(0.0f), .N = N};
   ClosureReflection reflection_data;
+  ClosureOrenNayar oren_nayar_data = {
+      .color = float3(0.0f), .N = N, .roughness = saturate(diffuse_roughness)};
 
-  weight = openpbr_eval_transparency(sd, weight, alpha);
-  weight = openpbr_eval_fuzz(sd, weight, coat, fuzz, N, V, diffuse_data);
+  weight = openpbr_eval_transparency(kg, sd, weight, alpha);
+  weight = openpbr_eval_fuzz(kg, sd, weight, coat, fuzz, N, V);
   weight = openpbr_eval_coat(kg, sd, weight, coat, V);
-  weight = openpbr_eval_emission(sd, weight, emission.rgb, emission_strength);
+  weight = openpbr_eval_emission(kg, sd, weight, emission.rgb, emission_strength);
   weight = openpbr_eval_metal(
       kg, weight, clamped_base_color, specular, metallic, NV, multiggx, reflection_data);
   weight = principled_eval_translucent(
       kg, sd, weight, specular, transmission, N, NV, thin_wall, multiggx, reflection_data);
   weight = principled_eval_gloss(kg, sd, weight, specular, N, NV, multiggx, reflection_data);
-  weight = openpbr_eval_subsurface(sd, weight, subsurface, thin_wall, N, diffuse_data);
-  openpbr_eval_diffuse(sd, weight, base_color.rgb, N, diffuse_data);
+  weight = openpbr_eval_subsurface(
+      kg, sd, weight, subsurface, thin_wall, N, NV, diffuse_data, oren_nayar_data);
+  openpbr_eval_diffuse(kg, sd, weight, base_color.rgb, NV, diffuse_data, oren_nayar_data);
 
   /* TODO(fclem): EEVEE implementation leaking. */
   result = CLOSURE_DEFAULT;

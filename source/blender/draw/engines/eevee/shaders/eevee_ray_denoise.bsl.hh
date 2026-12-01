@@ -88,7 +88,7 @@ struct DenoiseSpatial {
     int2 sample_texel_fullres = sample_texel * uni.raytrace_buf.trace_pixel_scale +
                                 uni.raytrace_buf.trace_pixel_offset;
 
-    float sample_depth = texelFetch(depth_tx, sample_texel_fullres, 0).r;
+    float sample_depth = reverse_z::read(texelFetch(depth_tx, sample_texel_fullres, 0).r);
 
     float2 sample_uv = float2(sample_texel_fullres) * uni.raytrace_buf.full_resolution_inv;
     float3 sample_N = reader.read_bin(sample_texel_fullres, closure_index).N;
@@ -105,22 +105,6 @@ struct DenoiseSpatial {
     return max(epsilon_weight, depth_weight * normal_weight);
   }
 };
-
-void transmission_thickness_amend_closure(ClosureUndetermined &cl, float3 &V, Thickness thickness)
-{
-  switch (cl.type) {
-    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
-      bxdf_ggx_context_amend_transmission(cl, V, thickness);
-      break;
-    case CLOSURE_NONE_ID:
-    case CLOSURE_BSDF_DIFFUSE_ID:
-    case CLOSURE_BSDF_TRANSLUCENT_ID:
-    case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
-    case CLOSURE_BSSRDF_BURLEY_ID:
-    case CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID:
-      break;
-  }
-}
 
 /**
  * Spatial ray reuse. Denoise raytrace result using ratio estimator.
@@ -165,7 +149,7 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
     }
 
     /* Simple bilateral upsampling without any denoising. */
-    float center_depth = texelFetch(srt.depth_tx, texel_fullres, 0).r;
+    float center_depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
     float2 center_uv = float2(texel_fullres) * uni.raytrace_buf.full_resolution_inv;
     float3 center_N = reader.read_bin(texel_fullres, srt.closure_index).N;
     float3 center_P = view.point_screen_to_world(float3(center_uv, center_depth));
@@ -232,7 +216,7 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
 
   gbuffer::Header gbuf_header = reader.read_header(texel_fullres);
 
-  ClosureUndetermined closure = reader.read_bin(texel_fullres, srt.closure_index);
+  BsdfClosure closure = reader.read_bin(texel_fullres, srt.closure_index);
 
   if (closure.type == CLOSURE_NONE_ID) {
     srt.invalid_pixel_write(texel_fullres);
@@ -262,12 +246,10 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
   float3 V = view.world_incident_vector(P);
 
   Thickness thickness = reader.read_thickness(gbuf_header, texel_fullres);
-  if (thickness.value() != 0.0f) {
-    transmission_thickness_amend_closure(closure, V, thickness);
-  }
+  closure.context_amend(V, thickness);
 
   /* Compute filter size and needed sample count */
-  float apparent_roughness = closure_apparent_roughness_get(closure);
+  float apparent_roughness = closure.perceived_roughness();
   /* Max filter size at 0.25 roughness. */
   float filter_size_factor = saturate(apparent_roughness * 8.0f);
   uint sample_count = 1u + uint(floor(15.0f * filter_size_factor + 0.5f));
@@ -319,7 +301,7 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
   filter_rotation[1] *= clamp(filter_radius * aspect, min_filter_radius, max_filter_radius);
 
   for (uint i = 0u; i < sample_count; i++) {
-    float2 Xi = hammersley_2d(i, sample_count);
+    float2 Xi = random::hammersley_2d(i, sample_count);
     /* Only randomize rotation (Y component of the noise). We want to always sample the center
      * pixel. Scaling the noise instead of rotating preserve cache locality. */
     Xi.y *= 1.0f - (noise.x / float(sample_count));
@@ -343,14 +325,14 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
     closest_hit_time = min(closest_hit_time, ray_time);
 
     /* Correct ray hit position.
-     * Instead of just reusing the ray direction (leading to screen space blur, loosing contact
+     * Instead of just reusing the ray direction (leading to screen space blur, losing contact
      * sharpness), get the neighbor pixel position and reconstruct the actual hit position. */
     ray_direction = safe_normalize(dPdxy * float2(offset) + ray_direction * ray_time);
 
     /* Slide 54. */
     /* The reference is wrong.
      * The ratio estimator is `pdf_local / pdf_ray` instead of `bsdf_local / pdf_ray`. */
-    float pdf = closure_evaluate_pdf(closure, ray_direction, V, thickness);
+    float pdf = closure.eval(util_tx, V, ray_direction, thickness).pdf;
     /* Avoid the weight exploding and summing to infinity. */
     float weight = min(1e30f, pdf * ray_pdf_inv);
 
@@ -701,14 +683,14 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
   float center_depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
   float3 center_P = view.point_screen_to_world(float3(center_uv, center_depth));
 
-  ClosureUndetermined center_closure = reader.read_bin(texel_fullres, srt.closure_index);
+  BsdfClosure center_closure = reader.read_bin(texel_fullres, srt.closure_index);
 
   if (center_closure.type == CLOSURE_NONE_ID) {
     /* Output nothing. This shouldn't even be loaded. */
     return;
   }
 
-  float roughness = closure_apparent_roughness_get(center_closure);
+  float roughness = center_closure.perceived_roughness();
   float variance = imageLoadFast(srt.in_variance_img, texel_fullres).r;
   float3 in_radiance = imageLoadFast(srt.in_radiance_img, texel_fullres).rgb;
 
@@ -727,7 +709,7 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
     return;
   }
 
-  float2 noise = interleaved_gradient_noise(
+  float2 noise = random::interleaved_gradient_2d(
       float2(texel_fullres) + 0.5f, float2(3, 5), float2(0.0f));
   noise += sampling.rng_2D_get(SAMPLING_RAYTRACE_W);
 
@@ -738,7 +720,7 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
    * So we do a random sampling around the center point. */
   for (uint i = 0u; i < sample_count; i++) {
     /* Essentially a box radius overtime. */
-    float2 offset_f = (fract(hammersley_2d(i, sample_count) + noise) - 0.5f) * filter_size;
+    float2 offset_f = (fract(random::hammersley_2d(i, sample_count) + noise) - 0.5f) * filter_size;
     int2 offset = int2(floor(offset_f + 0.5f));
 
     int2 sample_texel = texel_fullres + offset;
@@ -764,7 +746,7 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
       continue;
     }
 
-    ClosureUndetermined sample_closure = reader.read_bin(sample_texel, srt.closure_index);
+    BsdfClosure sample_closure = reader.read_bin(sample_texel, srt.closure_index);
 
     if (sample_closure.type == CLOSURE_NONE_ID) {
       continue;

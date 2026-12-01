@@ -514,10 +514,6 @@ void VKShader::init(const shader::ShaderCreateInfo &info, bool /*is_codegen_only
   interface = vk_interface;
   is_static_shader_ = info.do_static_compilation_;
   is_compute_shader_ = !info.compute_source_.is_empty() || !info.compute_source_generated.empty();
-  max_input_attachment_index_ = 0;
-  for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
-    max_input_attachment_index_ = max_uu(max_input_attachment_index_, uint32_t(input.index));
-  }
   use_ray_query_ = bool(info.builtins_combined() & BuiltinBits::RAY_QUERY);
 }
 
@@ -923,6 +919,7 @@ std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &i
   return ss.str();
 }
 
+/* Returns the component type of a type. e.g. int2 -> int. */
 static Type to_component_type(const Type &type)
 {
   switch (type) {
@@ -1024,6 +1021,8 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
   const bool use_local_read = extensions.dynamic_rendering_local_read;
 
   if (use_local_read) {
+    /* Bindings are allocated first in the descriptor set layout, so the binding index is the
+     * position within #info.subpass_inputs_. */
     uint32_t subpass_input_binding_index = 0;
     for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
       std::string input_attachment_name = "gpu_input_attachment_";
@@ -1045,6 +1044,14 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
           typePrefix = ' ';
           break;
       }
+      /* Note: a non arrayed subpassInput is used, even when the source declares a 2D array
+       * input; the spec requires this (VUID-StandaloneSpirv-OpTypeImage-06214) and the layer is
+       * implicit (the fragment's position). Some drivers ignore the layer and always read layer 0,
+       * see #framebuffer_subpass_input_layered.
+       *
+       * #input_attachment_index is the color attachment index, as
+       * #VkRenderingInputAttachmentIndexInfo is not set. The binding is the position within
+       * #info.subpass_inputs_. */
       ss << "layout(input_attachment_index = " << (input.index)
          << ", binding = " << (subpass_input_binding_index++) << ") uniform " << typePrefix
          << "subpassInput " << input_attachment_name << "; \n";
@@ -1223,6 +1230,9 @@ std::string VKShader::workaround_geometry_shader_source_create(
   const bool do_barycentric_workaround = !extensions.fragment_shader_barycentric &&
                                          flag_is_set(info.builtins_combined(),
                                                      BuiltinBits::BARYCENTRIC_COORD);
+  const bool do_clip_distance_workaround = !extensions.shader_clip_distance &&
+                                           flag_is_set(info.builtins_combined(),
+                                                       BuiltinBits::CLIP_DISTANCES);
 
   shader::ShaderCreateInfo info_modified = info;
   info_modified.geometry_out_interfaces_ = info_modified.vertex_out_interfaces_;
@@ -1239,6 +1249,15 @@ std::string VKShader::workaround_geometry_shader_source_create(
     for (const StageInterfaceInfo::InOut &inout : iface->inouts) {
       location += get_location_count(inout.type);
     }
+  }
+
+  /* Must match the layout of the vertex stage, which emits the emulated clip distances right
+   * after the interfaces. Input and output locations are separate spaces, so the pass through
+   * uses the same location on both sides. */
+  if (do_clip_distance_workaround) {
+    ss << "layout(location=" << location << ") in float vk_ClipDistance_in[][6];\n";
+    ss << "layout(location=" << location << ") out float vk_ClipDistance[6];\n";
+    location += 6;
   }
 
   int location_in = location;
@@ -1281,6 +1300,9 @@ std::string VKShader::workaround_geometry_shader_source_create(
     if (do_barycentric_workaround) {
       ss << "  gpu_BaryCoordNoPersp = gpu_BaryCoord =";
       ss << " vec3(" << int(i == 0) << ", " << int(i == 1) << ", " << int(i == 2) << ");\n";
+    }
+    if (do_clip_distance_workaround) {
+      ss << "  vk_ClipDistance = vk_ClipDistance_in[" << i << "];\n";
     }
     ss << "  gl_Position = gl_in[" << i << "].gl_Position;\n";
     if (do_layer_output) {
@@ -1354,6 +1376,11 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
     return true;
   }
 
+  /* Viewports and scissors are part of the pipeline and only known when drawing. */
+  if (device.workarounds_get().static_viewport_scissor) {
+    return true;
+  }
+
   for (const shader::PipelineState &pipeline_state : pipeline_states) {
     const VkPrimitiveTopology vk_topology = to_vk_primitive_topology(pipeline_state.primitive_);
 
@@ -1376,7 +1403,6 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
     graphics_info.shaders.has_depth = pipeline_state.depth_format_ != TextureTargetFormat::Invalid;
     graphics_info.shaders.has_stencil = pipeline_state.stencil_format_ !=
                                         TextureTargetFormat::Invalid;
-    graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
 
     /* Disable pipeline features that are dynamic to increase cache hits. */
     if (extensions.extended_dynamic_state) {
@@ -1445,10 +1471,13 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
   graphics_info.shaders.vk_topology = vk_topology;
   graphics_info.shaders.state = state_manager.state;
   graphics_info.shaders.viewport_count = framebuffer.viewport_size();
+  if (device.workarounds_get().static_viewport_scissor) {
+    framebuffer.vk_viewports_append(graphics_info.shaders.viewports);
+    framebuffer.vk_render_areas_append(graphics_info.shaders.scissors);
+  }
   graphics_info.shaders.specialization_constants.extend(constants_state.values);
   graphics_info.shaders.has_depth = depth_attachment_format != VK_FORMAT_UNDEFINED;
   graphics_info.shaders.has_stencil = stencil_attachment_format != VK_FORMAT_UNDEFINED;
-  graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
   /* Cleanup state to increase cache hits. */
   if (!graphics_info.shaders.has_stencil || state_manager.state.stencil_test == GPU_STENCIL_NONE) {
     graphics_info.shaders.state.stencil_test = GPU_STENCIL_NONE;
@@ -1464,9 +1493,13 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
       framebuffer.color_attachment_formats_get());
   graphics_info.fragment_out.state = graphics_info.shaders.state;
 
+  /* Pipelines with baked in viewports and scissors are unlikely to be reused, don't store them
+   * in the static pipeline cache that is written to disk. */
+  const bool use_static_cache = is_static_shader_ &&
+                                !device.workarounds_get().static_viewport_scissor;
   bool pipeline_created = false;
   VkPipeline vk_pipeline = device.pipelines.get_or_create_graphics_pipeline(
-      graphics_info, is_static_shader_, vk_pipeline_base_, name_get(), pipeline_created);
+      graphics_info, use_static_cache, vk_pipeline_base_, name_get(), pipeline_created);
 
   UNUSED_VARS_NDEBUG(pipeline_created);
 #ifndef NDEBUG
