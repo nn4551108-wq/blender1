@@ -308,7 +308,7 @@ static wmOperatorStatus add_primitive_cube_exec(bContext *C, wmOperator *op)
   const int vertices = RNA_int_get(op->ptr, "subdivisions") + corners;
 
   Mesh *primitive_mesh = geometry::create_cuboid_mesh(
-      float3(size), vertices, vertices, vertices, add_primitive_uv_map(C, op));
+      float3(size), vertices, vertices, vertices, uv_map_id);
   return add_primitive_from_mesh(
       C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cube"), 'Z', primitive_mesh, uv_map_id);
 }
