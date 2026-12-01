@@ -368,6 +368,7 @@ static wmOperatorStatus wm_fbx_export_exec(bContext *C, wmOperator *op)
   params.vertex_colors = eFBXVertexColorMode(RNA_enum_get(op->ptr, "export_colors"));
   params.smoothing = eFBXSmoothingMode(RNA_enum_get(op->ptr, "smoothing"));
   params.apply_modifiers = RNA_boolean_get(op->ptr, "apply_modifiers");
+  params.export_subdivision = RNA_boolean_get(op->ptr, "export_subdivision");
   params.export_tangents = RNA_boolean_get(op->ptr, "export_tangents");
   params.export_loose_edges = RNA_boolean_get(op->ptr, "export_loose_edges");
   params.triangulate_meshes = RNA_boolean_get(op->ptr, "triangulate_meshes");
@@ -425,6 +426,7 @@ static void wm_fbx_export_draw(bContext *C, wmOperator *op)
     ui::Layout *col = &panel->column(false);
     col->prop(ptr, "smoothing", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "apply_modifiers", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "export_subdivision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "export_loose_edges", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "triangulate_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "export_tangents", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -571,6 +573,12 @@ void WM_OT_fbx_export(wmOperatorType *ot)
                "Smoothing data to export in addition to normals");
   RNA_def_boolean(
       ot->srna, "apply_modifiers", true, "Apply Modifiers", "Apply modifiers to exported meshes");
+  RNA_def_boolean(
+      ot->srna,
+      "export_subdivision",
+      false,
+      "Subdivision Surface",
+      "Export the last Catmull-Clark Subdivision Surface modifier as FBX subdivision levels");
   RNA_def_boolean(ot->srna,
                   "export_loose_edges",
                   false,

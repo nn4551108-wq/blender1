@@ -37,6 +37,7 @@
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "IO_mesh_utils.hh"
+#include "IO_subdiv_disabler.hh"
 
 namespace blender::io::fbx {
 
@@ -360,6 +361,34 @@ static bool applies_mesh_modifiers(const FbxExportContext &ctx,
   return ctx.params.apply_modifiers && has_enabled_mesh_modifier(ctx, record, object);
 }
 
+/* The Catmull-Clark modifier to export. When applying modifiers, it is the one that
+ * SubdivModifierDisabler disabled. */
+static const SubsurfModifierData *export_subdiv_modifier(const FbxExportContext &ctx,
+                                                         const Object &object)
+{
+  if (!ctx.params.export_subdivision) {
+    return nullptr;
+  }
+  const ModifierData *subdiv = nullptr;
+  if (ctx.params.apply_modifiers) {
+    for (const ModifierData &modifier : object.modifiers) {
+      if (modifier.type == eModifierType_Subsurf &&
+          (modifier.mode & eModifierMode_DisableTemporary))
+      {
+        subdiv = &modifier;
+      }
+    }
+  }
+  else {
+    const ModifierMode mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ?
+                                  eModifierMode_Render :
+                                  eModifierMode_Realtime;
+    subdiv = io::SubdivModifierDisabler::get_subdiv_modifier(
+        DEG_get_input_scene(ctx.depsgraph), &object, mode);
+  }
+  return reinterpret_cast<const SubsurfModifierData *>(subdiv);
+}
+
 static void export_mesh_data(FbxExportContext &ctx,
                              const FbxExportNode &record,
                              Object &object,
@@ -441,13 +470,15 @@ static void export_mesh_data(FbxExportContext &ctx,
       shape_channels = &ctx.shape_keys[index].channels;
     }
 
-    const FbxExportMesh result = export_mesh(ctx.fbx,
-                                             mesh,
-                                             ctx.params,
-                                             object,
-                                             evaluated_keys,
-                                             shape_channels,
-                                             &ctx.geometry_transform);
+    const FbxExportMesh result = export_mesh(
+        ctx.fbx,
+        mesh,
+        ctx.params,
+        object,
+        evaluated_keys,
+        shape_channels,
+        &ctx.geometry_transform,
+        record.instance_mesh ? nullptr : export_subdiv_modifier(ctx, *record.object));
     const Mesh *property_mesh = original_mesh ? DEG_get_evaluated(ctx.depsgraph, original_mesh) :
                                                 mesh;
     export_custom_properties(ctx, result.mesh.id, property_mesh->id);

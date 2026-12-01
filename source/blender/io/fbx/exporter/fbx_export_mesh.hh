@@ -17,6 +17,7 @@ struct Mesh;
 struct FBXExportParams;
 struct Key;
 struct Object;
+struct SubsurfModifierData;
 namespace io::fbx {
 
 struct FbxExportShape {
@@ -44,7 +45,8 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
                           const Object &object,
                           const Key *shape_keys,
                           Vector<FbxExportShape> *shape_channels,
-                          const FbxGeometryTransform *transform);
+                          const FbxGeometryTransform *transform,
+                          const SubsurfModifierData *subdiv = nullptr);
 
 }  // namespace io::fbx
 }  // namespace blender

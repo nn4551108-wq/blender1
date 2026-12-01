@@ -18,15 +18,10 @@
 
 namespace blender::io {
 
-/**
- * Return the subdiv modifier on the mesh, if it's the last modifier in the list
- * or if it's the last modifier preceding any particle system modifiers.
- * Simple subdiv modifiers are ignored unless \a include_simple is true.
- */
-static ModifierData *get_subdiv_modifier(const Scene *scene,
-                                         const Object *ob,
-                                         const ModifierMode mode,
-                                         const bool include_simple)
+ModifierData *SubdivModifierDisabler::get_subdiv_modifier(const Scene *scene,
+                                                          const Object *ob,
+                                                          const ModifierMode mode,
+                                                          const bool include_simple)
 {
   /* Returns the last subdiv modifier associated with an object,
    * if that modifier should be disabled.

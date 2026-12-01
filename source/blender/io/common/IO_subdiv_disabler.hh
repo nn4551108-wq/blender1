@@ -23,7 +23,7 @@ enum ModifierMode : uint32_t;
 namespace io {
 
 /**
- * This code is shared between the Alembic and USD exporters.
+ * This code is shared between the Alembic, USD and FBX exporters.
  * Temporarily disable the subdiv modifier on mesh objects,
  * if the subdiv modifier is last on the modifier stack.
  *
@@ -49,6 +49,16 @@ class SubdivModifierDisabler final {
    * \param include_simple: Also disable Simple subdiv modifiers.
    */
   void disable_modifiers(bool include_simple = false);
+
+  /**
+   * Return the subdiv modifier on the mesh, if it's the last modifier in the list
+   * or if it's the last modifier preceding any particle system modifiers.
+   * Simple subdiv modifiers are ignored unless \a include_simple is true.
+   */
+  static ModifierData *get_subdiv_modifier(const Scene *scene,
+                                           const Object *ob,
+                                           ModifierMode mode,
+                                           bool include_simple = false);
 
   /* Disallow copying. */
   SubdivModifierDisabler(const SubdivModifierDisabler &) = delete;

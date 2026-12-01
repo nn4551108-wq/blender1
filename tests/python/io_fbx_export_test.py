@@ -1601,6 +1601,118 @@ class FBXExportTest(unittest.TestCase):
                 self.assert_close(evaluated_co(relative), relative_co, places=6)
                 self.assert_close(evaluated_co(absolute), absolute_co, places=6)
 
+    def cube_mesh(self, name):
+        mesh = bpy.data.meshes.new(name)
+        verts = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+        faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        mesh.from_pydata(verts, [], faces)
+        return mesh
+
+    def test_subdivision_and_creases(self):
+        mesh = self.cube_mesh('CageMesh')
+        edge_creases = mesh.attributes.new('crease_edge', 'FLOAT', 'EDGE')
+        for edge in mesh.edges:
+            # Edges of the top face.
+            if all(mesh.vertices[v].co.z > 0 for v in edge.vertices):
+                edge_creases.data[edge.index].value = 0.5
+        vert_creases = mesh.attributes.new('crease_vert', 'FLOAT', 'POINT')
+        vert_creases.data[7].value = 0.75
+        cage = self.mesh_object('Cage', mesh)
+        modifier = cage.modifiers.new('Subdivision', 'SUBSURF')
+        modifier.levels = 2
+        modifier.render_levels = 3
+        modifier.boundary_smooth = 'PRESERVE_CORNERS'
+        # A Catmull-Clark modifier that is not last is applied as usual.
+        applied = self.mesh_object('Applied', self.cube_mesh('AppliedMesh'))
+        applied.modifiers.new('Subdivision', 'SUBSURF').levels = 1
+        applied.modifiers.new('Weld', 'WELD')
+
+        text = self.export(ascii=True, export_subdivision=True)
+        self.assertEqual(len(re.findall(r'PreviewDivisionLevels: 2', text)), 1)
+        self.assertEqual(len(re.findall(r'RenderDivisionLevels: 3', text)), 1)
+        self.assertEqual(len(re.findall(r'BoundaryRule: 1', text)), 1)
+        # The disabled modifier is restored after export.
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        self.assertEqual(len(cage.evaluated_get(depsgraph).data.vertices), 98)
+
+        self.import_exported(import_subdivision=True)
+        cage = bpy.data.objects['Cage']
+        self.assertEqual(len(cage.data.vertices), 8)
+        self.assertEqual(len(cage.modifiers), 1)
+        modifier = cage.modifiers[0]
+        self.assertEqual(modifier.type, 'SUBSURF')
+        self.assertEqual((modifier.levels, modifier.render_levels), (2, 3))
+        self.assertEqual(modifier.boundary_smooth, 'PRESERVE_CORNERS')
+        mesh = cage.data
+        edge_creases = mesh.attributes['crease_edge'].data
+        for edge in mesh.edges:
+            top = all(mesh.vertices[v].co.z > 0 for v in edge.vertices)
+            with self.subTest(edge=edge.index):
+                self.assertAlmostEqual(edge_creases[edge.index].value, 0.5 if top else 0.0, places=6)
+        vert_creases = mesh.attributes['crease_vert'].data
+        for vert in mesh.vertices:
+            corner = tuple(vert.co) == (1, 1, 1)
+            with self.subTest(vertex=vert.index):
+                self.assertAlmostEqual(vert_creases[vert.index].value, 0.75 if corner else 0.0, places=6)
+        applied = bpy.data.objects['Applied']
+        self.assertEqual(len(applied.modifiers), 0)
+        self.assertEqual(len(applied.data.vertices), 26)
+
+    def test_subdivision_simple_modifier_is_applied(self):
+        # FBX has no Simple subdivision scheme, so the modifier is applied, without subdivision info.
+        simple = self.mesh_object('Simple', self.cube_mesh('SimpleMesh'))
+        modifier = simple.modifiers.new('Subdivision', 'SUBSURF')
+        modifier.subdivision_type = 'SIMPLE'
+        modifier.levels = 1
+        text = self.export(ascii=True, export_subdivision=True)
+        self.assertNotIn('DivisionLevels', text)
+        self.import_exported(import_subdivision=True)
+        simple = bpy.data.objects['Simple']
+        self.assertEqual(len(simple.modifiers), 0)
+        self.assertEqual(len(simple.data.vertices), 26)
+
+    def test_subdivision_collection_instance(self):
+        # The instanced collection is not in the view layer, only the instancer is.
+        cage = self.mesh_object('Cage', self.cube_mesh('CageMesh'))
+        cage.modifiers.new('Subdivision', 'SUBSURF').levels = 2
+        collection = bpy.data.collections.new('Hidden')
+        collection.objects.link(cage)
+        for user in list(cage.users_collection):
+            if user != collection:
+                user.objects.unlink(cage)
+        self.collection_instancer('Instancer', collection)
+        text = self.export(ascii=True, export_subdivision=True)
+        self.assertIn('PreviewDivisionLevels: 2', text)
+        self.assertEqual(re.findall(r'Vertices: \*(\d+)', text), ['24'])
+
+    def test_subdivision_disabled_applies_modifier(self):
+        cage = self.mesh_object('Cage', self.cube_mesh('CageMesh'))
+        cage.modifiers.new('Subdivision', 'SUBSURF').levels = 2
+        text = self.export(ascii=True)
+        self.assertNotIn('DivisionLevels', text)
+        self.assertNotIn('LayerElementEdgeCrease', text)
+        self.import_exported(import_subdivision=True)
+        cage = bpy.data.objects['Cage']
+        self.assertEqual(len(cage.modifiers), 0)
+        self.assertEqual(len(cage.data.vertices), 98)
+
+    def test_subdivision_without_applying_modifiers(self):
+        cage = self.mesh_object('Cage', self.cube_mesh('CageMesh'))
+        modifier = cage.modifiers.new('Subdivision', 'SUBSURF')
+        modifier.levels = 1
+        modifier.use_creases = False
+        cage.data.attributes.new('crease_edge', 'FLOAT', 'EDGE').data[0].value = 1.0
+        text = self.export(ascii=True, export_subdivision=True, apply_modifiers=False)
+        self.assertIn('PreviewDivisionLevels: 1', text)
+        self.assertIn('BoundaryRule: 2', text)
+        # Creases are not used by the modifier, so they are not exported.
+        self.assertNotIn('LayerElementEdgeCrease', text)
+        self.import_exported(import_subdivision=True)
+        cage = bpy.data.objects['Cage']
+        self.assertEqual(len(cage.data.vertices), 8)
+        self.assertEqual(cage.modifiers[0].levels, 1)
+        self.assertEqual(cage.modifiers[0].boundary_smooth, 'ALL')
+
     def test_static_absolute_shape_keys(self):
         obj = self.mesh_object('Mesh')
         obj.shape_key_add(name='Basis')

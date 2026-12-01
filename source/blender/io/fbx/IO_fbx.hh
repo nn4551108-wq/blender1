@@ -120,6 +120,7 @@ struct FBXExportParams {
 
   eFBXSmoothingMode smoothing = eFBXSmoothingMode::Normals;
   bool apply_modifiers = true;
+  bool export_subdivision = false;
   bool export_tangents = false;
   bool export_loose_edges = false;
   bool triangulate_meshes = false;

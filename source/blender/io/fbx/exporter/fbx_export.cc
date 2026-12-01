@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "fbx_export_anim.hh"
@@ -29,13 +30,16 @@
 #include "BLI_math_vector.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_task_c.hh"
+#include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 #include "DNA_collection_types.h"
+#include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "ED_object.hh"
 #include "IO_path_util.hh"
+#include "IO_subdiv_disabler.hh"
 
 #include <fmt/format.h>
 #define UFBXW_FMTLIB_IMPLEMENTATION
@@ -210,6 +214,12 @@ void exporter_main(bContext *C, const FBXExportParams &params)
       return;
     }
     BKE_report(params.reports, RPT_WARNING, "FBX Export: Could not leave the current object mode");
+  }
+  /* Export the subdivision cage, with the modifier written as subdivision surface info. */
+  std::optional<io::SubdivModifierDisabler> subdiv_disabler;
+  if (params.export_subdivision && params.apply_modifiers) {
+    subdiv_disabler.emplace(depsgraph.get());
+    subdiv_disabler->disable_modifiers();
   }
   BKE_scene_graph_update_tagged(depsgraph.get(), bmain);
 

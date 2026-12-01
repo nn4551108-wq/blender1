@@ -9,6 +9,7 @@
 #include "fbx_export_mesh.hh"
 
 #include <algorithm>
+#include <optional>
 
 #include "BKE_attribute.hh"
 #include "BKE_deform.hh"
@@ -18,6 +19,7 @@
 #include "BKE_mesh_mapping.hh"
 #include "BKE_mesh_tangent.hh"
 #include "BKE_mesh_types.hh"
+#include "BKE_subdiv.hh"
 #include "BLI_array.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_color.hh"
@@ -27,6 +29,7 @@
 #include "BLI_vector_set.hh"
 #include "DNA_key_types.h"
 #include "DNA_mesh_types.h"
+#include "DNA_modifier_types.h"
 #include "GEO_mesh_triangulate.hh"
 #include "IO_fbx.hh"
 
@@ -338,6 +341,56 @@ static void export_uvs(ufbxw_scene *fscene,
   }
 }
 
+/* FBX creases are OpenSubdiv sharpness divided by 10, linearly (as written by e.g. Maya), while
+ * Blender's crease to sharpness mapping is not linear. */
+static double crease_to_fbx(const float crease)
+{
+  return bke::subdiv::crease_to_sharpness(crease) / 10.0;
+}
+
+static ufbxw_real_buffer crease_buffer(ufbxw_scene *fscene,
+                                       const VArray<float> &creases,
+                                       const std::optional<Span<int>> indices)
+{
+  const VArraySpan<float> src(creases);
+  const int64_t size = indices ? indices->size() : src.size();
+  const ufbxw_real_buffer values = ufbxw_create_real_buffer(fscene, size);
+  const ufbxw_real_list dst = ufbxw_edit_real_buffer(fscene, values);
+  for (const int64_t i : IndexRange(size)) {
+    dst.data[i] = crease_to_fbx(src[indices ? (*indices)[i] : i]);
+  }
+  return values;
+}
+
+static void export_creases(ufbxw_scene *fscene,
+                           ufbxw_mesh fmesh,
+                           const Mesh &mesh,
+                           const Span<int> edge_indices)
+{
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  if (const VArray creases = *attributes.lookup<float>("crease_edge", bke::AttrDomain::Edge)) {
+    ufbxw_mesh_set_edge_creases(fscene, fmesh, crease_buffer(fscene, creases, edge_indices));
+  }
+  if (const VArray creases = *attributes.lookup<float>("crease_vert", bke::AttrDomain::Point)) {
+    ufbxw_mesh_set_vertex_creases(fscene, fmesh, crease_buffer(fscene, creases, std::nullopt));
+  }
+}
+
+static void export_subdivision(ufbxw_scene *fscene,
+                               ufbxw_mesh fmesh,
+                               const SubsurfModifierData &subdiv)
+{
+  ufbxw_subdivision_options options = {};
+  options.enabled = true;
+  options.display_mode = UFBXW_SUBDIVISION_DISPLAY_HULL_AND_SMOOTH;
+  options.boundary = subdiv.boundary_smooth == SUBSURF_BOUNDARY_SMOOTH_PRESERVE_CORNERS ?
+                         UFBXW_SUBDIVISION_BOUNDARY_SHARP_CORNERS :
+                         UFBXW_SUBDIVISION_BOUNDARY_SHARP_NONE;
+  options.preview_levels = uint32_t(subdiv.levels);
+  options.render_levels = uint32_t(subdiv.renderLevels);
+  ufbxw_mesh_set_subdivision_options(fscene, fmesh, &options);
+}
+
 static void export_tangents(ufbxw_scene *fscene,
                             ufbxw_mesh fmesh,
                             const Mesh &mesh,
@@ -577,7 +630,8 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
                           const Object &object,
                           const Key *shape_keys,
                           Vector<FbxExportShape> *shape_channels,
-                          const FbxGeometryTransform *transform)
+                          const FbxGeometryTransform *transform,
+                          const SubsurfModifierData *subdiv)
 {
   const float3x3 *points_transform = transform ? &transform->points : nullptr;
   const float3x3 *directions_transform = transform ? &transform->directions : nullptr;
@@ -637,6 +691,16 @@ FbxExportMesh export_mesh(ufbxw_scene *fscene,
 
   const Vector<int> edge_indices = export_edges(fscene, fmesh, *mesh, loose_edges);
   export_smoothing(fscene, fmesh, *mesh, edge_indices, loose_edges.size(), params.smoothing);
+
+  /* When exporting a subdivision modifier that does not use creases, skip them (FBX has no way to
+   * mark them as unused). When we not exporting subdivision, keep creases so that other
+   * applications can still use them. */
+  if (!subdiv || (subdiv->flags & eSubsurfModifierFlag_UseCrease)) {
+    export_creases(fscene, fmesh, *mesh, edge_indices);
+  }
+  if (subdiv) {
+    export_subdivision(fscene, fmesh, *subdiv);
+  }
 
   /* Attributes */
   Vector<ufbxw_vec4_buffer> color_buffers;
