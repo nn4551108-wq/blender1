@@ -405,6 +405,7 @@ PassInfo Pass::get_info(const PassType type,
       pass_info.num_components = 1;
       break;
 
+// TODO(Tri): Shed as much bytes as possible of per-path state, which matters for GPU 
     case PASS_RESTIR_PREVIOUS_RESERVOIR:
       pass_info.num_components = 9;
       break;
@@ -438,12 +439,21 @@ PassInfo Pass::get_info(const PassType type,
       pass_info.num_components = 36;
       break;
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:
-      /* Would be 6 without RGBE compression. */
-      pass_info.num_components = 4;
+    /*
+     * 0–2	  x2 position
+     * 3	    x2 normal, octahedral 12+12 bits
+     * 4–6	  Lo, float3
+     * 7	    total_weight
+     * 8	    M + (age << 12), an exact integer
+     * 9	    path_flag
+     * 10	    pdf (0 means no gather sample)
+     * 11–13	prefix (temporary)
+     */
+      pass_info.num_components = 14;
       break;
     case PASS_RESTIR_PT_RESERVOIR:
       /* Would be 6 without RGBE compression. */
-      pass_info.num_components = 4;
+      pass_info.num_components = 14;
       break;
 	  case PASS_SURFACE_DATA:
       pass_info.num_components = 8;

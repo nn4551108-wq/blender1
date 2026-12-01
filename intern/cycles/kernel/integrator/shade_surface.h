@@ -1111,8 +1111,7 @@ restir_dbg_nee(state, 1);
 
 
 
-// TODO(Tri): Subsurface
-/* Path tracing: bounce off or through surface with new direction. */
+/* Path tracing (Primary scatter): bounce off or through surface with new direction. */
 ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
     KernelGlobals kg,
     IntegratorState state,
@@ -1215,8 +1214,17 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
   }
 
   /* Update throughput. */
-  const Spectrum bsdf_weight = bsdf_eval_sum(&bsdf_eval) / bsdf_pdf;
+  const Spectrum bsdf_weight = bsdf_eval_sum(&bsdf_eval) / bsdf_pdf; /* f·cos/pdf */
   INTEGRATOR_STATE_WRITE(state, path, throughput) *= bsdf_weight;
+
+  /* ReSTIR GI: remember the primary scatter so the sample can later be expressed as the radiance (would probably be removed in upcoming stages...)
+   * leaving x2. Specular & transmission lobes get no gather sample & fall back to the plain estimator. */
+  if (kernel_data.integrator.use_restir && INTEGRATOR_STATE(state, path, bounce) == 0 &&
+      !(label & (LABEL_TRANSPARENT | LABEL_SINGULAR | LABEL_TRANSMIT)))
+  {
+    film_write_gi_primary(
+        kg, state, render_buffer, INTEGRATOR_STATE(state, path, throughput), bsdf_pdf);
+  }
 
 // >>> ReSTIR
   integrate_write_pass_diffuse_glossy(kg, state, &bsdf_eval);
@@ -1455,6 +1463,12 @@ ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
       /* Evaluate holdout. */
       if (!integrate_surface_holdout(kg, state, &sd, render_buffer)) {
         return LABEL_NONE;
+      }
+
+      /* ReSTIR GI: the surface shaded at bounce 1 is the gather point x2. Every forward hit
+       * recorded later on this path is radiance leaving it. */
+      if (kernel_data.integrator.use_restir && INTEGRATOR_STATE(state, path, bounce) == 1) {
+        film_write_gi_x2(kg, state, render_buffer, sd.P, sd.N);
       }
 
       /* Write emission. */

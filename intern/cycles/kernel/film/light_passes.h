@@ -514,78 +514,91 @@ ccl_device_inline void film_write_emission_or_background_pass(
 
 // MARK: - 
 
-// RIS
-/* GI/PT counterpart of film_add_reservoir_di().
- * Merges a newly produced path throughput into the persistent PT reservoir. */
-// !!!: Logged and seems to be fine...
-// !!!: Doesn't require the geometry_term...
-ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg, // rgbe
+/* Zeroes a whole PT reservoir pass, so no stale pdf, prefix or gather point survives into the
+ * next sample. */
+ccl_device_inline void film_clear_pass_reservoir_pt(ccl_global float *ccl_restrict ptr)
+{
+  for (int i = 0; i < RESTIR_PT_STRIDE; i++) {
+    film_overwrite_pass_float(ptr + i, 0.0f);
+  }
+}
+
+/* Records the primary scatter at x1. Contributions arriving later are divided by `prefix` to get
+ * the radiance leaving x2 towards x1. */
+ccl_device_inline void film_write_gi_primary(KernelGlobals kg,
+                                             ConstIntegratorState state,
+                                             ccl_global float *ccl_restrict render_buffer,
+                                             const Spectrum prefix,
+                                             const float pdf)
+{
+  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                          kernel_data.film.pass_restir_pt_reservoir;
+
+  const float3 p = spectrum_to_rgb(prefix);
+  film_overwrite_pass_float(ptr + RESTIR_PT_PDF, pdf);
+  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX, p.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX + 1, p.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX + 2, p.z);
+  /* M = 1, age = 0. */
+  film_overwrite_pass_float(ptr + RESTIR_PT_MC, 1.0f);
+}
+
+/* Records the gather point x2. The last write at bounce 1 wins, which skips transparent hits. */
+ccl_device_inline void film_write_gi_x2(KernelGlobals kg,
+                                        ConstIntegratorState state,
+                                        ccl_global float *ccl_restrict render_buffer,
+                                        const float3 P,
+                                        const float3 N)
+{
+  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                          kernel_data.film.pass_restir_pt_reservoir;
+
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P, P.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 1, P.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 2, P.z);
+
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_N, (float)restir_pack_normal(N));
+}
+
+/* GI/PT counterpart of film_add_reservoir_di(). Streams one path contribution into the pixel's
+ * PT reservoir. The selected candidate is stored as the radiance leaving x2, so the primary
+ * scatter stays out of the sample. */
+ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
                                              const uint32_t path_flag,
-                                             const ccl_private Spectrum &throughput,
+                                             const ccl_private Spectrum &contribution,
                                              ccl_private const RNGState *rng_state,
                                              ccl_global float *ccl_restrict buffer,
                                              const bool write_prev = false)
 {
-// ccl_debug_printf("\n=== film_add_reservoir_pt ENTER ===\n");
-// ccl_debug_printf("PT ADD ENTER pixel=%u\n",
-//        INTEGRATOR_STATE(state, path, render_pixel_index)); // No state
+  kernel_assert(kernel_data.integrator.use_restir);
 
-  const bool use_restir = kernel_data.integrator.use_restir;
-  kernel_assert(use_restir);
-
-  ccl_global float *ptr = buffer + (write_prev ?
-                                        kernel_data.film.pass_restir_pt_previous_reservoir :
-                                        kernel_data.film.pass_restir_pt_reservoir);
-
-// ccl_debug_printf("film_add_reservoir_pt PT WRITE ptr=%p weight=%f\n", ptr, (double)ptr[0]);
-// Relevant offset:
-// ccl_debug_printf("film_add_reservoir_pt PT WRITE pixel_buffer=%p ptr=%p offset=%d prev_offset=%d\n",
-//        buffer, ptr,
-//        kernel_data.film.pass_restir_pt_reservoir,
-//        kernel_data.film.pass_restir_pt_previous_reservoir);
-
-// ccl_debug_printf("film_add_reservoir_pt throughput=(%f,%f,%f)\n",
-//        (double)throughput.x,
-//        (double)throughput.y,
-//        (double)throughput.z);
+  ccl_global float *ptr = buffer + (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
+                                                 kernel_data.film.pass_restir_pt_reservoir);
 
   GlobalReservoir reservoir;
   global_reservoir_init(kg, &reservoir);
-
-// ccl_debug_printf("before unpack\n");
   restir_unpack_reservoir_pt(kg, &reservoir, ptr);
-// ccl_debug_printf("after unpack\n");
 
   const float rand = path_state_rng_1D(kg, rng_state, PRNG_PICK);
 
-// ccl_debug_printf("before add_sample\n");
+  if (global_reservoir_add_sample(&reservoir, contribution, rand)) {
+    const Spectrum gather_radiance = (reservoir.pdf > 0.0f) ? safe_divide(contribution, reservoir.prefix) :
+                                                              contribution;
+    const float3 lo = spectrum_to_rgb(gather_radiance);
+    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE, lo.x);
+    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, lo.y);
+    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, lo.z);
 
-  const bool selected = global_reservoir_add_sample(&reservoir, throughput, rand);
-
-// ccl_debug_printf("film_add_reservoir_pt after add_sample selected=%d total=%f, reservoir.rcv_index=%d\n",
-//        (int)selected,
-//        (double)reservoir.total_weight,
-//        reservoir.rcv_index);
-
-  /* throughput arriving here is already the appropriately weighted PT candidate. */
-  // if (global_reservoir_add_sample(&reservoir, throughput, rand)) { // TODO(Tri): Uncomment
-  if (selected) {
-    film_overwrite_pass_float (ptr + 1, (float)path_flag);
-    film_overwrite_pass_float (ptr + 2, (float)reservoir.rcv_index); // New
-
-    const RGBE rgbe = rgb_to_rgbe(spectrum_to_rgb(reservoir.radiance)); // TODO(Tri): Test & validate
-    film_overwrite_pass_float(ptr + 3, rgbe.f); // !!!: Not serializing sd
+    film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)path_flag);
   }
 
-  film_overwrite_pass_float(ptr, reservoir.total_weight);
-
-// ccl_debug_printf("film_add_reservoir_pt returned: PT AFTER FILM WRITE ptr=%p stored=%f\n",
-//       //  INTEGRATOR_STATE(state, path, render_pixel_index), // No state here
-//        ptr,(double)*ptr); // film_add_reservoir_pt returned: PT AFTER FILM WRITE ptr=0x9c0f53358 stored=0.000027
+  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, reservoir.total_weight);
 }
 
-// !!!: LOGGED This method's totally fine 
-ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg, // rgbe
+/* Persists a finalized reservoir, as the ping-pong and spatial passes do. The radiance is final
+ * here, so pdf is written as 0 and the unpack never rescales it by a prefix. Radiance is now
+ * stored as full floats instead of RGBE. */
+ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
                                                     ConstIntegratorState state,
                                                     ccl_private GlobalReservoir *reservoir,
                                                     ccl_global float *ccl_restrict render_buffer,
@@ -593,28 +606,28 @@ ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg, // rgbe
 {
   kernel_assert(kernel_data.integrator.use_restir);
 
-  ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
-
-  ccl_global float *ptr = buffer + (write_prev ?
-                                        kernel_data.film.pass_restir_pt_previous_reservoir :
+  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                          (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
                                         kernel_data.film.pass_restir_pt_reservoir);
 
-  film_overwrite_pass_float(ptr, reservoir->total_weight);
-  film_overwrite_pass_float(ptr + 1, (float)reservoir->path_flag);
-  film_overwrite_pass_float(ptr + 2, (float)reservoir->rcv_index);
+  const float3 lo = spectrum_to_rgb(reservoir->radiance);
 
-  /* PT's radiance is the result of a recursive, stochastic path that already happened.
-   * So it must be persisted in render buffer. */
-  const RGBE rgbe = rgb_to_rgbe(spectrum_to_rgb(reservoir->radiance));
-  film_overwrite_pass_float(ptr + 3, rgbe.f);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P, reservoir->x2_P.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 1, reservoir->x2_P.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 2, reservoir->x2_P.z);
+  film_overwrite_pass_float(ptr + RESTIR_PT_X2_N, (float)reservoir->x2_N);
 
-// // This tells us whether spatial resampling itself is replacing the valid initial reservoir with an empty one.
-// ccl_debug_printf("film_write_pass_reservoir_pt: PT SPATIAL WRITE pixel=%u write_prev=%d ptr=%p weight=%f\n",
-//        INTEGRATOR_STATE(state, path, render_pixel_index),
-//        (int)write_prev,
-//        ptr,
-//        (double)reservoir->total_weight);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE, lo.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, lo.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, lo.z);
 
+  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, reservoir->total_weight);
+  film_overwrite_pass_float(
+      ptr + RESTIR_PT_MC,
+      (float)((uint32_t)reservoir->M | ((uint32_t)reservoir->age << RESTIR_PT_AGE_SHIFT)));
+
+  film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)reservoir->path_flag);
+  film_overwrite_pass_float(ptr + RESTIR_PT_PDF, 0.0f);
 }
 
 // !!!: GI written into combine pass here? probably not
@@ -923,10 +936,9 @@ ccl_device_inline void film_clear_pass_reservoir(KernelGlobals kg,
    * film_write_pass_reservoir_temporal() fully overwrites all fields.
    */
 
-  /* Set PT reservoir weights to zero. */
-  ptr = buffer + kernel_data.film.pass_restir_pt_reservoir;
-  film_overwrite_pass_float(ptr, 0.0f);
-  film_overwrite_pass_float(ptr + 2, 0.0f);
+  /* Clear both PT reservoirs completely. */
+  film_clear_pass_reservoir_pt(buffer + kernel_data.film.pass_restir_pt_reservoir);
+  film_clear_pass_reservoir_pt(buffer + kernel_data.film.pass_restir_pt_previous_reservoir);
 
   ptr = buffer + kernel_data.film.pass_restir_pt_previous_reservoir;
   film_overwrite_pass_float(ptr, 0.0f);

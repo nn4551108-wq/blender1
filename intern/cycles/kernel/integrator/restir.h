@@ -509,7 +509,7 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
 
 ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
                                               const ccl_private SpatialResampling *resampling,
-                                              ccl_private GlobalReservoir *current,
+                                              const ccl_private ShaderData *current_sd,
                                               ccl_private GlobalReservoir *neighbor,
                                               const int id,
                                               const float3 rand,
@@ -527,11 +527,12 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
     return false;
   }
 
-  if (integrator_restir_unpack_shader(kg, &neighbor->sd, pixel_index.z, render_buffer)) {
+  ShaderData neighbor_sd;
+  if (integrator_restir_unpack_shader(kg, &neighbor_sd, pixel_index.z, render_buffer)) {
     integrator_restir_unpack_reservoir(kg, neighbor, pixel_index.z, render_buffer, read_prev);
 
     // TODO(Tri): is_sss_exit in GI as well?
-    return resampling->is_valid_neighbor(&current->sd, &neighbor->sd);
+    return resampling->is_valid_neighbor(current_sd, &neighbor_sd);
   }
 
   return false;
@@ -1355,6 +1356,7 @@ ccl_debug_printf("FINAL px=%u thr=(%f,%f,%f) rad=(%f,%f,%f)\n", pixel_index,
   restir_final_next(state, has_volume);
 }
 
+// TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step. */
 ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
@@ -1375,8 +1377,9 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
   global_reservoir_init(kg, &canonical);
 
   // TODO: Do not ignore the return value.
+  ShaderData current_sd;
   integrator_restir_unpack_reservoir(kg, &canonical, render_pixel_index, render_buffer, read_prev); // !!!
-  integrator_restir_unpack_shader(kg, &canonical.sd, render_pixel_index, render_buffer);
+  integrator_restir_unpack_shader(kg, &current_sd, render_pixel_index, render_buffer);
   
 // !!!: BasedOnDebugs: canonical is valid reservoir
   if (global_reservoir_finalize(&canonical)) {
@@ -1386,7 +1389,7 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
   }
 
   int valid_neighbors = 1;
-  const int neighbors = samples - 1;
+  // const int neighbors = samples - 1;
 
   for (int i = 1; i < samples; i++) {
     const float4 rand = path_branched_rng_4D(
@@ -1405,7 +1408,7 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
     global_reservoir_init(kg, &neighbor);
 
     const bool is_unpacked = restir_unpack_neighbor(
-            kg, resampling, &canonical, &neighbor, i, rand_neighbor, render_buffer, read_prev);
+            kg, resampling, &current_sd, &neighbor, i, rand_neighbor, render_buffer, read_prev);
     if (!is_unpacked)
     {
       ccl_debug_printf("streaming_pt_samples() is_unpacked=%d\n", is_unpacked);
@@ -1415,12 +1418,12 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
 ccl_debug_printf(
     "\n=== streaming_pt_samples: PT CANONICAL ===\n"
     "pixel=%u read_prev=%d\n"
-    "canonical BEFORE finalize: W=%f flag=%u rcv=%d rad=(%f,%f,%f)\n\n",
+    "canonical BEFORE finalize: W=%f flag=%u rad=(%f,%f,%f)\n\n",
     render_pixel_index,
     (int)read_prev,
     (double)canonical.total_weight, // !!!: Always W=0
     canonical.path_flag,
-    canonical.rcv_index,
+    // canonical.rcv_index,
     (double)canonical.radiance.x, // !!!: Always rad=0
     (double)canonical.radiance.y,
     (double)canonical.radiance.z);
@@ -1429,10 +1432,9 @@ ccl_debug_printf(
     if (global_reservoir_finalize(&neighbor)) {
 
 ccl_debug_printf(
-    "streaming_pt_samples: canonical AFTER finalize: W=%f flag=%u rcv=%d rad=(%f,%f,%f)\n",
+    "streaming_pt_samples: canonical AFTER finalize: W=%f flag=%u rad=(%f,%f,%f)\n",
     (double)canonical.total_weight,
     canonical.path_flag,
-    canonical.rcv_index,
     (double)canonical.radiance.x,
     (double)canonical.radiance.y,
     (double)canonical.radiance.z);
@@ -1440,10 +1442,9 @@ ccl_debug_printf(
       global_reservoir_add_reservoir(reservoir, neighbor, rand_pick); // RIS
 
 ccl_debug_printf(
-    "streaming_pt_samples: current_pt AFTER CANONICAL: W=%f flag=%u rcv=%d rad=(%f,%f,%f)\n",
+    "streaming_pt_samples: current_pt AFTER CANONICAL: W=%f flag=%u rad=(%f,%f,%f)\n",
     (double)reservoir->total_weight,
     reservoir->path_flag,
-    reservoir->rcv_index,
     (double)reservoir->radiance.x,
     (double)reservoir->radiance.y,
     (double)reservoir->radiance.z);
