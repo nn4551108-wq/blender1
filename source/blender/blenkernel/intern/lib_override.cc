@@ -202,18 +202,11 @@ void BKE_lib_override_library_copy(ID *dst_id, const ID *src_id, const bool do_f
 {
   BLI_assert(ID_IS_OVERRIDE_LIBRARY(src_id));
 
-  if (src_id->flag & ID_FLAG_LIB_OVERRIDE_REAL) {
-    dst_id->flag |= ID_FLAG_LIB_OVERRIDE_REAL;
-  }
-  else {
-    dst_id->flag &= ~ID_FLAG_LIB_OVERRIDE_REAL;
-  }
-  if (src_id->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE) {
-    dst_id->flag |= ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE;
-  }
-  else {
-    dst_id->flag &= ~ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE;
-  }
+  SET_FLAG_FROM_TEST(
+      dst_id->flag, src_id->flag & ID_FLAG_LIB_OVERRIDE_REAL, ID_FLAG_LIB_OVERRIDE_REAL);
+  SET_FLAG_FROM_TEST(dst_id->flag,
+                     src_id->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE,
+                     ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE);
   if (dst_id->override_library != nullptr) {
     if (src_id->override_library == nullptr) {
       BKE_lib_override_library_free(&dst_id->override_library, true);

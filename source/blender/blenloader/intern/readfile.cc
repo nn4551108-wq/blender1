@@ -2506,6 +2506,13 @@ static void direct_link_id_common(BlendDataReader *reader,
       id->flag |= ID_FLAG_LIB_OVERRIDE_REAL;
     }
   }
+  if (!id->override_library) {
+    /* This may happen from corrupted blendfiles, but also for linked placeholders of liboverrides
+     * from other libraries, saved in Blender versions between 3.0 and 5.4.
+     * Further more, that bitflag value was used for something else in very old versions of
+     * Blender, loading these files also require clearing it. */
+    id->flag &= ~ID_FLAG_LIB_OVERRIDE_REAL;
+  }
 
   /* Handle 'private IDs'. */
   direct_link_id_embedded_id(reader, current_library, id, id_old);
@@ -6139,8 +6146,7 @@ static void read_library_linked_id(
                                             id->id_type(),
                                             id->name + 2,
                                             id->tag,
-                                            ((id->flag & ID_FLAG_LIB_OVERRIDE_REAL) != 0 ||
-                                             id->override_library != nullptr)) :
+                                            (id->flag & ID_FLAG_LIB_OVERRIDE_REAL) != 0) :
                          nullptr;
     }
   }

@@ -404,7 +404,8 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
    */
   if (has_deleted_linked_or_liboverride_id && !options.prevent_liboverride_revalidation) {
     /* Local reports list to effectively silence reports from
-     * `BKE_lib_override_library_main_validate`, as issues _are_ expected here. */
+     * `BKE_lib_override_library_main_validate`, as issues _are_ expected here (removal of
+     * liboverride linked references by ID deletion code). */
     ReportList reports;
     BKE_reports_init(&reports, RPT_PRINT_HANDLED_BY_OWNER);
     BKE_lib_override_library_main_validate(bmain, false, &reports);

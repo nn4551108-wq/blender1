@@ -223,23 +223,6 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
-  /* Add missing ID flag for real liboverrides. */
-  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
-    for (ID &id : MainAllIDsIterator(*bmain)) {
-      /* Note: Need to cleanup `ID_FLAG_LIB_OVERRIDE_REAL` bitflag too, as very old files might
-       * have used it with other meaning (presumably back when tags and flags where mixed in same
-       * variable?). */
-      if (id.override_library) {
-        id.flag |= ID_FLAG_LIB_OVERRIDE_REAL;
-      }
-      else {
-        id.flag &= ~ID_FLAG_LIB_OVERRIDE_REAL;
-      }
-      BKE_idtype_id_foreach_embedded_id(
-          &id, [](ID &embedded_id) -> void { embedded_id.flag &= ~ID_FLAG_LIB_OVERRIDE_REAL; });
-    }
-  }
-
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
