@@ -5,15 +5,15 @@
 
 #include "BLI_listbase.hh"
 
+#include "DNA_ID.h"
+
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
-#include "DNA_layer_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BKE_layer.hh"
 #include "BKE_modifier.hh"
 
 namespace blender::io {
@@ -89,20 +89,22 @@ void SubdivModifierDisabler::disable_modifiers(bool include_simple)
                                                              eModifierMode_Render;
 
   const Scene *scene = DEG_get_input_scene(depsgraph_);
-  ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph_);
 
-  BKE_view_layer_synced_ensure(*DEG_get_bmain(depsgraph_), scene, view_layer);
-  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
-    Object *object = base.object;
-
+  /* Note: iterate over whole depsgraph and not just view layer, to also include objects
+   * that are only instanced, e.g. from a collection that is elsewhere. */
+  DEG_foreach_ID(depsgraph_, [&](ID *id) {
+    if (id->id_type() != ID_OB) {
+      return;
+    }
+    Object *object = id_cast<Object *>(id);
     if (object->type != OB_MESH) {
-      continue;
+      return;
     }
 
     /* Check if a subdiv modifier exists, and should be disabled. */
     ModifierData *mod = get_subdiv_modifier(scene, object, mode, include_simple);
     if (!mod) {
-      continue;
+      return;
     }
 
     /* This might disable more modifiers than necessary, as it doesn't take restrictions like
@@ -112,7 +114,7 @@ void SubdivModifierDisabler::disable_modifiers(bool include_simple)
     disable_modifier(mod);
     modified_objects_.append(object);
     DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
-  }
+  });
 }
 
 void SubdivModifierDisabler::disable_modifier(ModifierData *mod)

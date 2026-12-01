@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include "BLI_vector.hh"
 
 namespace blender {
@@ -16,6 +18,7 @@ struct Depsgraph;
 struct ModifierData;
 struct Object;
 struct Scene;
+enum ModifierMode : uint32_t;
 
 namespace io {
 
@@ -42,7 +45,7 @@ class SubdivModifierDisabler final {
   ~SubdivModifierDisabler();
 
   /**
-   * Disable subdiv modifiers on all mesh objects.
+   * Disable subdiv modifiers on all mesh objects in the depsgraph.
    * \param include_simple: Also disable Simple subdiv modifiers.
    */
   void disable_modifiers(bool include_simple = false);
