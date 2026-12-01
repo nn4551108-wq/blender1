@@ -107,7 +107,7 @@ static const char *utf8_invalid_tests[][3] = {
     {"2.2.3  3 bytes (U-0000FFFF):        \"\xef\xbf\xbf\"                                     |",
      "2.2.3  3 bytes (U-0000FFFF):        \"\"                                     |", "\x03"},  /* matches one of 5.3 sequences... */
     {"2.2.4  4 bytes (U-001FFFFF):        \"\xf7\xbf\xbf\xbf\"                                    |",
-     "2.2.4  4 bytes (U-001FFFFF):        \"\xf7\xbf\xbf\xbf\"                                    |", "\x00"},
+     "2.2.4  4 bytes (U-001FFFFF):        \"\"                                    |", "\x04"},  /* Above U+10FFFF. */
     {"2.2.5  5 bytes (U-03FFFFFF):        \"\xfb\xbf\xbf\xbf\xbf\"                                   |",
      "2.2.5  5 bytes (U-03FFFFFF):        \"\xfb\xbf\xbf\xbf\xbf\"                                   |", "\x00"},
     {"2.2.6  6 bytes (U-7FFFFFFF):        \"\xfd\xbf\xbf\xbf\xbf\xbf\"                                  |",
@@ -122,7 +122,7 @@ static const char *utf8_invalid_tests[][3] = {
     {"2.3.4  U-0010FFFF = f4 8f bf bf = \"\xf4\x8f\xbf\xbf\"                                      |",
      "2.3.4  U-0010FFFF = f4 8f bf bf = \"\xf4\x8f\xbf\xbf\"                                      |", "\x00"},
     {"2.3.5  U-00110000 = f4 90 80 80 = \"\xf4\x90\x80\x80\"                                      |",
-     "2.3.5  U-00110000 = f4 90 80 80 = \"\xf4\x90\x80\x80\"                                      |", "\x00"},
+     "2.3.5  U-00110000 = f4 90 80 80 = \"\"                                      |", "\x04"},  /* Above U+10FFFF. */
 
 /*    3  Malformed sequences
  *    3.1  Unexpected continuation bytes
@@ -383,6 +383,10 @@ TEST(string, Utf8InvalidBytesSubstitutePatterns)
   TEST_SIMPLE(ARRAY_ARG({0xe0, 'A', 0x0}), 1, "?A");
   TEST_SIMPLE(ARRAY_ARG({'A', 0xef, 0x0}), 1, "A?");
   TEST_SIMPLE(ARRAY_ARG({0xe0, 'A', 0xed, 0x0}), 2, "?A?");
+
+  /* Above U+10FFFF. */
+  TEST_SIMPLE(ARRAY_ARG({0xf5, 0x80, 0x80, 0x80, 0x0}), 4, "????");
+  TEST_SIMPLE(ARRAY_ARG({0xf6, 0x80, 0x80, 0x80, 0x0}), 4, "????");
 
 #undef ARRAY_ARG
 #undef TEST_SIMPLE

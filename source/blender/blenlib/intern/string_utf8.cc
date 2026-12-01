@@ -252,6 +252,10 @@ ptrdiff_t BLI_str_utf8_invalid_byte(const char *str, size_t str_len)
         if (c == 0xf0 && (*p & 0x30) == 0) {
           goto utf8_error;
         }
+        /* Check for code-points above `U+10FFFF`. */
+        if (c > 0xf4 || (c == 0xf4 && *p >= 0x90)) {
+          goto utf8_error;
+        }
         break;
 
       case 4:
