@@ -1,1 +1,2 @@
 Referenced by commit 0256c1da53cc2ff1227b9a89eb4869be07cb6380, Fix: Overlay: UV editor face dots drawn as circles instead of squares
+Referenced by commit 079ba89034bb8d683c19fc28821c71178c5a84cc, Fix: Overlay: UV editor edges show wrong selection state
