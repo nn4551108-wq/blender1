@@ -562,7 +562,7 @@ void export_object_data(FbxExportContext &ctx)
     /* Reevaluating the rigs in rest pose can affect other objects, so export those first. */
     evaluate_bind_meshes(ctx);
   }
-  for (const auto [i, apply_mesh_modifiers] : skinned_meshes) {
+  for (const auto &[i, apply_mesh_modifiers] : skinned_meshes) {
     Object *object = ctx.get_evaluated_object(i);
     const FbxExportNode &record = ctx.nodes[i];
     export_custom_properties(ctx, record.fnode.id, object->id);
