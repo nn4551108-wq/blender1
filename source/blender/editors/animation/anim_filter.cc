@@ -4226,8 +4226,11 @@ void ChannelArena::compute_datachannel_hash()
                  "compute_data_channel_hash() should only be called once");
 
   /* Mix with a non-zero value, to be able to distinguish between "not computed" (invalid state
-   * for comparisons) and "no data channels" (valid state). This particular value is 'Laksa'
-   * encoded as UTF-8 and reinterpreted as big-endian integer. */
+   * for comparisons) and "no data channels" (valid state). This particular value is 'Laksa' (one
+   * of Sybren's cats) encoded as UTF-8 and reinterpreted as big-endian integer.
+   *
+   * This is just a defensive measure, as the currently used hash (128-bit XX-hash) doesn't
+   * actually hash an empty vector to zero. */
   UniqueHashBytes hash_bytes;
   hash_bytes.add(0x4c616b7361);
 
