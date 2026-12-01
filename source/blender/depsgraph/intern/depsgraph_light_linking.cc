@@ -433,11 +433,20 @@ void Cache::end_build(const Scene &scene)
   shadow_linking_.end_build(scene, shadow_emitter_data_map_);
 }
 
+static const LightLinkingRuntime runtime_no_links = {
+    EmitterSetMembership::SET_MEMBERSHIP_ALL, EmitterSetMembership::SET_MEMBERSHIP_ALL, 0, 0};
+
+bool Cache::has_non_default_runtime(const Object &object_eval)
+{
+  if (object_eval.light_linking == nullptr) {
+    return false;
+  }
+  return memcmp(&object_eval.light_linking->runtime, &runtime_no_links, sizeof(runtime_no_links)) !=
+         0;
+}
+
 void Cache::eval_runtime_data(Object &object_eval) const
 {
-  static const LightLinkingRuntime runtime_no_links = {
-      EmitterSetMembership::SET_MEMBERSHIP_ALL, EmitterSetMembership::SET_MEMBERSHIP_ALL, 0, 0};
-
   if (!has_light_linking()) {
     /* No light linking used in the scene, still reset to default on objects that have
      * allocated light linking data structures since we can't free them here. */

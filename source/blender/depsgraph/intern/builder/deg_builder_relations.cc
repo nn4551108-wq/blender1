@@ -1376,7 +1376,24 @@ void DepsgraphRelationBuilder::build_object_light_linking(Object *emitter)
   const OperationKey light_linking_key(
       &emitter->id, NodeType::SHADING, OperationCode::LIGHT_LINKING_UPDATE);
 
-  add_relation(hierarchy_key, light_linking_key, "Light Linking From Layer");
+  /* The light linking update operation lives in the shading component, so flushing the view layer
+   * hierarchy change through it tags the object with ID_RECALC_SHADING. Without any light linking
+   * in the scene the operation has nothing to compute, so do not flush and avoid tagging every
+   * object on every relations update (render engines would re-sync all of them).
+   * Keep the flush for objects which still have non-default runtime data from a previous
+   * evaluation (light linking was just removed from the scene), so that it gets reset. */
+  int flags = 0;
+  if (!graph_->light_linking_cache.has_light_linking()) {
+    const IDNode *id_node = graph_->find_id_node(&emitter->id);
+    const Object *emitter_cow = id_node ? reinterpret_cast<const Object *>(id_node->id_cow) :
+                                          nullptr;
+    if (emitter_cow == nullptr ||
+        !light_linking::Cache::has_non_default_runtime(*emitter_cow))
+    {
+      flags |= RELATION_FLAG_NO_FLUSH;
+    }
+  }
+  add_relation(hierarchy_key, light_linking_key, "Light Linking From Layer", flags);
   add_relation(light_linking_key, shading_done_key, "Light Linking -> Shading Done");
 
   if (emitter->light_linking) {
