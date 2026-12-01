@@ -24,7 +24,6 @@
 #include "DNA_camera_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_light_types.h"
-#include "DNA_material_types.h"
 #include "DNA_scene_types.h"
 
 #include "IO_fbx.hh"
@@ -81,7 +80,6 @@ struct FbxImportContext {
   }
 
   void import_globals(Scene *scene) const;
-  void import_materials();
   void import_meshes();
   void import_cameras();
   void import_lights();
@@ -98,25 +96,6 @@ void FbxImportContext::import_globals(Scene *scene) const
   double fps = this->fbx.settings.frames_per_second;
   scene->r.frs_sec = roundf(fps);
   scene->r.frs_sec_base = scene->r.frs_sec / fps;
-}
-
-void FbxImportContext::import_materials()
-{
-  for (const ufbx_material *fmat : this->fbx.materials) {
-    Material *mat = nullptr;
-    /* Check if a material with this name already exists in the main database */
-    if (this->params.mtl_name_collision_mode == eFBXMtlNameCollisionMode::ReferenceExisting) {
-      mat = (Material *)BKE_libblock_find_name(this->bmain, ID_MA, fmat->name.data);
-    }
-
-    if (mat == nullptr) {
-      mat = io::fbx::import_material(this->bmain, this->base_dir, *fmat);
-      if (this->params.use_custom_props) {
-        read_custom_properties(fmat->props, mat->id, this->params.props_enum_as_string);
-      }
-    }
-    this->mapping.mat_to_material.add(fmat, mat);
-  }
 }
 
 void FbxImportContext::import_meshes()
@@ -347,6 +326,10 @@ void importer_main(Main *bmain, Scene *scene, ViewLayer *view_layer, const FBXIm
   opts.load_external_files = false;
   opts.clean_skin_weights = true;
   opts.use_blender_pbr_material = true;
+  if (params.use_custom_normals) {
+    /* Preserve invalid normal indices so the importer can discard the affected layer. */
+    opts.index_error_handling = UFBX_INDEX_ERROR_HANDLING_NO_INDEX;
+  }
 
   opts.geometry_transform_handling = UFBX_GEOMETRY_TRANSFORM_HANDLING_MODIFY_GEOMETRY;
   opts.pivot_handling = UFBX_PIVOT_HANDLING_ADJUST_TO_ROTATION_PIVOT;
@@ -385,17 +368,25 @@ void importer_main(Main *bmain, Scene *scene, ViewLayer *view_layer, const FBXIm
     return;
   }
 
-  LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
-  if (!ID_IS_EDITABLE(lc->collection)) {
-    BKE_report(params.reports,
-               RPT_WARNING,
-               "Could not find an editable collection in current scene, imported data will not be "
-               "instantiated");
+  if (view_layer) {
+    LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
+    if (!ID_IS_EDITABLE(lc->collection)) {
+      BKE_report(
+          params.reports,
+          RPT_WARNING,
+          "Could not find an editable collection in current scene, imported data will not be "
+          "instantiated");
+    }
   }
+
   //@TODO: do we need to sort objects by name? (faster to create within blender)
 
   FbxImportContext ctx(bmain, fbx, params);
-  ctx.import_globals(scene);
+
+  const double fps = fbx->settings.frames_per_second;
+  if (scene) {
+    ctx.import_globals(scene);
+  }
 
 #ifdef FBX_DEBUG_PRINT
   {
@@ -425,49 +416,54 @@ void importer_main(Main *bmain, Scene *scene, ViewLayer *view_layer, const FBXIm
   }
 #endif
 
-  ctx.import_materials();
+  import_materials(*bmain, ctx.fbx, ctx.mapping, params, ctx.base_dir);
   ctx.import_armatures();
   ctx.import_meshes();
   ctx.import_cameras();
   ctx.import_lights();
   ctx.import_empties();
-  ctx.import_animation(scene->frames_per_second());
   ctx.setup_hierarchy();
+  setup_skinned_mesh_parenting(ctx.mapping);
+  ctx.import_animation(fps);
 
   ufbx_free_scene(fbx);
 
-  /* Add objects to collection. */
-  for (Object *obj : ctx.mapping.imported_objects) {
-    BKE_collection_object_add(bmain, lc->collection, obj);
-  }
-
-  /* Select objects, sync layers etc. */
-  BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  bool has_instantiated_object = false;
-  bool has_uninstantiated_object = false;
-  for (Object *obj : ctx.mapping.imported_objects) {
-    Base *base = BKE_view_layer_base_find(view_layer, obj);
-    if (!base) {
-      /* Object not instantiated in current viewlayer. */
-      has_uninstantiated_object = true;
-      continue;
+  if (scene && view_layer) {
+    /* Add objects to collection. */
+    LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
+    for (Object *obj : ctx.mapping.imported_objects) {
+      BKE_collection_object_add(bmain, lc->collection, obj);
     }
-    has_instantiated_object = true;
-    BKE_view_layer_base_select_and_set_active(view_layer, base);
 
-    int flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
-                ID_RECALC_BASE_FLAGS;
-    DEG_id_tag_update_ex(bmain, &obj->id, flags);
+    /* Select objects, sync layers etc. */
+    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    bool has_instantiated_object = false;
+    bool has_uninstantiated_object = false;
+    for (Object *obj : ctx.mapping.imported_objects) {
+      Base *base = BKE_view_layer_base_find(view_layer, obj);
+      if (!base) {
+        /* Object not instantiated in current viewlayer. */
+        has_uninstantiated_object = true;
+        continue;
+      }
+      has_instantiated_object = true;
+      BKE_view_layer_base_select_and_set_active(view_layer, base);
+
+      int flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
+                  ID_RECALC_BASE_FLAGS;
+      DEG_id_tag_update_ex(bmain, &obj->id, flags);
+    }
+
+    if (has_instantiated_object && has_uninstantiated_object) {
+      CLOG_ERROR(&LOG, "Some imported objects were not instantiated, while others were");
+    }
+
+    DEG_id_tag_update(&lc->collection->id, ID_RECALC_SYNC_TO_EVAL);
+
+    DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   }
 
-  if (has_instantiated_object && has_uninstantiated_object) {
-    CLOG_ERROR(&LOG, "Some imported objects were not instantiated, while others were");
-  }
-
-  DEG_id_tag_update(&lc->collection->id, ID_RECALC_SYNC_TO_EVAL);
-
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   DEG_relations_tag_update(bmain);
 }
 

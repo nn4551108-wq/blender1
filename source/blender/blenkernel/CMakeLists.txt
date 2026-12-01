@@ -623,7 +623,6 @@ set(LIB
   bf_simulation
   PRIVATE bf::extern::toml
   PRIVATE bf::extern::xxhash
-  PRIVATE bf::intern::atomic
   PRIVATE bf::dependencies::zlib
   PRIVATE bf::dependencies::zstd
   PRIVATE bf::dependencies::freetype  # For `vfontdata_freetype.c`.
@@ -805,6 +804,7 @@ if(WITH_GTESTS)
     intern/lib_remap_test.cc
     intern/main_namemap_test.cc
     intern/main_test.cc
+    intern/mesh_validate_test.cc
     intern/nla_test.cc
     intern/node_socket_value_iter_test.cc
     intern/node_socket_value_test.cc

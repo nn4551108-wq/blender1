@@ -93,6 +93,10 @@ struct MeshRenderData {
   int freestyle_face_ofs;
   /** Mesh */
   const Mesh *mesh;
+  /* Paint-mode selection flags from the *original* mesh: the evaluated mesh's copy is a CoW
+   * snapshot that can be stale when the flag toggles without a modifier re-eval (see #167215).
+   * The overlay's draw decision (overlay_paint.hh) already reads the original mesh's flag. */
+  eMesh_EditFlag orig_editflag = eMesh_EditFlag(0);
   Span<float3> vert_positions;
   Span<int2> edges;
   OffsetIndices<int> faces;
@@ -135,28 +139,32 @@ inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh
   return mesh;
 }
 
+/**
+ * Index of the original element an evaluated one came from, or -1 without an original.
+ * Without an original index layer there is no mapping: modifiers like Ocean and Remesh create
+ * new topology without original indices, but keep the edit mesh pointer.
+ */
+inline int orig_index_get(const int *orig_index, const int index)
+{
+  return orig_index ? orig_index[index] : ORIGINDEX_NONE;
+}
+
 BLI_INLINE BMFace *bm_original_face_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_face != nullptr) && (mr.orig_index_face[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_face_at_index(mr.bm, mr.orig_index_face[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_face, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_face_at_index(mr.bm, orig);
 }
 
 BLI_INLINE BMEdge *bm_original_edge_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_edge != nullptr) && (mr.orig_index_edge[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_edge_at_index(mr.bm, mr.orig_index_edge[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_edge, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_edge_at_index(mr.bm, orig);
 }
 
 BLI_INLINE BMVert *bm_original_vert_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_vert != nullptr) && (mr.orig_index_vert[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_vert_at_index(mr.bm, mr.orig_index_vert[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_vert, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_vert_at_index(mr.bm, orig);
 }
 
 BLI_INLINE const float *bm_vert_co_get(const MeshRenderData &mr, const BMVert *eve)
@@ -332,7 +340,8 @@ gpu::VertBufPtr extract_normals_subdiv(const MeshRenderData &mr,
                                        bool use_hq);
 gpu::VertBufPtr extract_vert_normals(const MeshRenderData &mr, MeshBufferCache &cache);
 gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
-                                            const DRWSubdivCache &subdiv_cache);
+                                            const DRWSubdivCache &subdiv_cache,
+                                            gpu::VertBuf &pos);
 gpu::VertBufPtr extract_face_dot_normals(const MeshRenderData &mr, bool use_hq);
 gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr);
 gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,

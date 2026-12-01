@@ -1,10 +1,10 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Beta (b'9a146ef5783c')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-02 10:58+0000\n"
-"PO-Revision-Date: 2026-11-02 06:18+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
+"PO-Revision-Date: 2026-11-08 18:20+0000\n"
 "Last-Translator: Tamar <TamMebonia@gmail.com>\n"
 "Language-Team: Georgian <https://translate.blender.org/projects/blender-ui/ui/ka/>\n"
 "Language: ka\n"
@@ -4021,48 +4021,24 @@ msgid "File path or URI of the OpenColorIO configuration currently in use"
 msgstr "ამჟამად გამოყენებაში მყოფი OpenColorIO-ს კონფიგურაციის ფაილის მისამართი, ან URI"
 
 
-msgid "OpenColorIO Configuration Source"
-msgstr "OpenColorIO-ს კონფიგურაციის წყარო"
-
-
 msgid "Where the OpenColorIO configuration came from"
 msgstr "საიდან მოვიდა OpenColorIO-ს კონფიგურაცია"
-
-
-msgid "BLENDER_OCIO environment variable"
-msgstr "BLENDER_OCIO გარემოს ცვლადი"
 
 
 msgid "The BLENDER_OCIO environment variable"
 msgstr "BLENDER_OCIO გარემოს ცვლადი"
 
 
-msgid "OCIO environment variable"
-msgstr "OCIO გარემოს ცვლადი"
-
-
 msgid "The OCIO environment variable"
 msgstr "OCIO გარემოს ცვლადი"
-
-
-msgid "Project"
-msgstr "პროეცირება"
 
 
 msgid "The active project's OpenColorIO configuration setting"
 msgstr "აქტიური პროექტის OpenColorIO-ს კონფიგურაციის ანაწყობი"
 
 
-msgid "Blender"
-msgstr "Blender"
-
-
 msgid "The OpenColorIO configuration bundled with Blender"
 msgstr "OpenColorIO-ს ანაწყობი, რომელიც Blender-ს მოჰყვება"
-
-
-msgid "Fallback"
-msgstr "სათადარიგო"
 
 
 msgid "The built-in fallback configuration, if loading other configurations failed"
@@ -4352,6 +4328,10 @@ msgstr "პროექტის სახელი"
 
 msgid "OpenColorIO configuration to use for this project"
 msgstr "ამ პროექტისთვის გამოსაყენებელი OpenColorIO-ს კონფიგურაცია"
+
+
+msgid "Blender"
+msgstr "Blender"
 
 
 msgid "The default Blender OpenColorIO configuration. Works with both ACES workflows and Blender specific views and color spaces"
@@ -6684,32 +6664,16 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "საბოლოო ფერის მისაღებად წვეროს ფერის შერევისთვის გამოყენებული კოეფიციენტი"
 
 
-msgid "Mode Type"
-msgstr "რეჟიმის ტიპი"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "განსაზღვრავს, თუ როგორ ზემოქმედებს წვეროების ფერი მონასმებზე"
-
-
-msgid "Stroke"
-msgstr "მონასმი"
 
 
 msgid "Painting affects only strokes, not fills"
 msgstr "ხატვა მხოლოდ მონასმებზე ახდენს გავლენას, შევსებაზე კი - არა"
 
 
-msgid "Fill"
-msgstr "შევსება"
-
-
 msgid "Painting affects only fills, not strokes"
 msgstr "ხატვა მხოლოდ შევსებებზე ახდენს გავლენას, მონასმებზე კი - არა"
-
-
-msgid "Both"
-msgstr "ორივე"
 
 
 msgid "Painting affects both strokes and fills"
@@ -11116,6 +11080,10 @@ msgid "Shrink the location to the nearest target surface"
 msgstr "შეკუმშე მდებარეობა სამიზნის უახლოეს ზედაპირამდე"
 
 
+msgid "Project"
+msgstr "პროეცირება"
+
+
 msgid "Shrink the location to the nearest target surface along a given axis"
 msgstr "შეკუმშე მდებარეობა სამიზნის უახლოეს ზედაპირამდე მოცემული ღერძის გასწვრივ"
 
@@ -12907,6 +12875,10 @@ msgstr "მონაცემთა მისამართი"
 
 msgid "RNA Path (from ID-block) to property used"
 msgstr "გამოყენებული თვისების RNA მისამართი (ID-ბლოკიდან)"
+
+
+msgid "Fallback"
+msgstr "სათადარიგო"
 
 
 msgid "The value to use if the data path cannot be resolved"
@@ -17971,6 +17943,10 @@ msgid "Integer Vector"
 msgstr "მთელრიცხვებიანი ვექტორი"
 
 
+msgid "Dynamic"
+msgstr "დინამიკური"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyle-ის ხაზთა ნაკრები"
 
@@ -18669,10 +18645,6 @@ msgstr "\"ჩაკეტვა სიად\" კვანძის საგ�
 
 msgid "Automatically detect a good structure type based on how the socket is used"
 msgstr "ავტომატურად აღმოაჩინე კარგი სტრუქტურული ტიპი იმის მიხედვით, თუ როგორ გამოიყენება ბუდე"
-
-
-msgid "Dynamic"
-msgstr "დინამიკური"
 
 
 msgid "Socket can work with different kinds of structures"
@@ -30000,6 +29972,10 @@ msgid "Sample rate of the audio in Hz"
 msgstr "აუდიოს ნიმუშების სიჩქარე ჰერცებში"
 
 
+msgid "Track Index"
+msgstr "ბილიკის ინდექსი"
+
+
 msgid "Caching"
 msgstr "ქეშირება"
 
@@ -36589,36 +36565,20 @@ msgid "Editor menu containing buttons"
 msgstr "რედაქტორის მენიუ, რომელიც ღილაკებს შეიცავს"
 
 
-msgid "Show/Hide"
-msgstr "ჩვენება/დამალვა"
+msgid "Sample"
+msgstr "ნიმუშის აღება"
 
 
-msgid "Creative"
-msgstr "კრეატიული"
+msgid "Write"
+msgstr "წერა"
 
 
-msgid "Special Characters"
-msgstr "სპეციალური ასონიშნები"
+msgid "Primitives"
+msgstr "პრიმიტივები"
 
 
-msgid "Kerning"
-msgstr "ასოთშორისი ინტერვალი"
-
-
-msgid "Metaball"
-msgstr "მეტაბურთი"
-
-
-msgid "Names"
-msgstr "სახელები"
-
-
-msgid "Bone Roll"
-msgstr "ძვლის ტრიალი"
-
-
-msgid "Clean Up"
-msgstr "გასუფთავება"
+msgid "Import"
+msgstr "იმპორტი"
 
 
 msgid "Pivot Point"
@@ -36645,16 +36605,32 @@ msgid "Face Sets Edit"
 msgstr "წახნაგების ნაკრებთა რედაქტირება"
 
 
+msgid "Utilities"
+msgstr "უტილიტები"
+
+
 msgid "Vertex Group Locks"
 msgstr "წვეროთა ჯგუფების ბლოკები"
+
+
+msgid "Deprecated"
+msgstr "არარეკომენდირებული"
 
 
 msgid "Math"
 msgstr "მათემატიკა"
 
 
-msgid "Utilities"
-msgstr "უტილიტები"
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Read"
+msgstr "წაკითხვა"
+
+
+msgid "Render Preview"
+msgstr "რენდერის გადახედვა"
 
 
 msgid "Mirror"
@@ -36669,24 +36645,12 @@ msgid "Local View"
 msgstr "ლოკალური ხედი"
 
 
-msgid "Read"
-msgstr "წაკითხვა"
-
-
 msgid "Viewpoint"
 msgstr "თვალთახედვა"
 
 
-msgid "Sample"
-msgstr "ნიმუშის აღება"
-
-
 msgid "Navigation"
 msgstr "ნავიგაცია"
-
-
-msgid "Write"
-msgstr "წერა"
 
 
 msgid "Align View"
@@ -36695,10 +36659,6 @@ msgstr "ხედის მისადაგება"
 
 msgid "Align View to Active"
 msgstr "ხედის მისადაგება აქტიურზე"
-
-
-msgid "Primitives"
-msgstr "პრიმიტივები"
 
 
 msgid "View Regions"
@@ -36725,40 +36685,36 @@ msgid "Select Loops"
 msgstr "მარყუჟების მონიშვნა"
 
 
-msgid "Gizmo"
-msgstr "გიზმო"
-
-
-msgid "Instances"
-msgstr "ინსტანციები"
+msgid "Stroke"
+msgstr "მონასმი"
 
 
 msgid "Assign Material"
 msgstr "მასალის მიკუთვნება"
 
 
-msgid "Import"
-msgstr "იმპორტი"
+msgid "Linked"
+msgstr "დაკავშირებული"
 
 
-msgid "Deprecated"
-msgstr "არარეკომენდირებული"
+msgid "Layout"
+msgstr "განლაგება"
+
+
+msgid "Metaball"
+msgstr "მეტაბურთი"
 
 
 msgid "Light"
 msgstr "სინათლე"
 
 
-msgid "Render Preview"
-msgstr "რენდერის გადახედვა"
-
-
 msgid "Light Probe"
 msgstr "სინათლის ზონდი"
 
 
-msgid "UV"
-msgstr "UV"
+msgid "Adjust"
+msgstr "რეგულირება"
 
 
 msgid "Add Image"
@@ -36767,6 +36723,14 @@ msgstr "გამოსახულების დამატება"
 
 msgid "Relations"
 msgstr "ურთიერთდამოკიდებულებები"
+
+
+msgid "Keying"
+msgstr "ამოჭრა"
+
+
+msgid "Tracking"
+msgstr "თვალის დევნება"
 
 
 msgid "Rigid Body"
@@ -36783,6 +36747,18 @@ msgstr "თვალის დევნება"
 
 msgid "Quick Effects"
 msgstr "სწრაფი ეფექტები"
+
+
+msgid "Show/Hide"
+msgstr "ჩვენება/დამალვა"
+
+
+msgid "Clean Up"
+msgstr "გასუფთავება"
+
+
+msgid "Creative"
+msgstr "კრეატიული"
 
 
 msgid "Asset"
@@ -36837,12 +36813,8 @@ msgid "Bone Collections"
 msgstr "ძვლების კოლექციები"
 
 
-msgid "Linked"
-msgstr "დაკავშირებული"
-
-
-msgid "Layout"
-msgstr "განლაგება"
+msgid "Names"
+msgstr "სახელები"
 
 
 msgid "Toggle Bone Options"
@@ -36873,20 +36845,28 @@ msgid "Set Face Strength"
 msgstr "წახნაგების სიძლიერის დაყენება"
 
 
-msgid "Adjust"
-msgstr "რეგულირება"
-
-
-msgid "Keying"
-msgstr "ამოჭრა"
-
-
 msgid "Merge"
 msgstr "შერწყმა"
 
 
-msgid "Tracking"
-msgstr "თვალის დევნება"
+msgid "Special Characters"
+msgstr "სპეციალური ასონიშნები"
+
+
+msgid "Kerning"
+msgstr "ასოთშორისი ინტერვალი"
+
+
+msgid "Bone Roll"
+msgstr "ძვლის ტრიალი"
+
+
+msgid "Gizmo"
+msgstr "გიზმო"
+
+
+msgid "Instances"
+msgstr "ინსტანციები"
 
 
 msgid "Keyframe Insert Pie"
@@ -40795,6 +40775,10 @@ msgstr "შევსებისა და მონასმის ფერე
 
 msgid "Modify stroke color only"
 msgstr "მხოლოდ მონასმის ფერის მოდიფიცირება"
+
+
+msgid "Fill"
+msgstr "შევსება"
 
 
 msgid "Modify fill color only"
@@ -51049,6 +51033,10 @@ msgstr "დააყენე ფერი და გაუმჭვირვა
 
 msgid "Set the color and opacity for the stroke fills"
 msgstr "დააყენე ფერი და გაუმჭვირვალობა მონასმების შევსებათათვის"
+
+
+msgid "Both"
+msgstr "ორივე"
 
 
 msgid "Set the color and opacity for stroke points and fills together"
@@ -69375,6 +69363,11 @@ msgid "Deselect linked strokes"
 msgstr "გააუქმე დაკავშირებული მონასმების მონიშვნა"
 
 
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "დაკავშირებული ამორჩეულის მონიშვნა"
+
+
 msgid "Selects random points from the current strokes selection"
 msgstr "ნიშნავს შემთხვევით წერტილებს მიმდინარე მონასმების სელექციიდან"
 
@@ -74998,10 +74991,6 @@ msgid "Push action down onto the top of the NLA stack as a new strip"
 msgstr "ჩამოწიე ქმედება NLA სტეკის თავში ახალ ლენტად"
 
 
-msgid "Track Index"
-msgstr "ბილიკის ინდექსი"
-
-
 msgid "Index of NLA action track to perform pushdown operation on"
 msgstr "ინდექსი NLA ქმედების ბილიკისა, რომელზეც უნდა განხორციელდეს pushdown ოპერაცია"
 
@@ -76592,17 +76581,9 @@ msgid "Join Geometry"
 msgstr "გეომეტრიის შეერთება"
 
 
-msgid "Join Geometry Mode"
-msgstr "გეომეტრიის შეერთების რეჟიმი"
-
-
 msgctxt "NodeTree"
 msgid "Geometry to Instance"
 msgstr "გეომეტრია ინსტანციად"
-
-
-msgid "Geometry to Instance Mode"
-msgstr "გეომეტრიის ინსტანციად ქცევის რეჟიმი"
 
 
 msgctxt "NodeTree"
@@ -76610,21 +76591,9 @@ msgid "Intersect"
 msgstr "გადაკვეთა"
 
 
-msgid "Intersect Mode"
-msgstr "გადაკვეთის რეჟიმი"
-
-
 msgctxt "NodeTree"
 msgid "Union"
 msgstr "გაერთიანება"
-
-
-msgid "Union Mode"
-msgstr "გაერთიანების რეჟიმი"
-
-
-msgid "Difference Mode"
-msgstr "სხვაობის რეჟიმი"
 
 
 msgid "Add to End"
@@ -80826,16 +80795,12 @@ msgid "New Collection"
 msgstr "ახალი კოლექცია"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "დაამატე ახალი კოლექცია მონიშნულ კოლექციაში"
-
-
 msgid "Nested"
 msgstr "ჩადგმული"
 
 
-msgid "Add as child of selected collection"
-msgstr "დაამატე მონიშნული კოლექციის შვილობილად"
+msgid "Rename"
+msgstr "სახელის გადარქმევა"
 
 
 msgctxt "Operator"
@@ -81032,10 +80997,6 @@ msgstr "დარწმუნდი, რომ მონაცემთა ბ�
 
 msgid "Clear Fake User"
 msgstr "ყალბი მომხმარებლის გასუფთავება"
-
-
-msgid "Rename"
-msgstr "სახელის გადარქმევა"
 
 
 msgid "Embed data-blocks into the .blend file"
@@ -81672,11 +81633,6 @@ msgstr "ასევე გააუქმე იმ წახნაგთა �
 
 msgid "Select linked faces"
 msgstr "მონიშნე დაკავშირებული წახნაგები"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "დაკავშირებული ამორჩეულის მონიშვნა"
 
 
 msgid "Select linked faces under the cursor"
@@ -83236,10 +83192,6 @@ msgstr "დააბრუნე მონიშნულ ძვალთა მ
 msgctxt "Operator"
 msgid "Select Constraint Target"
 msgstr "ბორკილის სამიზნის მონიშვნა"
-
-
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "მონიშნე ამჟამად მონიშნულ ძვალთათვის სამიზნეებად გამოყენებული ძვლები"
 
 
 msgid "Select all visible bones grouped by similar properties"
@@ -92575,14 +92527,6 @@ msgid "Set \"Fake User\" for appended items (except objects and collections)"
 msgstr "დააყენე \"ყალბი მომხმარებელი\" დართული საგნებისთვის (ობიექტებისა და კოლექციების გარდა)"
 
 
-msgid "Localize All"
-msgstr "ყველა ლოკალიზება"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "გაალოკალურე ყველანაირი თანდართული მონაცემი, მათ შორის ისინიც, რომლებიც სხვა ბიბლიოთეკებიდან ირიბადაა დაკავშირებული"
-
-
 msgid "Type of data to rename"
 msgstr "სახელ გადასარქმევი მონაცემების ტიპი"
 
@@ -94474,10 +94418,6 @@ msgid "Best Match"
 msgstr "საუკეთესო დამთხვევა"
 
 
-msgid "Scheme = Catmull-Clark, when possible. Reverts to exporting the subdivided mesh for the Simple subdivision type"
-msgstr "სქემა = კატმულ-კლარკს, თუ შესაძლებელია. უბრუნდება დაყოფილი მეშის ექსპორტირებას მარტივი დაყოფის ტიპისთვის"
-
-
 msgid "Export Textures"
 msgstr "ტექსტურების ექსპორტი"
 
@@ -96100,20 +96040,20 @@ msgid "Viewport Debug"
 msgstr "სარკმლის ხარვეზების აღმოფხვრა"
 
 
-msgid "glTF Variants"
-msgstr "glTF ნაირსახეობები"
-
-
-msgid "glTF Material Variants"
-msgstr "glTF მასალის ნაირსახეობები"
-
-
 msgid "VR"
 msgstr "ვ.რ."
 
 
 msgid "VR Info"
 msgstr "ვ.რ.-ის ინფო"
+
+
+msgid "glTF Variants"
+msgstr "glTF ნაირსახეობები"
+
+
+msgid "glTF Material Variants"
+msgstr "glTF მასალის ნაირსახეობები"
 
 
 msgid "glTF"
@@ -97244,6 +97184,10 @@ msgid "Text Rendering"
 msgstr "ტექსტის რენდერი"
 
 
+msgid "Font Style"
+msgstr "შრიფტის სტილი"
+
+
 msgctxt "WindowManager"
 msgid "Language"
 msgstr "ენა"
@@ -97423,10 +97367,6 @@ msgstr "ხელსაწყოთა ზოლი / გვერდითა �
 
 msgid "Sequencer Strip Color Tags"
 msgstr "სეკვენსერის ლენტის ფერების ტეგები"
-
-
-msgid "Text Style"
-msgstr "ტექსტის სტილი"
 
 
 msgid "User Interface"
@@ -99361,6 +99301,10 @@ msgstr "ავტო-აცდენა"
 
 msgid "Automatically offset the following or previous nodes in a chain when inserting a new node"
 msgstr "ახალი კვანძების ჩასმისას ავტომატურად ააცდინე მომდევნო, ან წინა კვანძები ჯაჭვში"
+
+
+msgid "Noodle Curving"
+msgstr "ძაფის მოხრა"
 
 
 msgid "Align Object To"
@@ -101541,10 +101485,6 @@ msgid "Finnish - Suomi"
 msgstr "ფინური - Suomi"
 
 
-msgid "Locale code: fi_FI. Translation progress: 10%"
-msgstr "ლოკალური კოდი: fi_FI. თარგმანის პროგრესი: 10%"
-
-
 msgid "French - Français"
 msgstr "ფრანგული - Français"
 
@@ -101557,16 +101497,8 @@ msgid "German - Deutsch"
 msgstr "გერმანული - Deutsch"
 
 
-msgid "Locale code: de_DE. Translation progress: 35%"
-msgstr "ლოკალური კოდი: de_DE. თარგმანის პროგრესი: 35%"
-
-
 msgid "Greek - Ελληνικά"
 msgstr "ბერძნული - Ελληνικά"
-
-
-msgid "Locale code: el_GR. Translation progress: 1%"
-msgstr "ლოკალური კოდი: el_GR. თარგმანის პროგრესი: 1%"
 
 
 msgid "Hebrew - תירִבְעִ"
@@ -101643,10 +101575,6 @@ msgstr "ლოკალური კოდი: nb. თარგმანის �
 
 msgid "Persian - ﯽﺳﺭﺎﻓ"
 msgstr "სპარსული - ﯽﺳﺭﺎﻓ"
-
-
-msgid "Locale code: fa_IR. Translation progress: 3%"
-msgstr "ლოკალური კოდი: fa_IR. თარგმანის პროგრესი: 3%"
 
 
 msgid "Polish - Polski"
@@ -112944,10 +112872,6 @@ msgid "Content Duration"
 msgstr "შიგთავსის ხანგრძლივობა"
 
 
-msgid "Length of the underlying strip source in frames, excluding handles"
-msgstr "ძირეული ლენტის წყაროს ხანგრძლივობა კადრებში, სახელურების გამოკლებით"
-
-
 msgid "Content End"
 msgstr "შიგთავსის დასასრული"
 
@@ -114965,6 +114889,10 @@ msgid "Active Theme Area"
 msgstr "აქტიური თემის არე"
 
 
+msgid "Text Style"
+msgstr "ტექსტის სტილი"
+
+
 msgid "Theme Bone Color Set"
 msgstr "თემის ძვალთა ფერების ნაკრები"
 
@@ -115397,10 +115325,6 @@ msgid "Overlay color on every other row"
 msgstr "გადააფარე ფერი ყოველ მეორე რიგს"
 
 
-msgid "Font Style"
-msgstr "შრიფტის სტილი"
-
-
 msgid "Theme settings for Font"
 msgstr "თემის ანაწყობები შრიფტისთვის"
 
@@ -115415,38 +115339,6 @@ msgstr "ასონიშნების წონა. 100-900, 400 ნორ�
 
 msgid "Font size in points"
 msgstr "შრიფტის ზომა წერტილებში"
-
-
-msgid "Shadow Size"
-msgstr "ჩრდილის ზომა"
-
-
-msgid "Shadow type (0 none, 3, 5 blur, 6 outline)"
-msgstr "ჩრდილის ტიპი (0 არაფერი, 3, 5 ბუნდოვანი, 6 მოხაზულობა)"
-
-
-msgid "Shadow Alpha"
-msgstr "ჩრდილის ალფა"
-
-
-msgid "Shadow X Offset"
-msgstr "ჩრდილის X აცდენა"
-
-
-msgid "Shadow offset in pixels"
-msgstr "ჩრდილის აცდენა პიქსელებში"
-
-
-msgid "Shadow Y Offset"
-msgstr "ჩრდილის Y აცდენა"
-
-
-msgid "Shadow Brightness"
-msgstr "ჩრდილის სიკაშკაშე"
-
-
-msgid "Shadow color in gray value"
-msgstr "ჩრდილის ფერი ნაცრისფერის მნიშვნელობაში"
 
 
 msgid "Theme Background Color"
@@ -115853,14 +115745,6 @@ msgid "Node Selected"
 msgstr "კვანძი მონიშნული"
 
 
-msgid "Noodle Curving"
-msgstr "ძაფის მოხრა"
-
-
-msgid "Curving of the noodle"
-msgstr "ძაფის მოხრა"
-
-
 msgid "Repeat Zone"
 msgstr "განმეორების ზონა"
 
@@ -116055,10 +115939,6 @@ msgstr "თემის ლენტის ფერი"
 
 msgid "Theme settings for strip colors"
 msgstr "თემის ანაწყობები ლენტების ფერებისთვის"
-
-
-msgid "Theme settings for style sets"
-msgstr "თემის ანაწყობები სტილის ნაკრებებისთვის"
 
 
 msgid "Panel Title Font"
@@ -116291,6 +116171,10 @@ msgstr "პანელის ტექსტი"
 
 msgid "Panel Title"
 msgstr "პანელის სათაური"
+
+
+msgid "Shadow offset in pixels"
+msgstr "ჩრდილის აცდენა პიქსელებში"
 
 
 msgid "Primary Color"
@@ -123973,6 +123857,10 @@ msgid "Legacy Add-on"
 msgstr "ძველებური დანამატი"
 
 
+msgid "Close"
+msgstr "დახურვა"
+
+
 msgid "The dropped extension comes from an unknown repository."
 msgstr "უგულებელყოფილი გაფართოება უცნობი საცავიდან მოდის."
 
@@ -130499,8 +130387,8 @@ msgstr "ინტერპოლაციის რეჟიმი"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "მილევის რეჟიმი"
+msgid "Easing Type"
+msgstr "აჩქარების მრუდის ტიპი"
 
 
 msgctxt "Operator"
@@ -130637,11 +130525,6 @@ msgstr "დალაგების პრინციპი"
 
 msgid "Folders"
 msgstr "საქაღალდეები"
-
-
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "წმენდა"
 
 
 msgctxt "Operator"
@@ -130839,11 +130722,6 @@ msgstr "დაგლუვება (გაუსის)"
 msgctxt "Operator"
 msgid "Smooth (Legacy)"
 msgstr "დაგლუვება (ძველებური)"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "აჩქარების მრუდის ტიპი"
 
 
 msgctxt "Operator"
@@ -131271,8 +131149,8 @@ msgstr "ჩამოწევა"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "გადარქმევა..."
+msgid "Rename Active Strip..."
+msgstr "აქტიური ლენტისთვის სახელის გადარქმევა..."
 
 
 msgctxt "Operator"
@@ -131283,11 +131161,6 @@ msgstr "ბილიკების დალაგება"
 msgctxt "Operator"
 msgid "Add Above Selected"
 msgstr "მონიშნულს ზემოთ დამატება"
-
-
-msgctxt "Operator"
-msgid "Linked Duplicate"
-msgstr "დაკავშირებული დუბლიკატი"
 
 
 msgctxt "Operator"
@@ -131356,6 +131229,11 @@ msgstr "ჯგუფის შენატანების შეერთე�
 
 
 msgctxt "Operator"
+msgid "Rename Active Node..."
+msgstr "აქტიური კვანძისთვის სახელის გადარქმევა..."
+
+
+msgctxt "Operator"
 msgid "Mute"
 msgstr "ჩახშობა"
 
@@ -131368,11 +131246,6 @@ msgstr "კვანძის ვარიანტები"
 msgctxt "Operator"
 msgid "Unconnected Sockets"
 msgstr "დაუკავშირებელი ბუდეები"
-
-
-msgctxt "Operator"
-msgid "Rename Active Node..."
-msgstr "აქტიური კვანძისთვის სახელის გადარქმევა..."
 
 
 msgid "Custom Label"
@@ -131562,6 +131435,11 @@ msgid "Disable in Render"
 msgstr "გათიშვა რენდერში"
 
 
+msgctxt "Collection"
+msgid "New"
+msgstr "ახალი"
+
+
 msgctxt "Operator"
 msgid "Instance to Scene"
 msgstr "ინსტანცია სცენაში"
@@ -131596,11 +131474,6 @@ msgstr "ერთი დონის დამალვა"
 msgctxt "Operator"
 msgid "Relocate"
 msgstr "გადატანა"
-
-
-msgctxt "Collection"
-msgid "New"
-msgstr "ახალი"
 
 
 msgctxt "Operator"
@@ -131808,11 +131681,6 @@ msgstr "ინტერაქტიული სარკე"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "მისამართის/ფაილების შეცვლა"
-
-
-msgctxt "Operator"
 msgid "Swap Data"
 msgstr "მონაცემთა გაცვლა"
 
@@ -131830,6 +131698,11 @@ msgstr "დროში ხელახლა განაწილების 
 msgctxt "Operator"
 msgid "Ripple Delete"
 msgstr "მიწევით წაშლა"
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "გადარქმევა..."
 
 
 msgid "Raw"
@@ -132047,11 +131920,6 @@ msgid "Stretch To Fill"
 msgstr "გაწელვა შესავსებად"
 
 
-msgctxt "Operator"
-msgid "Rename Active Strip..."
-msgstr "აქტიური ლენტისთვის სახელის გადარქმევა..."
-
-
 msgctxt "Sequence"
 msgid "Split"
 msgstr "გახლეჩა"
@@ -132107,17 +131975,17 @@ msgstr "შუალედების მოცილება (ყველა
 
 
 msgctxt "Operator"
+msgid "Toggle Meta"
+msgstr "მეტას გადართვა"
+
+
+msgctxt "Operator"
 msgid "Delete Strip & Data"
 msgstr "ლენტისა და მონაცემთა წაშლა"
 
 
 msgid "Add Transition"
 msgstr "გარდასვლის დამატება"
-
-
-msgctxt "Operator"
-msgid "Toggle Meta"
-msgstr "მეტას გადართვა"
 
 
 msgid "Custom Proxy"
@@ -132667,6 +132535,11 @@ msgid "Hinting"
 msgstr "მინიშნება"
 
 
+msgctxt "Text"
+msgid "Weight"
+msgstr "წონა"
+
+
 msgctxt "Preferences"
 msgid "Translate"
 msgstr "თარგმნა"
@@ -132896,15 +132769,6 @@ msgstr "ხედთან მისადაგება"
 
 msgid "Toolbar Saturation"
 msgstr "ხელსაწყოთა ზოლის სიხასხასე"
-
-
-msgctxt "Text"
-msgid "Weight"
-msgstr "წონა"
-
-
-msgid "Shadow Offset X"
-msgstr "ჩრდილის აცდენა X"
 
 
 msgid "Temporary Files"
@@ -133266,11 +133130,6 @@ msgstr "ფაქტურის მონიშვნა..."
 
 msgid "Bone Selection Set"
 msgstr "ძვლების მონიშვნათა ნაკრები"
-
-
-msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "ბორკილის სამიზნე"
 
 
 msgctxt "Operator"
@@ -134067,6 +133926,11 @@ msgstr "მოძრაობის ყველა ტრაექტორი�
 
 
 msgctxt "Operator"
+msgid "Set Attribute..."
+msgstr "ატრიბუტის დაყენება..."
+
+
+msgctxt "Operator"
 msgid "Sort Elements"
 msgstr "ელემენტების დალაგება"
 
@@ -134244,11 +134108,6 @@ msgstr "ტიპის კონვერტირება"
 msgctxt "Operator"
 msgid "Set Resolution"
 msgstr "გარჩევადობის დაყენება"
-
-
-msgctxt "Operator"
-msgid "Set Attribute..."
-msgstr "ატრიბუტის დაყენება..."
 
 
 msgctxt "Operator"
@@ -134771,16 +134630,6 @@ msgstr "მხოლოდ შევსებები"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "სეგმენტის წაშლა"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "წერტილის წაშლა"
-
-
-msgctxt "Operator"
 msgid "Copyright ©"
 msgstr "კოპირაითი ©"
 
@@ -135148,11 +134997,6 @@ msgstr "წიბოების წაშლა"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "წახნაგების გადახიდვა"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "წახნაგების წაშლა"
 
@@ -135262,11 +135106,6 @@ msgstr "კამერის ფოკუსური სიგრძე: %.1f�
 
 msgid "Camera Focal Length: %.1f°"
 msgstr "კამერის ფოკუსური სიგრძე: %.1f°"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "DOF მანძილი (ამოირჩიე)"
 
 
 msgctxt "Operator"
@@ -135522,13 +135361,13 @@ msgstr "აქტივის დუბლიკაცია..."
 
 
 msgctxt "Operator"
-msgid "Delete Asset"
-msgstr "აქტივის წაშლა"
+msgid "Save As Asset..."
+msgstr "შენახვა აქტივად..."
 
 
 msgctxt "Operator"
-msgid "Save As Asset..."
-msgstr "შენახვა აქტივად..."
+msgid "Delete Asset"
+msgstr "აქტივის წაშლა"
 
 
 msgid "UV Map Needed"
@@ -137171,14 +137010,6 @@ msgstr "წაკითხვა შეუძლებელია"
 
 msgid "Unable to open"
 msgstr "გახსნა შეუძლებელია"
-
-
-msgid "Data-block '%s' had an invalid embedded node group, which has not been read"
-msgstr "მონაცემთა ბლოკ '%s'-ს ჰქონდა გამოუსადეგარი ჩაშენებული კვანძთა ჯგუფი, რომელიც არ წაკითხულა"
-
-
-msgid "Scene '%s' had an invalid root collection, which has not been read"
-msgstr "სცენა '%s'-ს ჰქონდა გამოუსადეგარი ძირეული კოლექცია, რომელიც არ წაკითხულა"
 
 
 msgid "Library '%s', '%s' had multiple instances, save and reload!"
@@ -139299,10 +139130,6 @@ msgid "There is no layer '%s'"
 msgstr "შრე '%s' არ არსებობს"
 
 
-msgid "'%s' Layer is locked"
-msgstr "'%s' შრე დაბლოკილია"
-
-
 msgid "Copied %d selected curve(s)"
 msgstr "დაკოპირებულია %d მონიშნული წირი"
 
@@ -140787,6 +140614,10 @@ msgid "Operator cannot redo"
 msgstr "ოპერატორს გაუქმებულის აღდგენა არ შეუძლია"
 
 
+msgid "Built-In"
+msgstr "ჩაშენებული"
+
+
 msgid "Size: {}"
 msgstr "ზომა: {}"
 
@@ -141178,10 +141009,6 @@ msgid "No intersections found"
 msgstr "გადაკვეთები ნაპოვნი არაა"
 
 
-msgid "Close"
-msgstr "დახურვა"
-
-
 msgid "Stop"
 msgstr "გაჩერება"
 
@@ -141492,14 +141319,6 @@ msgstr "იმაზე მეტი მრავალკუთხედი, �
 
 msgid "Cannot add more than %i UV maps"
 msgstr "%i UV რუკაზე მეტი ვერ მოცილდება"
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s გასარკისებურდა, %d წარუმატებელია"
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s გასარკისებურდა"
 
 
 msgid "Cannot join while in edit mode"
@@ -142153,6 +141972,10 @@ msgstr "ტრაექტორია უკვე ანიმირებუ�
 
 msgid "Could not find constraint data for ObjectSolver Set Inverse"
 msgstr "ბორკილების მონაცემების ობიექტის ამომხსნელის შებრუნებაზე დაყენებისთვის ვერ მოიძებნა"
+
+
+msgid "Indices must be in range"
+msgstr "ინდექსები დიაპაზონში უნდა ექცეოდეს"
 
 
 msgid "Applied constraint was not first, result may not be as expected"
@@ -147139,16 +146962,64 @@ msgid "Strip None"
 msgstr "ლენტის გარეშე"
 
 
-msgid "Built-In"
-msgstr "ჩაშენებული"
+msgid "Create Project"
+msgstr "პროექტის შექმნა"
 
 
 msgid "Add Asset Library"
 msgstr "აქტივთა ბიბლიოთეკის დამატება"
 
 
+msgid "Untitled Project"
+msgstr "უსათაურო პროექტი"
+
+
+msgid "Invalid project root folder"
+msgstr "პროექტის ძირეული საქაღალდე უვარგისია"
+
+
+msgid "Missing project name"
+msgstr "პროექტის სახელი დაკარგულია"
+
+
+msgid "Folder already part of a project"
+msgstr "საქაღალდე უკვე პროექტის ნაწილია"
+
+
+msgid "Can not create project for a blend file in the home or root folder"
+msgstr "ძირეულ საქაღალდეში blend ფაილისთვის პროექტი ვერ შეიქმნება"
+
+
+msgid "Asset libraries defined by an extension are removed by uninstalling the extension"
+msgstr "გაფართოების მიერ განსაზღვრული აქტივთა ბიბლიოთეკები გაფართოების წაშლის შედეგად იშლება"
+
+
+msgid "Failed to create folder \"%s\""
+msgstr "საქაღალდე \"%s\" ვერ შეიქმნა"
+
+
+msgid "Failed to write project config in \"%s\""
+msgstr "პროექის კონფიგურაცია \"%s\"-ში ვერ ჩაიწერა"
+
+
+msgid "Folder '%s' does not belong to a project"
+msgstr "საქაღალდე %s პროექტს არ ეკუთვნის"
+
+
+msgid "Failed to load project from path: %s"
+msgstr "პროექტი მისამართზე: %s ვერ ჩაიტვირთა"
+
+
 msgid "There is no asset library to remove"
 msgstr "აქტივთა ბიბლიოთეკა მოსაცილებლად არ არის"
+
+
+msgid "Failed to load image \"%s\""
+msgstr "გამოსახულება \"%s\" ვერ ჩაიტვირთა"
+
+
+msgid "Failed to write \"%s\""
+msgstr "\"%s\" ვერ ჩაიწერა"
 
 
 msgid "Cannot reload with running modal operators"
@@ -147647,6 +147518,10 @@ msgid "See '%s' in the text editor"
 msgstr "ნახე '%s' ტექსტურ რედაქტორში"
 
 
+msgid "Project: {}"
+msgstr "პროექტი: {}"
+
+
 msgid "Clear Recent Files List..."
 msgstr "ბოლოდროინდელი ფაილების სიის გასუფთავება..."
 
@@ -148044,6 +147919,34 @@ msgid " (Clipped)"
 msgstr " (მოკვეცილი)"
 
 
+msgid " (Flipped) (Rolled)"
+msgstr " (შეტრიალებული) (გადატრიალებული)"
+
+
+msgid " (Flipped X)"
+msgstr " (შეტრიალებული X)"
+
+
+msgid " (Flipped Y)"
+msgstr " (შეტრიალებული Y)"
+
+
+msgid " (90\xC2\xB0)"
+msgstr " (90xC2xB0)"
+
+
+msgid " (180\xC2\xB0)"
+msgstr " (180xC2xB0)"
+
+
+msgid " (-90\xC2\xB0)"
+msgstr " (-90xC2xB0)"
+
+
+msgid " (Rolled)"
+msgstr " (გადატრიალებული)"
+
+
 msgid " (Viewer)"
 msgstr " (მაჩვენებელი)"
 
@@ -148054,14 +147957,6 @@ msgstr "გამოთვლა"
 
 msgid "Synchronization"
 msgstr "სინქრონიზაცია"
-
-
-msgid "fps: %.2f"
-msgstr "fps: %.2f"
-
-
-msgid "fps: %i"
-msgstr "fps: %i"
 
 
 msgid "Create object instance from object-data"
@@ -148137,8 +148032,20 @@ msgid "Depth too large"
 msgstr "სიღრმე მეტისმეტად დიდია"
 
 
+msgid "No valid selected objects to copy"
+msgstr "ვარგისი დასაკოპირებელი ობიექტები მონიშნული არაა"
+
+
 msgid "No objects to paste"
 msgstr "ჩასასმელი ობიექტები არ არის"
+
+
+msgid "Cannot copy the linked object '%s' to the internal clipboard"
+msgstr "დაკავშირებული ობიექტი '%s'-(ი)ს გაცვლის შიდა ბუფერში გადაკოპირება შეუძლებელია"
+
+
+msgid "Cannot copy the linked packed object '%s' to the internal clipboard"
+msgstr "დაკავშირებული შეფუთული ობიექტი '%s'-(ი)ს გაცვლის ბუფერში გადაკოპირება შეუძლებელია"
 
 
 msgid "Copied %d selected object(s)"
@@ -148408,8 +148315,24 @@ msgid "'Rotate Normals' is only supported in mesh edit mode"
 msgstr "'ნორმალების ბრუნვას' მხოლოდ მეშის რედაქტირების რეჟიმში აქვს მხარდაჭერა"
 
 
+msgid "Sequence Slide: %s%s | Overlap: %s"
+msgstr "თანამიმდევრობის გაცურება: %s%s | პირგადადება: %s"
+
+
+msgid " | Insert: %s"
+msgstr " | ჩასმა: %s"
+
+
 msgid "Snap Invert"
 msgstr "მიკვრის შებრუნება"
+
+
+msgid "Clear Constraints"
+msgstr "ბორკილების გასუფთავება"
+
+
+msgid "Clamp Handles"
+msgstr "სახელურების ჩაჭერა"
 
 
 msgid "Set Snap Base"
@@ -148893,10 +148816,6 @@ msgid "Realized grease pencil has too many layers."
 msgstr "რეალიზებლ გრიზ ფენსილს მეტისმეტად ბევრი შრე აქვს."
 
 
-msgid "Error writing frame"
-msgstr "შეცდომა კადრის ჩაწერისას"
-
-
 msgid "No valid formats found"
 msgstr "ვარგისი ფორმატი ნაპოვნი არაა"
 
@@ -149106,6 +149025,42 @@ msgid "SVG has gradients, Grease Pencil color will be approximated"
 msgstr "SVG-ს აქვს გრადიენტები, გრიზ ფენსილის ფერი მიახლოებითი იქნება"
 
 
+msgid "Strip '%s' was not exported, its type is currently unsupported"
+msgstr "ლენტი '%s' არ ექსპორტირებულა, მისი ტიპი ამჟამად მხარდაუჭერელია"
+
+
+msgid "Transition strip '%s' was not exported, its inputs must be on the same channel"
+msgstr "გარდასვლის ლენტი '%s' არ ექსპორტირებულა, მისი შენატანები ერთსა და იმავე არხზე უნდა იყოს"
+
+
+msgid "Failed to write OTIO file '%s'"
+msgstr "OTIO ფაილის ჩაწერა ვერ მოხერხდა: %s"
+
+
+msgid "%d scene strip(s) found, this is currently unsupported"
+msgstr "ნაპოვნია სცენის %d ლენტი, ამჟამად ეს მხარდაუჭერელია"
+
+
+msgid "%d image sequence(s) with non-sequential filenames found, this is currently unsupported"
+msgstr "ნაპოვნია გამოსახულებათა %d თანამიმდევრობა ფაილთა არათანმიმდევრული სახელებით, ამჟამად ეს მხარდაუჭერელია"
+
+
+msgid "OTIO Import"
+msgstr "OTIO-ს იმპორტი"
+
+
+msgid "Clip '%s' was not imported, its media is not supported"
+msgstr "კლიპი '%s' არ იმპორტირდა, მისი მედია მხარდაჭერილი არაა"
+
+
+msgid "Effect '%s' was not imported, its inputs are missing"
+msgstr "ეფექტი '%s' არ იმპორტირდა, მისი შენატანები დაკარგულია"
+
+
+msgid "Failed to read OTIO timeline '%s'"
+msgstr "OTIO-ს დროის ზოლის '%s'-ის წაკითხვა ვერ მოხერხდა"
+
+
 msgid "PLY Export: Unable to find collection '%s'"
 msgstr "PLY ექსპორტი: კოლექციის '%s' მოძიება ვერ მოხერხდა"
 
@@ -149124,6 +149079,126 @@ msgstr "PLY იმპორტიორი: იმპორტი წარუ�
 
 msgid "PLY Importer: %s: %s"
 msgstr "PLY იმპორტიორი: %s: %s"
+
+
+msgid "PLY Importer: failed importing %s: %s"
+msgstr "PLY იმპორტიორი: %s: %s-ის იმპორტი ვერ მოხერხდა"
+
+
+msgid "PLY Importer: Spherical harmonics degree above the supported %d, spherical harmonics are not imported"
+msgstr "PLY იმპორტიორი: სფერული ჰარმონიკების ხარისხი აღემატება მხარდაჭერილ %d-ს, სფერული ჰარმონიკები არ იმპორტირდება"
+
+
+msgid "PLY Importer: Unexpected number of f_rest properties %d, spherical harmonics are not imported"
+msgstr "PLY იმპორტიორი: f_rest თვისებების მოულოდნელი რაოდენობა %d, სფერული ჰარმონიკები არ იმპორტირდება"
+
+
+msgid "PLY Importer: Incomplete spherical harmonics band, importing %d of %d coefficients"
+msgstr "PLY იმპორტიორი: სფერული ჰარმონიკების არასრული ზოლი, იმპორტირდება %d კოეფიციენტი %d-დან"
+
+
+msgid "Unexpected SPZ header magic 0x{:X}"
+msgstr "SPZ-ის სათაურის მოულოდნელი სიგნატურა 0x{:X}"
+
+
+msgid "Unsupported SPZ version {}"
+msgstr "SPZ-ის მხარდაუჭერელი ვერსია {}"
+
+
+msgid "Too many points"
+msgstr "მეტისმეტად ბევრი წერტილი"
+
+
+msgid "Unsupported SH degree {}"
+msgstr "სფერული ჰარმონიკის მხარდაუჭერელი ხარისხი {}"
+
+
+msgid "Unsupported number of position fractional bits {}"
+msgstr "პოზიციის წილადური ბიტების მხარდაუჭერელი რაოდენობა {}"
+
+
+msgid "TOC byte offset is less than the size of the header"
+msgstr "შიგთავსის ცხრილის ბაიტური აცდენა სათაურის ზომას ჩამოუვარდება"
+
+
+msgid "Unexpected number of Zstd streams"
+msgstr "Zstd ნაკადების მოულოდნელი რიცხვი"
+
+
+msgid "SPZ Read: Big endian machines are not supported"
+msgstr "SPZ-ს კითხვა: 'Big-endian'-ის ტიპის მოწყობილობები მხარდაჭერილი არაა"
+
+
+msgid "SPZ Read: Error opening file for read"
+msgstr "SPZ-ს კითხვა: შეცდომა ფაილის წასაკითხად გახსნისას"
+
+
+msgid "SPZ Read: Error reading magic value from file"
+msgstr "SPZ-ს კითხვა: შეცდომა ფაილიდან სიგნატურის კითხვისას"
+
+
+msgid "SPZ Read: Error initializing Zlib decompression"
+msgstr "SPZ-ს კითხვა: შეცდომა Zlib-ის დეკომპრესირების ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading header from GZip stream"
+msgstr "SPZ-ს კითხვა: შეცდომა GZip-ის ნაკადიდან სათაურის წაკითხვისას"
+
+
+msgid "SPZ Read: %s"
+msgstr "SPZ-ს კითხვა: %s"
+
+
+msgid "SPZ Read: Error initializing positions reader"
+msgstr "SPZ-ს კითხვა: შეცდომა პოზიციების წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading positions"
+msgstr "SPZ-ს კითხვა: შეცდომა პოზიციების წაკითხვისას"
+
+
+msgid "SPZ Read: Error initializing alphas reader"
+msgstr "SPZ-ს კითხვა: შეცდომა ალფების წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading alphas"
+msgstr "SPZ-ს კითხვა: შეცდომა ალფების წაკითხვისას"
+
+
+msgid "SPZ Read: Error initializing colors reader"
+msgstr "SPZ-ს კითხვა: შეცდომა ფერთა წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading colors"
+msgstr "SPZ-ს კითხვა: შეცდომა ფერების წაკითხვისას"
+
+
+msgid "SPZ Read: Error initializing scales reader"
+msgstr "SPZ-ს კითხვა: შეცდომა მასშტაბების წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading scales"
+msgstr "SPZ-ს კითხვა: შეცდომა მასშტაბების წაკითხვისას"
+
+
+msgid "SPZ Read: Error initializing rotations reader"
+msgstr "SPZ-ს კითხვა: შეცდომა ბრუნვების წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading rotations"
+msgstr "SPZ-ს კითხვა: შეცდომა ბრუნვების წაკითხვისას"
+
+
+msgid "SPZ Read: Error initializing SH reader"
+msgstr "SPZ-ს კითხვა: შეცდომა სფერული ჰარმონიკის წამკითხველის ინიციალიზირებისას"
+
+
+msgid "SPZ Read: Error reading spherical harmonics"
+msgstr "SPZ Read: შეცდომა სფერული ჰარმონიკის წაკითხვისას"
+
+
+msgid "SPZ Read: Error reading NGSP header"
+msgstr "SPZ Read: შეცდომა NGSP-ს სათაურის წაკითხვისას"
 
 
 msgid "STL Export: Cannot open file '%s'"
@@ -149475,10 +149550,6 @@ msgid "Mesh '%s', Attribute '%s' (domain %d, type %d) cannot be converted to USD
 msgstr "მეში '%s', ატრიბუტი '%s' (სამოქმედო არეალი %d, ტიპი %d) USD-დ ვერ კონვერტირდება"
 
 
-msgid "USD export: Simple subdivision not supported, exporting subdivided mesh"
-msgstr "USD ექსპორტი: მარტივი დაყოფა მხარდაუჭერელია, ექსპორტირდება დაყოფილი მეში"
-
-
 msgid "Instances number '%d' does not match transforms size '%d'"
 msgstr "ინსტანციების რიცხვი '%d' არ ემთხვევა გარდაქმნის ზომა '%d'-ს"
 
@@ -149525,10 +149596,6 @@ msgstr "დაკავშირებულ მონაცემთა ბლ�
 
 msgid "Built-in fonts cannot be renamed"
 msgstr "ჩაშენებულ შრიფტებს სახელი ვერ გადაერქმევა"
-
-
-msgid "Data-blocks not in global Main data-base cannot be renamed"
-msgstr "გლობალურ მთავარ მონაცემთა ბაზაში არ მყოფ მონაცემთა ბლოკებს სახელი ვერ გადაერქმევა"
 
 
 msgid "Cannot edit 'runtime' status of non-blendfile data-blocks, as they are by definition always runtime"
@@ -150073,10 +150140,6 @@ msgstr "გამოიყენე შენახული მორგებ�
 
 msgid "Curve sizes must be greater than zero"
 msgstr "წირის ზომები ნულს უნდა აღემატებოდეს"
-
-
-msgid "Indices must be in range"
-msgstr "ინდექსები დიაპაზონში უნდა ექცეოდეს"
 
 
 msgid "Indices must be sorted in ascending order"
@@ -150660,14 +150723,6 @@ msgid "Unable to move sockets in built-in node"
 msgstr "ჩაშენებულ კვანძში ბუდეები ვერ გადაადგილდება"
 
 
-msgid "Unable to locate item in node"
-msgstr "კვანძში საგნის მოძებნა შეუძლებელია"
-
-
-msgid "Unable to create item with this socket type"
-msgstr "ბუდის ამ ტიპით საგნის შექმნა შეუძლებელია"
-
-
 msgid "Registering node tree class: '%s' is too long, maximum length is %d"
 msgstr "კვანძოვანი ხის კლასის რეგისტრაცია: '%s' ზედმეტად გრძელია, მაქსიმალური სიგრძეა %d"
 
@@ -150730,6 +150785,14 @@ msgstr "ზონის შენატანის კვანძი %s %s-ს
 
 msgid "The output node %s is already paired with %s"
 msgstr "გამონატანის კვანძი %s უკვე დაწყვილებულია %s-სთან"
+
+
+msgid "Unable to locate item in node"
+msgstr "კვანძში საგნის მოძებნა შეუძლებელია"
+
+
+msgid "Unable to create item with this socket type"
+msgstr "ბუდის ამ ტიპით საგნის შექმნა შეუძლებელია"
 
 
 msgid "Unable to locate item '%s' in node"
@@ -150928,6 +150991,10 @@ msgid "Style module could not be removed"
 msgstr "სტილის მოდული ვერ მოცილდა"
 
 
+msgid "Effect was not found in the stack"
+msgstr "ეფექტი სტეკში ვერ მოიძებნა"
+
+
 msgid "View Layer '%s' not found in scene '%s'"
 msgstr "ხედის შრე '%s' სცენაში '%s' ვერ მოიძებნა"
 
@@ -150956,6 +151023,10 @@ msgid "Could not move layer from index '%d' to '%d'"
 msgstr "შრის გადატანა ინდექსიდან '%d' '%d'-ზე ვერ მოხერხდა"
 
 
+msgid "Only for side-panels"
+msgstr "მხოლოდ გვერდითა პანელებისთვის"
+
+
 msgid "Only supported for \"TEMPORARY\" type regions (pop-ups)"
 msgstr "მხოლოდ \"დროებითი\" ტიპის მონაკვეთებისთვის აქვს მხარდაჭერა (კონტექსტურები)"
 
@@ -150980,12 +151051,36 @@ msgid "Modifier \"%s\" is not in the strip's modifier list"
 msgstr "მოდიფიკატორი \"%s\" ლენტის მოდიფიკატორების სიაში არაა"
 
 
+msgid "Unable to open sound file"
+msgstr "ხმოვანი ფაილის გახსნა ვერ მოხერხდა"
+
+
 msgid "Blender compiled without Audaspace support"
 msgstr "Blender კომპილირება Audaspace-ის მხარდაჭერის გარეშე მოახდინა"
 
 
+msgid "Invalid length"
+msgstr "უვარგისი სიგრძე"
+
+
+msgid "Effect takes 1 input strip"
+msgstr "ეფექტი 1 შემავალ ლენტს იღებს"
+
+
+msgid "Effect takes 2 input strips"
+msgstr "ეფექტი 2 შემავალ ლენტს იღებს"
+
+
+msgid "Cannot pop the last element"
+msgstr "ბოლო ელემენტის გაქრობა შეუძლებელია"
+
+
 msgid "StripElements.pop: cannot pop the last element"
 msgstr "StripElements.pop: ბოლო ელემენტის გაქრობა შეუძლებელია"
+
+
+msgid "Effect expects more than 2 inputs (%d, should never happen!)"
+msgstr "ეფექტი 2-ზე მეტ შენატანს ელის (%d, არასდროს უნდა მოხდეს!)"
 
 
 msgid "Strip '%s' not in scene '%s'"
@@ -152469,10 +152564,6 @@ msgid "Fast Gaussian"
 msgstr "გაუსის სწრაფი"
 
 
-msgid "Applies a recursive Gaussian blur that can be faster and more accurate in some cases, but less accurate in other cases"
-msgstr "ადებს გაუსის რეკურსიულ გაბუნდოვნებას, რომელიც შეიძლება, ზოგ შემთხვევაში უფრო სწრაფი და აკურატული იყოს, ხოლო ზოგში - ნაკლებად აკურატული"
-
-
 msgid "Catrom"
 msgstr "კატ-რომი"
 
@@ -153219,10 +153310,6 @@ msgstr "არეგულირებს კაშკაშის ნათე�
 
 msgid "Adjusts the saturation of the glare"
 msgstr "არეგულირებს კაშკაშის სიხასხასეს"
-
-
-msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
-msgstr "შეფერავს კაშკაშს. განიხილე კაშკაშის სიხასხასის მოკლება უფრო აკურატული შეფერვისთვის"
 
 
 msgid "The size of the glare relative to the image. 1 means the glare covers the entire image, 0.5 means the glare covers half the image, and so on"
@@ -154277,6 +154364,10 @@ msgid "Rest Pose"
 msgstr "უძრაობის პოზა"
 
 
+msgid "Radius Tail"
+msgstr "რადიუსი - კუდი"
+
+
 msgid "Object is not an armature"
 msgstr "ობიექტი არმატურა არაა"
 
@@ -154377,6 +154468,10 @@ msgid "A cube mesh enclosing the input geometry"
 msgstr "კუბის მეში, რომელიც შემავალ გეომეტრიას შემოსაზღვრავს"
 
 
+msgid "Object is not a camera"
+msgstr "ობიექტი კამერა არაა"
+
+
 msgid "Projection Matrix"
 msgstr "პროექციის მატრიცა"
 
@@ -154460,6 +154555,22 @@ msgstr "კოლექციის ინსტანცია, ან კო�
 
 msgid "Bundle Items"
 msgstr "შეკვრის საგნები"
+
+
+msgid "List with one element per item"
+msgstr "სია თითო საგნისთვის თითო ელემენტით"
+
+
+msgid "Positions"
+msgstr "პოზიციები"
+
+
+msgid "A list of the point positions in all curves"
+msgstr "ყველა წირში არსებულ წერტილთა პოზიციების სია"
+
+
+msgid "A list with a size one larger than the number of curves storing the first point index of each curve and a final value for the total number of points. This is a prefix sum of the curve sizes"
+msgstr "სია, რომელიც ერთით მეტია იმ წირების რიცხვზე, რომლებიც თითოეული წირის პირველი წერტილის ინდექსსა და წერტილთა ჯამური რიცხვის საბოლოო მნიშვნელობას ინახავენ. ეს წირების ზომათა წინსართავი ჯამია"
 
 
 msgid "Disabled, Blender was compiled without Bullet"
@@ -155219,6 +155330,14 @@ msgid "Implicit type conversion when evaluating closure"
 msgstr "ტიპის არაპირდაპირი კონვერტირება ჩაკეტვის შეფასებისას"
 
 
+msgid "Closure does not have output: \"{}\""
+msgstr "ჩაკეტვას არ აქვს გამონატანი: \"{}\""
+
+
+msgid "Closure does not have input: \"{}\""
+msgstr "ჩაკეტვას არ აქვს შენატანი: \"{}\""
+
+
 msgid "Offset Scale"
 msgstr "აცდენის მასშტაბი"
 
@@ -155661,8 +155780,72 @@ msgid "Replace inactive tiles with inactive nodes. Faster than tolerance-based p
 msgstr "ჩაანაცვლე არააქტიური ფილები არააქტიური კვანძებით. უფრო სწრაფია, ვიდრე ტოლერანტულობაზე დაფუძნებული გამარტივება, გამოსადეგია ისეთ შემთხვევებში, როგორიცაა ვიწრო ზოლის SDF ბადეები მხოლოდ შიდა, ან გარეთა ფონის მნიშვნელობებით."
 
 
+msgid "Max Iterations"
+msgstr "იტერაციების მაქსიმუმი"
+
+
 msgid "Error Threshold"
 msgstr "შეცდომების მიჯნა"
+
+
+msgid "Threshold Mode"
+msgstr "მიჯნის რეჟიმი"
+
+
+msgid "Boundary Value"
+msgstr "ზღუდის მნიშვნელობა"
+
+
+msgid "Boundary Gradient"
+msgstr "ზღუდის გრადიენტი"
+
+
+msgid "Boundary Factor"
+msgstr "ზღუდის კოეფიციენტი"
+
+
+msgid "Solution"
+msgstr "ამონახსენი"
+
+
+msgid "Absolute Error"
+msgstr "აბსოლუტური შეცდომა"
+
+
+msgid "Relative Error"
+msgstr "შეფარდებითი შეცდომა"
+
+
+msgid "Debug Boundary Value"
+msgstr "ზღუდის მნიშვნელობის ხარვეზების აღმოფხვრა"
+
+
+msgid "Debug Boundary Gradient"
+msgstr "ზღუდის გრადიენტის ხარვეზების აღმოფხვრა"
+
+
+msgid "Debug Boundary Factor"
+msgstr "ზღუდის კოეფიციენტის ხარვეზების აღმოფხვრა"
+
+
+msgid "Solution to the Poisson equation"
+msgstr "პუასონის განტოლების ამოხსნა"
+
+
+msgid "If the solver converged successfully"
+msgstr "მოხდა თუ არა ამომხსნელის კონვერგენცია"
+
+
+msgid "Number of iterations performed"
+msgstr "რამდენი იტერაცია ჩატარდა"
+
+
+msgid "Final absolute error of the solution"
+msgstr "ამოხსნის საბოლოო აბსოლუტური შეცდომა"
+
+
+msgid "Final relative error of the solution"
+msgstr "ამოხსნის საბოლოო შეფარდებითი შეცდომა"
 
 
 msgid "Right-hand side of the Poisson equation"
@@ -158021,14 +158204,6 @@ msgid "No named attributes used"
 msgstr "სახელდებული ატრიბუტი არაა გამოყენებული"
 
 
-msgid "Closure does not have input: \"{}\""
-msgstr "ჩაკეტვას არ აქვს შენატანი: \"{}\""
-
-
-msgid "Closure does not have output: \"{}\""
-msgstr "ჩაკეტვას არ აქვს გამონატანი: \"{}\""
-
-
 msgid "Input geometry has no elements in the iteration domain."
 msgstr "შემავალ გეომეტრიას არ გააჩნია ელემენტები იტერაციის სამოქმედო არეალში."
 
@@ -158458,12 +158633,12 @@ msgid "Amount of anisotropy for reflection. Higher values give elongated highlig
 msgstr "ანიზოტროპიის ოდენობა ანარეკლისთვის. შედარებით მაღალი მნიშვნელობები წაგრძელებულ შუქციმებს იძლევა მხები მიმართულებით"
 
 
-msgid "Thin Wall"
-msgstr "თხელი კედელი"
+msgid "Transmission Weight"
+msgstr "გადაცემის წონა"
 
 
-msgid "Diffuse Roughness"
-msgstr "დიფუზიის სიხეშეშე"
+msgid "Transmission Depth"
+msgstr "გავლის სიღრმე"
 
 
 msgid "Subsurface Weight"
@@ -158472,6 +158647,38 @@ msgstr "ზედაპირქვეშას წონა"
 
 msgid "Subsurface Radius"
 msgstr "ზედაპირქვეშა რადიუსი"
+
+
+msgid "Coat Weight"
+msgstr "ლაქის წონა"
+
+
+msgid "Coat Roughness"
+msgstr "ლაქის სიხეშეშე"
+
+
+msgid "Coat IOR"
+msgstr "ლაქის IOR"
+
+
+msgid "Emission Color"
+msgstr "გამოცემის ფერი"
+
+
+msgid "Color of light emission from the surface"
+msgstr "ზედაპირიდან სინათლის გამოცემის ფერი"
+
+
+msgid "Subsurface"
+msgstr "ზედაპირქვეშა"
+
+
+msgid "Thin Wall"
+msgstr "თხელი კედელი"
+
+
+msgid "Diffuse Roughness"
+msgstr "დიფუზიის სიხეშეშე"
 
 
 msgid "Subsurface Scale"
@@ -158490,22 +158697,6 @@ msgid "Anisotropic Rotation"
 msgstr "ანიზოტროპული ბრუნვა"
 
 
-msgid "Transmission Weight"
-msgstr "გადაცემის წონა"
-
-
-msgid "Coat Weight"
-msgstr "ლაქის წონა"
-
-
-msgid "Coat Roughness"
-msgstr "ლაქის სიხეშეშე"
-
-
-msgid "Coat IOR"
-msgstr "ლაქის IOR"
-
-
 msgid "Coat Normal"
 msgstr "ლაქის ნორმალი"
 
@@ -158516,10 +158707,6 @@ msgstr "ბრწყინვის წონა"
 
 msgid "Sheen Roughness"
 msgstr "ბრწყინვის ხეშეშობა"
-
-
-msgid "Emission Color"
-msgstr "გამოცემის ფერი"
 
 
 msgctxt "NodeTree"
@@ -158638,20 +158825,12 @@ msgid "Color of the sheen reflection"
 msgstr "ბრწყინვის ანარეკლის ფერი"
 
 
-msgid "Color of light emission from the surface"
-msgstr "ზედაპირიდან სინათლის გამოცემის ფერი"
-
-
 msgid "Strength of the emitted light. A value of 1.0 ensures that the object in the image has the exact same color as the Emission Color"
 msgstr "გამოცემული სინათლის სიძლიერე. მნიშვნელობა 1.0 უზრუნველყოფს იმას, რომ ობიექტს გამოსახულებაში ზუსტად იგივე ფერი ჰქონდეს, რაც გამოცემას"
 
 
 msgid "IOR Level"
 msgstr "IOR დონე"
-
-
-msgid "Subsurface"
-msgstr "ზედაპირქვეშა"
 
 
 msgid "Sheen"
@@ -158931,10 +159110,6 @@ msgstr "სიგლუვის სიღრმე"
 
 msgid "Transparent Depth"
 msgstr "გამჭვირვალობის სიღრმე"
-
-
-msgid "Transmission Depth"
-msgstr "გავლის სიღრმე"
 
 
 msgid "Portal Depth"
@@ -161802,6 +161977,10 @@ msgstr "2D კოორდინატები [0, 1] დიაპაზონ�
 
 msgid "Input 3D coordinates in world space"
 msgstr "შეიყვანე 3D კოორდინატები სამყაროს სივრცეში"
+
+
+msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
+msgstr "შეფერავს კაშკაშს. განიხილე კაშკაშის სიხასხასის მოკლება უფრო აკურატული შეფერვისთვის"
 
 
 msgid "Chromatic Aberration"

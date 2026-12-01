@@ -189,36 +189,9 @@ static void init_text_effect(Strip *strip)
   TextVars *data = MEM_new<TextVars>("textvars");
   strip->effectdata = data;
 
-  data->text_font = nullptr;
-  data->text_blf_id = -1;
-  data->text_size = 60.0f;
-  data->space_line = 1.0f;
-  data->abs_space_line = 60.0f; /* Keep in sync with `data->text_size` at init. */
-
-  copy_v4_fl(data->color, 1.0f);
-  data->shadow_color[3] = 0.7f;
-  data->shadow_angle = DEG2RADF(65.0f);
-  data->shadow_offset = 0.04f;
-  data->shadow_blur = 0.0f;
-  data->box_color[0] = 0.2f;
-  data->box_color[1] = 0.2f;
-  data->box_color[2] = 0.2f;
-  data->box_color[3] = 0.7f;
-  data->box_margin = 0.01f;
-  data->box_roundness = 0.0f;
-  data->outline_color[3] = 0.7f;
-  data->outline_width = 0.05f;
-
   data->text_ptr = BLI_strdup("Text");
   data->text_len_bytes = strlen(data->text_ptr);
   data->cursor_offset = data->text_len_bytes;
-
-  data->loc[0] = 0.5f;
-  data->loc[1] = 0.5f;
-  data->anchor_x = SEQ_TEXT_ANCHOR_X_CENTER;
-  data->anchor_y = SEQ_TEXT_ANCHOR_Y_CENTER;
-  data->align = SEQ_TEXT_ALIGN_X_CENTER;
-  data->wrap_width = 1.0f;
 }
 
 static void text_font_unload(TextVars *data, const bool do_id_user)
@@ -949,9 +922,9 @@ static void apply_word_wrapping(const TextVars *data,
     }
 
     if (character.do_wrap) {
-      const int line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
-                                   data->abs_space_line :
-                                   runtime->line_height * data->space_line;
+      const float line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
+                                     data->abs_space_line :
+                                     runtime->line_height * data->space_line;
       runtime->lines.append(LineInfo());
       cur_pixel_pos.x = 0;
       cur_pixel_pos.y -= line_spacing;
@@ -1020,9 +993,9 @@ static void calc_boundbox(const TextVars *data, TextVarsRuntime *runtime, const 
   /* `BLF_bounds_max()` is used, because some fonts have glyphs overlapping with lines above. */
   rctf glyph_bounds_max;
   BLF_bounds_max(runtime->font, &glyph_bounds_max);
-  const int line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
-                               data->abs_space_line :
-                               runtime->line_height * data->space_line;
+  const float line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
+                                 data->abs_space_line :
+                                 runtime->line_height * data->space_line;
   const int text_height = (runtime->lines.size() - 1) * line_spacing +
                           math::ceil(BLI_rctf_size_y(&glyph_bounds_max));
 
@@ -1047,9 +1020,9 @@ static void apply_text_alignment(const TextVars *data,
                                  const int2 image_size)
 {
   const int box_width = text_box_width_get(runtime->lines);
-  const int line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
-                               data->abs_space_line :
-                               runtime->line_height * data->space_line;
+  const float line_spacing = (data->flag & SEQ_TEXT_USE_ABSOLUTE_LINE_SPACING) ?
+                                 data->abs_space_line :
+                                 runtime->line_height * data->space_line;
   const int box_height = runtime->line_height + (runtime->lines.size() - 1) * line_spacing;
 
   const float2 image_center{data->loc[0] * image_size.x, data->loc[1] * image_size.y};

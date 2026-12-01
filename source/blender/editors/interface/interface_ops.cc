@@ -1085,11 +1085,11 @@ static bool tree_interface_item_can_set_prop(const bNodeTreeInterfaceItem &item,
         return sock.flag & NODE_INTERFACE_SOCKET_INPUT;
       }
       if (STREQ(prop_id, "attribute_domain") && sock.flag & NODE_INTERFACE_SOCKET_OUTPUT) {
-        return nodes::socket_type_supports_attributes(sock.socket_typeinfo()->type);
+        return nodes::socket_type_supports_attributes(sock.socket_typeinfo().type);
       }
       /* Other properties only support batch setting for selected items of the same type. */
       const auto &active_sock = reinterpret_cast<const bNodeTreeInterfaceSocket &>(active_item);
-      return sock.socket_typeinfo()->type == active_sock.socket_typeinfo()->type;
+      return sock.socket_typeinfo().type == active_sock.socket_typeinfo().type;
     }
     case NodeTreeInterfaceItemType::Panel: {
       const auto &panel = reinterpret_cast<const bNodeTreeInterfacePanel &>(item);
@@ -2613,7 +2613,7 @@ static wmOperatorStatus uilist_start_filter_invoke(bContext *C,
   if (uilist_unhide_filter_options(list)) {
     ED_region_tag_redraw(region);
   }
-  ED_region_activate_rna_prop(C, region, list, "filter_name");
+  ED_region_activate_rna_prop(C, CTX_wm_area(C), region, list, "filter_name");
 
   return OPERATOR_FINISHED;
 }
@@ -2898,7 +2898,7 @@ static wmOperatorStatus view_item_click_select(bContext &C,
   }
 
   if (!extend) {
-    view.foreach_view_item([](AbstractViewItem &item) { item.set_selected(false); });
+    view.foreach_view_item([&](AbstractViewItem &item) { item.set_selected(C, false); });
   }
 
   if (clicked_item == nullptr) {
@@ -2912,7 +2912,7 @@ static wmOperatorStatus view_item_click_select(bContext &C,
       if (item.is_active() ^ (&item == clicked_item)) {
         is_inside_range = !is_inside_range;
         /* Select end items from the range. */
-        item.set_selected(true);
+        item.set_selected(C, true);
       }
 
       if (!item.is_filtered_visible()) {
@@ -2922,7 +2922,7 @@ static wmOperatorStatus view_item_click_select(bContext &C,
 
       if (is_inside_range) {
         /* Select items within the range. */
-        item.set_selected(true);
+        item.set_selected(C, true);
       }
     });
     return OPERATOR_FINISHED;
@@ -3069,7 +3069,7 @@ static wmOperatorStatus ui_view_item_navigate_invoke(bContext *C,
                                                      const wmEvent * /*event*/)
 {
   ARegion &region = *CTX_wm_region(C);
-  const Direction direction = Direction(RNA_enum_get(op->ptr, "direction"));
+  const Direction direction = RNA_enum_get<Direction>(op->ptr, "direction");
   AbstractView *view = get_view_focused(C);
 
   AbstractViewItem *from = view->find_active_or_visible_item();
@@ -3184,8 +3184,8 @@ static wmOperatorStatus ui_view_item_scroll_page_invoke(bContext *C,
 {
   ARegion &region = *CTX_wm_region(C);
   AbstractView *view = get_view_focused(C);
-  const PageScrollDirection direction = PageScrollDirection(
-      RNA_enum_get(op->ptr, "scroll_direction"));
+  const PageScrollDirection direction = RNA_enum_get<PageScrollDirection>(op->ptr,
+                                                                          "scroll_direction");
 
   view->page_scroll(C, direction);
 
@@ -3303,7 +3303,7 @@ static wmOperatorStatus region_start_filter_exec(bContext *C, wmOperator * /*op*
   if (ui::panel_region_visible_width_ensure(region)) {
     WM_event_add_notifier(C, NC_SCREEN | NA_EDITED, nullptr);
   }
-  ED_region_activate_rna_prop(C, region, region, "search_filter");
+  ED_region_activate_rna_prop(C, CTX_wm_area(C), region, region, "search_filter");
   return OPERATOR_FINISHED;
 }
 
