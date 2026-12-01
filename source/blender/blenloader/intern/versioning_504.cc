@@ -19,6 +19,7 @@
 #include "BLI_sys_types.hh"
 
 #include "BKE_brush.hh"
+#include "BKE_customdata.hh"
 #include "BKE_idtype.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
@@ -220,6 +221,18 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
     for (Brush &brush : bmain->brushes) {
       bke::brush::curves_ensure(brush);
+    }
+  }
+
+  /* Remove the stray "face_maps" layer that face map versioning left in #CustomData in files
+   * saved since generic attributes moved to #AttributeStorage. */
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13) && MAIN_VERSION_FILE_ATLEAST(bmain, 501, 19)) {
+    for (Mesh &mesh : bmain->meshes) {
+      const int index = CustomData_get_named_layer_index(
+          &mesh.face_data, CD_PROP_INT32, "face_maps");
+      if (index != -1) {
+        CustomData_free_layer(&mesh.face_data, CD_PROP_INT32, index);
+      }
     }
   }
 
