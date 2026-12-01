@@ -1000,7 +1000,7 @@ static bNode *create_proxy_converter_node(const bNodeTreeInterfaceSocket &io_soc
   return bke::node_add_static_node(&C, dst_tree, NODE_REROUTE);
 }
 
-/* Replace an interface socket by adding proxy nodes. */
+/* Create a proxy node for an interface socket if necessary to retain an input/output value. */
 static void create_io_socket_proxy_if_needed(
     bContext &C,
     bNodeTree &dst_tree,
