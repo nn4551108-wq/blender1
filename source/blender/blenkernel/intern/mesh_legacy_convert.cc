@@ -1373,7 +1373,6 @@ static void move_face_map_data_to_attributes(Mesh *mesh)
   if (sharing_info != nullptr) {
     sharing_info->remove_user_and_delete_if_last();
   }
-
 }
 
 void BKE_mesh_legacy_face_map_to_generic(Main *bmain)
