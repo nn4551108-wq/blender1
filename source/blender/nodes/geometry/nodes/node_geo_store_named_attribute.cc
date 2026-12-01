@@ -244,8 +244,8 @@ static void node_register()
   ntype.nclass = NODE_CLASS_ATTRIBUTE;
   bke::node_type_storage(ntype,
                          "NodeGeometryStoreNamedAttribute",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryStoreNamedAttribute>,
+                         node_copy_standard_storage<NodeGeometryStoreNamedAttribute>);
   ntype.initfunc = node_init;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;

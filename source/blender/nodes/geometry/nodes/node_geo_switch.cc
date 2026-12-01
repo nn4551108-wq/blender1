@@ -329,8 +329,10 @@ static void register_node()
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeSwitch", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeSwitch",
+                         node_free_standard_storage<NodeSwitch>,
+                         node_copy_standard_storage<NodeSwitch>);
   ntype.gather_link_search_ops = node_gather_link_searches;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.ignore_inferred_input_socket_visibility = true;
