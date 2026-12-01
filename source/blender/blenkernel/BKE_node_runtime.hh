@@ -1154,6 +1154,13 @@ inline bool bNodeSocket::is_output() const
   return this->in_out == SOCK_OUT;
 }
 
+inline bool bNodeSocket::is_extend() const
+{
+  /* TODO - Check socket data type as well to not catch group inputs that just happened to be named
+   * this way */
+  return (StringRef(this->identifier).startswith("__extend__"));
+}
+
 inline bool bNodeSocket::is_multi_input() const
 {
   return this->flag & SOCK_MULTI_INPUT;

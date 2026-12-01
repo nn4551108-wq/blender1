@@ -722,13 +722,14 @@ void node_set_hidden_sockets(bNode *node, int set)
   else {
     /* Hide unused sockets. */
     for (bNodeSocket &sock : node->inputs) {
-      if (sock.link == nullptr) {
+      if (sock.link == nullptr & !sock.is_extend()) {
+
         sock.flag |= SOCK_HIDDEN;
         sock.flag &= ~SOCK_SELECT;
       }
     }
     for (bNodeSocket &sock : node->outputs) {
-      if ((sock.flag & SOCK_IS_LINKED) == 0) {
+      if ((sock.flag & SOCK_IS_LINKED) == 0 & !sock.is_extend()) {
         sock.flag |= SOCK_HIDDEN;
         sock.flag &= ~SOCK_SELECT;
       }
