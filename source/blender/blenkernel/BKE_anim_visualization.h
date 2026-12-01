@@ -9,6 +9,7 @@
 
 #include "BLI_bounds_types.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_set.hh"
 
 namespace blender {
 
@@ -109,6 +110,9 @@ namespace motionpath {
 struct WorkerBuffer {
   const int start_frame;
   const eMotionPath_Flag motionpath_flag;
+  /* Stores the frame on which the motion path owner has keys. While Blender supports subframes,
+   * the motion path does not, so using int here is ok. */
+  Set<int> keyframes;
   /* All arrays below share the same length. */
   Array<float3> points;
   Array<eMotionPathVert_Flag> flags;

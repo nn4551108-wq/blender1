@@ -591,6 +591,9 @@ static bool eval_callback(Depsgraph *dg,
   const int point_index = frame - buffer->start_frame;
   const bool is_data_different = buffer->points[point_index] != motion_path_point;
   buffer->points[point_index] = motion_path_point;
+  if (buffer->keyframes.contains(frame)) {
+    buffer->flags[point_index] |= MOTIONPATH_VERT_KEY;
+  }
   buffer->ready_to_copy[point_index].store(true, std::memory_order_release);
   return is_data_different || !(buffer->flags[point_index] & MOTIONPATH_VERT_EVALUATED);
 }
@@ -622,6 +625,7 @@ static void update_callback(const bke::animviz::EvaluationTarget &target)
       continue;
     }
     copy_v3_v3(mpv.co, buffer->points[i]);
+    mpv.flag = buffer->flags[i] & ~(MOTIONPATH_VERT_STALE | MOTIONPATH_VERT_EVALUATED);
     mpv.flag &= ~MOTIONPATH_VERT_STALE;
     mpv.flag |= MOTIONPATH_VERT_EVALUATED;
     buffer->ready_to_copy[i].store(false, std::memory_order_release);
@@ -638,6 +642,34 @@ static void finish_callback(const bke::animviz::EvaluationTarget &target)
     return;
   }
   bke::motionpath::async_eval_free(*mpath);
+}
+
+static Vector<FCurve *> find_fcurves_for_target(const bke::animviz::EvaluationTarget &target)
+{
+  AnimData *anim_data = BKE_animdata_from_id(target.id);
+  if (!anim_data || !anim_data->action || anim_data->slot_handle == animrig::Slot::unassigned) {
+    return {};
+  }
+  Vector<FCurve *> fcurves;
+  /* For object level motion paths this is a nullptr in which case the filtering is ignored. */
+  bPoseChannel *pose_bone = nullptr;
+  if (target.id->id_type() == ID_OB && !target.component_name.empty()) {
+    Object *ob = id_cast<Object *>(target.id);
+    if (ob->pose) {
+      pose_bone = BKE_pose_channel_find_name(ob->pose, target.component_name.c_str());
+    }
+  }
+  for (FCurve *fcurve : animrig::fcurves_for_assigned_action(anim_data)) {
+    /* This will show ALL FCurves for any object, even those for pose bones. We could limit this by
+     * the rna path, but for now this conforms to legacy behavior. */
+    if (pose_bone &&
+        !animrig::fcurve_matches_collection_path(*fcurve, "pose.bones[", pose_bone->name))
+    {
+      continue;
+    }
+    fcurves.append(fcurve);
+  }
+  return fcurves;
 }
 
 void register_motionpath_async(Main &bmain,
@@ -662,7 +694,18 @@ void register_motionpath_async(Main &bmain,
       motion_path->points[i].flag |= MOTIONPATH_VERT_STALE;
     }
     bke::motionpath::async_eval_allocate(*motion_path, wm, window, scene, target);
+    /* TODO this is incredibly inefficient for multiple bones since we have to iterate all FCurves
+     * for each bone. Better to use something `ChannelbagFCurveMap` as used in anim_convert.cc. */
+    Vector<FCurve *> fcurves = find_fcurves_for_target(target);
+    KeyframeIterator iterator(fcurves,
+                              {float(motion_path->start_frame), float(motion_path->end_frame)});
+    bke::motionpath::WorkerBuffer *buffer = bke::motionpath::get_worker_buffer(*motion_path);
+    while (iterator.can_advance()) {
+      buffer->keyframes.add(int(iterator.get_frame()));
+      iterator.advance();
+    }
   }
+
   bke::animviz::background_eval_register(bmain,
                                          wm,
                                          window,
