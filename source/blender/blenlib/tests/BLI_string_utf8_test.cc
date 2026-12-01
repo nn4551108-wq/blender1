@@ -84,8 +84,8 @@ static const char *utf8_invalid_tests[][3] = {
      "You should see the Greek word 'kosme':       \"\xce\xba\xe1\xbd\xb9\xcf\x83\xce\xbc\xce\xb5\"                    |", "\x00"},
 
 /*    2  Boundary condition test cases
- *    Note that those will pass for us, those are not erroneous unicode code points
- *    (aside from \x00, which is only valid as string terminator).
+ *    Note that those will pass for us, aside from \x00 (only valid as string terminator)
+ *    and code-points above U+10FFFF (not allowed by RFC-3629).
  *    2.1  First possible sequence of a certain length */
     {"2.1.1  1 byte  (U-00000000):        \"\x00\"                                       |",
      "2.1.1  1 byte  (U-00000000):        \"\"                                       |", "\x01"},
@@ -96,9 +96,9 @@ static const char *utf8_invalid_tests[][3] = {
     {"2.1.4  4 bytes (U-00010000):        \"\xf0\x90\x80\x80\"                                    |",
      "2.1.4  4 bytes (U-00010000):        \"\xf0\x90\x80\x80\"                                    |", "\x00"},
     {"2.1.5  5 bytes (U-00200000):        \"\xf8\x88\x80\x80\x80\"                                   |",
-     "2.1.5  5 bytes (U-00200000):        \"\xf8\x88\x80\x80\x80\"                                   |", "\x00"},
+     "2.1.5  5 bytes (U-00200000):        \"\"                                   |", "\x05"},  /* Above U+10FFFF. */
     {"2.1.6  6 bytes (U-04000000):        \"\xfc\x84\x80\x80\x80\x80\"                                  |",
-     "2.1.6  6 bytes (U-04000000):        \"\xfc\x84\x80\x80\x80\x80\"                                  |", "\x00"},
+     "2.1.6  6 bytes (U-04000000):        \"\"                                  |", "\x06"},  /* Above U+10FFFF. */
 /*    2.2  Last possible sequence of a certain length */
     {"2.2.1  1 byte  (U-0000007F):        \"\x7f\"                                       |",
      "2.2.1  1 byte  (U-0000007F):        \"\x7f\"                                       |", "\x00"},
@@ -109,9 +109,9 @@ static const char *utf8_invalid_tests[][3] = {
     {"2.2.4  4 bytes (U-001FFFFF):        \"\xf7\xbf\xbf\xbf\"                                    |",
      "2.2.4  4 bytes (U-001FFFFF):        \"\"                                    |", "\x04"},  /* Above U+10FFFF. */
     {"2.2.5  5 bytes (U-03FFFFFF):        \"\xfb\xbf\xbf\xbf\xbf\"                                   |",
-     "2.2.5  5 bytes (U-03FFFFFF):        \"\xfb\xbf\xbf\xbf\xbf\"                                   |", "\x00"},
+     "2.2.5  5 bytes (U-03FFFFFF):        \"\"                                   |", "\x05"},  /* Above U+10FFFF. */
     {"2.2.6  6 bytes (U-7FFFFFFF):        \"\xfd\xbf\xbf\xbf\xbf\xbf\"                                  |",
-     "2.2.6  6 bytes (U-7FFFFFFF):        \"\xfd\xbf\xbf\xbf\xbf\xbf\"                                  |", "\x00"},
+     "2.2.6  6 bytes (U-7FFFFFFF):        \"\"                                  |", "\x06"},  /* Above U+10FFFF. */
 /*    2.3  Other boundary conditions */
     {"2.3.1  U-0000D7FF = ed 9f bf = \"\xed\x9f\xbf\"                                          |",
      "2.3.1  U-0000D7FF = ed 9f bf = \"\xed\x9f\xbf\"                                          |", "\x00"},

@@ -170,14 +170,17 @@ ptrdiff_t BLI_str_utf8_invalid_byte(const char *str, size_t str_len)
   for (p = reinterpret_cast<const uchar *>(str); p < pend; p++, str_len--) {
     c = *p;
     perr = p; /* Erroneous char is always the first of an invalid UTF8 sequence... */
-    if (ELEM(c, 0xfe, 0xff, 0x00)) {
-      /* Those three values are not allowed in UTF8 string. */
+    if (c == 0x00) {
       goto utf8_error;
     }
     if (c < 128) {
       continue;
     }
     if ((c & 0xc0) != 0xc0) {
+      goto utf8_error;
+    }
+    /* Check for 5-6 byte sequences & code-points above `U+10FFFF`. */
+    if (c > 0xf4) {
       goto utf8_error;
     }
 
@@ -224,21 +227,7 @@ ptrdiff_t BLI_str_utf8_invalid_byte(const char *str, size_t str_len)
           goto utf8_error;
         }
         /* Check for code-points above `U+10FFFF`. */
-        if (c > 0xf4 || (c == 0xf4 && *p >= 0x90)) {
-          goto utf8_error;
-        }
-        break;
-
-      case 4:
-        /* Check for `1111 1000, XX00 0XXX`. */
-        if (c == 0xf8 && (*p & 0x38) == 0) {
-          goto utf8_error;
-        }
-        break;
-
-      case 5:
-        /* Check for: `1111 1100, XX00 00XX`. */
-        if (c == 0xfc && (*p & 0x3c) == 0) {
+        if (c == 0xf4 && *p >= 0x90) {
           goto utf8_error;
         }
         break;
