@@ -592,6 +592,7 @@ class AnimationChannel {
   {
     return this->flags_;
   }
+  /** This channels datapoints. The frame is always in scene time. */
   Span<KeyPoint> datapoints();
   const ChannelSettings &channel_settings();
 

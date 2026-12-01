@@ -230,6 +230,10 @@ static bool point_greater_than(const float frame, const ed::animfilter::KeyPoint
   return frame < p.frame;
 }
 
+/**
+ * The returned rect is in Scene time on the horizontal axis. The vertical axis is unit mapped and
+ * with normalization applied. This is View2D space.
+ */
 static std::optional<rctf> get_channel_fcurve_bounds(ed::animfilter::FCurveChannel &channel,
                                                      SpaceLink *space_link,
                                                      Scene *scene,
@@ -250,6 +254,11 @@ static std::optional<rctf> get_channel_fcurve_bounds(ed::animfilter::FCurveChann
                                                          range_ptr,
                                                          &fcurve_bounds);
   if (found_bounds) {
+    fcurve_bounds.xmin = channel.get_time_mapping().map(fcurve_bounds.xmin);
+    fcurve_bounds.xmax = channel.get_time_mapping().map(fcurve_bounds.xmax);
+    if (fcurve_bounds.xmax < fcurve_bounds.xmin) {
+      std::swap(fcurve_bounds.xmin, fcurve_bounds.xmax);
+    }
     return fcurve_bounds;
   }
   return std::nullopt;
@@ -259,6 +268,7 @@ static std::optional<rctf> get_channel_fcurve_bounds(ed::animfilter::FCurveChann
  * Returns the 2D bounds of the given channel. The y axis is only set for FCurves.
  * If the given channel is a SummaryChannel, all children of the summary channel are visited
  * looking for FCurves.
+ * The returned rect is in View2D space.
  */
 static std::optional<rctf> get_channel_data_bounds(ed::animfilter::AnimationChannel &channel,
                                                    SpaceLink *space_link,
