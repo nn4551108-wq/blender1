@@ -215,9 +215,9 @@ enum ePchan_Flag : short {
   POSE_CHAIN = (1 << 9),
   POSE_DONE = (1 << 10),
   /**
-   * Tracks the selection state of the bone the channel box of animation editors.
-   * This is separate from the normal selection state so a channel of an unselectable bone can
-   * still be selected.
+   * Tracks the selection state of the bone's channel in the channel box of animation editors.
+   * This is separate from the normal selection state, so selection syncing can be optional, and a
+   * channel of an unselectable bone can still be selected.
    */
   POSE_CHANNEL_SELECTED = (1 << 11),
   /* POSE_STRIDE = (1 << 12), */ /* UNUSED */
