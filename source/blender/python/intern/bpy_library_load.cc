@@ -291,7 +291,7 @@ PyDoc_STRVAR(
     "      - Packed linked data-blocks are not linkable and are not listed in the input\n"
     "        ``libraries`` attribute.\n"
     "\n"
-    "   .. important::"
+    "   .. important::\n"
     "\n"
     "      **Beware Of Circular Dependencies**\n"
     "\n"
