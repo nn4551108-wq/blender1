@@ -217,6 +217,12 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
+    for (Brush &brush : bmain->brushes) {
+      bke::brush::curves_ensure(brush);
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
     FOREACH_NODETREE_BEGIN (bmain, tree, id) {
       for (bNode &node : tree->nodes) {
         for (ListBaseT<bNodeSocket> *sockets : {&node.inputs, &node.outputs}) {
