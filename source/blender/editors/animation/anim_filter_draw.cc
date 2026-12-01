@@ -142,7 +142,7 @@ static bool point_less_than(const KeyPoint &p, const float frame)
   return p.frame < frame;
 }
 
-static bool point_larger_than(const float frame, const KeyPoint &p)
+static bool point_greater_than(const float frame, const KeyPoint &p)
 {
   return frame < p.frame;
 }
@@ -184,7 +184,7 @@ static void draw_channel_keys(AnimationChannel &channel,
     return;
   }
   const KeyPoint *end = std::upper_bound(
-      start, datapoints.end(), v2d.cur.xmax + key_size, point_larger_than);
+      start, datapoints.end(), v2d.cur.xmax + key_size, point_greater_than);
   const int key_count = std::distance(start, end);
   if (key_count == 0) {
     return;

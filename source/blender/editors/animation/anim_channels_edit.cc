@@ -220,7 +220,7 @@ static bool get_channel_bounds(bAnimContext *ac,
   return found_bounds;
 }
 
-static bool point_larger_than(const ed::animfilter::KeyPoint &p, const float frame)
+static bool point_greater_than(const ed::animfilter::KeyPoint &p, const float frame)
 {
   return p.frame < frame;
 }
@@ -287,7 +287,7 @@ static std::optional<rctf> get_channel_bounds(ed::animfilter::AnimationChannel &
   if (range.has_value()) {
     /* Limit bounds to be datapoints in range. */
     const KeyPoint *start = std::lower_bound(
-        datapoints.begin(), datapoints.end(), range->x, point_larger_than);
+        datapoints.begin(), datapoints.end(), range->x, point_greater_than);
     if (start == datapoints.end() || start->frame > range->y) {
       return std::nullopt;
     }
