@@ -2,3 +2,4 @@ Referenced by commit 36bd5ac09f8, Fix: Cycles: Volume missing in next render aft
 Referenced by issue #166281, WIP: Fix: Various issues
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
+Referenced by commit f882c5c4b25b7e3158cdfd004a5c374181a32e6c, Fix: Cycles: Volume missing in next render after cancelling
