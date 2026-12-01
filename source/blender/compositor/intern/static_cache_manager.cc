@@ -25,7 +25,6 @@ void StaticCacheManager::reset()
   fog_glow_kernels.reset();
   image_coordinates.reset();
   string_images.reset();
-  streaks_fade_tables.reset();
 }
 
 void StaticCacheManager::free()

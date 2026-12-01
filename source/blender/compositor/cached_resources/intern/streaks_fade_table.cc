@@ -1,3 +1,7 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
 #include <cmath>
 
 #include "COM_streaks_fade_table.hh"
@@ -22,19 +26,9 @@ static double kernel_value(double t, double A, double b[], double beta[])
   return value / K;
 }
 
-static double display_value(double input, double gain)
+StreaksFadeTable::StreaksFadeTable()
 {
-  double value = -std::expm1(-gain * input);
-
-  if (value <= 0.0031308)
-    return 12.92 * value;
-
-  return 1.055 * std::pow(value, 1.0 / 2.4) - 0.055;
-}
-
-StreaksFadeTable::StreaksFadeTable(float exposure)
-{
-  const int M = 2000;
+  const int M = TABLE_STEPS;
   const int N = 256;
   double b[3] = {
       0.00025134892697809935,
@@ -49,13 +43,11 @@ StreaksFadeTable::StreaksFadeTable(float exposure)
   };
 
   double previous[257];
-  double gain = std::pow(2.0, exposure);
 
   A_table_[0] = 0.0;
   length_[0] = 0.0;
   for (int i = 0; i <= N; i++) {
-    double value = 1.0 - i / double(N);
-    previous[i] = display_value(value, gain);
+    previous[i] = 1.0 - i / double(N);
   }
 
   for (int j = 1; j <= M; j++) {
@@ -65,8 +57,7 @@ StreaksFadeTable::StreaksFadeTable(float exposure)
     double distance = 0.0;
     for (int i = 0; i <= N; i++) {
       double t = i / double(N);
-      double value = kernel_value(t, A, b, beta);
-      double current = display_value(value, gain);
+      double current = kernel_value(t, A, b, beta);
       double difference = current - previous[i];
       distance += difference * difference;
       previous[i] = current;
@@ -76,9 +67,15 @@ StreaksFadeTable::StreaksFadeTable(float exposure)
   }
 }
 
+const StreaksFadeTable &StreaksFadeTable::get()
+{
+  static const StreaksFadeTable table;
+  return table;
+}
+
 double StreaksFadeTable::get_A(double fade) const
 {
-  const int M = 2000;
+  const int M = TABLE_STEPS;
   if (fade <= 0.0)
     return 0.0;
   if (fade >= 1.0)
@@ -98,20 +95,5 @@ double StreaksFadeTable::get_A(double fade) const
 
   return 10.0;
 }
-StreaksFadeTable &StreaksFadeTableContainer::get(float exposure)
-{
-  auto &table = *map_.lookup_or_add_cb(
-      exposure, [&]() { return std::make_unique<StreaksFadeTable>(exposure); });
 
-  table.needed = true;
-  return table;
-}
-void StreaksFadeTableContainer::reset()
-{
-  map_.remove_if([](auto item) { return !item.value->needed; });
-
-  for (auto &value : map_.values()) {
-    value->needed = false;
-  }
-}
 }  // namespace blender::compositor

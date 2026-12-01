@@ -16,7 +16,6 @@
 #include "COM_morphological_distance_feather_weights.hh"
 #include "COM_ocio_color_space_conversion_shader.hh"
 #include "COM_smaa_precomputed_textures.hh"
-#include "COM_streaks_fade_table.hh"
 #include "COM_string_image.hh"
 #include "COM_symmetric_blur_weights.hh"
 #include "COM_symmetric_separable_blur_weights.hh"
@@ -65,7 +64,6 @@ class StaticCacheManager {
   FogGlowKernelContainer fog_glow_kernels;
   ImageCoordinatesContainer image_coordinates;
   StringImageContainer string_images;
-  StreaksFadeTableContainer streaks_fade_tables;
 
  public:
   /* Reset the cache manager by deleting the cached resources that are no longer needed because

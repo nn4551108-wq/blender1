@@ -10,65 +10,90 @@ COMPUTE_SHADER_CREATE_INFO(compositor_glare_streaks_filter)
 
 void main()
 {
-  float b[3] = {0.00025134892697809935f, 0.013325514282309485f, 0.9864231367907125f};
-  float beta[3] = {3.419218096908084f, 17.34725732897592f, 89.40032974257707f};
-  int N = radius;
-  float A = curve_extent;
-  float q[3], w[3], qN[3];
-  int y = int(gl_GlobalInvocationID.x);
-  int2 input_size = texture_size(input_streak_tx);
-  if (y >= input_size.y) {
+  const int line_index = int(gl_GlobalInvocationID.x);
+  const int2 input_size = texture_size(input_streak_tx);
+  const bool is_horizontal = scan_direction.x != 0;
+
+  int line_count;
+  int line_length;
+  int dir_sign;
+
+  if (is_horizontal) {
+    line_count = input_size.y;
+    line_length = input_size.x;
+    dir_sign = scan_direction.x;
+  }
+  else {
+    line_count = input_size.x;
+    line_length = input_size.y;
+    dir_sign = scan_direction.y;
+  }
+
+  if (line_index >= line_count) {
     return;
   }
-  if (A == 0.0f) {
+
+  int start = 0;
+  if (dir_sign <= 0) {
+    start = line_length - 1;
+  }
+
+  int2 start_texel;
+  if (is_horizontal) {
+    start_texel = int2(start, line_index);
+  }
+  else {
+    start_texel = int2(line_index, start);
+  }
+
+  const int2 step_vec = scan_direction;
+  const int2 out_offset = step_vec * radius;
+
+  if (curve_extent == 0.0f) {
+    const float inv_N = 1.0f / float(radius);
     float3 S = float3(0.0f);
     float3 linear_value = float3(0.0f);
 
-    for (int x = 0; x < input_size.x; x++) {
-      int2 texel = int2(x, y);
+    int2 texel = start_texel;
+    for (int i = 0; i < line_length; i++) {
+      const float3 incoming = texture_load(input_streak_tx, texel).rgb;
+      const float3 outgoing = texture_load(input_streak_tx, texel - out_offset, float4(0.0f)).rgb;
 
-      float3 incoming = texture_load(input_streak_tx, texel).rgb;
-      float3 outgoing = texture_load(input_streak_tx, int2(x - N, y), float4(0.0f)).rgb;
-
-      linear_value += incoming - S / float(N);
+      linear_value += incoming - S * inv_N;
       S += incoming - outgoing;
 
-      imageStore(output_streak_img, texel, float4(linear_value, 1.0f));
+      float3 out_color = linear_value;
+      if (accumulate) {
+        out_color += imageLoad(output_streak_img, texel).rgb;
+      }
+      imageStore(output_streak_img, texel, float4(out_color, 1.0f));
+      texel += step_vec;
     }
 
     return;
   }
-  for (int i = 0; i < 3; i++) {
-    q[i] = exp(-beta[i] * A / N);
-    qN[i] = pow(q[i], float(N));
-  }
-  float K = 0.0f;
-  for (int i = 0; i < 3; i++) {
-    K += b[i] * (1.0f - qN[i]);
-  }
-  for (int i = 0; i < 3; i++) {
-    w[i] = b[i] / K;
-  }
-  float3 E[3];
-  for (int j = 0; j < 3; j++) {
-    E[j] = float3(0.0f);
-  }
-  float3 S = float3(0.0f);
-  for (int x = 0; x < input_size.x; x++) {
-    int2 texel = int2(x, y);
-    float3 incoming = texture_load(input_streak_tx, texel).rgb;
-    float3 outgoing = texture_load(input_streak_tx, int2(x - N, y), float4(0.0f)).rgb;
-    for (int j = 0; j < 3; j++) {
-      E[j] = q[j] * E[j] + incoming - qN[j] * outgoing;
-    }
 
+  float3 E0 = float3(0.0f);
+  float3 E1 = float3(0.0f);
+  float3 E2 = float3(0.0f);
+  float3 S = float3(0.0f);
+
+  int2 texel = start_texel;
+  for (int i = 0; i < line_length; i++) {
+    const float3 incoming = texture_load(input_streak_tx, texel).rgb;
+    const float3 outgoing = texture_load(input_streak_tx, texel - out_offset, float4(0.0f)).rgb;
+
+    E0 = q_vec.x * E0 + incoming - qN_vec.x * outgoing;
+    E1 = q_vec.y * E1 + incoming - qN_vec.y * outgoing;
+    E2 = q_vec.z * E2 + incoming - qN_vec.z * outgoing;
     S += incoming - outgoing;
 
-    float3 value = float3(0.0f);
-    for (int j = 0; j < 3; j++) {
-      value += w[j] * (E[j] - qN[j] * S);
+    float3 value = w_vec.x * (E0 - qN_vec.x * S) + w_vec.y * (E1 - qN_vec.y * S) +
+                   w_vec.z * (E2 - qN_vec.z * S);
+    if (accumulate) {
+      value += imageLoad(output_streak_img, texel).rgb;
     }
-
     imageStore(output_streak_img, texel, float4(value, 1.0f));
+    texel += step_vec;
   }
 }

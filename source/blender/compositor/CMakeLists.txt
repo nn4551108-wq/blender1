@@ -308,8 +308,11 @@ set(GLSL_SRC
   shaders/compositor_glare_simple_star_horizontal_pass.glsl
   shaders/compositor_glare_simple_star_vertical_pass.glsl
   shaders/compositor_glare_streaks_accumulate.glsl
+  shaders/compositor_glare_streaks_accumulate_rotated.glsl
+  shaders/compositor_glare_streaks_accumulate_sheared.glsl
   shaders/compositor_glare_streaks_filter.glsl
   shaders/compositor_glare_streaks_filter_legacy.glsl
+  shaders/compositor_glare_streaks_filter_sheared.glsl
   shaders/compositor_glare_sun_beams.glsl
   shaders/compositor_glare_write_glare_output.glsl
   shaders/compositor_glare_write_highlights_output.glsl

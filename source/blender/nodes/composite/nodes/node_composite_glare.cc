@@ -31,6 +31,7 @@
 #include "DNA_node_types.h"
 #include "DNA_scene_types.h"
 
+#include "GPU_capabilities.hh"
 #include "GPU_shader.hh"
 #include "GPU_state.hh"
 #include "GPU_texture.hh"
@@ -1128,6 +1129,143 @@ class GlareOperation : public NodeOperation {
    * Streaks Glare.
    * -------------- */
 
+  static constexpr double streak_decay_rates[3] = {
+      3.419218096908084,
+      17.34725732897592,
+      89.40032974257707,
+  };
+
+  struct StreaksShear {
+    /* Each row of this texture holds the result of scanning one slanted line in the input. */
+    int2 texture_size;
+    int minor_axis_size;
+    float slope;
+    float major_axis_component;
+    /* The slanted line represented by row zero of the texture can have a negative number. */
+    int line_origin;
+    int scan_sign;
+    bool swap_axes;
+  };
+
+  struct StreaksFilter {
+    int window_steps;
+    /* X reduces the weight of samples in the window as the scan advances. Y corrects the weight
+     * of the sample leaving the window when the radius falls between two steps. */
+    float2 linear_weights = float2(0.0f);
+    float3 step_decay = float3(0.0f);
+    /* The sample that leaves the integer window can be farther away than the exact radius. */
+    float3 window_decay = float3(0.0f);
+    float3 end_decay = float3(0.0f);
+    float3 weights = float3(0.0f);
+    float brightness_scale = 1.0f;
+  };
+
+  static StreaksShear get_streaks_shear(const int2 size, const float2 &direction)
+  {
+    /* Walk along the axis that changes most, so advancing one pixel on that axis moves the other
+     * axis by at most one pixel. */
+    const bool swap_axes = math::abs(direction.x) < math::abs(direction.y);
+    const int major_axis = swap_axes ? 1 : 0;
+    const int minor_axis = 1 - major_axis;
+    const float major_axis_component = direction[major_axis];
+    const float slope = direction[minor_axis] / major_axis_component;
+    const int scan_sign = major_axis_component > 0.0f ? 1 : -1;
+
+    /* A slanted line has a constant number: line = minor - slope * major. Find the range of lines
+     * touched by the image, then pad both ends so that sampling between two rows is safe. */
+    const float far_edge_shift = -slope * float(size[major_axis] - 1);
+    const int line_origin = int(std::floor(math::min(0.0f, far_edge_shift))) - 1;
+    const int line_count = size[minor_axis] + int(std::ceil(math::abs(far_edge_shift))) + 2;
+    return {int2(size[major_axis], line_count),
+            size[minor_axis],
+            slope,
+            major_axis_component,
+            line_origin,
+            scan_sign,
+            swap_axes};
+  }
+
+  static StreaksFilter get_streaks_filter(const int radius, const double curve_extent)
+  {
+    StreaksFilter filter{radius};
+    if (curve_extent == 0.0) {
+      filter.linear_weights.x = 1.0f / float(radius);
+      return filter;
+    }
+
+    /* The tail is a mix of three exponential curves, from slow to fast. Sample them one pixel
+     * apart and normalize the mix so that its weight at the source pixel is one. */
+    const double blend_weights[3] = {
+        0.00025134892697809935,
+        0.013325514282309485,
+        0.9864231367907125,
+    };
+    double center_weight = 0.0;
+    for (int i = 0; i < 3; i++) {
+      const double step_decay = std::exp(-streak_decay_rates[i] * curve_extent / double(radius));
+      const double end_decay = std::pow(step_decay, double(radius));
+      filter.step_decay[i] = float(step_decay);
+      filter.end_decay[i] = float(end_decay);
+      center_weight += blend_weights[i] * (1.0 - end_decay);
+    }
+    for (int i = 0; i < 3; i++) {
+      filter.weights[i] = float(blend_weights[i] / center_weight);
+    }
+
+    /* Along an image axis, an integer number of steps lands exactly at the radius. */
+    filter.window_decay = filter.end_decay;
+    return filter;
+  }
+
+  static StreaksFilter get_sheared_streaks_filter(const StreaksFilter &axis_filter,
+                                                 const double curve_extent,
+                                                 const float major_axis_component)
+  {
+    /* A one-pixel move along the major axis travels farther than one pixel along the slanted
+     * line. For example, a radius of 8 pixels can span 6.4 steps, so the first sample outside
+     * the tail is at step 7. */
+    const int radius = axis_filter.window_steps;
+    const double radius_in_steps = double(radius) * math::abs(double(major_axis_component));
+    StreaksFilter filter = axis_filter;
+    filter.window_steps = int(std::ceil(radius_in_steps));
+    const int window_steps = filter.window_steps;
+
+    /* Match the sum of the weights in the axis-aligned kernel. Use the linear-ramp sum when
+     * the decay is very small, because the exponential sum loses precision there. */
+    const double linear_gain = double(radius + 1) /
+                               (window_steps * (2.0 - (window_steps - 1) / radius_in_steps));
+    filter.brightness_scale = float(linear_gain);
+    if (curve_extent == 0.0) {
+      filter.linear_weights = float2(1.0 / radius_in_steps, window_steps / radius_in_steps - 1.0);
+      return filter;
+    }
+
+    double axis_weight_sum = 0.0;
+    double sheared_weight_sum = 0.0;
+    for (int i = 0; i < 3; i++) {
+      const double log_end_decay = -streak_decay_rates[i] * curve_extent;
+      const double log_step_decay = log_end_decay / radius_in_steps;
+      filter.step_decay[i] = float(std::exp(log_step_decay));
+      filter.window_decay[i] = float(std::exp(log_step_decay * window_steps));
+
+      /* The physical endpoint stays the same. Only the distance between samples changes. */
+      if (curve_extent >= 1.0e-6) {
+        const double end_weight = std::exp(log_end_decay);
+        axis_weight_sum += filter.weights[i] *
+                           (std::expm1(log_end_decay) / std::expm1(log_end_decay / radius) -
+                            radius * end_weight);
+        const double sheared_geometric_sum =
+            std::expm1(log_step_decay * window_steps) / std::expm1(log_step_decay);
+        sheared_weight_sum += filter.weights[i] *
+                              (sheared_geometric_sum - window_steps * end_weight);
+      }
+    }
+    if (curve_extent >= 1.0e-6) {
+      filter.brightness_scale = float(axis_weight_sum / sheared_weight_sum);
+    }
+    return filter;
+  }
+
   Result execute_streaks(const Result &highlights)
   {
     /* Create an initially zero image where streaks will be accumulated. */
@@ -1144,31 +1282,44 @@ class GlareOperation : public NodeOperation {
       });
     }
 
-    /* For each streak, compute its direction and apply a streak filter in that direction, then
-     * accumulate the result into the accumulated streaks result. */
-    for (const int streak_index : IndexRange(get_number_of_streaks())) {
-      const float2 streak_direction = compute_streak_direction(streak_index);
-      Result streak_result = apply_streak_filter(highlights, streak_direction);
-      this->accumulate_streak(streak_result, accumulated_streaks_result);
-      streak_result.release();
-    }
+    if (!this->use_legacy_streaks()) {
+      /* All streaks share the same length and Fade. Only the direction changes. */
+      const float diagonal = math::length(float2(size));
+      const int radius = math::max(1, int(std::ceil(this->get_size() * diagonal)));
+      const float fade = math::clamp(
+          this->get_input("Fade").get_single_value_default<float>(), 0.0f, 1.0f);
+      double curve_extent = StreaksFadeTable::get().get_A(fade);
 
-    return accumulated_streaks_result;
-  }
-
-  Result apply_streak_filter(const Result &highlights, const float2 &streak_direction)
-  {
-    if (this->use_legacy_streaks()) {
-      if (this->context().use_gpu()) {
-        return this->apply_streak_filter_gpu_legacy(highlights, streak_direction);
+      /* A tail with almost no exponential decay is close to a linear ramp. The exponential
+       * scan subtracts nearly equal numbers in that case, so use the ramp when the round-off
+       * error would be larger than the difference between the two shapes. */
+      const double max_decay = streak_decay_rates[2] * curve_extent;
+      const double linear_limit = std::sqrt(double(radius) * std::numeric_limits<float>::epsilon());
+      if (max_decay <= linear_limit) {
+        curve_extent = 0.0;
       }
-      return this->apply_streak_filter_cpu_legacy(highlights, streak_direction);
+
+      const StreaksFilter filter = this->get_streaks_filter(radius, curve_extent);
+
+      for (const int index : IndexRange(get_number_of_streaks())) {
+        this->apply_and_accumulate_streak(highlights,
+                                          compute_streak_direction(index),
+                                          filter,
+                                          curve_extent,
+                                          accumulated_streaks_result);
+      }
+      return accumulated_streaks_result;
     }
 
-    if (this->context().use_gpu()) {
-      return this->apply_streak_filter_gpu(highlights, streak_direction);
+    for (const int index : IndexRange(get_number_of_streaks())) {
+      const float2 direction = compute_streak_direction(index);
+      Result streak = context().use_gpu() ?
+                          this->apply_streak_filter_gpu_legacy(highlights, direction) :
+                          this->apply_streak_filter_cpu_legacy(highlights, direction);
+      this->accumulate_streak(streak, accumulated_streaks_result);
+      streak.release();
     }
-    return this->apply_streak_filter_cpu(highlights, streak_direction);
+    return accumulated_streaks_result;
   }
 
   Result apply_streak_filter_gpu_legacy(const Result &highlights, const float2 &streak_direction)
@@ -1267,17 +1418,134 @@ class GlareOperation : public NodeOperation {
     return output;
   }
 
-  Result apply_streak_filter_gpu(const Result &highlights, const float2 &streak_direction)
+  void accumulate_rotated_streak_gpu(const Result &filtered_streak,
+                                     Result &accumulated_streaks,
+                                     const float3x3 &sampling_rotation)
   {
-    const int2 original_size = highlights.domain().data_size;
-    const float diagoal = math::length(float2(original_size));
-    const int radius = math::max(1, int(std::ceil(this->get_size() * diagoal)));
-    const float angle = std::atan2(streak_direction.y, streak_direction.x);
+    /* Map each output pixel back to the rotated image so this pass can rotate the streak
+     * back and add it to the accumulated result at the same time. */
+    const int2 input_size = filtered_streak.domain().data_size;
+    const int2 output_size = accumulated_streaks.domain().data_size;
+    const float3x3 center_output = math::from_location<float3x3>(float2(0.5f) -
+                                                                 float2(output_size) * 0.5f);
+    const float3x3 restore_input = math::from_location<float3x3>(float2(input_size) * 0.5f);
+    const float3x3 normalize_input = math::from_scale<float3x3, 2>(1.0f / float2(input_size));
+    const float3x3 transformation = normalize_input * restore_input * sampling_rotation *
+                                    center_output;
 
-    if (math::abs(angle) < 1.0e-6f) {
-      return this->apply_horizontal_streak_filter_gpu(highlights, radius);
+    gpu::Shader *shader = context().get_shader("compositor_glare_streaks_accumulate_rotated");
+    GPU_shader_bind(shader);
+    GPU_shader_uniform_mat3_as_mat4(shader, "transformation", transformation.ptr());
+
+    GPU_texture_filter_mode(filtered_streak, true);
+    GPU_texture_extend_mode(filtered_streak, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    filtered_streak.bind_as_texture(shader, "streak_tx");
+    accumulated_streaks.bind_as_image(shader, "accumulated_streaks_img", true);
+
+    compute_dispatch_threads_at_least(shader, output_size);
+
+    filtered_streak.unbind_as_texture();
+    accumulated_streaks.unbind_as_image();
+    GPU_shader_unbind();
+    GPU_memory_barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
+  }
+
+  void apply_cardinal_streak_filter_gpu(const Result &input,
+                                        Result &output,
+                                        const StreaksFilter &filter,
+                                        const float curve_extent,
+                                        const int2 &scan_direction,
+                                        const bool accumulate)
+  {
+    gpu::Shader *shader = context().get_shader("compositor_glare_streaks_filter");
+    GPU_shader_bind(shader);
+
+    const int2 size = input.domain().data_size;
+    const int line_count = (scan_direction.x != 0) ? size.y : size.x;
+
+    /* Each thread scans one row or column. It can add to the output as it goes. */
+    GPU_shader_uniform_1i(shader, "radius", filter.window_steps);
+    GPU_shader_uniform_1f(shader, "curve_extent", curve_extent);
+    GPU_shader_uniform_2iv(shader, "scan_direction", scan_direction);
+    GPU_shader_uniform_1b(shader, "accumulate", accumulate);
+    GPU_shader_uniform_3fv(shader, "q_vec", filter.step_decay);
+    GPU_shader_uniform_3fv(shader, "qN_vec", filter.end_decay);
+    GPU_shader_uniform_3fv(shader, "w_vec", filter.weights);
+
+    input.bind_as_texture(shader, "input_streak_tx");
+    output.bind_as_image(shader, "output_streak_img", accumulate);
+
+    compute_dispatch_threads_at_least(shader, int2(line_count, 1), int2(128, 1));
+
+    input.unbind_as_texture();
+    output.unbind_as_image();
+    GPU_shader_unbind();
+
+    if (accumulate) {
+      GPU_memory_barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
     }
+  }
 
+  void apply_sheared_streak_filter_gpu(const Result &highlights,
+                                       const StreaksShear &shear,
+                                       const StreaksFilter &coefficients,
+                                       Result &accumulated_streaks)
+  {
+    Result sheared = context().create_result(ResultType::Color);
+    sheared.allocate_texture(shear.texture_size);
+
+    /* First pass: sample the original image along each slanted line. Write each filtered
+     * line as one row of the temporary texture. */
+    gpu::Shader *scan_shader = context().get_shader("compositor_glare_streaks_filter_sheared");
+    GPU_shader_bind(scan_shader);
+    GPU_shader_uniform_1b(scan_shader, "swap_axes", shear.swap_axes);
+    GPU_shader_uniform_1f(scan_shader, "slope", shear.slope);
+    GPU_shader_uniform_1i(scan_shader, "line_origin", shear.line_origin);
+    GPU_shader_uniform_1i(scan_shader, "scan_sign", shear.scan_sign);
+    GPU_shader_uniform_1i(scan_shader, "window", coefficients.window_steps);
+    GPU_shader_uniform_2fv(scan_shader, "linear_coefficients", coefficients.linear_weights);
+    GPU_shader_uniform_3fv(scan_shader, "q_step", coefficients.step_decay);
+    GPU_shader_uniform_3fv(scan_shader, "q_window", coefficients.window_decay);
+    GPU_shader_uniform_3fv(scan_shader, "q_end", coefficients.end_decay);
+    GPU_shader_uniform_3fv(scan_shader, "weights", coefficients.weights);
+
+    GPU_texture_filter_mode(highlights, true);
+    GPU_texture_extend_mode(highlights, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    highlights.bind_as_texture(scan_shader, "input_streak_tx");
+    sheared.bind_as_image(scan_shader, "sheared_img");
+    compute_dispatch_threads_at_least(scan_shader, int2(shear.texture_size.y, 1), int2(64, 1));
+    highlights.unbind_as_texture();
+    sheared.unbind_as_image();
+    GPU_shader_unbind();
+
+    /* Second pass: for each original pixel, look up its two neighboring rows, interpolate
+     * the streak between them, and add it to the accumulated result. */
+    gpu::Shader *accumulate_shader = context().get_shader(
+        "compositor_glare_streaks_accumulate_sheared");
+    GPU_shader_bind(accumulate_shader);
+    GPU_shader_uniform_1b(accumulate_shader, "swap_axes", shear.swap_axes);
+    GPU_shader_uniform_1f(accumulate_shader, "slope", shear.slope);
+    GPU_shader_uniform_1i(accumulate_shader, "line_origin", shear.line_origin);
+    GPU_shader_uniform_1f(accumulate_shader, "gain", coefficients.brightness_scale);
+    sheared.bind_as_texture(accumulate_shader, "sheared_tx");
+    accumulated_streaks.bind_as_image(accumulate_shader, "accumulated_streaks_img", true);
+    compute_dispatch_threads_at_least(accumulate_shader, highlights.domain().data_size);
+    sheared.unbind_as_texture();
+    accumulated_streaks.unbind_as_image();
+    GPU_shader_unbind();
+    GPU_memory_barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
+    sheared.release();
+  }
+
+  void apply_rotated_streak_filter_gpu(const Result &highlights,
+                                       const float2 &streak_direction,
+                                       const StreaksFilter &filter,
+                                       const double curve_extent,
+                                       Result &accumulated_streaks)
+  {
+    /* The sheared bounding box can exceed the texture size limit for large inputs. */
+    const int2 original_size = highlights.domain().data_size;
+    const float angle = std::atan2(streak_direction.y, streak_direction.x);
     float3x3 to_horizontal = math::from_rotation<float3x3>(math::AngleRadian(-angle));
 
     for (int column = 0; column < 2; column++) {
@@ -1298,191 +1566,247 @@ class GlareOperation : public NodeOperation {
 
     Result rotated = this->resample_streak_gpu(highlights, rotated_size, from_horizontal);
 
-    Result filtered = this->apply_horizontal_streak_filter_gpu(rotated, radius);
-
+    Result filtered = context().create_result(ResultType::Color);
+    filtered.allocate_texture(rotated_size);
+    this->apply_cardinal_streak_filter_gpu(
+        rotated, filtered, filter, float(curve_extent), int2(1, 0), false);
     rotated.release();
 
-    Result output = this->resample_streak_gpu(filtered, original_size, to_horizontal);
-
+    this->accumulate_rotated_streak_gpu(filtered, accumulated_streaks, to_horizontal);
     filtered.release();
-
-    return output;
   }
-  Result apply_horizontal_streak_filter_gpu(const Result &highlights, const int radius)
-  {
-    gpu::Shader *shader = context().get_shader("compositor_glare_streaks_filter");
-    GPU_shader_bind(shader);
 
+  void apply_and_accumulate_streak(const Result &highlights,
+                                   const float2 &direction,
+                                   const StreaksFilter &filter,
+                                   const double curve_extent,
+                                   Result &accumulated_streaks)
+  {
+    const bool use_gpu = context().use_gpu();
+
+    /* Horizontal and vertical streaks can walk directly along the original pixels. */
+    const bool horizontal = math::abs(direction.y) < 1.0e-6f;
+    if (horizontal || math::abs(direction.x) < 1.0e-6f) {
+      int2 step(0);
+      if (horizontal) {
+        step.x = direction.x >= 0.0f ? 1 : -1;
+      }
+      else {
+        step.y = direction.y >= 0.0f ? 1 : -1;
+      }
+      if (use_gpu) {
+        this->apply_cardinal_streak_filter_gpu(
+            highlights, accumulated_streaks, filter, float(curve_extent), step, true);
+      }
+      else {
+        this->apply_cardinal_streak_filter_cpu(highlights, filter, step, accumulated_streaks);
+      }
+      return;
+    }
+
+    const StreaksShear shear = this->get_streaks_shear(highlights.domain().data_size, direction);
+    /* A wide image or a steep slope can need more rows than the GPU supports. In that case,
+     * use the rotation path. */
+    if (use_gpu && shear.texture_size.y > GPU_max_texture_size()) {
+      this->apply_rotated_streak_filter_gpu(
+          highlights, direction, filter, curve_extent, accumulated_streaks);
+      return;
+    }
+
+    const StreaksFilter sheared_filter = this->get_sheared_streaks_filter(
+        filter, curve_extent, shear.major_axis_component);
+    if (use_gpu) {
+      this->apply_sheared_streak_filter_gpu(highlights, shear, sheared_filter, accumulated_streaks);
+    }
+    else {
+      this->apply_sheared_streak_filter_cpu(highlights, shear, sheared_filter, accumulated_streaks);
+    }
+  }
+
+  /* Run the same moving-window calculation for either kind of line. The caller supplies how to
+   * read a sample and where to write a result. */
+  template<typename Sample, typename Store>
+  static void filter_streak_line_cpu(const StreaksFilter &filter,
+                                     const int first,
+                                     const int last,
+                                     const int step,
+                                     const Sample &sample,
+                                     const Store &store)
+  {
+    const int start = step > 0 ? first : last;
+    const int length = last - first + 1;
+    const int outgoing_offset = step * filter.window_steps;
+    float3 window_sum(0.0f);
+
+    if (filter.linear_weights.x != 0.0f) {
+      float3 linear_tail(0.0f);
+      for (int i = 0, major = start; i < length; i++, major += step) {
+        const float3 incoming = sample(major);
+        float3 outgoing(0.0f);
+        if (i >= filter.window_steps) {
+          outgoing = sample(major - outgoing_offset);
+        }
+
+        /* Reduce the weight of the previous samples using their sum, then slide the window
+         * so that its sum is ready for the next pixel. */
+        linear_tail += incoming - filter.linear_weights.x * window_sum +
+                       filter.linear_weights.y * outgoing;
+        window_sum += incoming - outgoing;
+        store(major, linear_tail);
+      }
+      return;
+    }
+
+    float3 slow_tail(0.0f);
+    float3 medium_tail(0.0f);
+    float3 fast_tail(0.0f);
+    for (int i = 0, major = start; i < length; i++, major += step) {
+      const float3 incoming = sample(major);
+      float3 outgoing(0.0f);
+      if (i >= filter.window_steps) {
+        outgoing = sample(major - outgoing_offset);
+      }
+
+      /* Fade each tail by one step, add the new sample, and remove the one that left. */
+      slow_tail = filter.step_decay.x * slow_tail + incoming - filter.window_decay.x * outgoing;
+      medium_tail = filter.step_decay.y * medium_tail + incoming - filter.window_decay.y * outgoing;
+      fast_tail = filter.step_decay.z * fast_tail + incoming - filter.window_decay.z * outgoing;
+      window_sum += incoming - outgoing;
+
+      /* Subtract each tail's value at the radius from the samples still in the window.
+       * This makes the weight reach zero at the radius. */
+      const float3 value = filter.weights.x * (slow_tail - filter.end_decay.x * window_sum) +
+                           filter.weights.y * (medium_tail - filter.end_decay.y * window_sum) +
+                           filter.weights.z * (fast_tail - filter.end_decay.z * window_sum);
+      store(major, value);
+    }
+  }
+
+  void apply_cardinal_streak_filter_cpu(const Result &highlights,
+                                        const StreaksFilter &filter,
+                                        const int2 &step,
+                                        Result &accumulated_streaks)
+  {
     const int2 size = highlights.domain().data_size;
+    int line_length;
+    int line_count;
+    int scan_sign;
+    int line_stride;
+    int pixel_stride;
+    /* Pixels are stored row by row. Moving down one pixel skips a whole row in memory. */
+    if (step.x != 0) {
+      line_length = size.x;
+      line_count = size.y;
+      scan_sign = step.x;
+      line_stride = size.x;
+      pixel_stride = 1;
+    }
+    else {
+      line_length = size.y;
+      line_count = size.x;
+      scan_sign = step.y;
+      line_stride = 1;
+      pixel_stride = size.x;
+    }
+    const Span<Color> input = highlights.cpu_data().typed<Color>();
+    const MutableSpan<Color> output = accumulated_streaks.cpu_data_for_write().typed<Color>();
 
-    GPU_shader_uniform_1i(shader, "radius", radius);
-    const float fade = math::clamp(
-        this->get_input("Fade").get_single_value_default<float>(), 0.0f, 1.0f);
-
-    const double exposure = context().get_scene().view_settings.exposure;
-
-    const StreaksFadeTable &table = context().cache_manager().streaks_fade_tables.get(
-        float(exposure));
-    const double A = table.get_A(fade);
-
-    GPU_shader_uniform_1f(shader, "curve_extent", float(A));
-    Result input_streak_result = context().create_result(ResultType::Color);
-    input_streak_result.allocate_texture(size);
-    GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-    GPU_texture_copy(input_streak_result, highlights);
-
-    Result output_streak_result = context().create_result(ResultType::Color);
-    output_streak_result.allocate_texture(size);
-
-    /* For the given number of iterations, apply the streak filter in the given direction. The
-     * result of the previous iteration is used as the input of the current iteration. */
-
-    GPU_texture_filter_mode(input_streak_result, true);
-    GPU_texture_extend_mode(input_streak_result, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
-    input_streak_result.bind_as_texture(shader, "input_streak_tx");
-
-    output_streak_result.bind_as_image(shader, "output_streak_img");
-
-    compute_dispatch_threads_at_least(shader, int2(size.y, 1), int2(128, 1));
-
-    input_streak_result.unbind_as_texture();
-    output_streak_result.unbind_as_image();
-
-    input_streak_result.release();
-    GPU_shader_unbind();
-
-    return output_streak_result;
+    threading::parallel_for(IndexRange(line_count), 32, [&](const IndexRange lines) {
+      for (const int64_t line : lines) {
+        const int64_t offset = line * line_stride;
+        this->filter_streak_line_cpu(
+            filter,
+            0,
+            line_length - 1,
+            scan_sign,
+            [&](const int major) {
+              return float4(input[offset + int64_t(major) * pixel_stride]).xyz();
+            },
+            [&](const int major, const float3 &value) {
+              Color &pixel = output[offset + int64_t(major) * pixel_stride];
+              pixel = Color(float4(float4(pixel).xyz() + value, 1.0f));
+            });
+      }
+    });
   }
 
-  Result resample_streak_cpu(const Result &input,
-                             const int2 &output_size,
-                             const float3x3 &sampling_rotation)
+  void apply_sheared_streak_filter_cpu(const Result &highlights,
+                                       const StreaksShear &shear,
+                                       const StreaksFilter &filter,
+                                       Result &accumulated_streaks)
   {
-    const int2 input_size = input.domain().data_size;
-    const float3x3 center_output = math::from_location<float3x3>(float2(0.5f) -
-                                                                 float2(output_size) * 0.5f);
-    const float3x3 restore_input = math::from_location<float3x3>(float2(input_size) * 0.5f);
-    const float3x3 normalize_input = math::from_scale<float3x3, 2>(1.0f / float2(input_size));
-    const float3x3 transformation = normalize_input * restore_input * sampling_rotation *
-                                    center_output;
+    const int2 size = highlights.domain().data_size;
+    const int major_stride = shear.swap_axes ? size.x : 1;
+    const int minor_stride = shear.swap_axes ? 1 : size.x;
+    const Span<Color> input = highlights.cpu_data().typed<Color>();
+    const MutableSpan<Color> output = accumulated_streaks.cpu_data_for_write().typed<Color>();
+    Result sheared = context().create_result(ResultType::Color);
+    sheared.allocate_texture(shear.texture_size);
+    const MutableSpan<Color> filtered = sheared.cpu_data_for_write().typed<Color>();
 
-    Result output = context().create_result(ResultType::Color);
-    output.allocate_texture(output_size);
-
-    parallel_for(output_size, [&](const int2 texel) {
-      const float2 coordinates = math::transform_point(transformation, float2(texel));
-      const Color value = input.sample_bilinear_zero<Color>(coordinates);
-      output.store_pixel(texel, value);
+    /* Like the GPU path, filter the slanted lines into rows before mapping them back. */
+    threading::parallel_for(IndexRange(shear.texture_size.y), 16, [&](const IndexRange lines) {
+      for (const int64_t line_index : lines) {
+        const float line = float(shear.line_origin + line_index);
+        /* Find where the slanted line enters and leaves the image. Include the extra pixels
+         * that interpolation can read near the edges, using the same bounds as the shader. */
+        const float2 intersections =
+            (float2(-1.01f, float(shear.minor_axis_size) + 0.01f) - line) / shear.slope;
+        const float lower = math::max(0.0f, math::min(intersections.x, intersections.y));
+        const float upper = math::min(float(shear.texture_size.x - 1),
+                                      math::max(intersections.x, intersections.y));
+        if (lower > upper) {
+          continue;
+        }
+        const int64_t offset = line_index * shear.texture_size.x;
+        this->filter_streak_line_cpu(
+            filter,
+            int(std::floor(lower)),
+            int(std::ceil(upper)),
+            shear.scan_sign,
+            [&](const int major) {
+              const float minor = line + shear.slope * float(major);
+              const int lower_minor = int(std::floor(minor));
+              const int upper_minor = lower_minor + 1;
+              const int64_t major_offset = int64_t(major) * major_stride;
+              /* The slanted line usually lands between pixels. Blend the two colors and
+               * use black for either sample that falls outside the input. */
+              float3 lower_color(0.0f);
+              if (lower_minor >= 0 && lower_minor < shear.minor_axis_size) {
+                const int64_t index = major_offset + int64_t(lower_minor) * minor_stride;
+                lower_color = float4(input[index]).xyz();
+              }
+              float3 upper_color(0.0f);
+              if (upper_minor >= 0 && upper_minor < shear.minor_axis_size) {
+                const int64_t index = major_offset + int64_t(upper_minor) * minor_stride;
+                upper_color = float4(input[index]).xyz();
+              }
+              return math::interpolate(lower_color, upper_color, minor - float(lower_minor));
+            },
+            [&](const int major, const float3 &value) {
+              filtered[offset + major] = Color(float4(value, 1.0f));
+            });
+      }
     });
 
-    return output;
-  }
-
-  Result apply_horizontal_streak_filter_cpu(const Result &highlights, const int radius)
-  {
-    const int2 size = highlights.domain().data_size;
-    Result output = context().create_result(ResultType::Color);
-    output.allocate_texture(size);
-
-    const float fade = math::clamp(
-        this->get_input("Fade").get_single_value_default<float>(), 0.0f, 1.0f);
-    const float exposure = context().get_scene().view_settings.exposure;
-    const StreaksFadeTable &table = context().cache_manager().streaks_fade_tables.get(exposure);
-    const float A = float(table.get_A(fade));
-
-    const float b[3] = {0.00025134892697809935f, 0.013325514282309485f, 0.9864231367907125f};
-    const float beta[3] = {3.419218096908084f, 17.34725732897592f, 89.40032974257707f};
-    float q[3] = {}, qN[3] = {}, w[3] = {};
-
-    if (A != 0.0f) {
-      float K = 0.0f;
-      for (int j = 0; j < 3; j++) {
-        q[j] = std::exp(-beta[j] * A / float(radius));
-        qN[j] = std::pow(q[j], float(radius));
-        K += b[j] * (1.0f - qN[j]);
-      }
-      for (int j = 0; j < 3; j++) {
-        w[j] = b[j] / K;
-      }
-    }
-
-    threading::parallel_for(IndexRange(size.y), 1, [&](const IndexRange rows) {
-      for (const int64_t y : rows) {
-        float3 E[3] = {float3(0.0f), float3(0.0f), float3(0.0f)};
-        float3 S = float3(0.0f);
-        float3 linear_value = float3(0.0f);
-
-        for (int x = 0; x < size.x; x++) {
-          const int2 texel(x, int(y));
-          const float3 incoming = float4(highlights.load_pixel<Color>(texel)).xyz();
-          const float3 outgoing =
-              float4(highlights.load_pixel_zero<Color>(int2(x - radius, int(y)))).xyz();
-          float3 value = float3(0.0f);
-
-          if (A == 0.0f) {
-            linear_value += incoming - S / float(radius);
-            S += incoming - outgoing;
-            value = linear_value;
-          }
-          else {
-            for (int j = 0; j < 3; j++) {
-              E[j] = q[j] * E[j] + incoming - qN[j] * outgoing;
-            }
-            S += incoming - outgoing;
-            for (int j = 0; j < 3; j++) {
-              value += w[j] * (E[j] - qN[j] * S);
-            }
-          }
-
-          output.store_pixel(texel, Color(float4(value, 1.0f)));
-        }
-      }
+    /* Map each output pixel back to a fractional row in the sheared buffer. Its column
+     * is still the original major-axis coordinate. */
+    parallel_for(size, [&](const int2 texel) {
+      const int2 axis_texel = shear.swap_axes ? int2(texel.y, texel.x) : texel;
+      const float line = float(axis_texel.y) - shear.slope * float(axis_texel.x) -
+                         float(shear.line_origin);
+      const int lower = int(std::floor(line));
+      const int64_t lower_offset = int64_t(lower) * shear.texture_size.x + axis_texel.x;
+      const float3 lower_color = float4(filtered[lower_offset]).xyz();
+      const float3 upper_color = float4(filtered[lower_offset + shear.texture_size.x]).xyz();
+      const float3 value = math::interpolate(lower_color, upper_color, line - float(lower));
+      Color &pixel = output[int64_t(texel.y) * size.x + texel.x];
+      pixel = Color(float4(float4(pixel).xyz() + filter.brightness_scale * value, 1.0f));
     });
 
-    return output;
+    sheared.release();
   }
 
-  Result apply_streak_filter_cpu(const Result &highlights, const float2 &streak_direction)
-  {
-    const int2 original_size = highlights.domain().data_size;
-    const float diagoal = math::length(float2(original_size));
-    const int radius = math::max(1, int(std::ceil(this->get_size() * diagoal)));
-    const float angle = std::atan2(streak_direction.y, streak_direction.x);
-
-    if (math::abs(angle) < 1.0e-6f) {
-      return this->apply_horizontal_streak_filter_cpu(highlights, radius);
-    }
-
-    float3x3 to_horizontal = math::from_rotation<float3x3>(math::AngleRadian(-angle));
-
-    for (int column = 0; column < 2; column++) {
-      for (int row = 0; row < 2; row++) {
-        if (math::abs(to_horizontal[column][row]) < 1.0e-6f) {
-          to_horizontal[column][row] = 0.0f;
-        }
-      }
-    }
-
-    const float3x3 from_horizontal = math::transpose(to_horizontal);
-
-    const float cosine = math::abs(to_horizontal[0][0]);
-    const float sine = math::abs(to_horizontal[0][1]);
-
-    const int2 rotated_size(int(std::ceil(cosine * original_size.x + sine * original_size.y)),
-                            int(std::ceil(sine * original_size.x + cosine * original_size.y)));
-
-    Result rotated = this->resample_streak_cpu(highlights, rotated_size, from_horizontal);
-
-    Result filtered = this->apply_horizontal_streak_filter_cpu(rotated, radius);
-
-    rotated.release();
-
-    Result output = this->resample_streak_cpu(filtered, original_size, to_horizontal);
-
-    filtered.release();
-
-    return output;
-  }
   Result apply_streak_filter_cpu_legacy(const Result &highlights, const float2 &streak_direction)
   {
     /* Initialize the first input buffer with the highlights. */
