@@ -60,7 +60,7 @@ void export_light(FbxExportContext &ctx, const FbxExportNode &record, const Obje
   }
 
   /* Properties below were exported by Python exporter as well, so do the same. */
-  ufbxw_set_real(ctx.fbx, flight.id, "DecayStart", 25.0 * ctx.params.global_scale);
+  ufbxw_set_real(ctx.fbx, flight.id, "DecayStart", 25.0 * ctx.length_scale);
   ufbxw_set_vec3(ctx.fbx, flight.id, "ShadowColor", {0, 0, 0});
   ufbxw_add_bool(ctx.fbx, flight.id, "CastLight", UFBXW_PROP_TYPE_BOOL, true);
 

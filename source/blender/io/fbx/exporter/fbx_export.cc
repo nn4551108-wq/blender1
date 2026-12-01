@@ -224,7 +224,7 @@ void exporter_main(bContext *C, const FBXExportParams &params)
                                    fbx_coordinate_axis(ctx.axis_rotation.z_axis()),
                                    fbx_coordinate_axis(-ctx.axis_rotation.y_axis())});
   /* FBX expresses units in centimeters. */
-  ufbxw_scene_set_unit_scale_factor(ctx.fbx, 100.0 * scene->unit.scale_length);
+  ufbxw_scene_set_unit_scale_factor(ctx.fbx, 100.0 * ctx.meters_per_unit);
 
   FbxHierarchyIterator iterator(ctx);
   iterator.collect();

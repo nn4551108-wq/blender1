@@ -71,6 +71,16 @@ enum class eFBXTextureMode {
   Embed = 3,
 };
 
+enum class eFBXSceneUnits {
+  Meters = 0,
+  Kilometers = 1,
+  Centimeters = 2,
+  Millimeters = 3,
+  Inches = 4,
+  Feet = 5,
+  Yards = 6,
+};
+
 enum class eFBXObjectTypes {
   None = 0,
   Mesh = 1 << 0,
@@ -100,6 +110,7 @@ struct FBXExportParams {
   eIOAxis forward_axis = IO_AXIS_NEGATIVE_Z;
   eIOAxis up_axis = IO_AXIS_Y;
   float global_scale = 1.0f;
+  eFBXSceneUnits scene_units = eFBXSceneUnits::Centimeters;
   bool bake_axis_conversion = false;
 
   bool export_animation = true;

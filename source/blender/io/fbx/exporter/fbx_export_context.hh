@@ -77,16 +77,22 @@ struct FbxExportContext : NonCopyable, NonMovable {
   const FBXExportParams &params;
   ufbxw_scene *fbx;
 
-  /* Rotation from Blender space to the exported axes, and with the global scale applied. */
+  /* Meters per unit of the exported file. */
+  double meters_per_unit = 1.0;
+  /* Blender lengths to exported lengths: the global scale and the unit conversion. */
+  float length_scale = 1.0f;
+  /* Rotation from Blender space to the exported axes. */
   float3x3 axis_rotation = float3x3::identity();
+  /* Blender world space to exported world space: the length scale and axis rotation. */
   float4x4 axis_conversion = float4x4::identity();
-  /* Right-multiplied to node world matrices in exported space. With Bake Axis Conversion this
-   * keeps the conversion out of node local spaces, so that it ends up baked into the node data. */
+  /* Right-multiplied to node world matrices in exported space. This keeps the part of the
+   * conversion that is baked (the unit conversion, or all of it with Bake Axis Conversion) out of
+   * node local spaces, so that it ends up in the node data instead. */
   float4x4 node_frame = float4x4::identity();
   float4x4 node_frame_inv = float4x4::identity();
   /* Same for camera and light nodes, which keep the FBX conventions of their attributes. */
   float4x4 attribute_frame = float4x4::identity();
-  /* Axis conversion baked into exported geometry with Bake Axis Conversion. */
+  /* The baked part of the conversion, applied to exported geometry. */
   FbxGeometryTransform geometry_transform;
   Vector<FbxExportNode> nodes;
   Map<ObjectIdentifier, int64_t> node_indices;
@@ -111,5 +117,7 @@ struct FbxExportContext : NonCopyable, NonMovable {
   ~FbxExportContext();
   Object *get_evaluated_object(int64_t node_index) const;
 };
+
+double fbx_meters_per_unit(eFBXSceneUnits units);
 
 }  // namespace blender::io::fbx

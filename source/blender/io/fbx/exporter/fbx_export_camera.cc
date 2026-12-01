@@ -32,7 +32,7 @@ ufbxw_camera export_camera(FbxExportContext &ctx,
   ufbxw_set_name(ctx.fbx, id, BKE_id_name(camera.id));
 
   const float4x4 matrix = export_world_matrix(ctx, record);
-  const double scale = ctx.params.global_scale;
+  const double scale = ctx.length_scale;
   const float3 position = matrix.location();
   const float3 up = math::normalize(matrix.y_axis());
   const float3 interest = position + math::normalize(matrix.x_axis());

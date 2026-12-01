@@ -441,14 +441,13 @@ static void export_mesh_data(FbxExportContext &ctx,
       shape_channels = &ctx.shape_keys[index].channels;
     }
 
-    const FbxExportMesh result = export_mesh(
-        ctx.fbx,
-        mesh,
-        ctx.params,
-        object,
-        evaluated_keys,
-        shape_channels,
-        ctx.params.bake_axis_conversion ? &ctx.geometry_transform : nullptr);
+    const FbxExportMesh result = export_mesh(ctx.fbx,
+                                             mesh,
+                                             ctx.params,
+                                             object,
+                                             evaluated_keys,
+                                             shape_channels,
+                                             &ctx.geometry_transform);
     const Mesh *property_mesh = original_mesh ? DEG_get_evaluated(ctx.depsgraph, original_mesh) :
                                                 mesh;
     export_custom_properties(ctx, result.mesh.id, property_mesh->id);

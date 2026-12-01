@@ -210,6 +210,9 @@ class FBXExportTest(unittest.TestCase):
         kwargs.setdefault('add_leaf_bones', False)
         # Most tests check baked scene animation; Actions mode is tested explicitly.
         kwargs.setdefault('animation_mode', 'SCENE')
+        # The importer turns other units into a scale on root objects, so most tests use meters to
+        # compare local values directly; units are tested explicitly.
+        kwargs.setdefault('convert_scene_units', 'METERS')
         self.assertEqual(
             bpy.ops.wm.fbx_export(filepath=str(filepath), ascii_format=ascii, **kwargs),
             {'FINISHED'},
@@ -936,6 +939,52 @@ class FBXExportTest(unittest.TestCase):
                         self.assert_close(actual_direction, direction, msg=msg)
                         if name == "Camera":
                             self.assert_close(actual_up, up_dir, msg=msg)
+
+    def test_scene_units(self):
+        def model_vector(text, name, prop):
+            block = re.search(r'Model: \d+, "Model::' + name + r'".*?\n\t}', text, re.S).group(0)
+            match = re.search(r'"' + prop + r'", "' + prop + r'", "", "A\+?",([^\n]+)', block)
+            return Vector([float(v) for v in match.group(1).split(',')]) if match else None
+
+        for units, meters_per_unit, bake, scale_length in (('CENTIMETERS', 0.01, False, 1.0),
+                                                           ('CENTIMETERS', 0.01, True, 1.0),
+                                                           ('INCHES', 0.0254, False, 1.0),
+                                                           ('METERS', 1.0, False, 0.25)):
+            with self.subTest(units=units, bake_axis_conversion=bake, scale_length=scale_length):
+                bpy.ops.wm.read_factory_settings(use_empty=True)
+                bpy.context.scene.unit_settings.scale_length = scale_length
+                self.build_transform_scene()
+                expected = self.transform_scene_state()
+                clip_end = bpy.data.cameras["Camera"].clip_end
+                bpy.context.scene.frame_set(2)
+                text = self.export(ascii=True, convert_scene_units=units, bake_axis_conversion=bake)
+
+                # Lengths are converted into the file unit, and the conversion is baked into the
+                # data: root nodes do not get a scale for it.
+                factor = scale_length / meters_per_unit
+                unit_scale = float(re.search(r'"UnitScaleFactor", "double", "Number", "",([^\n]+)', text).group(1))
+                self.assertAlmostEqual(unit_scale, 100 * meters_per_unit, places=6)
+                for name in ("Parent", "Rig", "Camera"):
+                    scaling = model_vector(text, name, "Lcl Scaling")
+                    if scaling is not None:
+                        self.assert_close(scaling, (1, 1, 1), msg=name)
+                self.assertAlmostEqual(model_vector(text, "Rig", "Lcl Translation").length,
+                                       Vector((-2, 0, 1)).length * factor, places=3)
+                self.assertAlmostEqual(model_vector(text, "Tip", "Lcl Translation").length, factor, places=3)
+                far_plane = float(re.search(r'"FarPlane", "double", "Number", "",([^\n]+)', text).group(1))
+                self.assertAlmostEqual(far_plane / (clip_end * factor), 1.0, places=5)
+
+                self.import_exported(anim_offset=0)
+                self.assertAlmostEqual(bpy.data.cameras["Camera"].clip_end, clip_end * scale_length, places=3)
+                actual = self.transform_scene_state()
+                for frame, state in expected.items():
+                    for name, positions in state["positions"].items():
+                        self.assert_close(actual[frame]["positions"][name],
+                                          [p * scale_length for p in positions], msg=f"{name} at frame {frame}")
+                    for name, (location, direction, _up) in state["axes"].items():
+                        actual_location, actual_direction, _actual_up = actual[frame]["axes"][name]
+                        self.assert_close(actual_location, location * scale_length, msg=f"{name} at frame {frame}")
+                        self.assert_close(actual_direction, direction, msg=f"{name} at frame {frame}")
 
     def test_axis_conversion_header_and_roots(self):
         def model_rotation(text, name):

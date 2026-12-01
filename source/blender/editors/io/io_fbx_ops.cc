@@ -92,6 +92,17 @@ static const EnumPropertyItem fbx_smoothing_mode[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+static const EnumPropertyItem fbx_scene_units[] = {
+    {int(eFBXSceneUnits::Meters), "METERS", 0, "Meters", ""},
+    {int(eFBXSceneUnits::Kilometers), "KILOMETERS", 0, "Kilometers", ""},
+    {int(eFBXSceneUnits::Centimeters), "CENTIMETERS", 0, "Centimeters", ""},
+    {int(eFBXSceneUnits::Millimeters), "MILLIMETERS", 0, "Millimeters", ""},
+    {int(eFBXSceneUnits::Inches), "INCHES", 0, "Inches", ""},
+    {int(eFBXSceneUnits::Feet), "FEET", 0, "Feet", ""},
+    {int(eFBXSceneUnits::Yards), "YARDS", 0, "Yards", ""},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 static const EnumPropertyItem fbx_object_types[] = {
     {int(eFBXObjectTypes::Mesh), "MESH", 0, "Mesh", ""},
     {int(eFBXObjectTypes::Armature), "ARMATURE", 0, "Armature", ""},
@@ -347,6 +358,7 @@ static wmOperatorStatus wm_fbx_export_exec(bContext *C, wmOperator *op)
   params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
   params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  params.scene_units = eFBXSceneUnits(RNA_enum_get(op->ptr, "convert_scene_units"));
   params.bake_axis_conversion = RNA_boolean_get(op->ptr, "bake_axis_conversion");
   params.export_animation = RNA_boolean_get(op->ptr, "export_animation");
   params.animation_mode = eFBXAnimationMode(RNA_enum_get(op->ptr, "animation_mode"));
@@ -403,6 +415,7 @@ static void wm_fbx_export_draw(bContext *C, wmOperator *op)
   }
   if (ui::Layout *panel = layout->panel(C, "FBX_export_transform", false, IFACE_("Transform"))) {
     ui::Layout *col = &panel->column(false);
+    col->prop(ptr, "convert_scene_units", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
     col->prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up Axis"), ICON_NONE);
@@ -530,6 +543,13 @@ void WM_OT_fbx_export(wmOperatorType *ot)
       "Value by which to enlarge or shrink the objects with respect to the world's origin",
       0.0001f,
       10000.0f);
+  RNA_def_enum(ot->srna,
+               "convert_scene_units",
+               fbx_scene_units,
+               int(eFBXSceneUnits::Centimeters),
+               "Units",
+               "Length unit of the exported file. Lengths are converted into it, taking the "
+               "scene Unit Scale into account");
   RNA_def_boolean(ot->srna,
                   "bake_axis_conversion",
                   false,

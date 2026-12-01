@@ -78,14 +78,17 @@ struct AnimTracks {
   Vector<ShapeTrack> shapes;
 };
 
-/* Call \a fn for each sample index that needs a key. Skips samples that are linear between
+/* Call fn for each sample index that needs a key. Skips samples that are linear between
  * their neighbors. First and last samples are always keyed.
  *
- * \a value returns the value of component \a c (out of \a components) at sample \a i. */
+ * `value` returns the value of component `c` at sample `i`.
+ * `unit` is the magnitude below which the tolerance stops being relative, e.g. the length scale
+ * for translations, so that key reduction does not depend on the exported units. */
 static void for_each_key(const Span<ufbxw_ktime> times,
                          const int components,
                          const FunctionRef<double(int64_t i, int c)> value,
-                         const FunctionRef<void(int64_t)> fn)
+                         const FunctionRef<void(int64_t)> fn,
+                         const double unit = 1.0)
 {
   constexpr int max_components = 3;
   BLI_assert(components <= max_components);
@@ -131,7 +134,7 @@ static void for_each_key(const Span<ufbxw_ktime> times,
     for (int c = 0; c < components; c++) {
       const double v = value(i, c);
       const double v_anchor = value(anchor, c);
-      const double tolerance = 1e-5 * std::max(1.0, std::abs(v));
+      const double tolerance = 1e-5 * std::max(unit, std::abs(v));
       slope_min[c] = std::max(slope_min[c], (v - tolerance - v_anchor) / dt_i);
       slope_max[c] = std::min(slope_max[c], (v + tolerance - v_anchor) / dt_i);
     }
@@ -143,12 +146,13 @@ struct TransformChannel {
   float3 FbxNodeTransform::*member;
   ufbxw_anim_prop (*animate)(ufbxw_scene *, ufbxw_node, ufbxw_anim_layer);
   double value_scale;
+  bool is_length;
 };
 
 static const TransformChannel transform_channels[] = {
-    {&FbxNodeTransform::translation, ufbxw_node_animate_translation, 1.0},
-    {&FbxNodeTransform::rotation, ufbxw_node_animate_rotation, RAD2DEG(1.0)},
-    {&FbxNodeTransform::scale, ufbxw_node_animate_scaling, 1.0},
+    {&FbxNodeTransform::translation, ufbxw_node_animate_translation, 1.0, true},
+    {&FbxNodeTransform::rotation, ufbxw_node_animate_rotation, RAD2DEG(1.0), false},
+    {&FbxNodeTransform::scale, ufbxw_node_animate_scaling, 1.0, false},
 };
 
 static void write_transform_channel(ufbxw_scene *fbx,
@@ -156,14 +160,16 @@ static void write_transform_channel(ufbxw_scene *fbx,
                                     const TransformTrack &track,
                                     Span<ufbxw_ktime> times,
                                     const TransformChannel &channel,
-                                    bool force)
+                                    bool force,
+                                    const double length_scale)
 {
   const float3 &initial = track.initial.*channel.member;
-  if (!force &&
-      std::ranges::none_of(track.samples,
-                           [&](const FbxNodeTransform &sample) {
-                             return !math::is_equal(sample.*channel.member, initial, 1e-6f);
-                           }))
+  const double unit = channel.is_length ? length_scale : 1.0;
+  if (!force && std::ranges::none_of(track.samples,
+                                     [&](const FbxNodeTransform &sample) {
+                                       return !math::is_equal(
+                                           sample.*channel.member, initial, float(1e-6 * unit));
+                                     }))
   {
     return;
   }
@@ -173,14 +179,19 @@ static void write_transform_channel(ufbxw_scene *fbx,
     return (track.samples[i].*channel.member)[c];
   };
   const double scale = channel.value_scale;
-  for_each_key(times, 3, sample_value, [&](const int64_t i) {
-    const float3 &value = track.samples[i].*channel.member;
-    ufbxw_anim_add_keyframe_vec3(fbx,
-                                 property,
-                                 times[i],
-                                 {value.x * scale, value.y * scale, value.z * scale},
-                                 UFBXW_KEYFRAME_LINEAR);
-  });
+  for_each_key(
+      times,
+      3,
+      sample_value,
+      [&](const int64_t i) {
+        const float3 &value = track.samples[i].*channel.member;
+        ufbxw_anim_add_keyframe_vec3(fbx,
+                                     property,
+                                     times[i],
+                                     {value.x * scale, value.y * scale, value.z * scale},
+                                     UFBXW_KEYFRAME_LINEAR);
+      },
+      unit);
   ufbxw_anim_finish_keyframes(fbx, property);
 }
 
@@ -199,13 +210,19 @@ static void write_real_keys(ufbxw_scene *fbx,
                             ufbxw_anim_prop property,
                             Span<ufbxw_ktime> times,
                             Span<float> samples,
-                            const double value_scale)
+                            const double value_scale,
+                            const double unit = 1.0)
 {
   const auto sample_value = [&](const int64_t i, int /*c*/) -> double { return samples[i]; };
-  for_each_key(times, 1, sample_value, [&](const int64_t i) {
-    ufbxw_anim_add_keyframe_real(
-        fbx, property, times[i], samples[i] * value_scale, UFBXW_KEYFRAME_LINEAR);
-  });
+  for_each_key(
+      times,
+      1,
+      sample_value,
+      [&](const int64_t i) {
+        ufbxw_anim_add_keyframe_real(
+            fbx, property, times[i], samples[i] * value_scale, UFBXW_KEYFRAME_LINEAR);
+      },
+      unit);
   ufbxw_anim_finish_keyframes(fbx, property);
 }
 
@@ -216,15 +233,16 @@ static void write_camera_channel(ufbxw_scene *fbx,
                                  Span<ufbxw_ktime> times,
                                  Span<float> samples,
                                  bool force,
-                                 double value_scale = 1.0)
+                                 double value_scale = 1.0,
+                                 const double unit = 1.0)
 {
   const double initial = ufbxw_get_real(fbx, camera.id, name);
-  if (!force && samples_match(samples, initial, 1.0, 1e-6)) {
+  if (!force && samples_match(samples, initial, 1.0, 1e-6 * unit)) {
     return;
   }
   const ufbxw_anim_prop property = ufbxw_animate_prop(fbx, camera.id, name, layer);
   ufbxw_anim_set_default_value(fbx, property, 0, initial * value_scale);
-  write_real_keys(fbx, property, times, samples, value_scale);
+  write_real_keys(fbx, property, times, samples, value_scale, unit);
 }
 
 static void sample_shape_channels(const Key &key,
@@ -587,8 +605,7 @@ static bool bake_animation(FbxExportContext &ctx,
       const Object &object = *ctx.get_evaluated_object(track.object_index);
       const Camera &camera = *id_cast<const Camera *>(object.data);
       track.focal_lengths.append(camera.lens);
-      track.focus_distances.append(BKE_camera_object_dof_distance(&object) *
-                                   ctx.params.global_scale);
+      track.focus_distances.append(BKE_camera_object_dof_distance(&object) * ctx.length_scale);
     }
     for (ShapeTrack &track : tracks.shapes) {
       sample_shape_channels(
@@ -608,7 +625,8 @@ static bool bake_animation(FbxExportContext &ctx,
   }
   for (const TransformTrack &track : tracks.transforms) {
     for (const TransformChannel &channel : transform_channels) {
-      write_transform_channel(ctx.fbx, layer, track, times, channel, track.bound);
+      write_transform_channel(
+          ctx.fbx, layer, track, times, channel, track.bound, ctx.length_scale);
     }
   }
   for (const ShapeTrack &track : tracks.shapes) {
@@ -625,7 +643,8 @@ static bool bake_animation(FbxExportContext &ctx,
                          times,
                          track.focus_distances,
                          track.bound,
-                         1000.0);
+                         1000.0,
+                         ctx.length_scale);
   }
   return true;
 }
