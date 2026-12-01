@@ -29,6 +29,7 @@
 
 #  include "RNA_access.hh"
 
+#  include "BKE_collection.hh"
 #  include "BKE_context.hh"
 #  include "BKE_global.hh"
 #  include "BKE_idprop.hh"
@@ -345,12 +346,14 @@ static void rna_LayerCollection_exclude_update(Main *bmain, Scene * /*scene*/, P
 
   DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   if (!exclude) {
-    /* We need to update animation of objects added back to the scene through enabling this view
-     * layer. */
-    FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob) {
+    /* We need to update animation of objects added back to the scene through enabling this
+     * layer collection. Only tag the objects of the re-included collection (and its children, the
+     * flag was set recursively above): tagging every object of the view layer makes render engines
+     * re-sync all of them. */
+    FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (lc->collection, ob) {
       DEG_id_tag_update(&ob->id, ID_RECALC_ANIMATION);
     }
-    FOREACH_OBJECT_END;
+    FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
   }
 
   DEG_relations_tag_update(bmain);
