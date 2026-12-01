@@ -1,3 +1,4 @@
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by commit 72ecd2304ddc1c4b75e293cf2405235fc92362e7, Fix: VSE: Selection changes invalidate scene strip cache
+Referenced by pull request #167438, Fix: VSE: 5.3.1 Backports
