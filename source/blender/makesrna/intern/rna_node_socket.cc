@@ -610,31 +610,6 @@ float rna_NodeSocketStandard_float_default(PointerRNA *ptr, PropertyRNA * /*prop
     return 0.0f;
   }
   auto *decl = static_cast<const nodes::decl::Float *>(sock->runtime->declaration);
-
-  const bNode &node = sock->owner_node();
-  if (STREQ(node.idname, "ShaderNodeMath")) {
-    if (STREQ(sock->identifier, "Value") || STREQ(sock->identifier, "Value_001")) {
-      switch (node.custom1) {
-        case NODE_MATH_MULTIPLY:
-        case NODE_MATH_DIVIDE:
-        case NODE_MATH_POWER:
-        case NODE_MATH_FLOORED_MODULO:
-        case NODE_MATH_MODULO:
-        case NODE_MATH_ARCTAN2:
-        case NODE_MATH_MULTIPLY_ADD:
-          return 1.0f;
-        case NODE_MATH_ADD:
-        case NODE_MATH_SUBTRACT:
-          return 0.0f;
-      }
-    }
-    else if (STREQ(sock->identifier, "Value_002") &&
-             node.custom1 == NODE_MATH_MULTIPLY_ADD)
-    {
-      return 0.0f;
-    }
-  }
-
   return decl->default_value;
 }
 

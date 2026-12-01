@@ -24,11 +24,56 @@ namespace blender {
 
 namespace nodes::node_shader_math_cc {
 
+static float math_input_default_value(const NodeMathOperation mode, const int input_index)
+{
+  if (input_index == 0) {
+    switch (mode) {
+      case NODE_MATH_ADD:
+      case NODE_MATH_DIVIDE:
+        return 0.0f;
+      case NODE_MATH_MULTIPLY:
+      case NODE_MATH_SUBTRACT:
+        return 1.0f;
+      default:
+        return 0.5f;
+    }
+  }
+
+  if (input_index == 1) {
+    switch (mode) {
+      case NODE_MATH_MULTIPLY:
+      case NODE_MATH_POWER:
+      case NODE_MATH_FLOORED_MODULO:
+      case NODE_MATH_MODULO:
+      case NODE_MATH_ARCTAN2:
+      case NODE_MATH_MULTIPLY_ADD:
+        return 1.0f;
+      case NODE_MATH_ADD:
+      case NODE_MATH_SUBTRACT:
+      case NODE_MATH_DIVIDE:
+        return 0.0f;
+      default:
+        break;
+    }
+  }
+  else if (input_index == 2 && mode == NODE_MATH_MULTIPLY_ADD) {
+    return 0.0f;
+  }
+
+  return 0.5f;
+}
+
 static void sh_node_math_declare(NodeDeclarationBuilder &b)
 {
+  const bNode *node = b.node_or_null();
+  const NodeMathOperation mode = node ? NodeMathOperation(node->custom1) : NODE_MATH_ADD;
+  const auto default_for_input = [&](const int input_index) {
+    return node ? math_input_default_value(mode, input_index) : 0.5f;
+  };
+
   b.is_function_node();
   b.add_input<decl::Float>("Value"_ustr)
-      .default_value(0.5f)
+      .default_value(default_for_input(0))
       .min(-10000.0f)
       .max(10000.0f)
       .label_fn([](const bNode &node) {
@@ -44,7 +89,7 @@ static void sh_node_math_declare(NodeDeclarationBuilder &b)
         }
       });
   b.add_input<decl::Float>("Value"_ustr, "Value_001"_ustr)
-      .default_value(0.5f)
+      .default_value(default_for_input(1))
       .min(-10000.0f)
       .max(10000.0f)
       .label_fn([](const bNode &node) {
@@ -69,7 +114,7 @@ static void sh_node_math_declare(NodeDeclarationBuilder &b)
         }
       });
   b.add_input<decl::Float>("Value"_ustr, "Value_002"_ustr)
-      .default_value(0.5f)
+      .default_value(default_for_input(2))
       .min(-10000.0f)
       .max(10000.0f)
       .label_fn([](const bNode &node) {
@@ -92,36 +137,16 @@ static void sh_node_math_declare(NodeDeclarationBuilder &b)
 
 static void math_input_defaults(bNode &node, const NodeMathOperation mode)
 {
-  bNodeSocket *socket_2 = bke::node_find_socket(node, SOCK_IN, "Value_001"_ustr);
-  BLI_assert(socket_2 != nullptr);
-  float &value_2 = socket_2->default_value_typed<bNodeSocketValueFloat>()->value;
+  const auto set_default = [&](const UString &identifier, const int input_index) {
+    bNodeSocket *socket = bke::node_find_socket(node, SOCK_IN, identifier);
+    BLI_assert(socket != nullptr);
+    socket->default_value_typed<bNodeSocketValueFloat>()->value = math_input_default_value(
+        mode, input_index);
+  };
 
-  bNodeSocket *socket_3 = bke::node_find_socket(node, SOCK_IN, "Value_002"_ustr);
-  BLI_assert(socket_3 != nullptr);
-  float &value_3 = socket_3->default_value_typed<bNodeSocketValueFloat>()->value;
-
-  switch (mode) {
-    case NODE_MATH_MULTIPLY:
-    case NODE_MATH_DIVIDE:
-    case NODE_MATH_POWER:
-    case NODE_MATH_FLOORED_MODULO:
-    case NODE_MATH_MODULO:
-    case NODE_MATH_ARCTAN2:
-      value_2 = 1.0f;
-      break;
-    case NODE_MATH_ADD:
-    case NODE_MATH_SUBTRACT:
-      value_2 = 0.0f;
-      break;
-    case NODE_MATH_MULTIPLY_ADD:
-      value_2 = 1.0f;
-      value_3 = 0.0f;
-      break;
-
-    default:
-      /* Use the default defined in the node declaration otherwise. */
-      break;
-  }
+  set_default("Value"_ustr, 0);
+  set_default("Value_001"_ustr, 1);
+  set_default("Value_002"_ustr, 2);
 }
 
 class SocketSearchOp {
