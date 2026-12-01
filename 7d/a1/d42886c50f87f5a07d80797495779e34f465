@@ -1,2 +1,3 @@
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by pull request #167454, WIP: EEVEE: Modify mesh_light_textured_transparent render test to use blended transparency
+Referenced by pull request #167463, EEVEE: Blocklist `mesh_light_textured_transparent.blend`
