@@ -230,7 +230,7 @@ static bool point_less_than(const float frame, const ed::animfilter::KeyPoint &p
   return frame < p.frame;
 }
 
-static std::optional<rctf> get_fcurve_channel_bounds(ed::animfilter::FCurveChannel &channel,
+static std::optional<rctf> get_channel_fcurve_bounds(ed::animfilter::FCurveChannel &channel,
                                                      SpaceLink *space_link,
                                                      Scene *scene,
                                                      ID *id,
@@ -271,7 +271,7 @@ static std::optional<rctf> get_channel_bounds(ed::animfilter::AnimationChannel &
   if (channel.type() == AnimationChannelType::DATA) {
     DataChannel &data_channel = static_cast<DataChannel &>(channel);
     if (data_channel.data_type() == DataChannelType::FCURVE) {
-      return get_fcurve_channel_bounds(
+      return get_channel_fcurve_bounds(
           static_cast<FCurveChannel &>(data_channel), space_link, scene, id, range);
     }
   }
@@ -304,7 +304,7 @@ static std::optional<rctf> get_channel_bounds(ed::animfilter::AnimationChannel &
       if (child.type() == AnimationChannelType::DATA) {
         DataChannel &data_channel = static_cast<DataChannel &>(child);
         if (data_channel.data_type() == DataChannelType::FCURVE) {
-          std::optional<rctf> fcurve_bounds = get_fcurve_channel_bounds(
+          std::optional<rctf> fcurve_bounds = get_channel_fcurve_bounds(
               static_cast<FCurveChannel &>(data_channel), space_link, scene, id, range);
           if (fcurve_bounds.has_value()) {
             BLI_rctf_union(&bounds, &fcurve_bounds.value());
