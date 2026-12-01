@@ -51,7 +51,6 @@
 #include "sculpt_automask.hh"
 #include "sculpt_intern.hh"
 
-#include <array>
 #include <atomic>
 
 namespace blender {
@@ -60,19 +59,6 @@ namespace ed::sculpt_paint::image {
 
 using namespace blender::bke::pbvh::pixels;
 using namespace blender::bke::image;
-
-constexpr int STROKE_TILE_AREA = ED_IMAGE_UNDO_TILE_SIZE * ED_IMAGE_UNDO_TILE_SIZE;
-
-/**
- * Pre-stroke pixels and stroke color of one undo tile. Used for brushes that don't accumulate
- * (see #BRUSH_ACCUMULATE).
- */
-struct StrokeTile {
-  /** Pre-stroke pixels in scene linear space, zero outside the image. */
-  std::array<float4, STROKE_TILE_AREA> orig_pixels;
-  /** Premultiplied color painted by the stroke so far, see #paint_blend_stroke_pixels. */
-  std::array<float4, STROKE_TILE_AREA> colors = {};
-};
 
 ImageData::~ImageData()
 {
