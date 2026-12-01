@@ -104,7 +104,7 @@ static bool write_channel_identifier_data(BlendWriter &writer,
 
 /**
  * Convert the given `channel_states` to a listbase and write them into a blendfile.
- * \param channel_dna_states has to come from the shallow copy of a `BlendStructWriter`.
+ * \param channel_ui_states has to come from the shallow copy of a `BlendStructWriter`.
  */
 static void write_channel_states(BlendWriter &writer,
                                  Array<SpaceChannelDNAState> &ui_state_array,
