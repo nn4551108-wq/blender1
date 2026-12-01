@@ -175,11 +175,11 @@ static bool get_grease_pencil_layer_bounds(const GreasePencilLayer *gplayer,
   return found_start;
 }
 
-static bool get_channel_bounds(bAnimContext *ac,
-                               bAnimListElem *ale,
-                               const float range[2],
-                               const bool include_handles,
-                               rctf *r_bounds)
+static bool get_channel_data_bounds(bAnimContext *ac,
+                                    bAnimListElem *ale,
+                                    const float range[2],
+                                    const bool include_handles,
+                                    rctf *r_bounds)
 {
   bool found_bounds = false;
   switch (ale->datatype) {
@@ -260,11 +260,11 @@ static std::optional<rctf> get_channel_fcurve_bounds(ed::animfilter::FCurveChann
  * If the given channel is a SummaryChannel, all children of the summary channel are visited
  * looking for FCurves.
  */
-static std::optional<rctf> get_channel_bounds(ed::animfilter::AnimationChannel &channel,
-                                              SpaceLink *space_link,
-                                              Scene *scene,
-                                              ID *id,
-                                              std::optional<float2> range = {})
+static std::optional<rctf> get_channel_data_bounds(ed::animfilter::AnimationChannel &channel,
+                                                   SpaceLink *space_link,
+                                                   Scene *scene,
+                                                   ID *id,
+                                                   std::optional<float2> range = {})
 {
   using namespace ed::animfilter;
 
@@ -1132,7 +1132,7 @@ void ANIM_frame_channel_y_extents(bContext *C, bAnimContext *ac)
 
   for (bAnimListElem &ale : anim_data) {
     rctf channel_bounds;
-    const bool found_bounds = get_channel_bounds(
+    const bool found_bounds = get_channel_data_bounds(
         ac, &ale, frame_range, include_handles, &channel_bounds);
     if (found_bounds) {
       BLI_rctf_union(&bounds, &channel_bounds);
@@ -5193,10 +5193,10 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
           ScrArea *area = CTX_wm_area(C);
           ChannelTag *id_tag = channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
           ID *id = id_tag ? id_tag->source_data().owner_id : nullptr;
-          std::optional<rctf> channel_bounds = get_channel_bounds(
+          std::optional<rctf> channel_data_bounds = get_channel_data_bounds(
               channel, area->spacedata.first(), CTX_data_scene(C), id);
-          if (channel_bounds) {
-            BLI_rctf_union(&bounds, &channel_bounds.value());
+          if (channel_data_bounds) {
+            BLI_rctf_union(&bounds, &channel_data_bounds.value());
             valid_bounds = true;
           }
           if (channel.type() == AnimationChannelType::SUMMARY) {
@@ -5223,7 +5223,7 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
 
     for (bAnimListElem &ale : anim_data) {
       rctf channel_bounds;
-      const bool found_bounds = get_channel_bounds(
+      const bool found_bounds = get_channel_data_bounds(
           &ac, &ale, range, include_handles, &channel_bounds);
       if (found_bounds) {
         BLI_rctf_union(&bounds, &channel_bounds);
@@ -5333,7 +5333,7 @@ static wmOperatorStatus graphkeys_channel_view_pick_invoke(bContext *C,
     ScrArea *area = CTX_wm_area(C);
     ChannelTag *id_tag = channel_under_cursor->tags().first_by_type(ChannelTagType::ANIMATED_ID);
     ID *id = id_tag ? id_tag->source_data().owner_id : nullptr;
-    std::optional<rctf> channel_bounds = get_channel_bounds(
+    std::optional<rctf> channel_bounds = get_channel_data_bounds(
         *channel_under_cursor, area->spacedata.first(), CTX_data_scene(C), id, range);
     if (!channel_bounds) {
       return OPERATOR_CANCELLED;
@@ -5355,7 +5355,7 @@ static wmOperatorStatus graphkeys_channel_view_pick_invoke(bContext *C,
       return OPERATOR_CANCELLED;
     }
 
-    const bool found_bounds = get_channel_bounds(&ac, ale, range, include_handles, &bounds);
+    const bool found_bounds = get_channel_data_bounds(&ac, ale, range, include_handles, &bounds);
 
     ANIM_animdata_freelist(&anim_data);
     if (!found_bounds) {
