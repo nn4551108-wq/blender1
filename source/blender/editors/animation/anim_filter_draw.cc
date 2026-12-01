@@ -147,13 +147,13 @@ static bool point_greater_than(const float frame, const KeyPoint &p)
   return frame < p.frame;
 }
 
-static eKeyframeHandleDrawOpts handle_summary_as_draw_type(KeyframeHandleSummary summary)
+static eKeyframeHandleDrawOpts draw_type_from_handle_summary(KeyframeHandleSummary summary)
 {
   /* enum values match perfectly with eKeyframeHandleDrawOpts. */
   return eKeyframeHandleDrawOpts(summary);
 }
 
-static eKeyframeExtremeDrawOpts extreme_summary_as_draw_type(KeyframeExtremeSummary summary)
+static eKeyframeExtremeDrawOpts draw_type_from_extreme_summary(KeyframeExtremeSummary summary)
 {
   switch (summary) {
     case KeyframeExtremeSummary::MIXED:
@@ -218,9 +218,9 @@ static void draw_channel_keys(AnimationChannel &channel,
         KEYFRAME_SHAPE_BOTH,
         1.0,
         &sh_bindings,
-        key_draw_settings.draw_handle_types ? handle_summary_as_draw_type(point->handle_type) :
+        key_draw_settings.draw_handle_types ? draw_type_from_handle_summary(point->handle_type) :
                                               KEYFRAME_HANDLE_NONE,
-        key_draw_settings.draw_extremes ? extreme_summary_as_draw_type(point->extreme_type) :
+        key_draw_settings.draw_extremes ? draw_type_from_extreme_summary(point->extreme_type) :
                                           KEYFRAME_EXTREME_NONE);
   }
 
