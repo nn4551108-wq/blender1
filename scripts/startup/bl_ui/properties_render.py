@@ -512,10 +512,14 @@ class RENDER_PT_eevee_gi_approximation(RenderButtonsPanel, Panel):
         sub.prop(props, "fast_gi_step_count", text="Steps")
         sub.prop(props, "fast_gi_quality", text="Precision")
 
+        col = layout.column(align=True)
         sub = col.column(align=True)
+        sub.active = is_valid
         sub.prop(props, "fast_gi_distance")
-        sub.prop(props, "fast_gi_thickness_near")
+        col.prop(props, "fast_gi_thickness_near")
 
+        col = layout.column()
+        col.active = is_valid
         col.prop(props, "fast_gi_bias", text="Bias")
 
 
