@@ -1,3 +1,4 @@
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by issue #166139, 5.3: Candidates for corrective releases
+Referenced by pull request #167500, Fix: Core: Out of bounds read comparing or hashing IDProp array of groups
