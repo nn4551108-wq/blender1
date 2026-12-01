@@ -13,6 +13,7 @@
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_workspace_types.h"
 
 #include "BLI_listbase.hh"
 #include "BLI_sys_types.hh"
@@ -76,8 +77,7 @@ static void version_float_socket_precision(Main &bmain)
         if (bNodeTreeInterfaceSocket *socket =
                 bke::node_interface::get_item_as<bNodeTreeInterfaceSocket>(&item))
         {
-          const bke::bNodeSocketType *typeinfo = socket->socket_typeinfo();
-          if (typeinfo && typeinfo->type == SOCK_FLOAT && socket->socket_data) {
+          if (socket->socket_typeinfo().type == SOCK_FLOAT && socket->socket_data) {
             version_float_socket_value_precision(
                 *static_cast<bNodeSocketValueFloat *>(socket->socket_data));
           }
@@ -210,7 +210,20 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
+  /* Enable scene strip range for playback by default. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 11)) {
+    for (WorkSpace &workspace : bmain->workspaces) {
+      workspace.flags |= WORKSPACE_USE_STRIP_SCENE_RANGE_FOR_PLAYBACK;
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
+    for (Brush &brush : bmain->brushes) {
+      bke::brush::curves_ensure(brush);
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
     for (Brush &brush : bmain->brushes) {
       if (!brush.curve_flow) {
         brush.curve_flow = brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE_INVERT ?
