@@ -167,7 +167,7 @@ static BoneInfo compute_bone_info(const Object &object,
   float4x4 transform_pose;
   BKE_pchan_to_mat4({&pchan, bone}, transform_pose.ptr());
 
-  const std::string parent_name = bone->parent ? bone->parent->name : "";
+  const StringRef parent_name = bone->parent ? bone->parent->name : "";
 
   return {
       pose,
