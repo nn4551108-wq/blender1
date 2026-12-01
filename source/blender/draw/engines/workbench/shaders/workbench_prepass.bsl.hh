@@ -9,8 +9,8 @@
 #include "draw_model.bsl.hh"
 #include "draw_pointcloud.bsl.hh"
 #include "draw_view.bsl.hh"
-#include "gpu_shader_common_hash.bsl.hh"
 #include "gpu_shader_math_base.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 #include "workbench_common.bsl.hh"
 #include "workbench_image.bsl.hh"
 #include "workbench_matcap.bsl.hh"
@@ -399,7 +399,7 @@ struct OpaqueOut {
   if (srt.use_gsplat) [[static_branch]] {
     /* For gsplats, we do a fast, dithered discard instead of proper transparency. */
     float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
-    if (alpha <= hash_vec2_to_float(v_out.uv)) {
+    if (alpha <= random::pcg(v_out.uv)) {
       gpu_discard_fragment();
     }
   }
