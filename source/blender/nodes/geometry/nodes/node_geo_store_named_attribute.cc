@@ -44,17 +44,17 @@ static void node_declare(NodeDeclarationBuilder &b)
       .evaluated_geometry_field();
   b.add_input<decl::String>("Name"_ustr).is_attribute_name().optional_label();
 
-  if (node) {
-    const GeometryNodeAttributeType type = node_storage(*node).attribute_type;
-    if (type == GeometryNodeAttributeType::Dynamic) {
-      b.add_input<decl::Dynamic>("Value"_ustr)
-          .supported_types(ATTRIBUTE_SOCKET_TYPES)
-          .evaluated_geometry_field();
-    }
-    else {
-      b.add_input(*bke::attr_type_to_socket_type(bke::AttrType(type)), "Value"_ustr)
-          .evaluated_geometry_field();
-    }
+  const GeometryNodeAttributeType type = node ? node_storage(*node).attribute_type :
+                                                GeometryNodeAttributeType::Dynamic;
+  if (type == GeometryNodeAttributeType::Dynamic) {
+    b.add_input<decl::Dynamic>("Value"_ustr)
+        .supported_types(ATTRIBUTE_SOCKET_TYPES)
+        .store_inferred_type()
+        .evaluated_geometry_field();
+  }
+  else {
+    b.add_input(*bke::attr_type_to_socket_type(bke::AttrType(type)), "Value"_ustr)
+        .evaluated_geometry_field();
   }
 }
 
@@ -220,7 +220,7 @@ static void node_rna(StructRNA *srna)
                     "Type of data stored in attribute",
                     rna_enum_geometry_nodes_attribute_type_items,
                     NOD_storage_enum_accessors(attribute_type),
-                    int(GeometryNodeAttributeType::Float));
+                    int(GeometryNodeAttributeType::Dynamic));
 
   RNA_def_node_enum(srna,
                     "domain",
