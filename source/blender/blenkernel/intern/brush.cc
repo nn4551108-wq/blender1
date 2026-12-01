@@ -472,32 +472,20 @@ static void brush_blend_read_data(BlendDataReader *reader, ID *id)
   if (brush->curve_flow) {
     BKE_curvemapping_blend_read(reader, brush->curve_flow);
   }
-  else {
-    brush->curve_flow = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_wet_mix);
   if (brush->curve_wet_mix) {
     BKE_curvemapping_blend_read(reader, brush->curve_wet_mix);
-  }
-  else {
-    brush->curve_wet_mix = BKE_paint_default_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_wet_persistence);
   if (brush->curve_wet_persistence) {
     BKE_curvemapping_blend_read(reader, brush->curve_wet_persistence);
   }
-  else {
-    brush->curve_wet_persistence = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_density);
   if (brush->curve_density) {
     BKE_curvemapping_blend_read(reader, brush->curve_density);
-  }
-  else {
-    brush->curve_density = BKE_paint_default_curve();
   }
 
   /* grease pencil */
@@ -1575,6 +1563,19 @@ void curves_ensure(Brush &brush)
                         brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_SAT_RAND_PRESS);
   pressure_curve_ensure(brush.curve_rand_value,
                         brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS);
+
+  pressure_curve_ensure(brush.curve_flow,
+                        brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE,
+                        brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE_INVERT);
+  pressure_curve_ensure(brush.curve_wet_mix,
+                        brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE,
+                        brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE_INVERT);
+  pressure_curve_ensure(brush.curve_wet_persistence,
+                        brush.paint_flags & BRUSH_PAINT_WET_PERSISTENCE_PRESSURE,
+                        brush.paint_flags & BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT);
+  pressure_curve_ensure(brush.curve_density,
+                        brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE,
+                        brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
 }
 
 void common_pressure_curves_init(Brush &brush)

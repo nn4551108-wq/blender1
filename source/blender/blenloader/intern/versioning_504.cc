@@ -19,7 +19,6 @@
 #include "BLI_sys_types.hh"
 
 #include "BKE_brush.hh"
-#include "BKE_colortools.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
@@ -220,32 +219,6 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
     for (Brush &brush : bmain->brushes) {
       bke::brush::curves_ensure(brush);
-    }
-  }
-
-  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
-    for (Brush &brush : bmain->brushes) {
-      if (!brush.curve_flow) {
-        brush.curve_flow = brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE_INVERT ?
-                               BKE_paint_default_curve_inverted() :
-                               BKE_paint_default_curve();
-      }
-      if (!brush.curve_wet_mix) {
-        brush.curve_wet_mix = brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE_INVERT ?
-                                  BKE_paint_default_curve_inverted() :
-                                  BKE_paint_default_curve();
-      }
-      if (!brush.curve_wet_persistence) {
-        brush.curve_wet_persistence = brush.paint_flags &
-                                              BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT ?
-                                          BKE_paint_default_curve_inverted() :
-                                          BKE_paint_default_curve();
-      }
-      if (!brush.curve_density) {
-        brush.curve_density = brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE_INVERT ?
-                                  BKE_paint_default_curve_inverted() :
-                                  BKE_paint_default_curve();
-      }
     }
   }
 
