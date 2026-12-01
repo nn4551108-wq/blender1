@@ -8881,7 +8881,8 @@ static void rna_def_scene_eevee(BlenderRNA *brna)
       prop,
       "Thickness",
       "Geometric thickness of the surfaces when computing fast GI and ambient occlusion. "
-      "Reduces light leaking and missing contact occlusion.");
+      "Reduces light leaking and missing contact occlusion. "
+      "Also affects the Ambient Occlusion node.");
   RNA_def_property_range(prop, 0.0f, 100000.0f);
   RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1.0f, 3);
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
