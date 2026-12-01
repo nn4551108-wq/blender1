@@ -381,7 +381,7 @@ void async_eval_allocate(bMotionPath &motion_path,
                          wmWindowManager &wm,
                          wmWindow &window,
                          Scene &job_owner,
-                         bke::animviz::EvaluationTarget &target)
+                         const bke::animviz::EvaluationTarget &target)
 {
   if (motion_path.runtime->worker_buffer) {
     /* Data already created for async eval. */

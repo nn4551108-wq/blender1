@@ -67,6 +67,7 @@ using UpdateCallback = FunctionRef<void(const EvaluationTarget &target)>;
 using FinishCallback = FunctionRef<void(const EvaluationTarget &target)>;
 
 /**
+ * Register a `target` to be evaluated over a range of frames in a background thread.
  *
  * \param eval_cb Will be called from the worker thread
  * with the evaluated depsgraph for every frame. Don't touch main from this function.
@@ -124,11 +125,14 @@ struct WorkerBuffer {
 
 struct Runtime;
 
+/**
+ * Allocate the data required to update the motion path in a worker thread.
+ */
 void async_eval_allocate(bMotionPath &motionpath,
                          wmWindowManager &wm,
                          wmWindow &window,
                          Scene &job_owner,
-                         bke::animviz::EvaluationTarget &target);
+                         const bke::animviz::EvaluationTarget &target);
 void async_eval_free(bMotionPath &motion_path);
 WorkerBuffer *get_worker_buffer(const bMotionPath &motion_path);
 

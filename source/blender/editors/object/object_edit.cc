@@ -1305,9 +1305,7 @@ void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects
                                                    *CTX_wm_window(C),
                                                    *scene,
                                                    *view_layer,
-                                                   *target.mpath,
-                                                   *target.ob,
-                                                   bone_name);
+                                                   {{&target.ob->id, bone_name}});
   }
 }
 

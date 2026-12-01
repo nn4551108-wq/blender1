@@ -512,7 +512,7 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
 
 namespace motionpath {
 
-static bMotionPath *get_motion_path(Object &ob, StringRefNull bone_name)
+static bMotionPath *get_motion_path(Object &ob, const StringRefNull bone_name)
 {
   bMotionPath *mpath;
 
@@ -527,6 +527,15 @@ static bMotionPath *get_motion_path(Object &ob, StringRefNull bone_name)
     mpath = pchan->mpath;
   }
   return mpath;
+}
+
+static bMotionPath *get_motion_path(const bke::animviz::EvaluationTarget &target)
+{
+  if (target.id->id_type() != ID_OB) {
+    return nullptr;
+  }
+  Object &ob = id_cast<Object &>(*target.id);
+  return get_motion_path(ob, target.component_name);
 }
 
 /* Runs on the worker thread. */
@@ -636,24 +645,29 @@ void register_motionpath_async(Main &bmain,
                                wmWindow &window,
                                Scene &scene,
                                ViewLayer &view_layer,
-                               bMotionPath &motion_path,
-                               Object &object,
-                               std::optional<StringRefNull> bone_name)
+                               const Span<bke::animviz::EvaluationTarget> targets)
 {
-  for (int i = 0; i < motion_path.length; i++) {
-    motion_path.points[i].flag |= MOTIONPATH_VERT_STALE;
+  for (const bke::animviz::EvaluationTarget &target : targets) {
+    bMotionPath *motion_path = get_motion_path(target);
+    if (!motion_path) {
+      /* Should not receive targets without motion path. */
+      BLI_assert_unreachable();
+      continue;
+    }
+    for (int i = 0; i < motion_path->length; i++) {
+      motion_path->points[i].flag |= MOTIONPATH_VERT_STALE;
+    }
+    bke::motionpath::async_eval_allocate(*motion_path, wm, window, scene, target);
+    bke::animviz::background_eval_register(bmain,
+                                           wm,
+                                           window,
+                                           scene,
+                                           view_layer,
+                                           target,
+                                           eval_callback,
+                                           update_callback,
+                                           finish_callback);
   }
-  bke::animviz::EvaluationTarget target = {&object.id, bone_name.has_value() ? *bone_name : ""};
-  bke::motionpath::async_eval_allocate(motion_path, wm, window, scene, target);
-  bke::animviz::background_eval_register(bmain,
-                                         wm,
-                                         window,
-                                         scene,
-                                         view_layer,
-                                         target,
-                                         eval_callback,
-                                         update_callback,
-                                         finish_callback);
 }
 
 }  // namespace motionpath

@@ -1043,10 +1043,7 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
   /* Update event for pose and deformation children. */
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
-  /* Recalculate paths if any of the bones have paths... */
-  if (ob->pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) {
-    ED_pose_recalculate_paths(C, scene, ob);
-  }
+  ED_pose_update_motion_paths(C);
 
   WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
 
@@ -1368,11 +1365,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
         /* insert keyframes */
         animrig::apply_keyingset(
             C, &sources, ks, animrig::ModifyKeyMode::INSERT, float(scene->r.cfra));
-
-        /* now recalculate paths */
-        if (ob_iter->pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) {
-          ED_pose_recalculate_paths(C, scene, ob_iter);
-        }
       }
 
       /* NOTE: notifier might evolve. */
@@ -1380,6 +1372,11 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
     }
   }
   FOREACH_OBJECT_IN_MODE_END;
+
+  if (changed_multi) {
+    /* Recalculate paths if anything changed. */
+    ED_pose_update_motion_paths(C);
+  }
 
   return changed_multi ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }

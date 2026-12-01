@@ -27,6 +27,7 @@
 #include "BKE_scene.hh"
 
 #include "DEG_depsgraph.hh"
+#include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -164,10 +165,66 @@ void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob)
                                           *CTX_wm_window(C),
                                           *scene,
                                           *view_layer,
-                                          *target.mpath,
-                                          *ob,
-                                          bone_name);
+                                          {{&target.ob->id, bone_name}});
   }
+}
+
+static bool deg_component_has_motion_path(ID &id,
+                                          const eDepsObjectComponentType type,
+                                          const StringRef component_name)
+{
+  if (!ELEM(type, DEG_OB_COMP_TRANSFORM, DEG_OB_COMP_BONE)) {
+    return false;
+  }
+  if (id.id_type() != ID_OB) {
+    return false;
+  }
+  Object &ob = id_cast<Object &>(id);
+  if (component_name.is_empty()) {
+    return ob.mpath != nullptr;
+  }
+  if (!ob.pose) {
+    return false;
+  }
+  bPoseChannel *pose_bone = BKE_pose_channel_find_name(ob.pose, component_name.data());
+  if (!pose_bone) {
+    return false;
+  }
+
+  return pose_bone->mpath != nullptr;
+}
+
+void ED_pose_update_motion_paths(bContext *C)
+{
+  const Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_scene(C);
+  ViewLayer *view_layer = CTX_data_view_layer(C);
+  View3D *v3d = CTX_wm_view3d(C);
+  Depsgraph *dg = CTX_data_ensure_evaluated_depsgraph(C);
+  Set<bke::animviz::EvaluationTarget> targets;
+  FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
+  {
+    bArmature *arm = id_cast<bArmature *>(ob_iter->data);
+    for (bPoseChannel &pchan : ob_iter->pose->chanbase) {
+      if (!animrig::bone_is_selected(arm, {&pchan, pchan.bone_get(*ob_iter)})) {
+        continue;
+      }
+      /* Iterate the dependency graph to find all motion paths dependent on the selection. */
+      DEG_foreach_dependent_component(
+          dg,
+          &ob_iter->id,
+          DEG_OB_COMP_BONE,
+          pchan.name,
+          [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
+            if (!deg_component_has_motion_path(*id, type, component_name)) {
+              return true;
+            }
+            targets.add({id, component_name});
+            return true;
+          });
+    }
+  }
+  FOREACH_OBJECT_IN_MODE_END;
 }
 
 /* show popup to determine settings */

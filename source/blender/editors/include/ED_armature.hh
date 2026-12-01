@@ -281,6 +281,12 @@ bool ED_object_posemode_enter(bContext *C, Object *ob);
  */
 void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob);
 
+/**
+ * For all selected pose bones, update all motion paths that depend on them. That may include
+ * motion paths of objects.
+ */
+void ED_pose_update_motion_paths(bContext *C);
+
 /* `pose_select.cc` */
 
 /**
