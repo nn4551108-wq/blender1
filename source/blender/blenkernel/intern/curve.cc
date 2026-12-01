@@ -1146,7 +1146,7 @@ static void calcknots(float *knots, const int pnts, const short degree, const sh
                                   (is_bezier ? min_ii(2, repeat_inner) : 1);
   /* Number of knots replicating widths of the starting knots.
    * Covers both Cyclic and EndPoint cases. */
-  const int tail = is_cyclic ? 2 * degree : (is_end_point ? degree + 1 : 0);
+  const int tail = is_cyclic ? 2 * degree + 1 : (is_end_point ? degree + 1 : 0);
 
   const int knot_count = pnts + degree + 1 + (is_cyclic ? degree : 0);
 
@@ -4829,7 +4829,7 @@ bool BKE_nurb_degree_clamp_u(Nurb *nu)
 {
   bool changed = false;
   if (nu->pntsu < nu->degree_u + 1) {
-    nu->degree_u = max_ii(1, nu->pntsu);
+    nu->degree_u = max_ii(1, nu->pntsu - 1);
     changed = true;
   }
   return changed;
@@ -4839,7 +4839,7 @@ bool BKE_nurb_degree_clamp_v(Nurb *nu)
 {
   bool changed = false;
   if (nu->pntsv < nu->degree_v + 1) {
-    nu->degree_v = max_ii(1, nu->pntsv);
+    nu->degree_v = max_ii(1, nu->pntsv - 1);
     changed = true;
   }
   return changed;
