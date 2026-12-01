@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 /**
- * Function in this file copy functionality from Blender's context functions.
+ * Functions in this file copy functionality from Blender's context functions.
  *
  * The regular context functions, like #CTX_data_selected_objects(), cannot be used by the anim
  * filter system. This is due to a limitation in Blender's context code (#ctx_data_get() in
