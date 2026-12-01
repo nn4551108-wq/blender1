@@ -216,15 +216,6 @@ ptrdiff_t BLI_str_utf8_invalid_byte(const char *str, size_t str_len)
         if (c == 0xed && *p >= 0xa0) {
           goto utf8_error;
         }
-        /* From section 5.3 */
-        if (c == 0xef) {
-          if (*p == 0xbf && *(p + 1) == 0xbe) {
-            goto utf8_error;
-          }
-          if (*p == 0xbf && *(p + 1) == 0xbf) {
-            goto utf8_error;
-          }
-        }
         break;
 
       case 3:

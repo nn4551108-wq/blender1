@@ -105,7 +105,7 @@ static const char *utf8_invalid_tests[][3] = {
     {"2.2.2  2 bytes (U-000007FF):        \"\xdf\xbf\"                                      |",
      "2.2.2  2 bytes (U-000007FF):        \"\xdf\xbf\"                                      |", "\x00"},
     {"2.2.3  3 bytes (U-0000FFFF):        \"\xef\xbf\xbf\"                                     |",
-     "2.2.3  3 bytes (U-0000FFFF):        \"\"                                     |", "\x03"},  /* matches one of 5.3 sequences... */
+     "2.2.3  3 bytes (U-0000FFFF):        \"\xef\xbf\xbf\"                                     |", "\x00"},
     {"2.2.4  4 bytes (U-001FFFFF):        \"\xf7\xbf\xbf\xbf\"                                    |",
      "2.2.4  4 bytes (U-001FFFFF):        \"\"                                    |", "\x04"},  /* Above U+10FFFF. */
     {"2.2.5  5 bytes (U-03FFFFFF):        \"\xfb\xbf\xbf\xbf\xbf\"                                   |",
@@ -312,10 +312,10 @@ static const char *utf8_invalid_tests[][3] = {
  *
  *        Particularly problematic non-characters in 16-bit applications: */
     {"5.3.1  U+FFFE = ef bf be = \"\xef\xbf\xbe\"                                              |",
-     "5.3.1  U+FFFE = ef bf be = \"\"                                              |", "\x03"},
+     "5.3.1  U+FFFE = ef bf be = \"\xef\xbf\xbe\"                                              |", "\x00"},
     {"5.3.2  U+FFFF = ef bf bf = \"\xef\xbf\xbf\"                                              |",
-     "5.3.2  U+FFFF = ef bf bf = \"\"                                              |", "\x03"},
-    /* For now, we ignore those, they do not seem to be crucial anyway... */
+     "5.3.2  U+FFFF = ef bf bf = \"\xef\xbf\xbf\"                                              |", "\x00"},
+    /* Non-characters are valid UTF8 (as they are for Python), the following aren't tested. */
 /*    5.3.3  U+FDD0 .. U+FDEF
  *    5.3.4  U+nFFFE U+nFFFF (for n = 1..10) */
     {nullptr, nullptr, nullptr},
