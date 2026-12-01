@@ -635,8 +635,11 @@ class _defs_view3d_add:
 
             props = tool.operator_properties("mesh.primitive_cone_add")
 
-            if context.mode == 'SCULPT' and not props.is_property_set("end_fill_type"):
-                props.end_fill_type = 'TRIFAN'
+            if not props.is_property_set("end_fill_type"):
+                if context.mode == 'SCULPT':
+                    props.end_fill_type = 'TRIFAN'
+                else:
+                    props.end_fill_type = 'NGON'
 
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
@@ -670,8 +673,11 @@ class _defs_view3d_add:
 
             props = tool.operator_properties("mesh.primitive_cylinder_add")
 
-            if context.mode == 'SCULPT' and not props.is_property_set("end_fill_type"):
-                props.end_fill_type = 'TRIFAN'
+            if not props.is_property_set("end_fill_type"):
+                if context.mode == 'SCULPT':
+                    props.end_fill_type = 'TRIFAN'
+                else:
+                    props.end_fill_type = 'NGON'
 
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
