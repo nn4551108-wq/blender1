@@ -6,6 +6,7 @@
 
 #include <concepts>
 
+#include "BLI_build_config.hh"
 #include "BLI_fixed_string.hh"
 #include "BLI_memory_utils.hh"
 #include "BLI_structure_of_array_pointer.hh"
@@ -35,10 +36,10 @@ template<typename T, bool UseSoa = false>
 using OutputParamTag = ParamTag<ParamCategory::Output, T, UseSoa>;
 
 /**
- * This provides a more convenient way to build a TypeSequence<ParamTags...> using simple strings.
- * For example, instead of passing TypeSequence<InputParamTag<float>, OutputParamTag<int>>, one can
- * just pass <"io"> as template parameter. The type (float/int) is derived from the passed in
- * arguments.
+ * This provides a more convenient way to build a `TypeSequence<ParamTags...>` using simple
+ * strings. For example, instead of passing
+ * `TypeSequence<InputParamTag<float>, OutputParamTag<int>>`, one can just pass `<"io">` as
+ * template parameter. The type (float/int) is derived from the passed in arguments.
  *
  * Full string rules:
  * - "i": Add input parameter.
@@ -312,11 +313,13 @@ template<typename ParamTag, typename T> inline auto to_eval_pointer_args(T &&v)
  * obvious loop instead of being embedded into a much larger parent function.
  */
 template<int UnrollAmount, typename ElementFn, typename... ParamTags, typename... Args>
-[[gnu::flatten, gnu::noinline]] inline void evaluate_element_wise_flattened(
-    const ElementFn &element_fn,
-    TypeSequence<ParamTags...> param_tags,
-    const int64_t size,
-    Args *__restrict... args)
+#if COMPILER_GCC
+[[gnu::flatten, gnu::noinline]]
+#endif
+inline void evaluate_element_wise_flattened(const ElementFn &element_fn,
+                                            TypeSequence<ParamTags...> param_tags,
+                                            const int64_t size,
+                                            Args *__restrict... args)
 {
   evaluate_element_wise_impl<UnrollAmount>(
       element_fn, param_tags, std::index_sequence_for<ParamTags...>(), size, args...);

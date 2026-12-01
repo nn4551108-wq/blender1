@@ -342,6 +342,9 @@ class ShaderGraph : public NodeOwner {
   size_t num_node_ids;
   bool finalized;
   bool simplified;
+  /* If shader nodes has volume node created from a surface BSDF, and the surface output is already
+   * connected to the volume input. */
+  bool interior_medium_connected;
   string displacement_hash;
 
   ShaderGraph();
@@ -360,6 +363,7 @@ class ShaderGraph : public NodeOwner {
   void compute_displacement_hash();
   void simplify(Scene *scene);
   void finalize(Scene *scene, bool do_bump = false, bool bump_in_object_space = false);
+  bool has_volume_connected();
 
   int get_num_closures();
 

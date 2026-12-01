@@ -866,6 +866,17 @@ static bool strip_foreach_member_id_cb(Strip *strip, void *user_data)
   return true;
 }
 
+static void scene_foreach_embedded_id(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn)
+{
+  Scene *scene = id_cast<Scene *>(id);
+  /* Only used in files. When there is a compositing node group, the node tree was written for
+   * forward compatibility only and is ignored, see #scene_blend_read_data. */
+  if (scene->compositing_node_group == nullptr) {
+    fn(reinterpret_cast<ID **>(&scene->nodetree), ID_NT, "node_tree");
+  }
+  fn(reinterpret_cast<ID **>(&scene->master_collection), ID_GR, "collection");
+}
+
 static void scene_foreach_id(ID *id, LibraryForeachIDData *data)
 {
   Scene *scene = reinterpret_cast<Scene *>(id);
@@ -1365,6 +1376,13 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
 {
   Scene *sce = id_cast<Scene *>(id);
 
+  if (sce->compositing_node_group) {
+    /* The blend file was created by a version that wrote the compositing node group as its own
+     * ID data-block. Since `scene->nodetree` was written for forward compatibility only, it was
+     * not read and can be ignored. */
+    sce->nodetree = nullptr;
+  }
+
   sce->depsgraph_hash = nullptr;
   sce->fps_info = nullptr;
 
@@ -1668,6 +1686,7 @@ IDTypeInfo IDType_ID_SCE = {
     .foreach_working_space_color = scene_foreach_working_space_color,
     .foreach_asset_weak_reference = scene_foreach_asset_weak_reference,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = scene_foreach_embedded_id,
 
     .blend_write = scene_blend_write,
     .blend_read_data = scene_blend_read_data,
@@ -2744,15 +2763,20 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 {
   Scene *scene = DEG_get_evaluated_scene(depsgraph);
   const int recalc = scene->id.recalc;
+  const bool volume_update_needed = (recalc & ID_RECALC_AUDIO_VOLUME) != 0 ||
+                                    scene->runtime->audio.volume_update_needed;
   BKE_sound_ensure_scene(scene);
+  BKE_sound_discard_outdated_audio_animation(bmain, depsgraph);
   if (recalc & ID_RECALC_FRAME_CHANGE) {
     BKE_sound_seek_scene(bmain, scene);
   }
   if (recalc & ID_RECALC_AUDIO_FPS) {
     BKE_sound_update_fps(bmain, scene);
   }
-  if (recalc & ID_RECALC_AUDIO_VOLUME) {
-    BKE_sound_set_scene_volume(scene, scene->audio.volume);
+  if (volume_update_needed) {
+    BKE_sound_set_scene_volume_at_frame(
+        scene, BKE_sound_scene_audio_frame(depsgraph, scene), scene->audio.volume);
+    scene->runtime->audio.volume_update_needed = false;
   }
   if (recalc & ID_RECALC_AUDIO_MUTE) {
     const bool is_mute = (DEG_get_mode(depsgraph) == DAG_EVAL_VIEWPORT) &&
@@ -2768,9 +2792,7 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 void BKE_scene_update_tag_audio_volume(Depsgraph * /*depsgraph*/, Scene *scene)
 {
   BLI_assert(DEG_is_evaluated(scene));
-  /* The volume is actually updated in BKE_scene_update_sound(), from either
-   * scene_graph_update_tagged() or from BKE_scene_graph_update_for_newframe(). */
-  scene->id.recalc |= ID_RECALC_AUDIO_VOLUME;
+  scene->runtime->audio.volume_update_needed = true;
 }
 
 /* TODO(sergey): This actually should become view_layer_graph or so.
@@ -2797,7 +2819,7 @@ static void scene_graph_update_tagged(Depsgraph *depsgraph, Main *bmain, bool on
   /* Cannot limit this to the currently evaluated scene/view layer, as the depsgraph may have
    * dependencies on others, see e.g. #158225, which pulls in another scene. */
   /* TODO: If this becomes a performance issue, we'll likely have to find a way in the depsgraph
-   * itself to gather all 'known' scenes, and ensure that their viewlayers / collections
+   * itself to gather all 'known' scenes, and ensure that their view layers / collections
    * hierarchies are in sync. */
   BKE_main_view_layers_synced_ensure(bmain);
 
@@ -2879,7 +2901,7 @@ void BKE_scene_graph_update_for_newframe_ex(Depsgraph *depsgraph, const bool cle
   /* Cannot limit this to the currently evaluated scene/view layer, as the depsgraph may have
    * dependencies on others, see e.g. #158225, which pulls in another scene. */
   /* TODO: If this becomes a performance issue, we'll likely have to find a way in the depsgraph
-   * itself to gather all 'known' scenes, and ensure that their viewlayers / collections
+   * itself to gather all 'known' scenes, and ensure that their view layers / collections
    * hierarchies are in sync. */
   BKE_main_view_layers_synced_ensure(bmain);
 
