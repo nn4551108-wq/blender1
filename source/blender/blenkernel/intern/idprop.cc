@@ -1596,6 +1596,15 @@ static void idp_foreach_property_recurse(IDProperty *id_property_root,
       }
       break;
     }
+    case IDP_ARRAY: {
+      if (id_property_root->subtype == IDP_GROUP && id_property_root->data.pointer) {
+        IDProperty **array = static_cast<IDProperty **>(id_property_root->data.pointer);
+        for (int i = 0; i < id_property_root->len; i++) {
+          idp_foreach_property_recurse(array[i], type_filter, recursion_depth + 1, callback);
+        }
+      }
+      break;
+    }
     default:
       break; /* Nothing to do here with other types of IDProperties... */
   }
