@@ -1,2 +1,3 @@
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by pull request #167264, Fix: Core: Blendfile linked placeholders loose liboverride info.
+Referenced by commit 942e5bd96293521b4c44e2d17bbbede686a14d51, Fix: Core: Blendfile linked placeholders loose liboverride info.
