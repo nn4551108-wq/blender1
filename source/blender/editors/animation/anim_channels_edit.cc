@@ -3681,7 +3681,11 @@ static void ANIM_OT_channels_select_filter(wmOperatorType *ot)
 /** \name Select All Operator
  * \{ */
 
-static bDopeSheet *get_dopesheet_from_space(bContext &C)
+/**
+ * Get the space's #bDopeSheet struct. Contrary to the name, this struct is also used by the
+ * graph editor.
+ */
+static bDopeSheet *get_dopesheet_data_from_space(bContext &C)
 {
   ScrArea *area = CTX_wm_area(&C);
   switch (area->spacetype) {
@@ -3986,7 +3990,7 @@ static wmOperatorStatus animchannels_box_select_exec(bContext *C, wmOperator *op
     const float v2d_y_end = ui::view2d_region_to_view_y(&region->v2d, rect.ymax);
 
     const bool do_selection_syncing = do_sync_channel_selection_to_secondary(arena->filters);
-    bDopeSheet *dope_sheet = get_dopesheet_from_space(*C);
+    bDopeSheet *dope_sheet = get_dopesheet_data_from_space(*C);
     if (!dope_sheet) {
       BLI_assert_unreachable();
       return OPERATOR_CANCELLED;
@@ -5171,7 +5175,7 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
     if (!arena->root()) {
       return OPERATOR_CANCELLED;
     }
-    bDopeSheet *dope_sheet = get_dopesheet_from_space(*C);
+    bDopeSheet *dope_sheet = get_dopesheet_data_from_space(*C);
     if (!dope_sheet) {
       BLI_assert_unreachable();
       return OPERATOR_CANCELLED;
@@ -5314,7 +5318,7 @@ static wmOperatorStatus graphkeys_channel_view_pick_invoke(bContext *C,
       return OPERATOR_CANCELLED;
     }
     ARegion *region = CTX_wm_region(C);
-    bDopeSheet *dope_sheet = get_dopesheet_from_space(*C);
+    bDopeSheet *dope_sheet = get_dopesheet_data_from_space(*C);
     if (!dope_sheet) {
       BLI_assert_unreachable();
       return OPERATOR_CANCELLED;
@@ -6148,7 +6152,7 @@ void setting_button_pushed(bContext *C, void *setting_key, void * /*arg2*/)
   /* In the graph editor we don't get the correct region from `bContext`. */
   ARegion *channels_region = BKE_area_find_region_type(area, RGN_TYPE_CHANNELS);
   BLI_assert(channels_region);
-  bDopeSheet *dope_sheet = get_dopesheet_from_space(*C);
+  bDopeSheet *dope_sheet = get_dopesheet_data_from_space(*C);
   if (!dope_sheet) {
     BLI_assert_unreachable();
     return;
