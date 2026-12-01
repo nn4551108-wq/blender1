@@ -2,4 +2,4 @@ Referenced by commit 820f0c24c41, Mesh: Add versioning to convert old face maps 
 Referenced by commit e9de2f9fb74, Fix: Sculpt: Remove face map option from face set initialization
 Referenced by issue #113769, Mesh: Add versioning to convert old face maps to boolean attributes
 Referenced by issue #109068, Fix: Sculpt: Remove face map option from face set initialization
-Referenced by pull request #167211, Fix #162472 : Don't create CustomData layer during CD_FACEMAP conversion
+Referenced by pull request #167211, Fix #162472: Don't create CustomData layer during CD_FACEMAP conversion
