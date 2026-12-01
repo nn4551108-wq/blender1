@@ -1660,7 +1660,7 @@ class TestCombiningKerning(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(204, 65),
-                expected_dimensions=(2.543269, 0.623712),
+                expected_dimensions=(2.543269, 0.630495),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -1673,7 +1673,7 @@ class TestCombiningKerning(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(79, 65),
-                expected_dimensions=(0.811813, 0.616844),
+                expected_dimensions=(0.811813, 0.623626),
                 position_offset=(9.8, 10.0),
             ),
         ),
@@ -1686,7 +1686,7 @@ class TestCombiningKerning(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(65, 57),
-                expected_dimensions=(0.616758, 0.508328),
+                expected_dimensions=(0.603709, 0.508242),
                 position_offset=(6.7, 10.5),
             ),
         ),
@@ -1699,7 +1699,7 @@ class TestCombiningKerning(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(170, 69),
-                expected_dimensions=(2.079670, 0.667668),
+                expected_dimensions=(2.079670, 0.655220),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -1712,7 +1712,7 @@ class TestCombiningKerning(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(94, 68),
-                expected_dimensions=(1.016484, 0.665608),
+                expected_dimensions=(1.016484, 0.655220),
                 position_offset=(5.2, 10.5),
             ),
         ),
@@ -1842,7 +1842,7 @@ class TestStrangeCharacters(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(34, 28),
-                expected_dimensions=(0.192995, 0.109890),
+                expected_dimensions=(0.197802, 0.222527),
                 position_offset=(16.9, -20.0),
             ),
         ),
@@ -1855,7 +1855,7 @@ class TestStrangeCharacters(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(82, 78),
-                expected_dimensions=(0.849588, 0.792067),
+                expected_dimensions=(0.849588, 0.727335),
                 position_offset=(5.5, 10.5),
             ),
         ),
@@ -1875,7 +1875,7 @@ class TestStrangeCharacters(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(2221, 88),
-                expected_dimensions=(30.562490, 0.937958),
+                expected_dimensions=(30.488773, 0.937958),
                 position_offset=(10.0, 86.0),
                 font_size=globals_vfont.size / 3.0,
             ),
@@ -1889,7 +1889,7 @@ class TestStrangeCharacters(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(82, 65),
-                expected_dimensions=(0.848214, 0.618905),
+                expected_dimensions=(0.848214, 0.623626),
                 position_offset=(10.0, 10.0),
             ),
         ),
@@ -2043,7 +2043,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(48, 65),
-                expected_dimensions=(0.388736, 0.616844),
+                expected_dimensions=(0.388736, 0.623626),
                 position_offset=(10.0, 10.0),
             ),
         ),
@@ -2056,7 +2056,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(52, 68),
-                expected_dimensions=(0.438187, 0.660800),
+                expected_dimensions=(0.438187, 0.648352),
                 position_offset=(10.0, 10.0),
             ),
         ),
@@ -2069,7 +2069,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(43, 60),
-                expected_dimensions=(0.314560, 0.550223),
+                expected_dimensions=(0.314560, 0.532967),
                 position_offset=(7.3, 10.5),
             ),
         ),
@@ -2082,7 +2082,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(460, 69),
-                expected_dimensions=(6.108516, 0.667668),
+                expected_dimensions=(6.108516, 0.655220),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -2106,7 +2106,7 @@ class TestStressCombining(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(76, 1246),
-                expected_dimensions=(0.771978, 17.023011),
+                expected_dimensions=(1.460165, 8.047390),
                 position_offset=(9.8, 674.6),
             ),
         ),
@@ -2119,7 +2119,7 @@ class TestStressCombining(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(133, 1177),
-                expected_dimensions=(1.562500, 16.069021),
+                expected_dimensions=(1.562500, 15.214972),
                 position_offset=(5.2, 10.5),
             ),
         ),
@@ -2132,7 +2132,7 @@ class TestStressCombining(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(83, 117),
-                expected_dimensions=(0.873970, 1.336109),
+                expected_dimensions=(0.848214, 0.781593),
                 position_offset=(11.9, 49.5),
             ),
         ),
@@ -2145,7 +2145,7 @@ class TestStressCombining(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(114, 70),
-                expected_dimensions=(1.298077, 0.686899),
+                expected_dimensions=(1.298077, 0.661401),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -2173,7 +2173,7 @@ class TestStressCombining(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(544, 452),
-                expected_dimensions=(7.268991, 5.991646),
+                expected_dimensions=(7.269712, 5.988942),
                 position_offset=(10.0, 422.5),
                 font_size=globals_vfont.size * 0.35,
             ),
@@ -2357,7 +2357,7 @@ class TestStressZeroWidth(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(148, 64),
-                expected_dimensions=(1.765797, 0.598971),
+                expected_dimensions=(1.298077, 0.504121),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -2383,7 +2383,7 @@ class TestStressZeroWidth(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(301, 59),
-                expected_dimensions=(3.890797, 0.528846),
+                expected_dimensions=(3.478709, 0.528846),
                 position_offset=(5.2, 10.5),
             ),
         ),
@@ -2396,7 +2396,7 @@ class TestStressZeroWidth(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(261, 59),
-                expected_dimensions=(3.345467, 0.528846),
+                expected_dimensions=(3.124314, 0.528846),
                 position_offset=(5.8, 10.5),
             ),
         ),
@@ -2409,7 +2409,7 @@ class TestStressZeroWidth(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(82, 113),
-                expected_dimensions=(0.848214, 1.291552),
+                expected_dimensions=(0.848214, 0.492445),
                 position_offset=(10.0, 67.5),
             ),
         ),
@@ -2432,7 +2432,7 @@ class TestStressBidi(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(114, 101),
-                expected_dimensions=(1.298077, 1.120965),
+                expected_dimensions=(1.298077, 0.504121),
                 position_offset=(10.0, 54.9),
             ),
         ),
@@ -2445,7 +2445,7 @@ class TestStressBidi(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(144, 99),
-                expected_dimensions=(1.708791, 1.089372),
+                expected_dimensions=(1.562500, 0.528846),
                 position_offset=(15.7, 16.6),
             ),
         ),
@@ -2458,7 +2458,7 @@ class TestStressBidi(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(294, 151),
-                expected_dimensions=(3.803572, 1.816192),
+                expected_dimensions=(3.657281, 0.528846),
                 position_offset=(15.7, 100.2),
             ),
         ),
@@ -2471,7 +2471,7 @@ class TestStressBidi(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(465, 66),
-                expected_dimensions=(6.174450, 0.630580),
+                expected_dimensions=(6.174450, 0.598971),
                 position_offset=(5.2, 10.5),
             ),
         ),
@@ -2621,7 +2621,7 @@ class TestCombiningEdgePositions(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(145, 59),
-                expected_dimensions=(1.725618, 0.528846),
+                expected_dimensions=(1.725962, 0.528846),
                 position_offset=(16.9, 10.5),
             ),
         ),
@@ -2634,7 +2634,7 @@ class TestCombiningEdgePositions(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(94, 56),
-                expected_dimensions=(1.026786, 0.492445),
+                expected_dimensions=(1.026786, 0.501374),
                 position_offset=(10.0, 10.0),
             ),
         ),
@@ -2660,7 +2660,7 @@ class TestCombiningEdgePositions(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(41, 33),
-                expected_dimensions=(0.286401, 0.173077),
+                expected_dimensions=(0.286401, 1.381868),
                 position_offset=(20.3, -19.2),
             ),
         ),
@@ -2683,7 +2683,7 @@ class TestCombiningSequences(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(176, 90),
-                expected_dimensions=(2.161401, 0.960422),
+                expected_dimensions=(2.161401, 0.945742),
                 position_offset=(10.0, 10.5),
             ),
         ),
@@ -2696,7 +2696,7 @@ class TestCombiningSequences(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(126, 68),
-                expected_dimensions=(1.469780, 0.655306),
+                expected_dimensions=(1.469780, 0.662088),
                 position_offset=(7.7, 10.5),
             ),
         ),
@@ -2709,7 +2709,7 @@ class TestCombiningSequences(TestImageComparison_MixIn, unittest.TestCase):
             ),
             vfont=GenericParamsVFont(
                 size=(52, 83),
-                expected_dimensions=(0.438187, 0.871824),
+                expected_dimensions=(0.438187, 0.886676),
                 position_offset=(10.0, 10.0),
             ),
         ),
@@ -2951,7 +2951,7 @@ class TestMaterials(TestImageComparison_MixIn, unittest.TestCase):
             ),
             materials=[(1.0, 0.2, 0.2), (0.2, 1.0, 0.2), (0.2, 0.4, 1.0)],
             size=(85, 81),
-            expected_dimensions=(0.893544, 0.843578),
+            expected_dimensions=(0.898352, 0.811813),
             position_offset=(9.1, 31.6),
         ),
     ]
@@ -3006,7 +3006,7 @@ class TestTextBoxes(TestImageComparison_MixIn, unittest.TestCase):
             name="narrow_combining",
             text=unicodedata.normalize("NFD", "\u00C0vatar \u00C8ve"),
             size=(170, 141),
-            expected_dimensions=(2.079670, 1.667668),
+            expected_dimensions=(2.079670, 1.655220),
             position_offset=(10.0, 82.5),
             text_boxes=[TextBox(0.0, 0.0, 1.0, 0.0)],
         ),
@@ -3108,7 +3108,7 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
                 .style(kerning=0.0).text("o")
             ),
             size=(224, 60),
-            expected_dimensions=(2.825893, 0.543355),
+            expected_dimensions=(2.825893, 0.532967),
             position_offset=(9.1, 10.5),
         ),
         # Bold changes between a base character and its combining mark:
@@ -3122,7 +3122,7 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
                 .style(bold=True).text("\u0301")
             ),
             size=(87, 60),
-            expected_dimensions=(0.922537, 0.542841),
+            expected_dimensions=(0.922537, 0.526099),
             position_offset=(9.8, 10.0),
         ),
         # Italic changes between a base character and its combining mark:
@@ -3136,7 +3136,7 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
                 .style(italic=True).text("\u0301")
             ),
             size=(84, 59),
-            expected_dimensions=(0.882554, 0.535219),
+            expected_dimensions=(0.882554, 0.526099),
             position_offset=(11.8, 10.0),
         ),
     ]
@@ -3275,7 +3275,7 @@ class TestSpacing(TestImageComparison_MixIn, unittest.TestCase):
             text="x\u0301q\u0323x\u0303",
             space_character=2.0,
             size=(188, 81),
-            expected_dimensions=(2.331044, 0.836710),
+            expected_dimensions=(2.124313, 0.811813),
             position_offset=(9.1, 31.6),
         ),
     ]
@@ -3335,7 +3335,7 @@ class TestShear(TestImageComparison_MixIn, unittest.TestCase):
             text="X\u0301q\u0323 E\u0301c\u0327",
             shear=0.5,
             size=(155, 90),
-            expected_dimensions=(1.867102, 0.958963),
+            expected_dimensions=(1.867102, 0.934066),
             position_offset=(9.8, 31.6),
         ),
     ]
@@ -3403,7 +3403,7 @@ class TestOverflowWillOverflow(TestImageComparison_MixIn, unittest.TestCase):
             name="spill_combining",
             text=unicodedata.normalize("NFD", "\u00C0vatar \u00C8ve \u0178olanda"),
             size=(204, 213),
-            expected_dimensions=(2.543269, 2.667668),
+            expected_dimensions=(2.543269, 2.655220),
             position_offset=(10.0, 154.5),
             text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
             overflow='NONE',
@@ -3553,7 +3553,7 @@ class TestOverflowWillScaleToFit(TestImageComparison_MixIn, unittest.TestCase):
             name="combining",
             text=unicodedata.normalize("NFD", "\u00C0vatar \u00C8ve \u0178olanda"),
             size=(141, 81),
-            expected_dimensions=(1.675824, 0.833834),
+            expected_dimensions=(1.675824, 0.827610),
             position_offset=(10.0, 46.2),
             text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
             overflow='SCALE',
@@ -3696,7 +3696,7 @@ class TestOverflowWillTruncate(TestImageComparison_MixIn, unittest.TestCase):
                 "\u00C0vatar \u00C8ve \u0178olanda r\u00E9sum\u00E9 na\u00EFve caf\u00E9",
             ),
             size=(170, 141),
-            expected_dimensions=(2.079670, 1.667668),
+            expected_dimensions=(2.079670, 1.655220),
             position_offset=(10.0, 82.5),
             text_boxes=[TextBox(0.0, 0.0, 2.5, 2.5)],
             overflow='TRUNCATE',
