@@ -994,7 +994,7 @@ class USERPREF_PT_viewport_display(ViewportPanel, CenterAlignMixIn, Panel):
 
 
 class USERPREF_PT_viewport_quality(ViewportPanel, CenterAlignMixIn, Panel):
-    bl_label = "Viewport Anti-Aliasing"
+    bl_label = "Quality"
 
     def draw_centered(self, context, layout):
         prefs = context.preferences
