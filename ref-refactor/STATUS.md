@@ -79,6 +79,40 @@ Practical notes:
   assumptions that don't hold, like `ShaderNode::input()` of a missing socket.
 - Tool tests: `cd ref-refactor/build && ninja && ctest -j4`.
 
+## All of Blender
+
+The tool runs on all of Blender, from the Blender source root:
+
+```bash
+ref-refactor/build/ref_refactor apply -p ../build_linux --cache <cache> -j 10 \
+    --target source --target intern --target tests/gtests \
+    --scan source --scan intern --scan tests/gtests \
+    --scan ../build_linux/source --scan ../build_linux/intern \
+    --external tests --external build_files \
+    --hints ref-refactor/hints/cycles --extra-commands <dir>/cuda_commands.json \
+    --arrays intern/cycles/kernel
+```
+
+Extraction takes about 25 minutes and 14 GB of memory, and the cache about
+3 GB. Scanning `../build_linux` covers generated code like RNA, which is
+analyzed but not edited. Then `make format` on the changed files, in chunks as
+the list is too long for one command line.
+
+To check the result without a full build, run `solve` with a new cache
+directory on the edited tree: translation units that fail to parse are
+listed with their errors. The full build of the converted tree succeeded
+before callback groups were added; tests were not run yet.
+
+Notes:
+
+- Function pointer parameters are slots per canonical function type,
+  `FT@<type>#<index>`. Callbacks like operator `exec` are decided together with
+  the function pointer type and calls through it.
+- Macro arguments expanded more than once are edited when every expansion in
+  the code makes the same edit. Overloads with the same name and number of
+  parameters decide same-typed parameters and const/non-const returns together.
+- Platform and GPU backend code is not parsed on Linux. Check those builds.
+
 ## Remaining opportunities in Cycles
 
 `overview.py` gives counts by directory and blocking reason. Run on the
@@ -151,5 +185,7 @@ From the directory review agents and manual review:
 - Hints can't name functions in anonymous namespaces fully, only by suffix.
 - The cache keeps one entry per translation unit; alternating trees need
   separate cache directories.
-- Later phases: `std::optional` for pointers that need null checks, function
-  pointer and callback groups, and running on all of Blender.
+- Later phases: `std::optional` for pointers that need null checks.
+- Callback groups: return values of function pointer types, lambdas converted
+  to function pointers, and functions only assigned in inactive code (the
+  function pointer type is now blocked when its name appears there).
