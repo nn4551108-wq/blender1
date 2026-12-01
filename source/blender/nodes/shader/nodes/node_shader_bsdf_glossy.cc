@@ -84,10 +84,52 @@ NODE_SHADER_MATERIALX_BEGIN
   }
 
   NodeItem color = get_input_value("Color", NodeItem::Type::Color3);
-  NodeItem roughness = get_input_value("Roughness", NodeItem::Type::Vector2);
-  NodeItem anisotropy = get_input_value("Anisotropy", NodeItem::Type::Color3);
+  NodeItem roughness = get_input_value("Roughness", NodeItem::Type::Float);
+  NodeItem anisotropy = get_input_value("Anisotropy", NodeItem::Type::Float);
   NodeItem normal = get_input_link("Normal", NodeItem::Type::Vector3);
   NodeItem tangent = get_input_link("Tangent", NodeItem::Type::Vector3);
+
+  /* MaterialX would treat negative anisotropy as pure isotropic. In blender, negative anisotropy
+   * means anisotropic (but orthogonal). */
+  NodeItem anisotropy_abs = anisotropy.if_else(
+      NodeItem::CompareOp::Less, val(0.0f), -anisotropy, anisotropy);
+
+  if (anisotropy_abs) {
+    /* Anisotropy scaled down to approximately match the principled BSDF. */
+    anisotropy = anisotropy * val(0.7f);
+
+    /* Rotation is offset by 90 degrees and inverted to approximately align visually with
+     * principled BSDF direction. */
+    NodeItem rotation = -((get_input_value("Rotation", NodeItem::Type::Float) * val(360.0f)) +
+                          val(90.0f));
+
+    /* Only create a normal node locally if we need to use it to rotate the tangent vector.
+     * we don't actually pass this to the exported material. */
+    if (!normal) {
+      const std::string world = "world";
+      normal = create_node("normal", NodeItem::Type::Vector3, {{"space", val(world)}}).normalize();
+    }
+
+    if (!tangent) {
+      const std::string world = "world";
+      tangent =
+          create_node("tangent", NodeItem::Type::Vector3, {{"space", val(world)}}).normalize();
+    }
+
+    /* Try to match blenders negative anisotropy by going orthogonal. */
+    NodeItem anisotropy_rotation = anisotropy.if_else(
+        NodeItem::CompareOp::Less, val(0.0f), rotation + val(90.0f), rotation);
+
+    NodeItem n_tangent_rotate_normalize =
+        tangent.rotate(anisotropy_rotation, normal).normalize();  // rotation
+    tangent = anisotropy.if_else(
+        NodeItem::CompareOp::Greater, val(0.0f), n_tangent_rotate_normalize, tangent);
+  }
+
+  NodeItem roughness_anisotropy = create_node(
+      "roughness_anisotropy",
+      NodeItem::Type::Vector2,
+      {{"roughness", roughness}, {"anisotropy", anisotropy_abs}});
 
   NodeItem artistic_ior = create_node("artistic_ior",
                                       NodeItem::Type::Multioutput,
@@ -101,7 +143,7 @@ NODE_SHADER_MATERIALX_BEGIN
                       {"tangent", tangent},
                       {"ior", ior_out},
                       {"extinction", extinction_out},
-                      {"roughness", roughness}});
+                      {"roughness", roughness_anisotropy}});
 }
 #endif
 NODE_SHADER_MATERIALX_END
