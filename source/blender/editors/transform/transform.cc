@@ -61,8 +61,7 @@
 
 namespace blender::ed::transform {
 
-const char *ctrl_snap_label_text = "Snap Invert";
-int snap_invert_flag = 0;
+const char *snap_invert_label = "Snap Invert";
 
 /* -------------------------------------------------------------------- */
 /** \name General Utils
@@ -849,7 +848,7 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
 
 static const char *transform_modal_item_name(const wmOperator *op, int value)
 {
-  if(value == TFM_MODAL_SNAP_INV_ON) {
+  if (value == TFM_MODAL_SNAP_INV_ON) {
     return transform_snap_invert_label(static_cast<const TransInfo *>(op->customdata));
   }
   return nullptr;
@@ -857,12 +856,6 @@ static const char *transform_modal_item_name(const wmOperator *op, int value)
 
 wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
 {
-  if (snap_invert_flag == 0) {
-    ctrl_snap_label_text = "Snap Invert";
-  }
-  else {
-    ctrl_snap_label_text = "Incremental Snap";
-  }
   static const EnumPropertyItem modal_items[] = {
       {TFM_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
       {TFM_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -875,7 +868,7 @@ wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
       {TFM_MODAL_CONS_OFF, "CONS_OFF", 0, "Clear Constraints", ""},
       {TFM_MODAL_EDIT_SNAP_SOURCE_ON, "EDIT_SNAP_SOURCE_ON", 0, "Set Snap Base", ""},
       {TFM_MODAL_EDIT_SNAP_SOURCE_OFF, "EDIT_SNAP_SOURCE_OFF", 0, "Set Snap Base (Off)", ""},
-      {TFM_MODAL_SNAP_INV_ON, "SNAP_INV_ON", 0, ctrl_snap_label_text, ""},
+      {TFM_MODAL_SNAP_INV_ON, "SNAP_INV_ON", 0, "Snap Invert", ""},
       {TFM_MODAL_SNAP_INV_OFF, "SNAP_INV_OFF", 0, "Snap Invert (Off)", ""},
       {TFM_MODAL_SNAP_TOGGLE, "SNAP_TOGGLE", 0, "Snap Toggle", ""},
       {TFM_MODAL_ADD_SNAP, "ADD_SNAP", 0, "Add Snap Point", ""},
@@ -1272,16 +1265,16 @@ wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *eve
 
       case TFM_MODAL_SNAP_INV_ON:
         if (!(t->modifiers & MOD_SNAP_INVERT)) {
+          snap_invert_label = "Incremental Snap";
           t->modifiers |= MOD_SNAP_INVERT;
-          snap_invert_flag = 1;
           transform_snap_flag_from_modifiers_set(t);
           t->redraw |= TREDRAW_HARD;
         }
         break;
       case TFM_MODAL_SNAP_INV_OFF:
+        snap_invert_label = "Snap Invert";
         if (t->modifiers & MOD_SNAP_INVERT) {
           t->modifiers &= ~MOD_SNAP_INVERT;
-          snap_invert_flag = 0;
           transform_snap_flag_from_modifiers_set(t);
           t->redraw |= TREDRAW_HARD;
         }
