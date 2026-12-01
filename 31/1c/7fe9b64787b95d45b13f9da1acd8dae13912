@@ -2,3 +2,4 @@ Referenced by issue #158172, Compositor/Movieclip: Playback speed regression
 Referenced by issue #155100, Revert "Linux: replace JEMALLOC with TBB_MALLOC_PROXY"
 Referenced by issue #154798, Crash cancelling .blend registration on Linux
 Referenced by issue #154606, Viewport: Playback performance regression between 5.0 and 5.1
+Referenced by pull request #167474, WIP: Linux: Switch from TBB malloc back to jemalloc
