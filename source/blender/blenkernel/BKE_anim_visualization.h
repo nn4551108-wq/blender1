@@ -67,7 +67,8 @@ using UpdateCallback = FunctionRef<void(const EvaluationTarget &target)>;
 using FinishCallback = FunctionRef<void(const EvaluationTarget &target)>;
 
 /**
- * Register a `target` to be evaluated over a range of frames in a background thread.
+ * Register `targets` to be evaluated over a range of frames in a background thread.
+ * It is faster to pass in all targets once instead of one by one, though the latter also works.
  *
  * \param eval_cb Will be called from the worker thread
  * with the evaluated depsgraph for every frame. Don't touch main from this function.
@@ -81,7 +82,7 @@ void background_eval_register(Main &bmain,
                               wmWindow &window,
                               Scene &scene,
                               ViewLayer &view_layer,
-                              const EvaluationTarget &target,
+                              Span<EvaluationTarget> targets,
                               EvalCallback eval_cb,
                               UpdateCallback update_cb,
                               FinishCallback finish_cb);

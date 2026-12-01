@@ -658,16 +658,16 @@ void register_motionpath_async(Main &bmain,
       motion_path->points[i].flag |= MOTIONPATH_VERT_STALE;
     }
     bke::motionpath::async_eval_allocate(*motion_path, wm, window, scene, target);
-    bke::animviz::background_eval_register(bmain,
-                                           wm,
-                                           window,
-                                           scene,
-                                           view_layer,
-                                           target,
-                                           eval_callback,
-                                           update_callback,
-                                           finish_callback);
   }
+  bke::animviz::background_eval_register(bmain,
+                                         wm,
+                                         window,
+                                         scene,
+                                         view_layer,
+                                         targets,
+                                         eval_callback,
+                                         update_callback,
+                                         finish_callback);
 }
 
 }  // namespace motionpath

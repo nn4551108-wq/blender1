@@ -270,7 +270,7 @@ void background_eval_register(Main &bmain,
                               wmWindow &window,
                               Scene &scene,
                               ViewLayer &view_layer,
-                              const EvaluationTarget &target,
+                              const Span<EvaluationTarget> targets,
                               EvalCallback eval_cb,
                               UpdateCallback update_cb,
                               FinishCallback free_cb)
@@ -280,7 +280,7 @@ void background_eval_register(Main &bmain,
   wmJob *wm_job = WM_jobs_get(
       &wm, &window, &scene, job_name, eWM_JobFlag(0), WM_JOB_TYPE_MOTION_PATH_EVAL);
 
-  /* For the future, explicitly passing in a dirty frame lets us compute the depsgraph from an
+  /* Explicitly passing in a dirty frame lets us compute the depsgraph from an
    * arbitrary frame, not just the scene frame. This could be useful when modifying data in the
    * Graph Editor. */
   const int dirty_frame = BKE_scene_frame_get(&scene);
@@ -288,42 +288,47 @@ void background_eval_register(Main &bmain,
   if (WM_jobs_is_running(wm_job)) {
     BGEvalJobData *eval_data = static_cast<BGEvalJobData *>(WM_jobs_customdata_get(wm_job));
 
-    if (eval_data->active_targets.contains(target)) {
+    for (const EvaluationTarget &target : targets) {
+      if (eval_data->active_targets.contains(target)) {
+        eval_data->worker_data.lock();
+        const int target_index = eval_data->worker_data.find_target_index(target);
+        BLI_assert(target_index != -1);
+        TargetData &data = eval_data->worker_data.target_data[target_index];
+        data.finished_left = false;
+        data.finished_right = false;
+        eval_data->worker_data.dirty_frames.add(dirty_frame);
+        eval_data->worker_data.current_frame.store(current_frame, std::memory_order_release);
+        DEG_set_allow_read_from_main(eval_data->worker_data.dg, true);
+        DEG_evaluate_from_main(eval_data->worker_data.dg);
+        DEG_set_allow_read_from_main(eval_data->worker_data.dg, false);
+        eval_data->worker_data.restart.store(true, std::memory_order_release);
+        eval_data->worker_data.unlock();
+        continue;
+      }
+
       eval_data->worker_data.lock();
-      const int target_index = eval_data->worker_data.find_target_index(target);
-      BLI_assert(target_index != -1);
-      TargetData &data = eval_data->worker_data.target_data[target_index];
-      data.finished_left = false;
-      data.finished_right = false;
+
+      /* Add the target to the target list. */
+      eval_data->active_targets.add(target);
+      DEG_graph_free(eval_data->worker_data.dg);
+      eval_data->worker_data.dg = build_worker_depsgraph(
+          bmain, scene, view_layer, eval_data->active_targets);
+      eval_data->worker_data.target_data.append({target, eval_cb, update_cb, free_cb});
       eval_data->worker_data.dirty_frames.add(dirty_frame);
       eval_data->worker_data.current_frame.store(current_frame, std::memory_order_release);
-      DEG_set_allow_read_from_main(eval_data->worker_data.dg, true);
-      DEG_evaluate_from_main(eval_data->worker_data.dg);
-      DEG_set_allow_read_from_main(eval_data->worker_data.dg, false);
+
       eval_data->worker_data.restart.store(true, std::memory_order_release);
       eval_data->worker_data.unlock();
-      return;
     }
 
-    eval_data->worker_data.lock();
-
-    /* Add the target to the target list. */
-    eval_data->active_targets.add(target);
-    DEG_graph_free(eval_data->worker_data.dg);
-    eval_data->worker_data.dg = build_worker_depsgraph(
-        bmain, scene, view_layer, eval_data->active_targets);
-    eval_data->worker_data.target_data.append({target, eval_cb, update_cb, free_cb});
-    eval_data->worker_data.dirty_frames.add(dirty_frame);
-    eval_data->worker_data.current_frame.store(current_frame, std::memory_order_release);
-
-    eval_data->worker_data.restart.store(true, std::memory_order_release);
-    eval_data->worker_data.unlock();
     return;
   }
 
   BGEvalJobData *eval_data = MEM_new<BGEvalJobData>(__func__);
-  eval_data->active_targets.add(target);
-  eval_data->worker_data.target_data.append({target, eval_cb, update_cb, free_cb});
+  eval_data->active_targets.add_multiple(targets);
+  for (const EvaluationTarget &target : targets) {
+    eval_data->worker_data.target_data.append({target, eval_cb, update_cb, free_cb});
+  }
   eval_data->worker_data.dg = build_worker_depsgraph(
       bmain, scene, view_layer, eval_data->active_targets);
   eval_data->worker_data.dirty_frames.add(dirty_frame);
