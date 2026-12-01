@@ -242,7 +242,7 @@ class ActionGroupChannelAPI : public AbstractChannelAPI {
   animrig::Channelbag &channelbag_;
 
   /**
-   * The pose bone this ActionGroup represents.
+   * The pose bone this ActionGroup represents, if any.
    * This is used for selection syncing.
    */
   PointerRNA pose_bone_ptr_ = {};
