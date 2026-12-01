@@ -130,12 +130,12 @@ static PointerRNA pose_bone_for_fcurve(const FCurve &fcurve, const ChannelTagSta
 /**
  * \param rna_path: the RNA path that points to this channelbag.
  */
-static void channels_for_channelbag(const PointerRNA &channelbag_ptr,
-                                    const int channelbag_index,
-                                    ChannelTagStack &tags,
-                                    ParsedSourcePath &rna_path,
-                                    const TimeMapping time_mapping,
-                                    ChannelArena &arena)
+static void collect_channels_for_channelbag(const PointerRNA &channelbag_ptr,
+                                            const int channelbag_index,
+                                            ChannelTagStack &tags,
+                                            ParsedSourcePath &rna_path,
+                                            const TimeMapping time_mapping,
+                                            ChannelArena &arena)
 {
   assert_tag_count(tags);
 
@@ -231,11 +231,11 @@ static void channels_for_channelbag(const PointerRNA &channelbag_ptr,
   tags.pop();
 }
 
-static void channels_for_action_slot(animrig::Action &action,
-                                     animrig::Slot &slot,
-                                     ChannelTagStack &tags,
-                                     const TimeMapping mapping,
-                                     ChannelArena &arena)
+static void collect_channels_for_action_slot(animrig::Action &action,
+                                             animrig::Slot &slot,
+                                             ChannelTagStack &tags,
+                                             const TimeMapping mapping,
+                                             ChannelArena &arena)
 {
   using namespace animrig;
   assert_tag_count(tags);
@@ -300,7 +300,8 @@ static void channels_for_action_slot(animrig::Action &action,
       /* TODO: Combine the time mapping from the strip with the function argument. */
       assert_baklava_phase_1_invariants(*strip);
 
-      channels_for_channelbag(channelbag_ptr, channelbag_index, tags, rna_path, mapping, arena);
+      collect_channels_for_channelbag(
+          channelbag_ptr, channelbag_index, tags, rna_path, mapping, arena);
 
       /* Pop the channelbag off the RNA path. */
       rna_path.remove_last();
@@ -332,7 +333,7 @@ static void channels_for_action_slot(animrig::Action &action,
   if (!slot) {
     return;
   }
-  channels_for_action_slot(action, *slot, tags, mapping, arena);
+  collect_channels_for_action_slot(action, *slot, tags, mapping, arena);
 }
 
 static void collect_drivers(ListBaseT<FCurve> &drivers,
@@ -786,7 +787,8 @@ static void collect_action_channels(Main &bmain,
 
         PointerRNA channelbag_ptr = RNA_pointer_create_with_parent(
             strip_ptr, RNA_ActionChannelbag, channelbag);
-        channels_for_channelbag(channelbag_ptr, channelbag_index, tags, rna_path, mapping, arena);
+        collect_channels_for_channelbag(
+            channelbag_ptr, channelbag_index, tags, rna_path, mapping, arena);
 
         /* Pop the slot & user tags. */
         if (did_push_slot_user_tag) {
