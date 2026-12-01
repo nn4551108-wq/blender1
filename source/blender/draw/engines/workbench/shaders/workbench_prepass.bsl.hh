@@ -24,6 +24,35 @@
 
 namespace workbench::prepass {
 
+namespace detail {
+
+uint encode_object_id(uint object_id)
+{
+  return object_id & 0xFFFFu;
+}
+
+uint encode_object_gs_id(uint object_id, uint gs_id)
+{
+  return (object_id & 0xFFFFu) | (gs_id << 16u);
+}
+
+uint decode_object_id(uint i)
+{
+  return (i & 0xFFFFu) + 1u;
+}
+
+uint decode_gs_id(uint i)
+{
+  return i >> 16u;
+}
+
+float alpha_threshold(float3 P, uint primitive_id)
+{
+  return random::pcg(random::pcg(P) + uintBitsToFloat(primitive_id));
+}
+
+}  // namespace detail
+
 struct ClippingConstant {
   [[compilation_constant]] const bool use_clipping;
 };
@@ -125,7 +154,7 @@ struct VertOut {
   [[smooth]] float3 color;
   [[smooth]] float2 uv;
   [[smooth]] float alpha;
-  [[flat]] int object_id;
+  [[flat]] uint object_id;
   [[flat]] float roughness;
   [[flat]] float metallic;
 };
@@ -171,7 +200,7 @@ struct MeshIn {
 
   v_out.normal = normalize(obj.normal_object_to_view(view, v_in.nor));
 
-  v_out.object_id = int(id.resource_id<1>() & 0xFFFFu) + 1;
+  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
 
   materials.material_data_get(
       custom_id, v_in.ac.rgb, v_out.color, v_out.alpha, v_out.roughness, v_out.metallic);
@@ -249,10 +278,9 @@ struct Curves {
 
   hair_random_material(hair_rand, v_out.color, v_out.roughness);
 
-  v_out.object_id = int(id.resource_id<1>() & 0xFFFFu) + 1;
-
+  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
   if (srt.emitter_object_id != 0) {
-    v_out.object_id = int(uint(srt.emitter_object_id) & 0xFFFFu) + 1;
+    v_out.object_id = detail::encode_object_id(srt.emitter_object_id);
   }
 }
 
@@ -304,7 +332,7 @@ struct Curves {
   materials.material_data_get(
       custom_id, float3(1.0f), v_out.color, v_out.alpha, v_out.roughness, v_out.metallic);
 
-  v_out.object_id = int(id.resource_id<1>() & 0xFFFFu) + 1;
+  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
 }
 
 [[vertex]] void vert_gsplat(
@@ -336,7 +364,9 @@ struct Curves {
 
   v_out.normal = normalize(view.normal_world_to_view(gs.wN));
   v_out.uv = gs.shape_offset;
-  v_out.object_id = int(id.resource_id<1>() & 0xFFFFu) + 1;
+
+  /* GSplats encode a modulo of the splat id in the last 16 bits. */
+  v_out.object_id = detail::encode_object_gs_id(id.resource_id<1>(), gs.id);
 
   out_position = gs.hP;
 
@@ -378,11 +408,14 @@ struct OpaqueOut {
 };
 
 [[fragment]] void frag_opaque([[resource_table]] Resources &srt,
+                              [[resource_table]] draw::View &views,
                               [[in]] const VertOut &v_out,
+                              [[frag_coord]] const float4 frag_co,
                               [[front_facing]] const bool facing,
                               [[out]] OpaqueOut &frag_out)
 {
-  frag_out.object_id = uint(v_out.object_id);
+  frag_out.object_id = detail::decode_object_id(v_out.object_id);
+
   frag_out.normal = normal_encode(facing, v_out.normal);
 
   frag_out.material = float4(v_out.color, float_pair_encode(v_out.roughness, v_out.metallic));
@@ -397,9 +430,16 @@ struct OpaqueOut {
   }
 
   if (srt.use_gsplat) [[static_branch]] {
-    /* For gsplats, we do a fast, dithered discard instead of proper transparency. */
-    float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
-    if (alpha <= random::pcg(v_out.uv)) {
+    /* For gsplats, we do a dithered discard instead of proper transparency. */
+    const ViewMatrices view = views.get(0);
+    const float3 P_scaled = view.point_view_to_world(view.point_screen_to_view(frag_co.xyz));
+
+    const uint gs_id_mod = detail::decode_gs_id(v_out.object_id);
+
+    const float threshold = detail::alpha_threshold(P_scaled, gs_id_mod);
+    const float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
+
+    if (alpha <= threshold) {
       gpu_discard_fragment();
     }
   }
