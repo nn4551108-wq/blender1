@@ -112,7 +112,7 @@ class GList {
   void resize(int64_t new_size);
 
   /** Replace single value storage with an array that contains the value for every element. */
-  void ensure_array_storage();
+  GSpan ensure_array_storage();
   /** Ensure array storage and return a mutable span of all elements. */
   GMutableSpan ensure_span_for_write();
 
@@ -162,7 +162,7 @@ template<typename T> class List {
   std::variant<Span<T>, const T *> values() const;
   std::variant<MutableSpan<T>, T *> values_for_write();
 
-  void ensure_array_storage();
+  Span<T> ensure_array_storage();
   MutableSpan<T> ensure_span_for_write();
 
   template<typename Fn> void foreach(Fn &&fn) const;
@@ -322,9 +322,9 @@ template<typename T> inline IndexRange List<T>::index_range() const
   return list_.index_range();
 }
 
-template<typename T> inline void List<T>::ensure_array_storage()
+template<typename T> inline Span<T> List<T>::ensure_array_storage()
 {
-  list_.ensure_array_storage();
+  return list_.ensure_array_storage().typed<T>();
 }
 
 template<typename T> inline MutableSpan<T> List<T>::ensure_span_for_write()

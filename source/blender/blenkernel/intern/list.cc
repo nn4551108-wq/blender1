@@ -85,11 +85,12 @@ void GList::resize(const int64_t new_size)
   size_ = new_size;
 }
 
-void GList::ensure_array_storage()
+GSpan GList::ensure_array_storage()
 {
   if (const auto *single_data = std::get_if<SingleData>(&data_)) {
     data_ = ArrayData::ForValue(GPointer(*cpp_type_, single_data->value), size_);
   }
+  return {cpp_type_, std::get<ArrayData>(data_).data, size_};
 }
 
 GVArray GList::varray() const
