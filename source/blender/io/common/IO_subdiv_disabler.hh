@@ -42,7 +42,7 @@ class SubdivModifierDisabler final {
   ~SubdivModifierDisabler();
 
   /**
-   * Disable subdiv modifiers on all mesh objects.
+   * Disable subdiv modifiers on all mesh objects in the depsgraph.
    * \param include_simple: Also disable Simple subdiv modifiers.
    */
   void disable_modifiers(bool include_simple = false);
