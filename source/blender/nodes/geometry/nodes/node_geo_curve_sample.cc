@@ -342,8 +342,9 @@ class SampleCurveFunction : public mf::MultiFunction {
         }
         if (!sampled_values.is_empty()) {
           BUFFER_FOR_CPP_TYPE_VALUE(source_data_->type(), value);
-          source_data_->get(points_by_curve[curve_i].first(), value);
+          source_data_->get_to_uninitialized(points_by_curve[curve_i].first(), value);
           source_data_->type().fill_construct_indices(value, sampled_values.data(), mask);
+          source_data_->type().destruct(value);
         }
         return;
       }
@@ -574,8 +575,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveSample", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveSample",
+                         node_free_standard_storage<NodeGeometryCurveSample>,
+                         node_copy_standard_storage<NodeGeometryCurveSample>);
   ntype.draw_buttons = node_layout;
   ntype.gather_link_search_ops = node_gather_link_searches;
   bke::node_register_type(ntype);
