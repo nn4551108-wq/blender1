@@ -112,7 +112,7 @@ float interleaved_gradient(float2 v, float offset = 0.0f)
 }
 
 /**
- * Permutated congruential generator (PCG) integer sequence [onei2014].
+ * Permuted congruential generator (PCG) integer sequence [onei2014].
  * Good and fast.
  */
 uint pcg(uint u)
@@ -334,6 +334,13 @@ float3 sample_cos_hemisphere(const float3 rand_cylinder)
 {
   const float cos_theta = safe_sqrt(rand_cylinder.x);
   return float3(rand_cylinder.yz * sin_from_cos(cos_theta), cos_theta);
+}
+
+float3 sample_cos_hemisphere(const float3 rand_cylinder, float &pdf)
+{
+  const float3 dir = sample_cos_hemisphere(rand_cylinder);
+  pdf = dir.z * M_1_PI;
+  return dir;
 }
 
 /** \} */

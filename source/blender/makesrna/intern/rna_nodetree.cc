@@ -59,6 +59,7 @@ const EnumPropertyItem rna_enum_node_socket_data_type_items[] = {
     {SOCK_MASK, "MASK", ICON_NODE_SOCKET_MASK, "Mask", ""},
     {SOCK_SOUND, "SOUND", ICON_NODE_SOCKET_SOUND, "Sound", ""},
     {SOCK_INT_VECTOR, "INT_VECTOR", ICON_NODE_SOCKET_INT_VECTOR, "Integer Vector", ""},
+    {SOCK_DYNAMIC, "DYNAMIC", ICON_NODE_SOCKET_DYNAMIC, "Dynamic", ""},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -765,7 +766,7 @@ static void rna_NodeTree_get_from_context(
 }
 
 static bool rna_NodeTree_valid_socket_type(bke::bNodeTreeType *ntreetype,
-                                           bke::bNodeSocketType *socket_type)
+                                           const bke::bNodeSocketType *socket_type)
 {
   ParameterList list;
   FunctionRNA *func;
@@ -2443,7 +2444,8 @@ static bNodeSocket *rna_Node_inputs_new(ID *id,
   }
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  bNodeSocket *sock = bke::node_add_socket(*ntree, *node, SOCK_IN, type, identifier, name);
+  bNodeSocket *sock = bke::node_add_socket(
+      *ntree, *node, SOCK_IN, UString(type), identifier, name);
 
   if (sock == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to create socket");
@@ -2484,7 +2486,8 @@ static bNodeSocket *rna_Node_outputs_new(ID *id,
   }
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  bNodeSocket *sock = bke::node_add_socket(*ntree, *node, SOCK_OUT, type, identifier, name);
+  bNodeSocket *sock = bke::node_add_socket(
+      *ntree, *node, SOCK_OUT, UString(type), identifier, name);
 
   if (sock == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to create socket");

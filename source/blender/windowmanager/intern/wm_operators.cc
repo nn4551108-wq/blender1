@@ -149,13 +149,13 @@ size_t WM_operator_py_idname(char *dst, const char *src)
     BLI_str_tolower_ascii(dst, sep_offset);
 
     dst[sep_offset] = OP_PY_SEP_CHAR;
-    return BLI_strncpy_rlen(dst + (sep_offset + OP_PY_SEP_LEN),
-                            sep + OP_BL_SEP_LEN,
-                            OP_MAX_TYPENAME - sep_offset - OP_PY_SEP_LEN) +
+    return BLI_strncpy_utf8_rlen(dst + (sep_offset + OP_PY_SEP_LEN),
+                                 sep + OP_BL_SEP_LEN,
+                                 OP_MAX_TYPENAME - sep_offset - OP_PY_SEP_LEN) +
            (sep_offset + OP_PY_SEP_LEN);
   }
   /* Should not happen but support just in case. */
-  return BLI_strncpy_rlen(dst, src, OP_MAX_TYPENAME);
+  return BLI_strncpy_utf8_rlen(dst, src, OP_MAX_TYPENAME);
 }
 
 size_t WM_operator_bl_idname(char *dst, const char *src)
@@ -169,13 +169,13 @@ size_t WM_operator_bl_idname(char *dst, const char *src)
     BLI_str_toupper_ascii(dst, sep_offset);
 
     memcpy(dst + sep_offset, OP_BL_SEP_STRING, OP_BL_SEP_LEN);
-    BLI_strncpy(dst + sep_offset + OP_BL_SEP_LEN,
-                sep + OP_PY_SEP_LEN,
-                from_len - sep_offset - OP_PY_SEP_LEN + 1);
+    memcpy(dst + sep_offset + OP_BL_SEP_LEN,
+           sep + OP_PY_SEP_LEN,
+           from_len - sep_offset - OP_PY_SEP_LEN + 1);
     return from_len + OP_BL_SEP_LEN - OP_PY_SEP_LEN;
   }
   /* Should not happen but support just in case. */
-  return BLI_strncpy_rlen(dst, src, OP_MAX_TYPENAME);
+  return BLI_strncpy_utf8_rlen(dst, src, OP_MAX_TYPENAME);
 }
 
 bool WM_operator_bl_idname_is_valid(const char *idname)
@@ -587,8 +587,7 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 
               TEST_PTR_DATA_TYPE("space_data.overlay", RNA_View3DOverlay, ptr, v3d);
               TEST_PTR_DATA_TYPE("space_data.shading", RNA_View3DShading, ptr, shading);
-              /* Same region as #rna_SpaceView3D_region_3d_get. */
-              const ARegion *region = CTX_wm_area(C)->regionbase.last();
+              const ARegion *region = ED_view3d_area_main_region(CTX_wm_area(C), v3d);
               TEST_PTR_DATA_TYPE(
                   "space_data.region_3d", RNA_RegionView3D, ptr, region->regiondata);
               break;
@@ -643,6 +642,59 @@ static const char *wm_context_member_from_ptr(const bContext *C,
               break;
             }
           }
+        }
+
+        break;
+      }
+      case ID_BR: {
+        const enum eContextObjectMode mode = CTX_data_mode_enum(C);
+        const SpaceLink *space_data = CTX_wm_space_data(C);
+
+        if (space_data != nullptr && space_data->spacetype == SPACE_IMAGE) {
+          member_id = "tool_settings.image_paint.brush";
+          is_id = true;
+          break;
+        }
+
+        switch (mode) {
+          case CTX_MODE_PAINT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_sculpt_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_WEIGHT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_VERTEX_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT:
+            member_id = "tool_settings.sculpt.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_WEIGHT:
+            member_id = "tool_settings.weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_VERTEX:
+            member_id = "tool_settings.vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_TEXTURE:
+            member_id = "tool_settings.image_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_CURVES:
+            member_id = "tool_settings.curves_sculpt.brush";
+            is_id = true;
+            break;
+          default:
+            break;
         }
 
         break;
@@ -961,7 +1013,7 @@ bool WM_operator_last_properties_store(wmOperator *op)
           op->type->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
         }
         IDProperty *idp_macro = IDP_CopyProperty(opm.properties);
-        STRNCPY(idp_macro->name, opm.type->idname);
+        STRNCPY_UTF8(idp_macro->name, opm.type->idname);
         IDP_ReplaceInGroup(op->type->last_properties, idp_macro);
       }
     }
@@ -2171,7 +2223,7 @@ static wmOperatorStatus wm_search_menu_invoke(bContext *C, wmOperator *op, const
     data.single_menu_idname = RNA_string_get(op->ptr, "menu_idname");
 
     std::string buffer = RNA_string_get(op->ptr, "initial_query");
-    STRNCPY(g_search_text, buffer.c_str());
+    STRNCPY_UTF8(g_search_text, buffer.c_str());
   }
   else {
     g_search_text[0] = '\0';
@@ -2561,17 +2613,17 @@ static void WM_OT_console_toggle(wmOperatorType *ot)
  *
  * \{ */
 
-wmPaintCursor *WM_paint_cursor_activate(short space_type,
-                                        short region_type,
-                                        wmPaintCursorPoll poll,
-                                        wmPaintCursorDraw draw,
-                                        void *customdata)
+wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+                                            short region_type,
+                                            wmCursorOverlayPoll poll,
+                                            wmCursorOverlayDraw draw,
+                                            void *customdata)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
 
-  wmPaintCursor *pc = MEM_new_zeroed<wmPaintCursor>("paint cursor");
+  wmCursorOverlay *pc = MEM_new_zeroed<wmCursorOverlay>(__func__);
 
-  BLI_addtail(&wm->runtime->paintcursors, pc);
+  BLI_addtail(&wm->runtime->cursor_overlays, pc);
 
   pc->customdata = customdata;
   pc->poll = poll;
@@ -2583,12 +2635,12 @@ wmPaintCursor *WM_paint_cursor_activate(short space_type,
   return pc;
 }
 
-bool WM_paint_cursor_end(wmPaintCursor *handle)
+bool WM_cursor_overlay_end(wmCursorOverlay *handle)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
-  for (wmPaintCursor &pc : wm->runtime->paintcursors) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays) {
     if (&pc == handle) {
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
       return true;
     }
@@ -2596,16 +2648,16 @@ bool WM_paint_cursor_end(wmPaintCursor *handle)
   return false;
 }
 
-void WM_paint_cursor_remove_by_type(wmWindowManager *wm,
-                                    wmPaintCursorDraw draw_fn,
-                                    void (*free)(void *))
+void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+                                      wmCursorOverlayDraw draw_fn,
+                                      void (*free)(void *))
 {
-  for (wmPaintCursor &pc : wm->runtime->paintcursors.items_mutable()) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays.items_mutable()) {
     if (pc.draw == draw_fn) {
       if (free) {
         free(pc.customdata);
       }
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
     }
   }
@@ -2649,7 +2701,7 @@ struct RadialControl {
   bool snap = false;
   Dial *dial = nullptr;
   gpu::Texture *texture = nullptr;
-  ListBaseT<wmPaintCursor> orig_paintcursors = {};
+  ListBaseT<wmCursorOverlay> orig_cursor_overlays = {};
   bool use_secondary_tex = false;
   void *cursor = nullptr;
   NumInput num_input = {};
@@ -2666,7 +2718,7 @@ static void radial_control_update_header(wmOperator *op, bContext *C)
   if (hasNumInput(&rc->num_input)) {
     char num_str[NUM_STR_REP_LEN];
     outputNumInput(&rc->num_input, num_str, scene->unit);
-    SNPRINTF(msg, "%s: %s", RNA_property_ui_name(rc->prop), num_str);
+    SNPRINTF_UTF8(msg, "%s: %s", RNA_property_ui_name(rc->prop), num_str);
   }
   else {
     const char *ui_name = RNA_property_ui_name(rc->prop);
@@ -2674,23 +2726,23 @@ static void radial_control_update_header(wmOperator *op, bContext *C)
       case PROP_NONE:
       case PROP_DISTANCE:
       case PROP_DISTANCE_DIAMETER:
-        SNPRINTF(msg, "%s: %0.4f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %0.4f", ui_name, rc->current_value);
         break;
       case PROP_PIXEL:
       case PROP_PIXEL_DIAMETER:
-        SNPRINTF(msg, "%s: %d", ui_name, int(rc->current_value)); /* XXX: round to nearest? */
+        SNPRINTF_UTF8(msg, "%s: %d", ui_name, int(rc->current_value)); /* XXX: round to nearest? */
         break;
       case PROP_PERCENTAGE:
-        SNPRINTF(msg, "%s: %3.1f%%", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %3.1f%%", ui_name, rc->current_value);
         break;
       case PROP_FACTOR:
-        SNPRINTF(msg, "%s: %1.3f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %1.3f", ui_name, rc->current_value);
         break;
       case PROP_ANGLE:
-        SNPRINTF(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc->current_value));
+        SNPRINTF_UTF8(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc->current_value));
         break;
       default:
-        STRNCPY(msg, ui_name); /* XXX: No value? */
+        STRNCPY_UTF8(msg, ui_name); /* XXX: No value? */
         break;
     }
   }
@@ -2906,7 +2958,7 @@ static void radial_control_paint_cursor(bContext *C,
            WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF(str, "%3.1f%%", rc->current_value);
+      SNPRINTF_UTF8(str, "%3.1f%%", rc->current_value);
       strdrawlen = BLI_strlen_utf8(str);
       tex_radius = r1;
       alpha = 0.75;
@@ -2917,14 +2969,14 @@ static void radial_control_paint_cursor(bContext *C,
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       alpha = rc->current_value / 2.0f + 0.5f;
-      SNPRINTF(str, "%1.3f", rc->current_value);
+      SNPRINTF_UTF8(str, "%1.3f", rc->current_value);
       strdrawlen = BLI_strlen_utf8(str);
       break;
     case PROP_ANGLE:
       r1 = r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       alpha = 0.75;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF(str, "%3.2f", RAD2DEGF(rc->current_value));
+      SNPRINTF_UTF8(str, "%3.2f", RAD2DEGF(rc->current_value));
       strdrawlen = BLI_strlen_utf8(str);
       break;
     default:
@@ -3344,11 +3396,11 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
 
   /* Temporarily disable other paint cursors. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  rc->orig_paintcursors = wm->runtime->paintcursors;
-  wm->runtime->paintcursors.clear_no_delete();
+  rc->orig_cursor_overlays = wm->runtime->cursor_overlays;
+  wm->runtime->cursor_overlays.clear_no_delete();
 
   /* Add radial control paint cursor. */
-  rc->cursor = WM_paint_cursor_activate(
+  rc->cursor = WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, radial_control_paint_cursor, rc);
 
   WM_event_add_modal_handler(C, op);
@@ -3385,10 +3437,10 @@ static void radial_control_cancel(bContext *C, wmOperator *op)
   ED_area_status_text(area, nullptr);
   ED_workspace_status_text(C, nullptr);
 
-  WM_paint_cursor_end(static_cast<wmPaintCursor *>(rc->cursor));
+  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc->cursor));
 
   /* Restore original paint cursors. */
-  wm->runtime->paintcursors = rc->orig_paintcursors;
+  wm->runtime->cursor_overlays = rc->orig_cursor_overlays;
 
   /* Not sure if this is a good notifier to use;
    * intended purpose is to update the UI so that the
@@ -4193,7 +4245,7 @@ static wmOperatorStatus previews_clear_exec(bContext *C, wmOperator *op)
   };
 
   const int id_filters = preview_filter_to_idfilter(
-      PreviewFilterID(RNA_enum_get(op->ptr, "id_type")));
+      RNA_enum_get<PreviewFilterID>(op->ptr, "id_type"));
 
   for (int i = 0; lb[i]; i++) {
     ID *id = lb[i]->first();

@@ -333,6 +333,13 @@ static void outliner_main_region_listener(const wmRegionListenerParams *params)
         ED_region_tag_redraw(region);
       }
       break;
+    case NC_BRUSH:
+      if (wmn->action == NA_SELECTED) {
+        if (space_outliner->outlinevis == SO_DATA_API) {
+          ED_region_tag_redraw(region);
+        }
+      }
+      break;
   }
 }
 
@@ -666,10 +673,10 @@ static void write_space_outliner(BlendWriter *writer, const SpaceOutliner *space
   }
 }
 
-static void outliner_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void outliner_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
   SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
-  write_space_outliner(writer, space_outliner);
+  write_space_outliner(screen_writer.writer, space_outliner);
 }
 
 }  // namespace ed::outliner

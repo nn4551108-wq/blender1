@@ -335,8 +335,10 @@ class ScaleOperation : public NodeOperation {
    * potentially stretched, hence the name. */
   float2 get_scale_render_size_stretch()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
+    const Result &input = this->get_input("Image");
+    const float2 input_size = float2(input.domain().realize_transformation().display_size);
+    const float2 render_size = float2(
+        this->context().get_compositing_domain().realize_transformation().display_size);
     return render_size / input_size;
   }
 
@@ -346,9 +348,7 @@ class ScaleOperation : public NodeOperation {
    * inside that region, hence the name. */
   float2 get_scale_render_size_fit()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
-    const float2 scale = render_size / input_size;
+    const float2 scale = this->get_scale_render_size_stretch();
     return float2(math::min(scale.x, scale.y));
   }
 
@@ -358,9 +358,7 @@ class ScaleOperation : public NodeOperation {
    * region, hence the name. */
   float2 get_scale_render_size_crop()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
-    const float2 scale = render_size / input_size;
+    const float2 scale = this->get_scale_render_size_stretch();
     return float2(math::max(scale.x, scale.y));
   }
 

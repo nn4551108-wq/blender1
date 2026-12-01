@@ -227,6 +227,18 @@ bool ED_view3d_viewplane_get(const Depsgraph *depsgraph,
   return params.is_ortho;
 }
 
+ARegion *ED_view3d_area_main_region(const ScrArea *area, const View3D *v3d)
+{
+  const ListBaseT<ARegion> *regionbase = (area && v3d == area->spacedata.first_) ?
+                                             &area->regionbase :
+                                             &v3d->regionbase;
+
+  /* Other regions are always inserted before the window region. */
+  ARegion *region = regionbase->last();
+  BLI_assert(region == nullptr || region->regiontype == RGN_TYPE_WINDOW);
+  return region;
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -1070,7 +1082,10 @@ void ED_view3d_quadview_update(ScrArea *area, ARegion *region, bool do_clip)
   }
 
   if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXVIEW) {
-    view3d_boxview_sync(area, region_sync ? region_sync : area->regionbase.last());
+    view3d_boxview_sync(area,
+                        region_sync ?
+                            region_sync :
+                            ED_view3d_area_main_region(area, area->spacedata.first_as<View3D>()));
   }
 
   /* ensure locked regions have an axis, locked user views don't make much sense */
@@ -1416,7 +1431,6 @@ float ED_view3d_offset_distance(const float mat[4][4],
 
 void ED_view3d_distance_set(RegionView3D *rv3d, const float dist)
 {
-  float viewinv[4];
   float tvec[3];
 
   BLI_assert(dist >= 0.0f);
@@ -1426,8 +1440,11 @@ void ED_view3d_distance_set(RegionView3D *rv3d, const float dist)
 #if 0
   mul_mat3_m4_v3(rv3d->viewinv, tvec);
 #else
-  invert_qt_qt_normalized(viewinv, rv3d->viewquat);
-  mul_qt_v3(viewinv, tvec);
+  /* Rotate the distance delta by the inverse of the rotation the view matrix is built from. */
+  float mat[3][3];
+  quat_to_mat3(mat, rv3d->viewquat);
+  invert_m3(mat);
+  mul_m3_v3(mat, tvec);
 #endif
   sub_v3_v3(rv3d->ofs, tvec);
 
@@ -1842,26 +1859,6 @@ bool ED_view3d_camera_to_view_selected_with_set_clipping(Main *bmain,
 /* -------------------------------------------------------------------- */
 /** \name Depth Buffer Utilities
  * \{ */
-
-struct ReadData {
-  int count;
-  int count_max;
-  float r_depth;
-};
-
-static bool depth_read_test_fn(const void *value, void *userdata)
-{
-  ReadData *data = static_cast<ReadData *>(userdata);
-  float depth = *static_cast<float *>(const_cast<void *>(value));
-  data->r_depth = std::min(depth, data->r_depth);
-
-  if ((++data->count) >= data->count_max) {
-    /* Outside the margin. */
-    return true;
-  }
-  return false;
-}
-
 bool ED_view3d_depth_read_cached(const ViewDepths *vd,
                                  const int mval[2],
                                  int margin,
@@ -1882,18 +1879,16 @@ bool ED_view3d_depth_read_cached(const ViewDepths *vd,
 
   float depth = 1.0f;
   if (margin) {
-    int shape[2] = {vd->w, vd->h};
-    int pixel_count = (min_ii(x + margin + 1, shape[1]) - max_ii(x - margin, 0)) *
-                      (min_ii(y + margin + 1, shape[0]) - max_ii(y - margin, 0));
+    const int xmin = max_ii(x - margin, 0);
+    const int xmax = min_ii(x + margin + 1, vd->w);
+    const int ymin = max_ii(y - margin, 0);
+    const int ymax = min_ii(y + margin + 1, vd->h);
 
-    ReadData data;
-    data.count = 0;
-    data.count_max = pixel_count;
-    data.r_depth = 1.0f;
-
-    /* TODO: No need to go spiral. */
-    BLI_array_iter_spiral_square(vd->depths, shape, mval, depth_read_test_fn, &data);
-    depth = data.r_depth;
+    for (int yi = ymin; yi < ymax; yi++) {
+      for (int xi = xmin; xi < xmax; xi++) {
+        depth = std::min(depth, vd->depths[yi * vd->w + xi]);
+      }
+    }
   }
   else {
     depth = vd->depths[y * vd->w + x];

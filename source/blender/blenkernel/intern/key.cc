@@ -195,6 +195,7 @@ IDTypeInfo IDType_ID_KE = {
     /* A bit weird, due to shape-keys not being strictly speaking embedded data... But they also
      * share a lot with those (non linkable, only ever used by one owner ID, etc.). */
     .owner_pointer_get = shapekey_owner_pointer_get,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = shapekey_blend_write,
     .blend_read_data = shapekey_blend_read_data,
@@ -538,7 +539,7 @@ static char *key_block_get_data(Key *key, KeyBlock *actkb, KeyBlock *kb, char **
       Mesh *mesh = id_cast<Mesh *>(key->from);
       const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
 
-      if (mesh->runtime->edit_mesh && bm->totvert == kb->totelem) {
+      if (bm && bm->totvert == kb->totelem) {
         int a = 0;
         float (*co)[3];
         co = MEM_new_array_uninitialized<float[3]>(size_t(bm->totvert), "key_block_get_data");

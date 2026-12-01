@@ -18,6 +18,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_threads.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
 
@@ -2756,7 +2757,7 @@ static void area_split_draw_cb(const wmWindow * /*win*/, void *userdata)
   const wmOperator *op = static_cast<const wmOperator *>(userdata);
 
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (area_split_allowed(sd->sarea, dir_axis)) {
     float fac = RNA_float_get(op->ptr, "factor");
@@ -2787,7 +2788,7 @@ static bool area_split_init(bContext *C, wmOperator *op)
   }
 
   /* required properties */
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   /* custom data */
   sAreaSplitData *sd = MEM_new_zeroed<sAreaSplitData>("op_area_split");
@@ -2843,7 +2844,7 @@ static bool area_split_apply(bContext *C, wmOperator *op)
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
 
   float fac = RNA_float_get(op->ptr, "factor");
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (!area_split_allowed(sd->sarea, dir_axis)) {
     return false;
@@ -2917,7 +2918,7 @@ static void area_split_exit(bContext *C, wmOperator *op)
 static void area_split_preview_update_cursor(bContext *C, wmOperator *op)
 {
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
   if (area_split_allowed(sd->sarea, dir_axis)) {
     WM_cursor_set(CTX_wm_window(C),
                   (dir_axis == SCREEN_AXIS_H) ? WM_CURSOR_H_SPLIT : WM_CURSOR_V_SPLIT);
@@ -2995,7 +2996,7 @@ static wmOperatorStatus area_split_invoke(bContext *C, wmOperator *op, const wmE
     if (area == nullptr) {
       return OPERATOR_CANCELLED;
     }
-    dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
     if (dir_axis == SCREEN_AXIS_H) {
       RNA_property_float_set(
           op->ptr, prop_factor, float(event->xy[0] - area->v1->vec.x) / float(area->winx));
@@ -3166,7 +3167,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
     case EVT_TABKEY:
       if (event->val == KM_PRESS) {
         if (sd->sarea) {
-          const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+          const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
           RNA_property_enum_set(
               op->ptr, prop_dir, (dir_axis == SCREEN_AXIS_V) ? SCREEN_AXIS_H : SCREEN_AXIS_V);
           area_split_preview_update_cursor(C, op);
@@ -3191,7 +3192,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
   }
 
   if (update_factor) {
-    const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
 
     sd->delta = (dir_axis == SCREEN_AXIS_V) ? event->xy[0] - sd->origval :
                                               event->xy[1] - sd->origval;
@@ -3423,7 +3424,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
     ui::view2d_curRect_validate(&rmd->region->v2d);
   }
 
-  region_toggle_hidden(C, rmd->region, do_fade);
+  region_toggle_hidden(C, rmd->area, rmd->region, do_fade);
   region_scale_validate_size(rmd);
 
   if ((rmd->region->flag & RGN_FLAG_HIDDEN) == 0) {
@@ -3433,7 +3434,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
         if ((region_tool_header->flag & RGN_FLAG_HIDDEN_BY_USER) == 0 &&
             (region_tool_header->flag & RGN_FLAG_HIDDEN) != 0)
         {
-          region_toggle_hidden(C, region_tool_header, do_fade);
+          region_toggle_hidden(C, rmd->area, region_tool_header, do_fade);
         }
       }
     }
@@ -6047,16 +6048,17 @@ static wmOperatorStatus region_toggle_exec(bContext *C, wmOperator *op)
 {
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "region_type");
 
+  ScrArea *area = CTX_wm_area(C);
   ARegion *region;
   if (RNA_property_is_set(op->ptr, prop)) {
-    region = BKE_area_find_region_type(CTX_wm_area(C), RNA_property_enum_get(op->ptr, prop));
+    region = BKE_area_find_region_type(area, RNA_property_enum_get(op->ptr, prop));
   }
   else {
     region = CTX_wm_region(C);
   }
 
-  if (region && (region->alignment != RGN_ALIGN_NONE)) {
-    ED_region_toggle_hidden(C, region);
+  if (region && (region->alignment != RGN_ALIGN_NONE) && area != nullptr) {
+    ED_region_toggle_hidden(C, area, region);
   }
   ED_region_tag_redraw(region);
 
@@ -6554,6 +6556,12 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
                                                      wmOperator * /*op*/,
                                                      const wmEvent *event)
 {
+  /* This function touches a lot of things that only the main thread should touch.
+   * For example cfra and the animation timer.
+   * If this is not called by the main thread we will run into a lot of race conditions.
+   */
+  BLI_assert(BLI_thread_is_main());
+
   bScreen *screen = CTX_wm_screen(C);
   wmTimer *wt = screen->animtimer;
 
@@ -6597,7 +6605,17 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
   else if ((scene->audio.flag & AUDIO_SYNC) && (sad->flag & ANIMPLAY_FLAG_REVERSE) == false &&
            isfinite(time = BKE_sound_sync_scene(scene_eval)))
   {
+    /* Go to the closest frame according to the audio backend. */
     scene->r.cfra = round(time * scene->frames_per_second());
+
+    /* Calculate how much offset there is between the audio backend and the blender frame timer.
+     * As we can't know how long each frame will take to render, we just try to make sure
+     * that the audio clock and Blender's frame pacing clock is aligned.
+     */
+    double seconds_per_frame = 1.0 / scene->frames_per_second();
+    double audio_delay = remainder(time, seconds_per_frame);
+    double time_to_next_refresh = wt->time_next - BLI_time_now_seconds();
+    double time_offset = audio_delay + time_to_next_refresh - seconds_per_frame;
 
 #ifdef PROFILE_AUDIO_SYNC
     newfra_int = scene->r.cfra;
@@ -6607,9 +6625,34 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
     else if (newfra_int > old_frame + 1) {
       printf("forward +%d jump detected, frame %d!\n", newfra_int - old_frame, old_frame);
     }
+    printf("frame: %f\n", time * scene->frames_per_second());
+    printf("delta time: %f ms, audio delay: %f ms, time offset %f ms\n",
+           wt->time_delta * 1000.0,
+           audio_delay * 1000.0,
+           time_offset * 1000.0);
+
     fflush(stdout);
     old_frame = newfra_int;
 #endif
+
+    double abs_time_offset = abs(time_offset);
+    if (abs_time_offset > 0.02) {
+      /* The desync is larger than 20 ms, do quick adjustment to try to get us back on time as
+       * quick as possible.
+       */
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
+    else if (abs_time_offset > 0.001) {
+      /* The desync is between 1ms and 20 ms. Try to slowly nudge the timer in the right direction
+       * to remedy the drift.
+       */
+      time_offset *= 0.1;
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
   }
   else {
     if (sync) {
@@ -6709,6 +6752,9 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
         }
         else {
           sad->flag &= ~ANIMPLAY_FLAG_REVERSE;
+          if (depsgraph != nullptr) {
+            BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
+          }
           BKE_sound_play_scene(scene_eval);
           scene->r.cfra = start_frame + 1;
         }
@@ -6749,6 +6795,10 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
      * being removed. For example, calling `screen.animation_cancel` inside `frame_change_post`. */
     if (wt->flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       return OPERATOR_FINISHED;
+    }
+
+    if ((sad->flag & ANIMPLAY_FLAG_REVERSE) == 0) {
+      BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     }
   }
 
@@ -7009,6 +7059,7 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
 
   /* Only play sound when playing forward. Reverse sound playback is not implemented. */
   if (mode == 1) {
+    BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     BKE_sound_play_scene(scene_eval);
   }
 
@@ -7942,7 +7993,7 @@ static wmOperatorStatus space_context_cycle_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
 
   PointerRNA ptr;
   PropertyRNA *prop;
@@ -7993,7 +8044,7 @@ static wmOperatorStatus space_workspace_cycle_invoke(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
   WorkSpace *workspace_src = WM_window_get_active_workspace(win);
 
   Vector<ID *> ordered = BKE_id_ordered_list(&bmain->workspaces.cast<ID>());
