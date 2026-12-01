@@ -235,7 +235,10 @@ static void write_shape_channels(ufbxw_scene *fbx,
   constexpr double value_scale = 100.0;
   for (const FbxExportShape &shape : channels) {
     const double initial = ufbxw_blend_channel_get_weight(fbx, shape.channel);
-    if (!force && samples_match(shape.samples, initial, value_scale, 1e-4)) {
+    /* Skip shapes that stay at zero. Action takes record all others, even when constant. */
+    if (samples_match(shape.samples, initial, value_scale, 1e-4) &&
+        (!force || std::abs(initial) <= 1e-4))
+    {
       continue;
     }
     write_real_keys(fbx,
