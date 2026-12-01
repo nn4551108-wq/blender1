@@ -162,6 +162,9 @@ def main():
     if test_dir_name.startswith('hair') and gpu_vendor == "AMD" and args.gpu_backend == "opengl":
         report.set_fail_threshold(0.11)
         report.set_fail_percent(3.0)
+    # if test_dir_name.startswith("gsplat")
+        # Dithered transparency uses platform-dependent noise pattern, and sample rate is low.
+        
 
     ok = report.run(args.testdir, args.blender, get_arguments, batch=args.batch)
 
